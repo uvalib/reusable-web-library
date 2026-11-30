@@ -61,6 +61,7 @@ describe('playground presets', function () {
       'citation',
       'tables',
       'edition',
+      'audiobook',
       'photo-grid',
       'photo-grid-badges',
       'page-images',
@@ -146,7 +147,7 @@ describe('playground presets', function () {
       Contents: ['contents-sidebar', 'contents-headings', 'contents-window'],
       Metadata: ['record-metadata', 'citation'],
       Tables: ['tables'],
-      Texts: ['edition'],
+      Texts: ['edition', 'audiobook'],
       Images: ['photo-grid', 'photo-grid-badges', 'page-images', 'image-regions', 'image-versions'],
       Maps: ['places-map'],
       Search: [
@@ -879,6 +880,37 @@ describe('playground presets', function () {
       await type(letters, '1866');
       const groups = [...doc.querySelectorAll<HTMLElement>('#by-decade [data-filter-group]')];
       expect(groups.map((g) => g.hidden)).to.deep.equal([true, false, true]);
+      expect(doc.documentElement.scrollWidth).to.be.at.most(400);
+      expect(countMain(doc)).to.equal(1);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('audiobook: generated chapters play by chapter, the broken one says so, and axe passes', async () => {
+    const p = presets.find((x) => x.id === 'audiobook')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    try {
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(win, ['site-page', 'uvalib-audio']);
+      const el = doc.querySelector('uvalib-audio') as HTMLElement & {
+        updateComplete: Promise<unknown>;
+      };
+      await el.updateComplete;
+      const r = el.shadowRoot!;
+      const rows = [...r.querySelectorAll('li.chapter')];
+      expect(rows.length).to.equal(5);
+      expect(rows[1]!.querySelector('a')!.textContent!.trim()).to.equal('Read the text');
+      const dl = r.querySelector<HTMLAnchorElement>('.download a')!;
+      expect(dl.href).to.match(/^blob:/);
+      expect(dl.textContent!.replace(/\s+/g, ' ').trim()).to.equal(
+        'Download the whole book · , 288 KB',
+      );
+      expect(r.querySelector('audio')!.getAttribute('src')).to.equal(null);
+      await expectNoPageAxeViolations(doc);
       expect(doc.documentElement.scrollWidth).to.be.at.most(400);
       expect(countMain(doc)).to.equal(1);
       expect(errors).to.deep.equal([]);

@@ -3,7 +3,7 @@
 // tests listen on `document` with no analytics element, so nothing is loaded or sent; every
 // link click is cancelled at `document` so the test page never navigates.
 import { expect, fixture, nextFrame, waitUntil } from '@open-wc/testing';
-import { setViewport } from '@web/test-runner-commands';
+import { sendMouse, setViewport } from '@web/test-runner-commands';
 import '../src/components/site-header/site-header.js';
 import '../src/components/site-main-nav/site-main-nav.js';
 import '../src/components/site-footer/site-footer.js';
@@ -29,6 +29,7 @@ import '../src/components/uvalib-back-to-top/uvalib-back-to-top.js';
 import '../src/components/uvalib-dialog/uvalib-dialog.js';
 import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
+import '../src/components/uvalib-audio/uvalib-audio.js';
 import * as Leaflet from 'leaflet/dist/leaflet-src.esm.js';
 import '../src/components/bento-box/bento-box.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
@@ -58,7 +59,9 @@ import {
   listFilterTiming,
   type UvalibListFilter,
 } from '../src/components/uvalib-list-filter/UvalibListFilter.js';
+import type { UvalibAudio } from '../src/components/uvalib-audio/UvalibAudio.js';
 import { recordAnalytics } from './helpers/analytics.js';
+import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
 import { resetHours, setClock, settled, useHoursHost } from './helpers/hours.js';
 import { resetBento, useBentoHost } from './helpers/bento.js';
@@ -864,6 +867,39 @@ describe('analytics catalogue', () => {
         } finally {
           listFilterTiming.settle = settle;
         }
+      });
+    });
+
+    describe(`uvalib-audio (${mode})`, () => {
+      before(async () => {
+        // A trusted click: Chromium plays media only after one (see test/uvalib-audio.test.ts).
+        await sendMouse({ type: 'click', position: [1, 1] });
+      });
+      after(revokeWavs);
+
+      it('play once per chapter and complete, by number; download; never titles or URLs', async () => {
+        const el = await fixture<UvalibAudio>(
+          `<uvalib-audio ${attr(mode)} no-resume download-href="secret-book.m4b"><ol>
+            <li><a href="${wavUrl(0.3)}">Secret chapter</a></li>
+            <li><a href="${wavUrl(3)}">Other</a></li></ol></uvalib-audio>`,
+        );
+        await quietRender(el);
+        const r = root(el);
+        const a = r.querySelector('audio')!;
+        const ended = new Promise((res) => a.addEventListener('ended', res, { once: true }));
+        r.querySelector<HTMLButtonElement>('button.chapter-play')!.click();
+        await ended;
+        r.querySelectorAll<HTMLButtonElement>('button.chapter-play')[1]!.click();
+        await waitUntil(() => !a.paused);
+        a.pause();
+        r.querySelector<HTMLAnchorElement>('.download a')!.click();
+        expect(events()).to.deep.equal([
+          ['uvalib-audio', 'play', 'chapter 1', 1],
+          ['uvalib-audio', 'complete', 'chapter 1', 1],
+          ['uvalib-audio', 'play', 'chapter 2', 2],
+          ['uvalib-audio', 'download', 'recording'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret|blob:/i);
       });
     });
 

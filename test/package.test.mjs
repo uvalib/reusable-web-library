@@ -45,6 +45,7 @@ const TAGS = [
   'uvalib-dialog',
   'uvalib-citation',
   'uvalib-list-filter',
+  'uvalib-audio',
 ];
 
 const walk = (dir) =>
