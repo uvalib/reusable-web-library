@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.12.0 — 2026-11-30
+
+### Features
+
+- <uvalib-audio>, a long recording played by chapter (issue #41)
+- edition-epub.css and edition-print.css for EPUB and PDF downloads (issue #42)
+- filter-flags for one-value filters linked as ?x=1 (issue #40)
+
+### Fixes
+
+- allow a blob: URL for download-href (a recording made in the page)
+
+### Other
+
+- Merge branch 'integrate/xtf2': filter-flags (issue #40), <uvalib-audio> (issue #41), edition-epub.css and edition-print.css (issue #42)
+- Merge branch 'feat/uvalib-audio' into integrate/xtf2
+- Merge branch 'feat/edition-epub' into integrate/xtf2
+- Merge branch 'feat/pagefind-filter-flags' into integrate/xtf2
+- Audiobook by chapter example, with chapters made in the page as WAV tones (issue #41)
+- register uvalib-audio (vite, manifest, exports, index, size budgets, base.css pre-upgrade hold, catalogue tests)
+
 ## v1.11.1 — 2026-11-26
 
 ### Fixes
