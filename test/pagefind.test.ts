@@ -327,8 +327,16 @@ describe('<uvalib-pagefind-search>', function () {
   afterEach(() => iframe?.remove());
 
   /** The fixture page with the element (from dist-cdn) in place of #search. */
-  async function element(attrs = '', query = '', wait = true, stub?: unknown, width?: number) {
+  async function element(
+    attrs = '',
+    query = '',
+    wait = true,
+    stub?: unknown,
+    width?: number,
+    before?: (win: Window) => void,
+  ) {
     const { doc, win } = await open({ query, width });
+    before?.(win);
     if (stub) (win as unknown as { PagefindUI: unknown }).PagefindUI = stub;
     const analytics: unknown[] = [];
     doc.addEventListener('uvalib-analytics-search', (e) =>
@@ -1031,6 +1039,221 @@ describe('<uvalib-pagefind-search>', function () {
       const p = new URLSearchParams(win.location.search);
       expect(p.getAll('collection')).to.deep.equal(['Modern English']);
       expect(p.has('author')).to.equal(false);
+    });
+  });
+
+  describe('filter-flags (issue #40)', () => {
+    const FF = 'filter-flags="audiobook"';
+    const boxes = (doc: Document) => [
+      ...doc.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox'),
+    ];
+    const box = (doc: Document, name: string, value: string) =>
+      boxes(doc).find((b) => b.name === name && b.value === value);
+    const checkedKeys = (doc: Document) =>
+      boxes(doc)
+        .filter((b) => b.checked)
+        .map((b) => `${b.name}:${b.value}`)
+        .sort();
+    const firstResults = (el: HTMLElement) =>
+      new Promise<CustomEvent>((r) =>
+        el.addEventListener('search-results', (e) => r(e as CustomEvent), { once: true }),
+      );
+    /** Collect the frame's console warnings from before the element starts. */
+    const warnings = (into: unknown[][]) => (win: Window) => {
+      (win as Window & typeof globalThis).console.warn = (...a: unknown[]) => into.push(a);
+    };
+
+    /** A stand-in PagefindUI: `collection` has two values, `author` one; records every call. */
+    function filterRecorder() {
+      const calls: unknown[] = [];
+      class FakeUI {
+        constructor(o: Record<string, unknown>) {
+          const c = o.element as HTMLElement;
+          const input = c.ownerDocument.createElement('input');
+          input.className = 'pagefind-ui__search-input';
+          input.addEventListener('focus', () => {
+            calls.push(['load']);
+            setTimeout(() => {
+              c.insertAdjacentHTML(
+                'beforeend',
+                `<details><summary>Collection</summary>
+                  <input type="checkbox" class="pagefind-ui__filter-checkbox" name="collection" value="Modern English">
+                  <input type="checkbox" class="pagefind-ui__filter-checkbox" name="collection" value="Early American Fiction">
+                </details><details><summary>Author</summary>
+                  <input type="checkbox" class="pagefind-ui__filter-checkbox" name="author" value="Poe, Edgar Allan">
+                </details>`,
+              );
+            }, 20);
+          });
+          c.append(input);
+        }
+        triggerSearch(t: string) {
+          calls.push(['search', t]);
+        }
+        triggerFilters(f: unknown) {
+          calls.push(['filters', f]);
+        }
+        destroy() {}
+      }
+      return { FakeUI, calls };
+    }
+
+    it('checks the one value for ?x=1 in one search with the query, reported once', async () => {
+      const { doc, win, el, analytics } = await element(FF, '?audiobook=1&q=virginia&x=1', false);
+      const e = await firstResults(el);
+      expect(e.detail).to.deep.equal({ query: 'virginia', count: 2 });
+      expect(checkedKeys(doc)).to.deep.equal(['audiobook:Available']);
+      expect(box(doc, 'audiobook', 'Available')!.closest('details')!.open).to.equal(true);
+      expect(status(doc).textContent).to.equal('2 results for virginia');
+      await new Promise((r) => setTimeout(r, 1500));
+      // No filter-change event (the URL set it, not the visitor), and one search.
+      expect(analytics).to.deep.equal([
+        ['search', { searchQuery: 'virginia', searchCategory: 'Pagefind', resultCount: 2 }],
+      ]);
+      const p = new URLSearchParams(win.location.search);
+      expect([p.get('audiobook'), p.get('q'), p.get('x')]).to.deep.equal(['1', 'virginia', '1']);
+      await expectNoAxeViolations(doc.documentElement);
+    });
+
+    it('takes a bare ?x, or any other value, as set, and writes it back as =1', async () => {
+      const { doc, win, el } = await element(FF, '?audiobook&q=virginia', false);
+      expect((await firstResults(el)).detail.count).to.equal(2);
+      expect(checkedKeys(doc)).to.deep.equal(['audiobook:Available']);
+      expect(new URLSearchParams(win.location.search).get('audiobook')).to.equal('1');
+      iframe?.remove();
+      const { FakeUI, calls } = filterRecorder();
+      const fake = await element('filter-flags="author"', '?author=Yes&q=rivers', true, FakeUI);
+      await until(() => calls.length >= 3, 'the filters and the search');
+      expect(calls).to.deep.equal([
+        ['load'],
+        ['filters', { author: ['Poe, Edgar Allan'] }],
+        ['search', 'rivers'],
+      ]);
+      expect(new URLSearchParams(fake.win.location.search).get('author')).to.equal('1');
+    });
+
+    it('leaves ?x=0, false, no and off unset, without waiting for the filter list', async () => {
+      for (const off of ['0', 'false', 'No', 'OFF']) {
+        const { FakeUI, calls } = filterRecorder();
+        await element('filter-flags="author"', `?author=${off}&q=rivers`, true, FakeUI);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(calls).to.deep.equal([['search', 'rivers']]);
+        iframe?.remove();
+      }
+      const { doc, el } = await element(FF, '?audiobook=0&q=virginia', false);
+      expect((await firstResults(el)).detail.count).to.equal(7);
+      expect(checkedKeys(doc)).to.deep.equal([]);
+    });
+
+    it('warns once and reads a filter with more than one value as filter-params', async () => {
+      const warned: unknown[][] = [];
+      const { FakeUI, calls } = filterRecorder();
+      const { win } = await element(
+        'filter-flags="collection author"',
+        '?collection=1&author=1&q=rivers',
+        true,
+        FakeUI,
+        undefined,
+        warnings(warned),
+      );
+      await until(() => calls.length >= 3, 'the filters and the search');
+      // "1" is not a collection: dropped, as filter-params drops values the index lacks.
+      expect(calls).to.deep.equal([
+        ['load'],
+        ['filters', { author: ['Poe, Edgar Allan'] }],
+        ['search', 'rivers'],
+      ]);
+      expect(warned.length).to.equal(1);
+      expect(String(warned[0]![0])).to.match(/filter-flags "collection" has 2 values/);
+      expect(new URLSearchParams(win.location.search).has('collection')).to.equal(false);
+      iframe?.remove();
+      // With the real index: decade has six values; an exact one is still taken, and written.
+      const warnedReal: unknown[][] = [];
+      const real = await element(
+        'filter-flags="decade"',
+        '?decade=1830s&q=virginia',
+        false,
+        undefined,
+        undefined,
+        warnings(warnedReal),
+      );
+      expect((await firstResults(real.el)).detail.count).to.equal(2);
+      expect(checkedKeys(real.doc)).to.deep.equal(['decade:1830s']);
+      box(real.doc, 'decade', '1850s')!.click();
+      expect(new URLSearchParams(real.win.location.search).getAll('decade')).to.deep.equal([
+        '1830s',
+        '1850s',
+      ]);
+      expect(warnedReal.length).to.equal(1);
+    });
+
+    it('writes =1 when its value is checked and removes it when unchecked', async () => {
+      const { doc, win, el, analytics } = await element(FF, '?x=1');
+      const s = firstResults(el);
+      type(doc, 'virginia');
+      await s;
+      await results(doc);
+      box(doc, 'audiobook', 'Available')!.click();
+      let p = new URLSearchParams(win.location.search);
+      expect([p.get('audiobook'), p.get('x')]).to.deep.equal(['1', '1']);
+      expect(analytics).to.deep.include([
+        'uvalib-pagefind-search',
+        'filter-change',
+        'audiobook: Available',
+        1,
+      ]);
+      box(doc, 'audiobook', 'Available')!.click();
+      p = new URLSearchParams(win.location.search);
+      expect([p.has('audiobook'), p.get('x')]).to.deep.equal([false, '1']);
+    });
+
+    it('follows Back and Forward through the flag', async () => {
+      const { doc, win, el } = await element(FF);
+      let s = firstResults(el);
+      type(doc, 'virginia');
+      await s;
+      await results(doc);
+      s = firstResults(el);
+      win.history.pushState(null, '', '?q=virginia&audiobook');
+      win.dispatchEvent(new PopStateEvent('popstate'));
+      expect((await s).detail.count).to.equal(2);
+      expect(checkedKeys(doc)).to.deep.equal(['audiobook:Available']);
+      s = firstResults(el);
+      win.history.pushState(null, '', '?q=virginia&audiobook=off');
+      win.dispatchEvent(new PopStateEvent('popstate'));
+      expect((await s).detail.count).to.equal(7);
+      expect(checkedKeys(doc)).to.deep.equal([]);
+      expect(new URLSearchParams(win.location.search).has('audiobook')).to.equal(false);
+    });
+
+    it('works with filter-params, and with a name in both (a flag)', async () => {
+      const { doc, win, el } = await element(
+        'filter-params="collection audiobook" filter-flags="audiobook"',
+        '?collection=Early+American+Fiction&audiobook=1&q=virginia',
+        false,
+      );
+      expect((await firstResults(el)).detail.count).to.equal(2);
+      expect(checkedKeys(doc)).to.deep.equal([
+        'audiobook:Available',
+        'collection:Early American Fiction',
+      ]);
+      const p = new URLSearchParams(win.location.search);
+      expect([p.get('collection'), p.get('audiobook')]).to.deep.equal([
+        'Early American Fiction',
+        '1',
+      ]);
+    });
+
+    it('is unchanged without the attribute: ?x=1 is not an index value', async () => {
+      const { doc, win, el } = await element('', '?audiobook=1&q=virginia', false);
+      expect((await firstResults(el)).detail.count).to.equal(7);
+      expect(checkedKeys(doc)).to.deep.equal([]);
+      expect(win.location.search).to.equal('?audiobook=1&q=virginia');
+      iframe?.remove();
+      const fp = await element('filter-params="audiobook"', '?audiobook=1&q=virginia', false);
+      expect((await firstResults(fp.el)).detail.count).to.equal(7);
+      expect(checkedKeys(fp.doc)).to.deep.equal([]);
+      expect(fp.win.location.search).to.equal('?q=virginia');
     });
   });
 
