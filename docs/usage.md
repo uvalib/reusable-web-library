@@ -31,7 +31,7 @@ npm i @uvalib/web-components
 import '@uvalib/web-components/site-page.js'; // registers the element
 ```
 
-The define entries are `site-page.js`, `site-header.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-breadcrumbs.js`, `uvalib-card.js`, `uvalib-card-grid.js`, `uvalib-pager.js`, `uvalib-contents.js`, `uvalib-metadata.js`, `uvalib-lightbox.js`, `uvalib-photo-grid.js`, `uvalib-tabs.js`, `uvalib-chip-group.js`, `uvalib-tag-list.js`, `uvalib-results-count.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `uvalib-combobox.js`, `uvalib-image-regions.js`, `uvalib-map.js`, `uvalib-filter-drawer.js`, `uvalib-back-to-top.js`, `uvalib-dialog.js`, `uvalib-citation.js` and `uvalib-list-filter.js`. `import '@uvalib/web-components'` exports the classes only and registers nothing; if you use `SitePage` directly, import the header and footer define entries too. CSS: `@uvalib/web-components/tokens.css` and `base.css`; `pagefind.css` (the Pagefind search theme) and `edition.css` (reading styles for converted TEI texts) are separate.
+The define entries are `site-page.js`, `site-header.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-breadcrumbs.js`, `uvalib-card.js`, `uvalib-card-grid.js`, `uvalib-pager.js`, `uvalib-contents.js`, `uvalib-metadata.js`, `uvalib-lightbox.js`, `uvalib-photo-grid.js`, `uvalib-tabs.js`, `uvalib-chip-group.js`, `uvalib-tag-list.js`, `uvalib-results-count.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `uvalib-combobox.js`, `uvalib-image-regions.js`, `uvalib-map.js`, `uvalib-filter-drawer.js`, `uvalib-back-to-top.js`, `uvalib-dialog.js`, `uvalib-citation.js` and `uvalib-list-filter.js`. `import '@uvalib/web-components'` exports the classes only and registers nothing; if you use `SitePage` directly, import the header and footer define entries too. CSS: `@uvalib/web-components/tokens.css` and `base.css`; `pagefind.css` (the Pagefind search theme) `edition.css` (reading styles for converted TEI texts), and `edition-epub.css` and `edition-print.css` (the same for EPUB and PDF downloads) are separate.
 
 ## Page structure
 
@@ -78,6 +78,7 @@ Link `edition.css` (npm `@uvalib/web-components/edition.css`) and put a TEI text
 
 - Prose reflows (`br.lb` hidden; keep whitespace before each `<br class="lb">`, or use `<span class="lb"></span>`). A checkbox `.uvalib-edition__lines` inside or before the edition, or the class `uvalib-edition--lines`, shows the original line breaks; `.uvalib-edition__readings` / `uvalib-edition--readings` shows `title` readings inline. Verse lines always break.
 - Additions and deletions are announced ("added: …", "deleted: …"); unclear text shows "[?]". Page-image links work with `<uvalib-lightbox selector=".uvalib-edition a.pb-image">`. See the README's "Reading texts (edition.css)".
+- For EPUB and PDF downloads of the same text: `edition-epub.css` (npm `@uvalib/web-components/edition-epub.css`), generated from edition.css in CSS that reading systems handle (plain selectors, no wrapper needed, fixed light colours, no font or toggles), and `edition-print.css` after it for a PDF (`@page` margins, page numbers, print rules).
 
 ## Analytics
 

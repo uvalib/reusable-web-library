@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Writes tokens.css (palette and dark-mode role tokens), base.css (base and controls) and
 // pagefind.css (the Pagefind search UI theme) and edition.css (reading styles for converted TEI
-// texts) from the built dist/styles modules.
+// texts), with edition-epub.css and edition-print.css (edition.css for EPUB and PDF downloads,
+// rewritten by scripts/edition-epub.mjs), from the built dist/styles modules.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { editionEpub } from './edition-epub.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = process.argv[2];
@@ -32,7 +34,7 @@ writeFileSync(
 const { base } = await load('base');
 const { controls } = await load('controls');
 const { pagefind } = await load('pagefind');
-const { edition } = await load('edition');
+const { edition, editionPage } = await load('edition');
 const schemes = [
   ['system', 'light dark'],
   ['light', 'light'],
@@ -71,3 +73,8 @@ writeFileSync(
   join(outDir, 'edition.css'),
   `${pageRoles(edition.cssText, 'edition.css')}\n${edition.cssText}`,
 );
+// edition-epub.css (EPUB 3 reading systems, and the base of a PDF) and edition-print.css (the
+// PDF's pages, on top of it): the same rules, in CSS reading systems handle (issue #42).
+const downloads = editionEpub(edition.cssText, editionPage.cssText);
+writeFileSync(join(outDir, 'edition-epub.css'), downloads.epub);
+writeFileSync(join(outDir, 'edition-print.css'), downloads.print);
