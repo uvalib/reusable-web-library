@@ -239,7 +239,8 @@ export const base = css`
       uvalib-map,
       uvalib-filter-drawer,
       uvalib-filter,
-      uvalib-list-filter
+      uvalib-list-filter,
+      uvalib-audio
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -356,6 +357,59 @@ export const base = css`
   }
   uvalib-list-filter[hide-label][results-count]:not(:defined) {
     min-block-size: 44px;
+  }
+  /* A recording by chapter (<uvalib-audio>): its list of links shows as it will once
+     upgraded (each row 44px plus padding, a rule below, the title where it will sit after the
+     Play button, a second 44px line for an item with more links or a download), and the
+     player's height is held above it: one row of controls from 44rem of its own width, two
+     from 26rem, three below (and the download line). Keep in step with UvalibAudio's rules. */
+  uvalib-audio:not(:defined) {
+    display: block;
+    container-type: inline-size;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  uvalib-audio:not(:defined)::before {
+    content: '';
+    display: block;
+    block-size: calc(1.5rem + 2px + 44px + 0.5rem + 44px);
+    margin-block-end: 1rem;
+  }
+  uvalib-audio[download-href]:not([download-href='']):not(:defined)::before {
+    margin-block-end: calc(1rem + 44px + 1rem);
+  }
+  @container (width < 44rem) {
+    uvalib-audio:not(:defined)::before {
+      block-size: calc(1.5rem + 2px + 44px + 0.5rem + 2 * 44px + 0.5rem);
+    }
+  }
+  @container (width < 26rem) {
+    uvalib-audio:not(:defined)::before {
+      block-size: calc(1.5rem + 2px + 44px + 0.5rem + 3 * 44px + 2 * 0.5rem);
+    }
+  }
+  uvalib-audio:not(:defined) > :is(ol, ul) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  uvalib-audio:not(:defined) > :is(ol, ul) > li {
+    box-sizing: border-box;
+    min-block-size: calc(44px + 0.5rem + 1px);
+    margin: 0;
+    padding: 0.25rem 0 0.25rem 8px;
+    border-block-end: 1px solid var(--uva-color-table-border, #dadada);
+    align-content: center;
+  }
+  uvalib-audio:not(:defined) > :is(ol, ul) > li:is([data-download], :has(a[href] ~ a[href])) {
+    min-block-size: calc(2 * 44px + 0.5rem + 1px);
+  }
+  /* Room for the duration the upgraded row shows at its end (about “12:31”). */
+  uvalib-audio:not(:defined) > :is(ol, ul) > li:has(> a[data-duration]) {
+    padding-inline-end: calc(0.75rem + 2.75em);
+  }
+  uvalib-audio:not(:defined) > :is(ol, ul) > li > a:first-child {
+    margin-inline-start: calc(0.5rem + 5rem + 0.75rem);
   }
   /* Image regions: the image at its own width and the list beside it (or under it), the
      layout the element keeps once it upgrades, so the image does not move. */
