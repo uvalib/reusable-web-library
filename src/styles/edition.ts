@@ -12,13 +12,17 @@ import { css, unsafeCSS } from 'lit';
 // The look is the library's, not a facsimile's: Franklin Gothic (`--uva-font-family`; serif
 // body text is in the UX team's deprecated list), a readable measure (70ch) and generous line
 // height, the theme's heading colour and scale, the theme's blockquote (1px orange start
-// border, italic) for epigraphs and quotations, a centred muted ⁂ for ornaments, footnotes
-// after a rule in smaller text, and page breaks as small muted labels (links to page images
-// in the link colour, underlined, with the library focus ring).
+// border) for epigraphs and quotations, a centred muted ⁂ for ornaments, footnotes after a
+// rule in smaller text, and page breaks as small muted labels (links to page images in the
+// link colour, underlined, with the library focus ring). Quotations are upright, unlike the
+// theme's italic blockquote: a quoted document can run for pages and its italics (titles,
+// emphasis) must show; epigraphs keep the italic, with italics inside them upright.
 //
 // Accessibility: editorial marks never rest on colour or strike-through alone. Additions and
 // deletions carry visually hidden generated text ("added:", "deleted:"), which screen readers
-// announce; unclear text gets a visible [?] announced as "unclear"; an empty gap or deletion
+// announce; unclear text gets a visible [?] announced as "unclear" (or, with the modifier
+// .uvalib-edition--unclear-underline on the edition or an ancestor such as an EPUB's body, a
+// muted dotted underline and hidden "(unclear)"); an empty gap or deletion
 // shows a visible bracket. Regularised and corrected readings (`title` on .orig, .reg, .sic,
 // abbr) get a dotted underline; hover alone cannot reach a title, so a CSS-only toggle
 // (.uvalib-edition__readings) and print show them inline. Line numbers are visual only
@@ -71,6 +75,63 @@ const SR_ONLY = unsafeCSS(`position: absolute;
     clip-path: inset(50%);
     white-space: nowrap;
     text-decoration: none;`);
+
+/**
+ * Verse lines' hanging indent (em of the line), by class: one table for the lines and for the
+ * notes inside them, which cancel it (issue #43), so the two can't drift. A note inside a line
+ * (a TEI note place="right" or "margin" in an l) resets text-indent and takes the line's
+ * padding back as a negative margin in its own em (smaller text: the line's em / NOTE_SIZE),
+ * and in a stanza with line numbers the number room too, so its box is flush with the stanza
+ * and the same width in every line. Plain numbers, not calc() or var(): edition-epub.css
+ * carries them as they are. Every in-flow note's number floats beside its text (not flex:
+ * text loose in a note stays one paragraph); where flow-root is unknown, the text wraps under
+ * the number.
+ */
+const LINE_INDENTS: [string, number][] = [
+  ['', 2],
+  ['.rend-indent', 4],
+  ['.rend-indent2', 6],
+  ['.rend-indent3', 8],
+  ['.rend-indent4', 10],
+];
+/** An in-flow note's font size (em of its parent). */
+const NOTE_SIZE = 0.9;
+/** Room for line numbers at the end of each line of a numbered stanza. */
+const LINE_NUMBER_ROOM = 2.5;
+/** A length in the line's em as the same length in the note's em (no calc(): EPUB). */
+const inNoteEm = (em: number) => `${+(em / NOTE_SIZE).toFixed(4)}em`;
+const lineIndents = unsafeCSS(
+  LINE_INDENTS.slice(1)
+    .map(
+      ([c, em]) =>
+        `:where(.uvalib-edition) :where(.l${c}) {\n    padding-inline-start: ${em}em;\n  }`,
+    )
+    .join('\n  '),
+);
+const noteInLineIndents = unsafeCSS(
+  LINE_INDENTS.map(
+    ([c, em]) =>
+      `:where(.uvalib-edition) :where(.l${c}) > :where(aside.note:not(.note-foot, .note-end)) {\n    margin-inline-start: -${inNoteEm(em)};\n  }`,
+  ).join('\n  '),
+);
+
+/**
+ * What is set in italics (the browser's and this sheet's), turned upright inside an epigraph
+ * (issue #44): quotations are upright, set apart by the rule and the indent alone, since a
+ * quoted document can run for pages and its italics (titles, emphasis) must show; an epigraph,
+ * short front matter, keeps the theme's italic; in its source (.bibl) italics are italic again.
+ */
+const ITALIC = unsafeCSS('i, em, cite, dfn, var, .rend-italic, .rend-i, .rend-it, .stage, .gap');
+
+/**
+ * Turn on the dotted underline for unclear text (issue #45): the class on the edition or an
+ * ancestor (`<body>` in an EPUB). The [?] gives way to a muted dotted underline and the words
+ * "(unclear)" in visually hidden generated text, as .add and .del do it (a reading system that
+ * cannot clip shows them in the text); an empty .unclear (nothing to underline) keeps its [?].
+ */
+const UNCLEAR_UNDERLINE = unsafeCSS(
+  ':where(.uvalib-edition--unclear-underline .uvalib-edition, .uvalib-edition.uvalib-edition--unclear-underline)',
+);
 
 const TEXT = unsafeCSS('var(--uva-color-text, var(--uva-grey-darkest, #2b2b2b))');
 const MUTED = unsafeCSS('var(--uva-color-text-muted, #4b5563)');
@@ -237,23 +298,12 @@ export const edition = css`
   ${E} :where(.l) {
     display: block;
     position: relative;
-    padding-inline-start: 2em;
-    text-indent: -2em;
+    padding-inline-start: ${unsafeCSS(LINE_INDENTS[0]![1])}em;
+    text-indent: -${unsafeCSS(LINE_INDENTS[0]![1])}em;
   }
-  ${E} :where(.l.rend-indent) {
-    padding-inline-start: 4em;
-  }
-  ${E} :where(.l.rend-indent2) {
-    padding-inline-start: 6em;
-  }
-  ${E} :where(.l.rend-indent3) {
-    padding-inline-start: 8em;
-  }
-  ${E} :where(.l.rend-indent4) {
-    padding-inline-start: 10em;
-  }
+  ${lineIndents}
   ${E} :where(.lg:has(.l[data-n])) :where(.l) {
-    padding-inline-end: 2.5rem;
+    padding-inline-end: ${unsafeCSS(LINE_NUMBER_ROOM)}rem;
   }
   ${E} :where(.l[data-n])::after {
     content: attr(data-n);
@@ -321,6 +371,9 @@ export const edition = css`
     margin: 0.5rem 1.5rem 1.5rem;
     padding: 0 0.5rem;
     border-inline-start: 1px solid var(--uva-brand-orange, #e57200);
+  }
+  /* Quotations upright (italics inside them show); epigraphs italic. */
+  ${E} :where(.epigraph) {
     font-style: italic;
   }
   ${E} :where(.epigraph, .cit, .quote, div.q) :where(blockquote) {
@@ -547,6 +600,16 @@ export const edition = css`
     vertical-align: super;
     line-height: 0;
   }
+  /* Opt-in: a dotted underline and hidden "(unclear)"; an empty one keeps [?]. */
+  ${UNCLEAR_UNDERLINE} :where(.unclear:not(:empty)) {
+    text-decoration: underline dotted ${MUTED};
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  ${UNCLEAR_UNDERLINE} :where(.unclear:not(:empty))::after {
+    content: ' (unclear)';
+    ${SR_ONLY}
+  }
   ${E} :where(.gap) {
     color: ${MUTED};
     font-style: italic;
@@ -555,6 +618,14 @@ export const edition = css`
     content: '[\\2026]';
     content: '[\\2026]' / 'gap in the text';
     font-style: normal;
+  }
+
+  /* Italics in an epigraph upright (after .stage, .gap); in its source, italic. */
+  ${E} :where(.epigraph) :where(${ITALIC}) {
+    font-style: normal;
+  }
+  ${E} :where(.epigraph) :where(.bibl) :where(${ITALIC}) {
+    font-style: italic;
   }
 
   /* Notes: superscript references, footnotes after a rule, notes in the flow as boxes. */
@@ -604,7 +675,25 @@ export const edition = css`
     padding: 0.75em 1em;
     border-inline-start: 3px solid ${RULE};
     background: var(--uva-color-table-stripe, var(--uva-grey-200, #f1f1f1));
-    font-size: 0.9em;
+    font-size: ${unsafeCSS(NOTE_SIZE)}em;
+  }
+  /* The number beside the text (float: loose text stays one paragraph). */
+  ${E} :where(aside.note-inline, aside.note:not(.note-foot, .note-end)) > :where(.note-n) {
+    float: inline-start;
+    margin-inline-end: 0.6em;
+  }
+  ${E} :where(aside.note-inline, aside.note:not(.note-foot, .note-end)) > :where(.note-n + .note-body) {
+    display: flow-root;
+  }
+  /* A note in a verse line: flush with the stanza, the line's hanging indent undone. */
+  ${E} :where(.l) > :where(aside.note:not(.note-foot, .note-end)) {
+    margin-block-start: 0.25em;
+    margin-block-end: 0.75em;
+    text-indent: 0;
+  }
+  ${noteInLineIndents}
+  ${E} :where(.lg:has(.l[data-n])) :where(.l) > :where(aside.note:not(.note-foot, .note-end)) {
+    margin-inline-end: -${unsafeCSS(LINE_NUMBER_ROOM)}rem;
   }
   ${E} :where(span.note-inline) {
     color: ${MUTED};

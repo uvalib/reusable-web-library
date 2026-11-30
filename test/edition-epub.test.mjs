@@ -52,7 +52,7 @@ const UNSUPPORTED = [
   ['forced colours', /forced-colors/],
   ['prefers-color-scheme', /prefers-color-scheme/],
   [':hover, :focus-visible, :target (nothing to point at)', /:(hover|focus-visible|target)\b/],
-  ['the toggles', /uvalib-edition(__|--)/],
+  ['the toggles', /uvalib-edition(__|--(?!unclear-underline\b))/],
 ];
 
 for (const [name, css] of [
@@ -132,6 +132,48 @@ test('the colours are fixed light values; muted text at least 7:1 on white', () 
   for (const c of new Set(text)) assert.ok(1.05 / (lum(c) + 0.05) >= 7, `${c} on white`);
   // The body text colour is the reader's: no colour on body.
   assert.doesNotMatch(epub, /^body, \.uvalib-edition \{[^}]*\bcolor:/m);
+});
+
+test('notes in verse lines, quotations and the unclear modifier reach both files (issues #43-#45)', () => {
+  // The line's indent cancelled in the note's em, one rule per indent, no calc() or var().
+  for (const [c, em] of [
+    ['', '2.2222'],
+    ['.rend-indent', '4.4444'],
+    ['.rend-indent2', '6.6667'],
+    ['.rend-indent3', '8.8889'],
+    ['.rend-indent4', '11.1111'],
+  ])
+    assert.match(
+      epub,
+      new RegExp(
+        `^\\.l${c.replace('.', '\\.')} > aside\\.note:not\\(\\.note-foot\\):not\\(\\.note-end\\) \\{\\n  margin-left: -${em}em;`,
+        'm',
+      ),
+    );
+  assert.match(
+    epub,
+    /^\.l\[data-n\] > aside\.note:not\(\.note-foot\):not\(\.note-end\) \{\n {2}margin-right: -2\.5rem;/m,
+  );
+  // Quotations upright: italic only on the epigraph (and .stage, .argument, .dedication, .gap).
+  assert.doesNotMatch(epub, /^blockquote, [^{]*\{[^}]*font-style: italic/m);
+  assert.match(epub, /^\.epigraph \{\n {2}font-style: italic;/m);
+  assert.match(
+    epub,
+    /^\.epigraph i, \.epigraph em, \.epigraph cite, [^{]*\{\n {2}font-style: normal;/m,
+  );
+  // The modifier as an ancestor class (body in a download), the toggles' rules still dropped.
+  assert.match(
+    epub,
+    /^\.uvalib-edition--unclear-underline \.unclear:not\(:empty\) \{\n {2}text-decoration: underline dotted #4b5563;/m,
+  );
+  assert.match(
+    epub,
+    /^\.uvalib-edition--unclear-underline \.unclear:not\(:empty\):after \{\n {2}content: ' \(unclear\)';\n {2}position: absolute;/m,
+  );
+  assert.doesNotMatch(
+    epub,
+    /unclear-underline \.uvalib-edition|\.uvalib-edition\.uvalib-edition--/,
+  );
 });
 
 test('a rule the rewrite cannot express fails the build instead of going missing', () => {

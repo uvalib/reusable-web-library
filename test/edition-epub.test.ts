@@ -11,6 +11,14 @@ import { expect } from '@open-wc/testing';
 import { emulateMedia } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { EDITION_SAMPLE } from '../site/src/presets.js';
+import {
+  QUOTATIONS,
+  UNCLEAR,
+  VERSE_NOTES,
+  checkQuotations,
+  checkUnclear,
+  checkVerseNotes,
+} from './helpers/edition-cases.js';
 
 const CDN = `${location.origin}/dist-cdn/`;
 
@@ -47,6 +55,7 @@ const ETC_CASES = `<section class="div" id="etc">
   <p class="p">one <span class="lb"></span>two <br class="lb">three <del class="del">gone</del></p>
   <div class="textbreak"></div>
   <span class="pb" data-n="3"><span class="pb-n">p. 3</span></span>
+  ${VERSE_NOTES}${QUOTATIONS}${UNCLEAR}
 </section>`;
 
 /** The sample's text without its .uvalib-edition wrapper, as an EPUB content document has it. */
@@ -55,12 +64,12 @@ const INNER = EDITION_SAMPLE.replace(/^<div class="uvalib-edition" lang="en">/, 
   '',
 );
 
-async function frame(head: string, body: string): Promise<Document> {
+async function frame(head: string, body: string, bodyClass = ''): Promise<Document> {
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'width: 1000px; height: 900px; border: 0';
   iframe.srcdoc = `<!doctype html><html lang="en"><head><title>Edition</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />${head}</head>
-    <body>${body}</body></html>`;
+    <body class="${bodyClass}">${body}</body></html>`;
   document.body.append(iframe);
   await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
   iframe.contentDocument!.addEventListener('click', (e) => e.preventDefault()); // never navigate
@@ -79,13 +88,16 @@ const web = () =>
  * reader's text size stands in for the web edition's 1.125rem (18px); the sheets come after
  * it, so print's 11pt wins.
  */
-const epub = (print = false) =>
+const epub = (print = false, body = `${INNER}${ETC_CASES}`, bodyClass = '') =>
   frame(
     `<style>body { margin: 0; font-size: 18px }</style>${link('edition-epub.css')}${
       print ? link('edition-print.css') : ''
     }`,
-    `${INNER}${ETC_CASES}`,
+    body,
+    bodyClass,
   );
+/** The cases for issues #43 to #45, as a download has them. */
+const CASES = `${VERSE_NOTES}${QUOTATIONS}${UNCLEAR}`;
 
 const PROPS = [
   'display',
@@ -136,13 +148,15 @@ const BLACK = 'rgb(0, 0, 0)';
  * - readings (title on .orig, .reg, .sic, .corr): no dotted underline in a download;
  * - room for line numbers only on numbered lines (no :has());
  * - the inline note box without its grey fill;
- * - the space after a note's number as its margin, not the flex gap.
+ * - the space after a note's number as its margin, not the flex gap;
+ * - a note in an unnumbered line of a numbered stanza: no line-number room to cancel.
  */
 const EXPECTED = [
   /^(span\.orig|span\.sic|span\.reg) text-decoration-(line|style)$/,
-  /^div\.l(\.rend-indent)? padding-right$/,
-  /^aside\.note\.note-(inline|head) background-color$/,
+  /^div\.l(\.rend-indent\d?)? padding-right$/,
+  /^aside\.note\.note-(inline|head|right) background-color$/,
   /^a\.note-n margin-right$/,
+  /^aside\.note\.note-right margin-right$/,
 ];
 
 const name = (el: Element) => `${el.localName}${[...el.classList].map((c) => `.${c}`).join('')}`;
@@ -280,6 +294,48 @@ describe('edition-epub.css', function () {
       'auto',
     ]);
   });
+
+  // Issue #43: notes inside verse lines, every indent, with and without line numbers.
+  for (const print of [false, true])
+    it(`a note inside a verse line is flush with the stanza, its text inside the box (${print ? 'PDF' : 'EPUB'})`, async () => {
+      if (print) await emulateMedia({ media: 'print' });
+      const b = await epub(print, CASES);
+      checkVerseNotes(b);
+      // No calc() or var(): the line's indent in the note's em, from one table.
+      expect(
+        b.defaultView!.getComputedStyle(b.querySelector('#vn-plain aside.note')!).marginLeft,
+      ).to.not.equal('0px');
+    });
+
+  // Issue #44: quotations upright, epigraphs italic with their italics upright.
+  for (const print of [false, true])
+    it(`quotations are upright and keep their italics; epigraphs italic (${print ? 'PDF' : 'EPUB'})`, async () => {
+      if (print) await emulateMedia({ media: 'print' });
+      checkQuotations(await epub(print, CASES));
+    });
+
+  // Issue #45: the modifier on <body> (no wrapper in a download); fixed grey, 3:1 and more.
+  for (const print of [false, true])
+    it(`unclear: [?] by default; uvalib-edition--unclear-underline on body underlines (${print ? 'PDF' : 'EPUB'})`, async () => {
+      if (print) await emulateMedia({ media: 'print' });
+      checkUnclear(await epub(print, CASES), false, false);
+      const line = checkUnclear(
+        await epub(print, CASES, 'uvalib-edition--unclear-underline'),
+        true,
+        false,
+      );
+      expect(line).to.equal('rgb(75, 85, 99)');
+      expect(contrast(line, 'rgb(255, 255, 255)')).to.be.at.least(3);
+      // On an element round the text (a .uvalib-edition kept in the download) as well.
+      checkUnclear(
+        await epub(
+          print,
+          `<div class="uvalib-edition uvalib-edition--unclear-underline">${CASES}</div>`,
+        ),
+        true,
+        false,
+      );
+    });
 
   it('muted text and links reach 7:1 on white, and axe passes', async () => {
     const b = await epub();

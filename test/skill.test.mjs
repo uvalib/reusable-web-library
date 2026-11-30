@@ -16,6 +16,14 @@ test('SKILL.md frontmatter has the right name and a description of at most 1024 
   const text = readFileSync(join(skillDir, 'SKILL.md'), 'utf8');
   const m = text.match(/^---\n([\s\S]*?)\n---\n/);
   assert.ok(m, 'frontmatter missing');
+  // Every frontmatter line is one `key: value` pair, each key once: a stray line (a merge
+  // conflict's base, as 1.12.0 shipped) makes agents' YAML parsers drop the whole frontmatter.
+  const keys = m[1].split('\n').map((line) => {
+    const k = line.match(/^([a-z][a-z-]*):\s/)?.[1];
+    assert.ok(k, `frontmatter line is not a key: value pair: ${line.slice(0, 60)}`);
+    return k;
+  });
+  assert.deepEqual(keys, ['name', 'description']);
   const name = m[1].match(/^name:\s*(.+)$/m)?.[1].trim();
   const description = m[1].match(/^description:\s*(.+)$/m)?.[1].trim();
   assert.equal(name, 'uvalib-web-components');
@@ -408,4 +416,21 @@ test('install-skill --check reports each copy and repeats the options in the upd
     rmSync(project, { recursive: true, force: true });
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('no shipped or documented text file holds a merge-conflict marker', () => {
+  const files = spawnSync(
+    'git',
+    ['ls-files', 'skills', 'docs', 'src', 'bin', 'scripts', 'site/src', '*.md'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+    },
+  )
+    .stdout.split('\n')
+    .filter((f) => /\.(md|ts|mjs|js|css|json|html)$/.test(f));
+  assert.ok(files.length > 20);
+  const marker = /^(<{7}|\|{7}|>{7})( |$)/m;
+  const found = files.filter((f) => marker.test(readFileSync(join(root, f), 'utf8')));
+  assert.deepEqual(found, []);
 });

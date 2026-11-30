@@ -5,6 +5,14 @@ import { expect, fixture } from '@open-wc/testing';
 import { emulateMedia } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { EDITION_SAMPLE, EDITION_TOGGLES } from '../site/src/presets.js';
+import {
+  QUOTATIONS,
+  UNCLEAR,
+  VERSE_NOTES,
+  checkQuotations,
+  checkUnclear,
+  checkVerseNotes,
+} from './helpers/edition-cases.js';
 import '../src/components/uvalib-lightbox/uvalib-lightbox.js';
 import type { UvalibLightbox } from '../src/components/uvalib-lightbox/UvalibLightbox.js';
 
@@ -268,6 +276,68 @@ describe('edition.css', function () {
     expect(cs('.orig[title]', '::after').content).to.equal('" [Regularized: weather]"');
     expect(parseFloat(cs('.footnotes').fontSize)).to.be.at.least(12);
     expect(cs('.uvalib-edition').maxWidth).to.equal('none');
+  });
+
+  const cases = (cls = '', bodyClass = '') =>
+    `<main class="${bodyClass}"><h1>T</h1><div class="uvalib-edition ${cls}">${VERSE_NOTES}${QUOTATIONS}${UNCLEAR}</div></main>`;
+
+  // Issue #43: a note inside a verse line, at every indent, with and without line numbers.
+  for (const media of ['screen', 'print'] as const)
+    it(`a note inside a verse line is flush with the stanza, its text inside the box (${media})`, async () => {
+      await emulateMedia({ media });
+      await open({}, cases());
+      checkVerseNotes(doc);
+      if (media === 'print') expect(cs('#vn-plain aside.note').borderTopStyle).to.equal('solid');
+    });
+
+  it('a note inside a verse line reflows at 320px', async () => {
+    await open({ width: 320 }, cases());
+    expect(doc.documentElement.scrollWidth).to.be.at.most(win.innerWidth);
+    checkVerseNotes(doc);
+  });
+
+  // Issue #44: quotations upright, epigraphs italic with their italics upright.
+  for (const media of ['screen', 'print'] as const)
+    it(`quotations are upright and keep their italics; epigraphs italic (${media})`, async () => {
+      await emulateMedia({ media });
+      await open({}, cases());
+      checkQuotations(doc);
+    });
+
+  // Issue #45: the unclear-underline modifier, on the edition or an ancestor.
+  it('unclear: [?] by default; the modifier on the edition or an ancestor underlines', async () => {
+    await open({}, cases());
+    checkUnclear(doc, false, true);
+    for (const [cls, body] of [
+      ['uvalib-edition--unclear-underline', ''],
+      ['', 'uvalib-edition--unclear-underline'],
+    ]) {
+      iframe.remove();
+      await open({}, cases(cls, body));
+      checkUnclear(doc, true, true);
+    }
+  });
+
+  for (const dark of [false, true])
+    it(`unclear underline: at least 3:1 on the background, axe passes (${dark ? 'dark' : 'light'})`, async () => {
+      if (dark) await emulateMedia({ colorScheme: 'dark' });
+      await open({ dark }, cases('uvalib-edition--unclear-underline'));
+      const bg = win.getComputedStyle(doc.body).backgroundColor;
+      const back = bg === 'rgba(0, 0, 0, 0)' ? 'rgb(255, 255, 255)' : bg;
+      const line = checkUnclear(doc, true, true);
+      expect(contrast(line, back), `${line} on ${back}`).to.be.at.least(3);
+      await expectNoAxeViolations(doc.documentElement);
+    });
+
+  it('unclear underline: kept in forced colours and in print', async () => {
+    await emulateMedia({ forcedColors: 'active' });
+    await open({}, cases('uvalib-edition--unclear-underline'));
+    const line = checkUnclear(doc, true, true);
+    expect(line).to.not.equal('rgba(0, 0, 0, 0)');
+    iframe.remove();
+    await emulateMedia({ forcedColors: 'none', media: 'print' });
+    await open({}, cases('uvalib-edition--unclear-underline'));
+    checkUnclear(doc, true, true);
   });
 
   it('hidden hides edition content and the toggles', async () => {
