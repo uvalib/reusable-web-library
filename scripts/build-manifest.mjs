@@ -44,12 +44,20 @@ const TAGS = [
   'uvalib-dialog',
   'uvalib-citation',
   'uvalib-list-filter',
+  'uvalib-audio',
 ];
 
 const manifest = {
   version: pkg.version,
   elements: Object.fromEntries(TAGS.map((t) => [t, `${t}.js`])),
-  styles: ['tokens.css', 'base.css', 'pagefind.css', 'edition.css'],
+  styles: [
+    'tokens.css',
+    'base.css',
+    'pagefind.css',
+    'edition.css',
+    'edition-epub.css',
+    'edition-print.css',
+  ],
   // Plain modules for a page's own scripts (no element): the analytics helpers.
   modules: ['analytics.js'],
 };

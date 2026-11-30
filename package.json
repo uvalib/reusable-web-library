@@ -191,10 +191,16 @@
       "types": "./dist/components/uvalib-list-filter/uvalib-list-filter.d.ts",
       "default": "./dist/components/uvalib-list-filter/uvalib-list-filter.js"
     },
+    "./uvalib-audio.js": {
+      "types": "./dist/components/uvalib-audio/uvalib-audio.d.ts",
+      "default": "./dist/components/uvalib-audio/uvalib-audio.js"
+    },
     "./tokens.css": "./dist/tokens.css",
     "./base.css": "./dist/base.css",
     "./pagefind.css": "./dist/pagefind.css",
     "./edition.css": "./dist/edition.css",
+    "./edition-epub.css": "./dist/edition-epub.css",
+    "./edition-print.css": "./dist/edition-print.css",
     "./custom-elements.json": "./dist/custom-elements.json",
     "./manifest.json": "./dist-cdn/manifest.json",
     "./package.json": "./package.json",

@@ -1027,3 +1027,71 @@ describe('base.css before <uvalib-pager> is defined', function () {
     }
   });
 });
+
+/**
+ * base.css before <uvalib-audio> is defined: the list of links laid out as the upgraded rows
+ * (44px plus padding, a second line for an item with more links or a download, the title
+ * where it sits after the Play button) and the player's height held above it (one, two or
+ * three rows of controls by the element's own width, and the download line), so neither the
+ * list nor what follows moves when it upgrades. (On a phone, a title or download label too long
+ * for one line can still move it a line: the upgraded row keeps room for the Play button and
+ * the duration.)
+ */
+describe('base.css before <uvalib-audio> is defined', function () {
+  this.timeout(15000);
+  const list = `<ol>
+    <li><a href="ch0.mp3" data-duration="0:59">Front matter</a></li>
+    <li><a href="ch1.mp3" data-duration="12:31">1. Rabbit-Hole</a> <a href="text.html#ch1">Read the text</a></li>
+    <li data-download data-size="12000000"><a href="ch2.mp3" data-duration="10:02">2. Pool of Tears</a></li>
+  </ol>`;
+  for (const width of [900, 560, 320]) {
+    it(`holds the player and the rows at ${width}px, so nothing moves on upgrade`, async () => {
+      const iframe = document.createElement('iframe');
+      iframe.style.cssText = `width: ${width}px; height: 900px; border: 0`;
+      iframe.srcdoc = `<!doctype html><html lang="en"><head>
+        <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+        <style>body { margin: 0 16px }</style></head><body>
+        <uvalib-audio id="shadow" no-resume>${list}</uvalib-audio>
+        <uvalib-audio id="light" no-resume no-shadow-dom download-href="book.m4b" download-label="Download the book" download-size="161234567">${list}</uvalib-audio>
+        <p id="after">After</p></body></html>`;
+      document.body.append(iframe);
+      await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+      try {
+        const doc = iframe.contentDocument!;
+        const tops = () =>
+          ['shadow', 'light', 'after'].map((id) =>
+            Math.round(doc.getElementById(id)!.getBoundingClientRect().top),
+          );
+        const before = tops();
+        // Without the script it is a list of links to the files.
+        expect(doc.querySelectorAll('#shadow a[href$=".mp3"]').length).to.equal(3);
+        const s = doc.createElement('script');
+        s.type = 'module';
+        s.src = `${location.origin}/dist-cdn/uvalib-audio.js`;
+        doc.head.append(s);
+        await new Promise((r) => s.addEventListener('load', r, { once: true }));
+        type Lit = HTMLElement & { updateComplete: Promise<unknown> };
+        for (const id of ['shadow', 'light']) await (doc.getElementById(id) as Lit).updateComplete;
+        await new Promise((r) => setTimeout(r, 50));
+        expect(tops()).to.deep.equal(before);
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
+
+  it('keeps a hidden one hidden', async () => {
+    const iframe = document.createElement('iframe');
+    iframe.srcdoc = `<!doctype html><html lang="en"><head>
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+      </head><body><uvalib-audio id="h" hidden><ol><li><a href="a.mp3">A</a></li></ol></uvalib-audio></body></html>`;
+    document.body.append(iframe);
+    await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    try {
+      const el = iframe.contentDocument!.getElementById('h')!;
+      expect(iframe.contentWindow!.getComputedStyle(el).display).to.equal('none');
+    } finally {
+      iframe.remove();
+    }
+  });
+});

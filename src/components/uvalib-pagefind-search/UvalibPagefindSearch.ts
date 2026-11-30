@@ -27,6 +27,13 @@ const MAX_SKELETON_ROWS = 25;
 /** Filters as Pagefind takes them: each name with its values. */
 type Filters = Record<string, string[]>;
 
+/** URL values that leave a `filter-flags` filter unset (any other value, or none, sets it). */
+const FLAG_OFF = new Set(['0', 'false', 'no', 'off']);
+
+/** A `filter-flags` filter is set by its parameter with any value but one of `FLAG_OFF`. */
+export const flagSet = (values: string[]): boolean =>
+  values.some((v) => !FLAG_OFF.has(v.trim().toLowerCase()));
+
 /** Each script URL is loaded once, however many elements ask for it. */
 const scripts = new Map<string, Promise<PagefindUIConstructor>>();
 function loadPagefindUI(src: string): Promise<PagefindUIConstructor> {
@@ -143,8 +150,8 @@ export function countFromMessage(
  * moved to the first new result after "Load more results"; the loading placeholders' dots
  * hidden from screen readers; `?q=` read at start (and on Back and Forward) and the settled
  * query written back with `history.replaceState`, so a search can be shared; with
- * `filter-params`, the named Pagefind filters read from and written to the URL the same way;
- * and reports to `<site-analytics>`. While a search from the URL loads, it can hold the page
+ * `filter-params`, the named Pagefind filters read from and written to the URL the same way
+ * (and with `filter-flags`, one-value filters linked as `?audiobook=1`); and reports to `<site-analytics>`. While a search from the URL loads, it can hold the page
  * still (issue #37): with `searching` set in the page's HTML when the URL has a query, the
  * element holds a screen's height from first paint, and placeholder results (aria-hidden) stand
  * in for Pagefind's until they, or "no results", are drawn; the element then still reaches the
@@ -169,6 +176,7 @@ export function countFromMessage(
  * @attr {boolean} searching - Set it in the page's HTML when the URL has a query (server-side, or with a one-line inline script after the element): from first paint, before any script loads, it holds a screen's height for the results, and placeholder results show until they are drawn. The element removes it then (and at start without a query), and sets it itself on Back and Forward to a new query.
  * @attr {boolean} no-skeleton - Never hold space or show placeholder results (`searching` is ignored).
  * @attr {string} filter-params - Space-separated Pagefind filter names read from and written to URL parameters of the same name (`collection author`: `?collection=A&collection=B`). URL filters are applied with the query as one search, their filter groups open; values not in the index are ignored. Empty (the default) turns it off.
+ * @attr {string} filter-flags - Space-separated names of one-value Pagefind filters ("has an audiobook": its one value is `Available`), read from and written to the URL as on/off flags (issue #40). The parameter with any value, or none (`?audiobook`, `?audiobook=1`, `?audiobook=yes`), checks the filter's one value, whatever its spelling in the index; `0`, `false`, `no` and `off` leave it unchecked. Checking it writes `?audiobook=1`; unchecking removes it. Otherwise as `filter-params` (one search with the query, Back and Forward); a name need not be repeated there, and a name in both is a flag. If the index has more or fewer than one value for it, a console warning says so once and the filter is read as `filter-params` (exact values).
  * @fires search-results - Results settled: `detail` is `{ query, count }`; `{ query: '', count: 0 }` when the field is emptied after a search. Does not bubble.
  * @fires uvalib-analytics-search - For `<site-analytics>`: the settled query, category `Pagefind` and its result count, once per query and filter set. Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-pagefind-search', 'filter-change', '<filter>: <value>', 1 | 0]` (checked or unchecked), and `['uvalib-pagefind-search', 'error', 'load']` if Pagefind cannot be loaded. Bubbles and is composed.
@@ -229,21 +237,55 @@ export class UvalibPagefindSearch extends HTMLElement {
     return this.getAttribute('query-param') ?? 'q';
   }
 
-  /** The filter names in `filter-params`. */
+  /** Space-separated names in an attribute. */
+  private names(attr: string): string[] {
+    return (this.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean);
+  }
+
+  /** The filter names read from and written to the URL: `filter-params` and `filter-flags`. */
   private get filterParams(): string[] {
-    return (this.getAttribute('filter-params') ?? '').split(/\s+/).filter(Boolean);
+    return [...new Set([...this.names('filter-params'), ...this.names('filter-flags')])];
+  }
+
+  /** The names in `filter-flags`. */
+  private get flags(): string[] {
+    return this.names('filter-flags');
+  }
+
+  /** Flag filters already warned about (a flag the index does not give exactly one value). */
+  private readonly warned = new Set<string>();
+
+  /**
+   * A flag filter's one value in the index; undefined (warned once) when it has none or
+   * several, and the filter is then read as `filter-params`.
+   */
+  private flagValue(name: string): string | undefined {
+    const values = [...new Set(this.boxes.filter((b) => b.name === name).map((b) => b.value))];
+    if (values.length === 1) return values[0];
+    if (!this.warned.has(name)) {
+      this.warned.add(name);
+      console.warn(
+        `${TAG}: filter-flags "${name}" has ${values.length} values in the index, not one; reading it as filter-params (exact values)`,
+      );
+    }
+    return undefined;
   }
 
   private get boxes(): HTMLInputElement[] {
     return [...this.container.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox')];
   }
 
-  /** The `filter-params` filters in the page URL that have values (repeated params: several). */
+  /**
+   * The `filter-params` filters in the page URL that have values (repeated params: several),
+   * and the `filter-flags` filters it sets (their raw values, '' for a bare `?audiobook`).
+   */
   private urlFilters(): Filters {
     const params = new URLSearchParams(location.search);
+    const flags = this.flags;
     const out: Filters = {};
     for (const name of this.filterParams) {
-      const values = params.getAll(name).filter(Boolean);
+      const all = params.getAll(name);
+      const values = flags.includes(name) ? (flagSet(all) ? all : []) : all.filter(Boolean);
       if (values.length) out[name] = values;
     }
     return out;
@@ -398,8 +440,15 @@ export class UvalibPagefindSearch extends HTMLElement {
     const boxes = this.boxes;
     const out: Filters = {};
     for (const [name, values] of Object.entries(filters)) {
+      // A flag (set, or it would not be here) checks its one value, however it is spelled.
+      const one = this.flags.includes(name) ? this.flagValue(name) : undefined;
+      if (one !== undefined) {
+        out[name] = [one];
+        continue;
+      }
       const have = boxes.filter((b) => b.name === name).map((b) => b.value);
       const found = values
+        .filter(Boolean)
         .map(
           (v) => have.find((h) => h === v) ?? have.find((h) => h.toLowerCase() === v.toLowerCase()),
         )
@@ -658,17 +707,28 @@ export class UvalibPagefindSearch extends HTMLElement {
     this.replaceUrl(url);
   }
 
-  /** Write the `filter-params` filters to the URL, keeping every other parameter. */
+  /**
+   * Write the `filter-params` filters to the URL, keeping every other parameter; a flag filter
+   * whose one value is checked is written `=1`.
+   */
   private writeFilters(filters: Filters): void {
     const url = new URL(location.href);
     const p = url.searchParams;
-    const names = this.filterParams.filter(
-      (n) => JSON.stringify(p.getAll(n)) !== JSON.stringify(filters[n] ?? []),
+    const flags = this.flags;
+    const want = (n: string): string[] => {
+      const values = filters[n] ?? [];
+      if (!flags.includes(n) || (!values.length && !p.has(n))) return values;
+      const one = this.flagValue(n);
+      return one === undefined ? values : values.includes(one) ? ['1'] : [];
+    };
+    const wanted = new Map(this.filterParams.map((n) => [n, want(n)]));
+    const names = [...wanted.keys()].filter(
+      (n) => JSON.stringify(p.getAll(n)) !== JSON.stringify(wanted.get(n)),
     );
     if (!names.length) return;
     for (const name of names) {
       p.delete(name);
-      for (const v of filters[name] ?? []) p.append(name, v);
+      for (const v of wanted.get(name)!) p.append(name, v);
     }
     this.replaceUrl(url);
   }

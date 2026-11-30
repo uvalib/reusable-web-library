@@ -45,6 +45,7 @@ const TAGS = [
   'uvalib-dialog',
   'uvalib-citation',
   'uvalib-list-filter',
+  'uvalib-audio',
 ];
 
 const walk = (dir) =>
@@ -88,6 +89,8 @@ test('npm pack lists the css and the manifest', () => {
   assert.ok(paths.includes('dist/base.css'));
   assert.ok(paths.includes('dist/pagefind.css'));
   assert.ok(paths.includes('dist/edition.css'));
+  assert.ok(paths.includes('dist/edition-epub.css'));
+  assert.ok(paths.includes('dist/edition-print.css'));
   assert.ok(paths.includes('dist/custom-elements.json'));
   assert.ok(paths.includes('dist-cdn/manifest.json'));
 });
