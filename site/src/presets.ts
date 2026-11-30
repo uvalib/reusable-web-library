@@ -1693,6 +1693,96 @@ ${CIRCULATION}
     },
   },
   {
+    id: 'audiobook',
+    group: 'Texts',
+    title: 'Audiobook by chapter (uvalib-audio)',
+    description:
+      'uvalib-audio over an audiobook page’s list of chapter files, as the Electronic Text Collections publish theirs: one player for the whole list, so starting a chapter stops the one playing. Press a chapter’s Play button (nothing plays on its own): the player above it has Back 15 s, Play/Pause, Forward 30 s, a position slider, the time and a speed select, and the chapter is marked “Now playing”. continuous plays the next chapter when one ends. Pause, reload the page and a Resume button offers to carry on where you stopped. Each chapter keeps its “Read the text” link; the whole recording downloads with its size. The chapters here are short tones made in the page (no media is downloaded); the last one is broken on purpose, to show the error text. With base.css the player’s space is held and the list shows as links before the script runs.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Alice’s Adventures in Wonderland: audiobook',
+          styles: true,
+          components: ['uvalib-audio'],
+          body: `    <site-page>
+      <h1>Alice’s Adventures in Wonderland</h1>
+      <p class="byline">Lewis Carroll · 0:36 · a machine-voiced reading</p>
+      <uvalib-audio
+        label="Alice’s Adventures in Wonderland"
+        continuous
+        download-label="Download the whole book"
+      >
+        <ol>
+          <li><a href="front.mp3" data-duration="0:06">Front matter</a></li>
+          <li>
+            <a href="ch1.mp3" data-duration="0:10">1. Down the Rabbit-Hole</a>
+            <a href="#text-1">Read the text</a>
+          </li>
+          <li>
+            <a href="ch2.mp3" data-duration="0:08">2. The Pool of Tears</a>
+            <a href="#text-2">Read the text</a>
+          </li>
+          <li data-download>
+            <a href="ch3.mp3" data-duration="0:12">3. A Caucus-Race and a Long Tale</a>
+            <a href="#text-3">Read the text</a>
+          </li>
+          <li><a href="ch4.mp3" data-duration="12:31">4. The Rabbit Sends in a Little Bill</a></li>
+        </ol>
+      </uvalib-audio>
+      <script>
+        // The demo's chapters: short, quiet tones made here as WAV files (Blob URLs), so the
+        // example downloads no media. A real page links to its MP3 or M4A files instead.
+        (function () {
+          function wav(seconds, freq) {
+            var rate = 8000, n = Math.round(seconds * rate), buf = new ArrayBuffer(44 + n);
+            var v = new DataView(buf);
+            function text(at, s) { for (var i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); }
+            text(0, 'RIFF'); v.setUint32(4, 36 + n, true); text(8, 'WAVE'); text(12, 'fmt ');
+            v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+            v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true);
+            v.setUint16(34, 8, true); text(36, 'data'); v.setUint32(40, n, true);
+            for (var i = 0; i < n; i++) {
+              var fade = Math.min(1, i / 800, (n - i) / 800);
+              v.setUint8(44 + i, 128 + Math.round(16 * fade * Math.sin((2 * Math.PI * freq * i) / rate)));
+            }
+            return new Blob([buf], { type: 'audio/wav' });
+          }
+          var el = document.querySelector('uvalib-audio');
+          var links = el.querySelectorAll('li > a[data-duration]');
+          var lengths = [6, 10, 8, 12];
+          var parts = [];
+          links.forEach(function (a, i) {
+            if (i >= lengths.length) return; // the last stays a missing file: its error shows
+            var blob = wav(lengths[i], 330 + i * 110);
+            parts.push(blob);
+            a.href = URL.createObjectURL(blob);
+          });
+          var whole = new Blob(parts, { type: 'audio/wav' });
+          el.setAttribute('download-href', URL.createObjectURL(whole));
+          el.setAttribute('download-size', String(whole.size));
+        })();
+      </script>
+      <h2>Cast</h2>
+      <table class="uvalib-table">
+        <thead><tr><th scope="col">Character</th><th scope="col">Lines</th></tr></thead>
+        <tbody>
+          <tr><td>Narrator</td><td>412</td></tr>
+          <tr><td>Alice</td><td>186</td></tr>
+          <tr><td>The White Rabbit</td><td>23</td></tr>
+        </tbody>
+      </table>
+    </site-page>`,
+        }),
+      },
+      'styles.css': {
+        content: `.byline {
+  color: var(--uva-color-text-muted, #4b5563);
+}
+`,
+      },
+    },
+  },
+  {
     id: 'photo-grid',
     group: 'Images',
     title: 'Photo grid',
