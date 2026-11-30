@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.12.1 — 2026-11-30
+
+### Features
+
+- uvalib-edition--unclear-underline, a dotted underline for unclear text (issue #45)
+
+### Fixes
+
+- notes inside verse lines flush with the stanza; quotations upright (issues #43, #44)
+
+### Other
+
+- Merge branch 'fix/edition-43-45': notes in verse lines (issue #43), upright quotations (issue #44), unclear-underline (issue #45); repair SKILL.md frontmatter from 1.12.0
+- one key per frontmatter line, and no merge-conflict markers in shipped text
+
 ## v1.12.0 — 2026-11-30
 
 ### Features
