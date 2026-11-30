@@ -13,7 +13,7 @@ Reusable web components for UVA Library sites, built with Lit and TypeScript:
 - **Images:** `<uvalib-lightbox>` (an image viewer over plain links), `<uvalib-photo-grid>` (justified rows of thumbnails) and `<uvalib-image-regions>` (numbered region outlines on an image, with their list).
 - **Maps:** `<uvalib-map>` (places on the page's own Leaflet map, sized by a count, with a linked list).
 - **Search:** `<uvalib-filter>`, `<uvalib-date-range>`, `<uvalib-date-histogram>`, `<uvalib-combobox>` (a text field that suggests values as you type), `<uvalib-list-filter>` (a field that filters a long list on the page as you type), `<uvalib-filter-drawer>` (the filters as a sidebar, or a modal panel on phones), `<uvalib-dialog>` (a modal dialog for search tips, Cite or a short form) and `<uvalib-pagefind-search>` (with `pagefind.css`, the library theme for Pagefind static-site search).
-- **Reading texts:** `edition.css` (reading styles for TEI texts converted to class-annotated HTML).
+- **Reading texts:** `edition.css` (reading styles for TEI texts converted to class-annotated HTML), and `edition-epub.css` / `edition-print.css` for the same texts as EPUB and PDF downloads.
 - **Library hours:** `<site-hours-section>`, `<library-weekly-hours>` and `<library-hours-setup>`.
 - **Library events:** `<events-section>`.
 - **Search results:** `<bento-box>` (library.virginia.edu/search), with its `<catalog-section>`, `<articles-section>`, `<libguides-section>` and `<website-section>`.
@@ -1266,6 +1266,33 @@ A sidebar beside the main content on wide screens, stacked on narrow ones: libra
 - **Original line breaks.** Prose reflows: `br.lb` is hidden. CSS cannot give a `<br>` a space (browsers ignore `content` on it), so **the converter must keep whitespace before each `<br class="lb">`** or the words on either side run together (ETC's text does: all 12,061 in a sample of 70 pages; a contents label built from a heading's text, which drops the `<br>`, needs the same care); or write `<span class="lb"></span>`, which edition.css spaces itself. A line ending inside a word (`ca<lb/>pite`) needs the converter to drop the break. Lineation is shown by a checked `.uvalib-edition__lines` (a `<label>` round a checkbox, drawn like the library's outline toggle and filled while checked, or the checkbox itself) inside the edition or anywhere in an element before it, or by the class `uvalib-edition--lines` (for a script toggle such as a `.uvalib-button[aria-pressed]`). Verse lines (`l`) always break.
 - **Page images:** `<uvalib-lightbox selector=".uvalib-edition a.pb-image">` opens each `a.pb-image` in the viewer (Previous and Next through the pages); without JavaScript the link opens the image. A page break that starts a section sits on its own line at the end.
 - **Dark mode** via the role tokens; **forced colors** keeps the page labels, the note box and the checked toggle visible; **print** shows the text full width in black, keeps the page-break labels, shows every reading, and hides the toggles. Wide tables in `table-wrap` scroll sideways; give the wrapper `tabindex="0"` and a name in the converter if it can scroll. See the [edition example](https://uvalib.github.io/reusable-web-library/#edition).
+
+### Downloads: EPUB and PDF (edition-epub.css, edition-print.css)
+
+For the same text offered as an EPUB 3 file or a PDF printed from the same HTML, `edition-epub.css` is `edition.css` rewritten at build time (from the same source, so the two can't drift) in CSS that reading systems handle: the same class names and look, with plain unscoped selectors (`.lg`, `.sp > :not(.speaker):not(.stage)`; no `:where()`, `:is()` or `:has()`), fixed light colours (muted text 7.5:1 on white) instead of the role tokens, physical properties instead of logical ones, `:before`/`:after`, and no `@layer`, `@supports`, `var()`, `min()`/`max()`/`clamp()`, `@media` or `@page`. An EPUB content document holds only the text, so no `.uvalib-edition` wrapper is needed (the wrapper's rule applies to `body`). `edition-print.css`, linked after it for a PDF, adds the page (`@page` margins 2cm 2.2cm 2.4cm and the page number at the foot, none on the first page) and `edition.css`'s print rules (black text at 11pt, readings shown inline, no breaks inside stanzas or notes).
+
+```xml
+<!-- In each EPUB content document (copy the file into the EPUB and list it in the manifest) -->
+<link rel="stylesheet" type="text/css" href="edition-epub.css" />
+```
+
+```html
+<!-- The HTML a PDF is printed from (for example by headless Chromium) -->
+<link
+  rel="stylesheet"
+  href="https://unpkg.internal.lib.virginia.edu/web-components/v1/edition-epub.css"
+/>
+<link
+  rel="stylesheet"
+  href="https://unpkg.internal.lib.virginia.edu/web-components/v1/edition-print.css"
+/>
+```
+
+- **The reader's choices win:** no font family (the reading system's or the reader's own; a PDF printed with no font of its own gets the browser's default, which the site may set: the UX team's no-serif rule is for the web), no font size, no body text colour (a reading system's night mode sets it) and no measure. Headings stay in the library's blue and muted text in its grey.
+- **Nothing interactive:** no line-break or readings toggles (prose reflows; verse lines break), no hover, focus or target rules, and readings (`title` on `orig`, `reg`, `sic`, `corr`) keep no dotted underline in the EPUB, where nothing shows a title; the PDF shows them inline.
+- **Differences from the web edition:** room for a line number is kept on numbered lines only (no `:has()` to find a numbered stanza); the inline note box has its start rule but no grey fill (a night mode that lightens the text and not the fill would hide it); the gap after a note number is a margin, not flex `gap`.
+- **Screen readers:** the hidden "added:", "deleted:" and "Note" words use `clip` as well as `clip-path`. Generated content can't carry alternative text in these sheets (`content: x / ''` is too new), so line numbers, the ⁂ ornament, "[?]" and "[…]" are read as they are, if the reading system reads generated content at all; VoiceOver in Apple Books usually does, and some readers read none of it.
+- **Not tested here:** real reading systems (Apple Books, Kobo, Thorium, Adobe Digital Editions) and epubcheck; the test suite checks the sheets avoid the features above and that the text renders as the web edition does in Chromium. Right-to-left texts get left-to-right margins (physical properties).
 
 ## Back to top
 

@@ -195,6 +195,8 @@
     "./base.css": "./dist/base.css",
     "./pagefind.css": "./dist/pagefind.css",
     "./edition.css": "./dist/edition.css",
+    "./edition-epub.css": "./dist/edition-epub.css",
+    "./edition-print.css": "./dist/edition-print.css",
     "./custom-elements.json": "./dist/custom-elements.json",
     "./manifest.json": "./dist-cdn/manifest.json",
     "./package.json": "./package.json",

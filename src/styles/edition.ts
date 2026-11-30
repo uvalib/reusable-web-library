@@ -757,3 +757,24 @@ export const edition = css`
     }
   }
 `;
+
+/**
+ * The printed page for edition-print.css (a PDF printed from the same HTML as an EPUB; not in
+ * edition.css, whose print rules leave the page to the browser): margins, and the page number
+ * at the foot of every page but the first (a title page).
+ */
+export const editionPage = css`
+  @page {
+    margin: 2cm 2.2cm 2.4cm;
+    @bottom-center {
+      content: counter(page);
+      color: #4b5563;
+      font-size: 9pt;
+    }
+  }
+  @page :first {
+    @bottom-center {
+      content: none;
+    }
+  }
+`;
