@@ -13,7 +13,9 @@
 //   selector) needs an entry in OVERRIDES, or the build fails: edition.ts can't gain a rule
 //   that silently goes missing here.
 // - Interactive rules are dropped: the line-break and readings toggles and their modifier
-//   classes, `:hover`, `:focus-visible`, `:target`, `@media (forced-colors)`. Readings (`title`
+//   classes, `:hover`, `:focus-visible`, `:target`, `@media (forced-colors)`. A modifier that
+//   is a choice made when publishing (MODIFIERS: `uvalib-edition--unclear-underline`) is kept
+//   as an ancestor class, for `<body>` in a download. Readings (`title`
 //   on .orig, .reg, .sic, .corr, abbr) keep no dotted underline in the EPUB (nothing there can
 //   show a title); the print sheet shows them inline, as edition.css's print rules do.
 // - Colours are fixed light values (each `var()` resolved to its light fallback); the body text
@@ -151,7 +153,13 @@ function splitNot(sel) {
 }
 
 /** What a reading system or a printed page cannot use: the toggles, hover, focus, targets. */
-const INTERACTIVE = /uvalib-edition(__|--)|:hover|:focus-visible|:target/;
+const INTERACTIVE = /uvalib-edition(__|--(?!unclear-underline\b))|:hover|:focus-visible|:target/;
+
+/**
+ * Modifiers that are not toggles (a choice made when the text is published), kept as an
+ * ancestor class: on the edition or an ancestor on the web, on `<body>` in a download.
+ */
+const MODIFIERS = ['uvalib-edition--unclear-underline'];
 
 /** A selector of edition.css as edition-epub.css's selectors (none when dropped). */
 function plainSelectors(sel) {
@@ -159,7 +167,13 @@ function plainSelectors(sel) {
   for (const s of expand(sel)) {
     if (INTERACTIVE.test(s)) continue;
     let p;
-    if (s === '.uvalib-edition') p = ['body', '.uvalib-edition'];
+    // `.m .uvalib-edition x` and `.uvalib-edition.m x` (the class on an ancestor, or on the
+    // edition) are both `.m x`: on `<body>` in a download.
+    const mod = MODIFIERS.map((m) => [`.${m} .uvalib-edition `, `.uvalib-edition.${m} `])
+      .flat()
+      .find((prefix) => s.startsWith(prefix));
+    if (mod) p = [`.${MODIFIERS.find((m) => mod.includes(m))} ${s.slice(mod.length)}`];
+    else if (s === '.uvalib-edition') p = ['body', '.uvalib-edition'];
     else if (s.startsWith('.uvalib-edition[')) p = [s];
     else if (s.startsWith('.uvalib-edition ')) p = [s.slice('.uvalib-edition '.length)];
     else throw new Error(`edition-epub: "${s}" is not inside .uvalib-edition`);

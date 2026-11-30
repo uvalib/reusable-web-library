@@ -10,6 +10,7 @@ import {
   UNCLEAR,
   VERSE_NOTES,
   checkQuotations,
+  checkUnclear,
   checkVerseNotes,
 } from './helpers/edition-cases.js';
 import '../src/components/uvalib-lightbox/uvalib-lightbox.js';
@@ -302,6 +303,42 @@ describe('edition.css', function () {
       await open({}, cases());
       checkQuotations(doc);
     });
+
+  // Issue #45: the unclear-underline modifier, on the edition or an ancestor.
+  it('unclear: [?] by default; the modifier on the edition or an ancestor underlines', async () => {
+    await open({}, cases());
+    checkUnclear(doc, false, true);
+    for (const [cls, body] of [
+      ['uvalib-edition--unclear-underline', ''],
+      ['', 'uvalib-edition--unclear-underline'],
+    ]) {
+      iframe.remove();
+      await open({}, cases(cls, body));
+      checkUnclear(doc, true, true);
+    }
+  });
+
+  for (const dark of [false, true])
+    it(`unclear underline: at least 3:1 on the background, axe passes (${dark ? 'dark' : 'light'})`, async () => {
+      if (dark) await emulateMedia({ colorScheme: 'dark' });
+      await open({ dark }, cases('uvalib-edition--unclear-underline'));
+      const bg = win.getComputedStyle(doc.body).backgroundColor;
+      const back = bg === 'rgba(0, 0, 0, 0)' ? 'rgb(255, 255, 255)' : bg;
+      const line = checkUnclear(doc, true, true);
+      expect(contrast(line, back), `${line} on ${back}`).to.be.at.least(3);
+      await expectNoAxeViolations(doc.documentElement);
+    });
+
+  it('unclear underline: kept in forced colours and in print', async () => {
+    await emulateMedia({ forcedColors: 'active' });
+    await open({}, cases('uvalib-edition--unclear-underline'));
+    const line = checkUnclear(doc, true, true);
+    expect(line).to.not.equal('rgba(0, 0, 0, 0)');
+    iframe.remove();
+    await emulateMedia({ forcedColors: 'none', media: 'print' });
+    await open({}, cases('uvalib-edition--unclear-underline'));
+    checkUnclear(doc, true, true);
+  });
 
   it('hidden hides edition content and the toggles', async () => {
     await open(

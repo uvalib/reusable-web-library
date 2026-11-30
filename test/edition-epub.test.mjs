@@ -52,7 +52,7 @@ const UNSUPPORTED = [
   ['forced colours', /forced-colors/],
   ['prefers-color-scheme', /prefers-color-scheme/],
   [':hover, :focus-visible, :target (nothing to point at)', /:(hover|focus-visible|target)\b/],
-  ['the toggles', /uvalib-edition(__|--)/],
+  ['the toggles', /uvalib-edition(__|--(?!unclear-underline\b))/],
 ];
 
 for (const [name, css] of [
@@ -134,7 +134,7 @@ test('the colours are fixed light values; muted text at least 7:1 on white', () 
   assert.doesNotMatch(epub, /^body, \.uvalib-edition \{[^}]*\bcolor:/m);
 });
 
-test('notes in verse lines and quotations reach both files (issues #43, #44)', () => {
+test('notes in verse lines, quotations and the unclear modifier reach both files (issues #43-#45)', () => {
   // The line's indent cancelled in the note's em, one rule per indent, no calc() or var().
   for (const [c, em] of [
     ['', '2.2222'],
@@ -160,6 +160,19 @@ test('notes in verse lines and quotations reach both files (issues #43, #44)', (
   assert.match(
     epub,
     /^\.epigraph i, \.epigraph em, \.epigraph cite, [^{]*\{\n {2}font-style: normal;/m,
+  );
+  // The modifier as an ancestor class (body in a download), the toggles' rules still dropped.
+  assert.match(
+    epub,
+    /^\.uvalib-edition--unclear-underline \.unclear:not\(:empty\) \{\n {2}text-decoration: underline dotted #4b5563;/m,
+  );
+  assert.match(
+    epub,
+    /^\.uvalib-edition--unclear-underline \.unclear:not\(:empty\):after \{\n {2}content: ' \(unclear\)';\n {2}position: absolute;/m,
+  );
+  assert.doesNotMatch(
+    epub,
+    /unclear-underline \.uvalib-edition|\.uvalib-edition\.uvalib-edition--/,
   );
 });
 

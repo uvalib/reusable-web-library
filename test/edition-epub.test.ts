@@ -16,6 +16,7 @@ import {
   UNCLEAR,
   VERSE_NOTES,
   checkQuotations,
+  checkUnclear,
   checkVerseNotes,
 } from './helpers/edition-cases.js';
 
@@ -311,6 +312,29 @@ describe('edition-epub.css', function () {
     it(`quotations are upright and keep their italics; epigraphs italic (${print ? 'PDF' : 'EPUB'})`, async () => {
       if (print) await emulateMedia({ media: 'print' });
       checkQuotations(await epub(print, CASES));
+    });
+
+  // Issue #45: the modifier on <body> (no wrapper in a download); fixed grey, 3:1 and more.
+  for (const print of [false, true])
+    it(`unclear: [?] by default; uvalib-edition--unclear-underline on body underlines (${print ? 'PDF' : 'EPUB'})`, async () => {
+      if (print) await emulateMedia({ media: 'print' });
+      checkUnclear(await epub(print, CASES), false, false);
+      const line = checkUnclear(
+        await epub(print, CASES, 'uvalib-edition--unclear-underline'),
+        true,
+        false,
+      );
+      expect(line).to.equal('rgb(75, 85, 99)');
+      expect(contrast(line, 'rgb(255, 255, 255)')).to.be.at.least(3);
+      // On an element round the text (a .uvalib-edition kept in the download) as well.
+      checkUnclear(
+        await epub(
+          print,
+          `<div class="uvalib-edition uvalib-edition--unclear-underline">${CASES}</div>`,
+        ),
+        true,
+        false,
+      );
     });
 
   it('muted text and links reach 7:1 on white, and axe passes', async () => {

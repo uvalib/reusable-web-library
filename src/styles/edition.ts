@@ -20,7 +20,9 @@ import { css, unsafeCSS } from 'lit';
 //
 // Accessibility: editorial marks never rest on colour or strike-through alone. Additions and
 // deletions carry visually hidden generated text ("added:", "deleted:"), which screen readers
-// announce; unclear text gets a visible [?] announced as "unclear"; an empty gap or deletion
+// announce; unclear text gets a visible [?] announced as "unclear" (or, with the modifier
+// .uvalib-edition--unclear-underline on the edition or an ancestor such as an EPUB's body, a
+// muted dotted underline and hidden "(unclear)"); an empty gap or deletion
 // shows a visible bracket. Regularised and corrected readings (`title` on .orig, .reg, .sic,
 // abbr) get a dotted underline; hover alone cannot reach a title, so a CSS-only toggle
 // (.uvalib-edition__readings) and print show them inline. Line numbers are visual only
@@ -120,6 +122,16 @@ const noteInLineIndents = unsafeCSS(
  * short front matter, keeps the theme's italic; in its source (.bibl) italics are italic again.
  */
 const ITALIC = unsafeCSS('i, em, cite, dfn, var, .rend-italic, .rend-i, .rend-it, .stage, .gap');
+
+/**
+ * Turn on the dotted underline for unclear text (issue #45): the class on the edition or an
+ * ancestor (`<body>` in an EPUB). The [?] gives way to a muted dotted underline and the words
+ * "(unclear)" in visually hidden generated text, as .add and .del do it (a reading system that
+ * cannot clip shows them in the text); an empty .unclear (nothing to underline) keeps its [?].
+ */
+const UNCLEAR_UNDERLINE = unsafeCSS(
+  ':where(.uvalib-edition--unclear-underline .uvalib-edition, .uvalib-edition.uvalib-edition--unclear-underline)',
+);
 
 const TEXT = unsafeCSS('var(--uva-color-text, var(--uva-grey-darkest, #2b2b2b))');
 const MUTED = unsafeCSS('var(--uva-color-text-muted, #4b5563)');
@@ -587,6 +599,16 @@ export const edition = css`
     font-style: normal;
     vertical-align: super;
     line-height: 0;
+  }
+  /* Opt-in: a dotted underline and hidden "(unclear)"; an empty one keeps [?]. */
+  ${UNCLEAR_UNDERLINE} :where(.unclear:not(:empty)) {
+    text-decoration: underline dotted ${MUTED};
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  ${UNCLEAR_UNDERLINE} :where(.unclear:not(:empty))::after {
+    content: ' (unclear)';
+    ${SR_ONLY}
   }
   ${E} :where(.gap) {
     color: ${MUTED};
