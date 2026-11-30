@@ -5,6 +5,13 @@ import { expect, fixture } from '@open-wc/testing';
 import { emulateMedia } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { EDITION_SAMPLE, EDITION_TOGGLES } from '../site/src/presets.js';
+import {
+  QUOTATIONS,
+  UNCLEAR,
+  VERSE_NOTES,
+  checkQuotations,
+  checkVerseNotes,
+} from './helpers/edition-cases.js';
 import '../src/components/uvalib-lightbox/uvalib-lightbox.js';
 import type { UvalibLightbox } from '../src/components/uvalib-lightbox/UvalibLightbox.js';
 
@@ -269,6 +276,32 @@ describe('edition.css', function () {
     expect(parseFloat(cs('.footnotes').fontSize)).to.be.at.least(12);
     expect(cs('.uvalib-edition').maxWidth).to.equal('none');
   });
+
+  const cases = (cls = '', bodyClass = '') =>
+    `<main class="${bodyClass}"><h1>T</h1><div class="uvalib-edition ${cls}">${VERSE_NOTES}${QUOTATIONS}${UNCLEAR}</div></main>`;
+
+  // Issue #43: a note inside a verse line, at every indent, with and without line numbers.
+  for (const media of ['screen', 'print'] as const)
+    it(`a note inside a verse line is flush with the stanza, its text inside the box (${media})`, async () => {
+      await emulateMedia({ media });
+      await open({}, cases());
+      checkVerseNotes(doc);
+      if (media === 'print') expect(cs('#vn-plain aside.note').borderTopStyle).to.equal('solid');
+    });
+
+  it('a note inside a verse line reflows at 320px', async () => {
+    await open({ width: 320 }, cases());
+    expect(doc.documentElement.scrollWidth).to.be.at.most(win.innerWidth);
+    checkVerseNotes(doc);
+  });
+
+  // Issue #44: quotations upright, epigraphs italic with their italics upright.
+  for (const media of ['screen', 'print'] as const)
+    it(`quotations are upright and keep their italics; epigraphs italic (${media})`, async () => {
+      await emulateMedia({ media });
+      await open({}, cases());
+      checkQuotations(doc);
+    });
 
   it('hidden hides edition content and the toggles', async () => {
     await open(

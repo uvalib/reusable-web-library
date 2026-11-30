@@ -134,6 +134,35 @@ test('the colours are fixed light values; muted text at least 7:1 on white', () 
   assert.doesNotMatch(epub, /^body, \.uvalib-edition \{[^}]*\bcolor:/m);
 });
 
+test('notes in verse lines and quotations reach both files (issues #43, #44)', () => {
+  // The line's indent cancelled in the note's em, one rule per indent, no calc() or var().
+  for (const [c, em] of [
+    ['', '2.2222'],
+    ['.rend-indent', '4.4444'],
+    ['.rend-indent2', '6.6667'],
+    ['.rend-indent3', '8.8889'],
+    ['.rend-indent4', '11.1111'],
+  ])
+    assert.match(
+      epub,
+      new RegExp(
+        `^\\.l${c.replace('.', '\\.')} > aside\\.note:not\\(\\.note-foot\\):not\\(\\.note-end\\) \\{\\n  margin-left: -${em}em;`,
+        'm',
+      ),
+    );
+  assert.match(
+    epub,
+    /^\.l\[data-n\] > aside\.note:not\(\.note-foot\):not\(\.note-end\) \{\n {2}margin-right: -2\.5rem;/m,
+  );
+  // Quotations upright: italic only on the epigraph (and .stage, .argument, .dedication, .gap).
+  assert.doesNotMatch(epub, /^blockquote, [^{]*\{[^}]*font-style: italic/m);
+  assert.match(epub, /^\.epigraph \{\n {2}font-style: italic;/m);
+  assert.match(
+    epub,
+    /^\.epigraph i, \.epigraph em, \.epigraph cite, [^{]*\{\n {2}font-style: normal;/m,
+  );
+});
+
 test('a rule the rewrite cannot express fails the build instead of going missing', () => {
   const page = '@page { margin: 1cm; }';
   const run = (css) => () =>

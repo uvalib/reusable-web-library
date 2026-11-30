@@ -21,8 +21,9 @@
 //   the reader, and the inline note box loses its grey fill (a night mode that lightens the text
 //   but not the fill would make it unreadable).
 // - Logical properties become physical ones (left-to-right, horizontal text), `text-align:
-//   start/end` becomes left/right, `hyphens` gains `-webkit-hyphens`, the visually hidden text
-//   gains `clip: rect(0 0 0 0)` beside `clip-path`, and `content: x / 'alt'` (alternative text
+//   start/end` and `float: inline-start/end` become left/right, `hyphens` gains
+//   `-webkit-hyphens`, the visually hidden text gains `clip: rect(0 0 0 0)` beside
+//   `clip-path`, and `content: x / 'alt'` (alternative text
 //   for generated content) is dropped, keeping the plain `content: x` before it.
 // - edition.css's `@media print` rules go to edition-print.css (inside `@media print`), after
 //   the `@page` margins and page numbers (editionPage in edition.ts), for a PDF printed from the
@@ -167,7 +168,7 @@ function plainSelectors(sel) {
       out.push(splitNot(x).replace(/::(before|after)/g, ':$1'));
     }
   }
-  return out;
+  return [...new Set(out)];
 }
 
 /** Logical properties as physical ones, for left-to-right horizontal text. */
@@ -233,7 +234,12 @@ function declarations(decls, omit = []) {
     if (p === 'hyphens') out.push({ prop: '-webkit-hyphens', value: v });
     if (p === 'clip-path')
       out.push({ prop: 'clip', value: v === 'none' ? 'auto' : 'rect(0 0 0 0)' });
-    const align = p === 'text-align' ? { start: 'left', end: 'right' }[v] : undefined;
+    const align =
+      p === 'text-align'
+        ? { start: 'left', end: 'right' }[v]
+        : p === 'float'
+          ? { 'inline-start': 'left', 'inline-end': 'right' }[v]
+          : undefined;
     out.push({ prop: p, value: align ?? v });
   }
   return out;
@@ -279,8 +285,11 @@ const OVERRIDES = {
         },
       ],
     },
-  // Room for line numbers: numbered lines only (no :has() for "every line of a numbered lg").
+  // Room for line numbers: numbered lines only (no :has() for "every line of a numbered lg"),
+  // and a note inside a numbered line runs under the number as the web's does (issue #43).
   ':where(.uvalib-edition) :where(.lg:has(.l[data-n])) :where(.l)': { selectors: ['.l[data-n]'] },
+  ':where(.uvalib-edition) :where(.lg:has(.l[data-n])) :where(.l) > :where(aside.note:not(.note-foot, .note-end))':
+    { selectors: ['.l[data-n] > aside.note:not(.note-foot):not(.note-end)'] },
   // Notes: flex without gap (older reading systems); the same space as a margin on the number.
   ':where(.uvalib-edition) :where(aside.note, .note-foot, .note-end)': {
     omit: ['gap'],
