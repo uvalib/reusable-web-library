@@ -1059,8 +1059,8 @@ export class UvalibAudio extends UvalibElement {
   private renderDownload() {
     const href = normalize(this.downloadHref);
     if (!href) return nothing;
-    if (!safeHref(href, this.ownerDocument.baseURI)) {
-      this.warnOnce('download', 'ignoring download-href: it is not http(s) or relative.');
+    if (!mediaHref(href, this.ownerDocument.baseURI)) {
+      this.warnOnce('download', 'ignoring download-href: it is not http(s), blob: or relative.');
       return nothing;
     }
     return html`<p class="download" part="download">
