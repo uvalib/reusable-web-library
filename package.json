@@ -238,6 +238,7 @@
     "report": "node --disable-warning=ExperimentalWarning scripts/test-report.mjs"
   },
   "dependencies": {
+    "lean-qr": "2.7.4",
     "lit": "^3.2.0"
   },
   "peerDependencies": {

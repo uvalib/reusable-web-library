@@ -11,6 +11,9 @@ importers:
       '@axe-core/playwright':
         specifier: ^4.10.0
         version: 4.14.0(playwright-core@1.65.0)
+      lean-qr:
+        specifier: 2.7.4
+        version: 2.7.4
       lit:
         specifier: ^3.2.0
         version: 3.3.3
@@ -2404,6 +2407,10 @@ packages:
 
   leaflet@1.9.4:
     resolution: {integrity: sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA==}
+
+  lean-qr@2.7.4:
+    resolution: {integrity: sha512-tlMPFfqhAAZN7+j/djRSvl/2+AYT2+7RRuyq8bvcbV8gMiENiscquQ9WTfCSyeEdxsVaEB+tU7e9nFZC63BFnQ==}
+    hasBin: true
 
   legacy-javascript@0.0.4:
     resolution: {integrity: sha512-UTmeKBVxnfJcpmpOvzzNnLsQT99BXHpPlc/ZKddIRmWmrR0fw6335I3lq4+sJoP60UTbBNaYsGYVPc65YB1x3A==}
@@ -6225,6 +6232,8 @@ snapshots:
       - supports-color
 
   leaflet@1.9.4: {}
+
+  lean-qr@2.7.4: {}
 
   legacy-javascript@0.0.4: {}
 
