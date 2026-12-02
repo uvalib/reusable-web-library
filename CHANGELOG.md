@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.13.0 — 2026-12-02
+
+### Features
+
+- <uvalib-qr>, a QR code styled for UVA Library
+
+### Fixes
+
+- the visible address may wrap after each slash and dot
+
+### Other
+
+- Merge branch 'feat/uvalib-qr': <uvalib-qr>, a QR code styled for UVA Library
+- Event cards with a QR code example, as Scholars' Lab's event slides
+- register uvalib-qr (vite, manifest, exports, index, size budgets, base.css pre-upgrade hold, catalogue tests)
+- add lean-qr 2.7.4 for <uvalib-qr>
+
 ## v1.12.1 — 2026-11-30
 
 ### Features
