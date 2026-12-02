@@ -1095,3 +1095,74 @@ describe('base.css before <uvalib-audio> is defined', function () {
     }
   });
 });
+
+/**
+ * base.css before <uvalib-qr> is defined: the square tile held at its upgraded size (the
+ * default 10rem, `--uvalib-qr-size`, or the `size` attribute in pixels or as a length, where
+ * the browser reads attr() as a length), at most the container's width, and one line for the
+ * visible link, so nothing moves when it is drawn.
+ */
+describe('base.css before <uvalib-qr> is defined', function () {
+  this.timeout(15000);
+  const url = 'https://scholarslab.lib.virginia.edu/events/';
+  for (const width of [900, 320]) {
+    it(`holds each code's square and its link line at ${width}px, so nothing moves`, async () => {
+      const iframe = document.createElement('iframe');
+      iframe.style.cssText = `width: ${width}px; height: 1400px; border: 0`;
+      iframe.srcdoc = `<!doctype html><html lang="en"><head>
+        <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+        <style>body { margin: 0 16px }</style></head><body>
+        <uvalib-qr id="a" value="${url}"></uvalib-qr>
+        <uvalib-qr id="b" value="https://example.org/e" show-link no-shadow-dom></uvalib-qr>
+        <uvalib-qr id="c" value="${url}" size="200" link-label="Events"></uvalib-qr>
+        <uvalib-qr id="d" value="${url}" style="--uvalib-qr-size: 12rem" variant="plain"></uvalib-qr>
+        <uvalib-qr id="e" value="${url}" size="30rem"></uvalib-qr>
+        <p id="after">After</p></body></html>`;
+      document.body.append(iframe);
+      await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+      try {
+        const doc = iframe.contentDocument!;
+        const ids = ['a', 'b', 'c', 'd', 'e', 'after'];
+        const boxes = () =>
+          ids.map((id) => {
+            const r = doc.getElementById(id)!.getBoundingClientRect();
+            return [Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(',');
+          });
+        const before = boxes();
+        // A square of the default size before it upgrades.
+        const a = doc.getElementById('a')!.getBoundingClientRect();
+        expect(Math.round(a.width)).to.equal(170);
+        expect(Math.round(a.height)).to.equal(170);
+        const s = doc.createElement('script');
+        s.type = 'module';
+        s.src = `${location.origin}/dist-cdn/uvalib-qr.js`;
+        doc.head.append(s);
+        await new Promise((r) => s.addEventListener('load', r, { once: true }));
+        type Lit = HTMLElement & { updateComplete: Promise<unknown> };
+        for (const id of ids.slice(0, 5)) await (doc.getElementById(id) as Lit).updateComplete;
+        await new Promise((r) => setTimeout(r, 50));
+        expect(boxes()).to.deep.equal(before);
+        // The 30rem code fits the 320px window (288px of content).
+        if (width === 320)
+          expect(Math.round(doc.getElementById('e')!.getBoundingClientRect().width)).to.equal(288);
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
+
+  it('keeps a hidden one hidden', async () => {
+    const iframe = document.createElement('iframe');
+    iframe.srcdoc = `<!doctype html><html lang="en"><head>
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+      </head><body><uvalib-qr id="h" hidden value="https://example.org/"></uvalib-qr></body></html>`;
+    document.body.append(iframe);
+    await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    try {
+      const el = iframe.contentDocument!.getElementById('h')!;
+      expect(iframe.contentWindow!.getComputedStyle(el).display).to.equal('none');
+    } finally {
+      iframe.remove();
+    }
+  });
+});

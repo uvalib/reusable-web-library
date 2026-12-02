@@ -30,6 +30,7 @@ import '../src/components/uvalib-dialog/uvalib-dialog.js';
 import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
+import '../src/components/uvalib-qr/uvalib-qr.js';
 import * as Leaflet from 'leaflet/dist/leaflet-src.esm.js';
 import '../src/components/bento-box/bento-box.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
@@ -60,6 +61,7 @@ import {
   type UvalibListFilter,
 } from '../src/components/uvalib-list-filter/UvalibListFilter.js';
 import type { UvalibAudio } from '../src/components/uvalib-audio/UvalibAudio.js';
+import type { UvalibQr } from '../src/components/uvalib-qr/UvalibQr.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -900,6 +902,22 @@ describe('analytics catalogue', () => {
           ['uvalib-audio', 'download', 'recording'],
         ]);
         expect(JSON.stringify(rec.events)).to.not.match(/secret|blob:/i);
+      });
+    });
+
+    describe(`uvalib-qr (${mode})`, () => {
+      it('the visible link reports link-click only, never the URL; the code itself nothing', async () => {
+        const el = await fixture<UvalibQr>(
+          `<uvalib-qr ${attr(mode)} value="https://example.org/secret-event/" show-link></uvalib-qr>`,
+        );
+        await quietRender(el);
+        root(el)
+          .querySelector<SVGElement>('svg')!
+          .dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+        expect(rec.events).to.deep.equal([]);
+        root(el).querySelector<HTMLAnchorElement>('.qr-link a')!.click();
+        expect(events()).to.deep.equal([['uvalib-qr', 'link-click']]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret|example/);
       });
     });
 
