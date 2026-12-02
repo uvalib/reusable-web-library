@@ -112,6 +112,10 @@ export function clearSide(n: number, percent: number): { side: number; limited: 
   return { side: s, limited: percent > 100 * Math.sqrt(QR_LOGO_MAX_AREA) };
 }
 
+/** An address that may wrap after each slash and dot (a long one under a small code). */
+const breakable = (text: string) =>
+  text.split(/(?<=[/.])/).map((part, i) => (i ? html`<wbr />${part}` : part));
+
 const esc = (s: string) =>
   s.replace(
     /[&<>"]/g,
@@ -209,7 +213,7 @@ export class UvalibQr extends UvalibElement {
         font-size: 0.875rem;
         line-height: 1.7;
         text-align: center;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
       }
       .qr-link a {
         color: ${LINK};
@@ -515,7 +519,7 @@ export class UvalibQr extends UvalibElement {
       wantsLink && href
         ? html`<p class="qr-link">
             <a href=${href} part="link" @click=${this.onLinkClick}
-              >${squash(this.linkLabel) || this.short || href}</a
+              >${squash(this.linkLabel) || breakable(this.short || href)}</a
             >
           </p>`
         : nothing;
