@@ -39,6 +39,7 @@ const tags = [
   'uvalib-citation',
   'uvalib-list-filter',
   'uvalib-audio',
+  'uvalib-qr',
 ];
 
 /** Plain modules a page's own scripts import (no element): analytics.js, the track* helpers. */

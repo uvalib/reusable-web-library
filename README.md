@@ -15,6 +15,7 @@ Reusable web components for UVA Library sites, built with Lit and TypeScript:
 - **Search:** `<uvalib-filter>`, `<uvalib-date-range>`, `<uvalib-date-histogram>`, `<uvalib-combobox>` (a text field that suggests values as you type), `<uvalib-list-filter>` (a field that filters a long list on the page as you type), `<uvalib-filter-drawer>` (the filters as a sidebar, or a modal panel on phones), `<uvalib-dialog>` (a modal dialog for search tips, Cite or a short form) and `<uvalib-pagefind-search>` (with `pagefind.css`, the library theme for Pagefind static-site search).
 - **Reading texts:** `edition.css` (reading styles for TEI texts converted to class-annotated HTML), and `edition-epub.css` / `edition-print.css` for the same texts as EPUB and PDF downloads.
 - **Audio:** `<uvalib-audio>` (a long recording played by chapter: an audiobook, an oral history).
+- **QR codes:** `<uvalib-qr>` (a QR code in the library's colours, for an event's page on a slide or a poster).
 - **Library hours:** `<site-hours-section>`, `<library-weekly-hours>` and `<library-hours-setup>`.
 - **Library events:** `<events-section>`.
 - **Search results:** `<bento-box>` (library.virginia.edu/search), with its `<catalog-section>`, `<articles-section>`, `<libguides-section>` and `<website-section>`.
@@ -1338,6 +1339,34 @@ For the same text offered as an EPUB 3 file or a PDF printed from the same HTML,
 - **Analytics.** `['uvalib-audio', 'play', 'chapter <N>', N]` the first time each chapter plays in a page view (N is its place in the list, never the title or URL), `complete` when it plays to its end, `speed` once the visitor settles on one (name and value the speed), `resume` with the chapter, and `download` (`recording` or `chapter <N>`).
 - Shadow DOM by default; `no-shadow-dom` and `no-style` as for the other components; dark mode, forced colors and 320px reflow. Room for a cast or credits is the page's: a `.uvalib-table` after it.
 
+## QR codes
+
+`<uvalib-qr>` draws a QR code for a link, styled for UVA Library: an event's page on a slide (as Scholars' Lab's event slides show them), a poster or a room sign. Entry: `uvalib-qr.js` on the CDN, `@uvalib/web-components/uvalib-qr.js` on npm. See the [Event cards with a QR code](https://uvalib.github.io/reusable-web-library/#event-qr) example.
+
+```html
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/v1/uvalib-qr.js"
+></script>
+
+<uvalib-qr
+  value="https://scholarslab.lib.virginia.edu/events/mapping-the-book-trade/"
+  show-link
+></uvalib-qr>
+```
+
+- **The look.** UVA navy modules (`--uva-brand-blue`, 13:1 on white) on a white tile, the three eyes with rounded corners, and a thin orange frame around the tile. The orange is decoration and carries no part of the code (orange on white is about 2.9:1, too low to scan). `variant="plain"` is square black modules with no frame, for the oldest scanners. `--uvalib-qr-color` changes the modules (keep it dark, at least 7:1 on white) and `--uvalib-qr-frame` the frame.
+- **No logo by default.** The University's marks may not be cut apart, boxed or used alone (the Rotunda is a limited-use mark), so the component ships no logo. A site with artwork it is cleared to use gives `logo-src` (and `logo-alt`, added to the code's name; without it the logo is decorative): the modules under the centre are cleared (`logo-size`, the cleared square's side as a percentage of the code's, default 20) and error correction is level H whatever `error-correction` says. The cleared area is at most 10% of the code (`logo-size` up to about 31; more is cut to that, with a console warning): in testing, 20% failed to read on some sizes of code.
+- **Accessible name.** An inline `<svg role="img">` named by its `<title>`: `label`, else "QR code for scholarslab.lib.virginia.edu/events/mapping-the-book-trade" (the address without its scheme, `www.`, query or fragment), or for text that is not a URL, "QR code for" and the text in quotation marks (cut at 60 characters).
+- **A link for people who cannot scan.** The image is never a link (images as links are discouraged). `show-link` adds the address under it as a real `<a>` (its visible text is its name; it may wrap after a slash or dot), and `link-label` gives it other text (and implies `show-link`). Only `http`, `https`, `mailto` and `tel` addresses become links. With several codes on a page, keep each link's text different.
+- **Size.** `size` is the tile's width and height, a number of pixels or a CSS length (default 10rem), and sets `--uvalib-qr-size` on the element; it is never wider than its container. `quiet-zone` is the white margin in modules (default 4, the standard minimum; 0 to 16). `error-correction` is `L`, `M` (default), `Q` or `H`.
+- **Dark mode, forced colors and print.** The code stays dark on its white tile in dark mode (scanners need dark on light; it is never inverted). In forced colors it keeps its colours as an image, outlined in the system text colour. In print the frame is dropped and the quiet zone kept.
+- **Export.** `toSvgString({ scale })` is a standalone SVG of the code (the modules in their drawn colour on white, with the quiet zone and the logo by its URL, `scale` pixels per module, default 10; no frame), `toDataURL()` the same as a `data:` URL, and `download('name.svg')` saves it (call it from a button press). `code` is the encoded symbol (`size`, `level`, `get(x, y)`, `clear`).
+- **Errors.** An empty value, or one too long for a QR code, shows "QR code unavailable" in the tile, with a console warning; the visible link still shows when the value is a URL.
+- **Before it upgrades**, `base.css` holds its square (`--uvalib-qr-size`, or the `size` attribute where the browser reads `attr()` lengths) and one line for the link, so nothing moves. A link that wraps to more lines moves what follows by those lines.
+- **Analytics.** `['uvalib-qr', 'link-click']` when the visible link is followed, never the URL. Showing the code is not an interaction and reports nothing.
+- Shadow DOM by default; `no-shadow-dom` and `no-style` (the code keeps its colours and its square) as for the other components; 320px reflow. It is encoded with [lean-qr](https://github.com/davidje13/lean-qr) (MIT), bundled.
+
 ## Back to top
 
 `<uvalib-back-to-top>` is a “Back to top” button for long pages: minutes, finding aids, transcriptions, long result lists. Entry: `uvalib-back-to-top.js` on the CDN, `@uvalib/web-components/uvalib-back-to-top.js` on npm. See the [Back to top](https://uvalib.github.io/reusable-web-library/#back-to-top) example.
@@ -2258,6 +2287,7 @@ Static sites that search with [Pagefind](https://pagefind.app) (such as Electron
   | `uvalib-audio`                               | `speed` (1 s after the last change, if it differs)                                                                                | the speed, such as `1.5`                                                                                                                  | the speed                          |
   | `uvalib-audio`                               | `resume` (the Resume button)                                                                                                      | `chapter <N>`                                                                                                                             | N                                  |
   | `uvalib-audio`                               | `download`                                                                                                                        | `recording`, or `chapter <N>`                                                                                                             |                                    |
+  | `uvalib-qr`                                  | `link-click` (the visible link under the code; the code itself reports nothing)                                                   |                                                                                                                                           |                                    |
   | `uvalib-filter-drawer`                       | `open`, `close` (by the visitor: the button, Close, Escape or the backdrop; not a resize or a script)                             | the drawer's `label`                                                                                                                      |                                    |
   | `uvalib-back-to-top`                         | `click`                                                                                                                           |                                                                                                                                           |                                    |
   | `uvalib-dialog`                              | `open` (a visitor's button), `close` (by the visitor: Close, a close button, Escape, the backdrop or a dialog form; not a script) | the dialog's `label` (never its content)                                                                                                  |
@@ -3951,6 +3981,53 @@ Justified rows of thumbnails. Each direct child that is a link or a button is on
 | `--uva-color-surface` |  | Dark-mode role token: the box behind an image that has not loaded (else #fff). |
 | `--uva-grey-darkest` | `#2b2b2b` | Caption colour when `--uva-color-text` is unset. |
 | `--uva-brand-orange` | `#e57200` | Focus ring when `--uva-color-focus` is unset. |
+
+### `<uvalib-qr>`
+
+A QR code for a link (an event's page on a slide or a poster), styled for UVA Library: modules in UVA navy on a white tile, the three "eyes" with rounded corners, and a thin orange frame around the tile that carries no part of the code. `variant="plain"` is a square black code with no frame, for the oldest scanners. It is an inline `<svg role="img">` whose `<title>` names it (`label`, else "QR code for example.org/path"), crisp at any size and in print. The code stays dark on its white tile in dark mode and in forced colors (scanners need that), and the quiet zone (`quiet-zone`, 4 modules) is part of the tile. The image is not a link; `show-link` (or `link-label`) adds the address as a real link under it, for people who cannot scan. No logo is drawn by default (the University's marks may not be cut apart or boxed). A site with approved artwork gives `logo-src` (and `logo-alt`): the modules under the centre are cleared (`logo-size`, 20% of the side; at most 10% of the area), and level H is used. A value that cannot be encoded (empty, or too long) shows "QR code unavailable" in the tile, with a console warning.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `value` | `string` | `''` | The text encoded: usually a URL (required). |
+| `label` | `string` | `''` | The code's accessible name (default "QR code for example.org/path"). |
+| `size` | `string` | `''` | The tile's width and height: a number of pixels, or a CSS length (default 10rem). |
+| `error-correction` | `string` | `''` | `L`, `M`, `Q` or `H` (default `M`; always `H` with a logo). |
+| `quiet-zone` | `number` | `4` | White modules around the code: 4 is the standard minimum (0 to 16). |
+| `variant` | `string` | `''` | `plain`: square black modules, no frame, for maximum compatibility. Default: branded. |
+| `show-link` | `boolean` | `false` | Show the address as a link under the code (http, https, mailto and tel only). |
+| `link-label` | `string` | `''` | The visible link's text (default the address without its scheme); implies `show-link`. |
+| `logo-src` | `string` | `''` | Approved logo artwork for the centre (an image URL). Off by default. |
+| `logo-alt` | `string` | `''` | The logo's text alternative, added to the code's name; empty means decorative. |
+| `logo-size` |  | `QR_LOGO_SIZE` | The cleared centre's side, in % of the symbol's side (default 20; at most about 31). |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `tile` | The white tile (the code and its quiet zone), with the frame. |
+| `svg` | The code's `<svg>`. |
+| `link` | The visible link under the code (`show-link`). |
+| `fallback` | The "QR code unavailable" text. |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-qr', 'link-click']` when the visible link is followed (never the URL). Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-qr-size` | `10rem` | The tile's width and height (the `size` attribute sets it). At most the container's width. |
+| `--uvalib-qr-color` | `#232d4b` | The modules (else `--uva-brand-blue`). Keep it dark: at least 7:1 on white. |
+| `--uvalib-qr-frame` | `#e57200` | The frame (else `--uva-brand-orange`). It is decoration: never needed to scan. |
+| `--uva-color-link` |  | Dark-mode role token: the visible link (else `--uva-brand-blue`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
 ### `<uvalib-results-count>`
 

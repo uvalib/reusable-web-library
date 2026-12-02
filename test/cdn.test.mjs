@@ -46,6 +46,7 @@ const TAGS = [
   'uvalib-citation',
   'uvalib-list-filter',
   'uvalib-audio',
+  'uvalib-qr',
 ];
 
 const manifest = () => JSON.parse(readFileSync(join(cdn, 'manifest.json'), 'utf8'));

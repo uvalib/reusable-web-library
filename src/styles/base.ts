@@ -240,7 +240,8 @@ export const base = css`
       uvalib-filter-drawer,
       uvalib-filter,
       uvalib-list-filter,
-      uvalib-audio
+      uvalib-audio,
+      uvalib-qr
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -410,6 +411,31 @@ export const base = css`
   }
   uvalib-audio:not(:defined) > :is(ol, ul) > li > a:first-child {
     margin-inline-start: calc(0.5rem + 5rem + 0.75rem);
+  }
+  /* A QR code (<uvalib-qr>): the square tile, as wide as --uvalib-qr-size (or the size
+     attribute, where the browser reads attr() as a length) and at most its container, and
+     one line for the visible link (show-link or link-label), so nothing moves when it is
+     drawn. A link that wraps to more lines still moves what follows by those lines. Keep in
+     step with UvalibQr's rules. */
+  uvalib-qr:not(:defined) {
+    display: block;
+    inline-size: var(--uvalib-qr-size, 10rem);
+    max-inline-size: 100%;
+  }
+  /* A number is pixels, else a length: one of the two terms is 0. A browser without attr()
+     lengths drops this and holds --uvalib-qr-size. */
+  uvalib-qr[size]:not(:defined) {
+    inline-size: calc(attr(size px, 0px) + attr(size type(<length-percentage>), 0px));
+  }
+  uvalib-qr:not(:defined)::before {
+    content: '';
+    display: block;
+    aspect-ratio: 1;
+  }
+  uvalib-qr:is([show-link], [link-label]):not(:defined)::after {
+    content: '';
+    display: block;
+    block-size: calc(0.5rem + 0.875rem * 1.7);
   }
   /* Image regions: the image at its own width and the list beside it (or under it), the
      layout the element keeps once it upgrades, so the image does not move. */

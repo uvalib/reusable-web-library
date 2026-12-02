@@ -3162,6 +3162,127 @@ events-section:not(:defined) {
     },
   },
   {
+    id: 'event-qr',
+    group: 'Events',
+    title: 'Event cards with a QR code (uvalib-qr)',
+    description:
+      'uvalib-qr on upcoming-event cards, as Scholars’ Lab shows them on its slides: a QR code for each event’s page in UVA navy on a white tile, with rounded eyes and a thin orange frame that is not part of the code. Each code is an image named “QR code for scholarslab.lib.virginia.edu/events/…”; the image is not a link, so show-link puts the address under it as a real link for anyone who cannot scan (link-label gives it shorter text). It stays dark on white in dark mode and forced colors, and prints without the frame. variant="plain" is a square black code for the oldest scanners. There is no logo: a site with approved artwork adds logo-src and logo-alt. Download QR code calls download(), an SVG for a poster. With base.css each square is held before the script runs, so nothing moves.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Upcoming events',
+          styles: true,
+          components: ['uvalib-qr'],
+          body: `    <site-page>
+      <h1>Upcoming events</h1>
+      <ul class="event-cards">
+        <li class="event-card">
+          <div class="event-body">
+            <div class="event-text">
+              <h2>Mapping the early modern book trade</h2>
+              <p class="event-when">Wednesday, February 3, 2027, 4:00–5:30 p.m.</p>
+              <p class="event-where">Scholars’ Lab, Shannon Library 308</p>
+              <p>A talk on tracing printers, booksellers and their networks with open data and maps.</p>
+            </div>
+            <uvalib-qr
+              id="qr-mapping"
+              value="https://scholarslab.lib.virginia.edu/events/mapping-the-book-trade/"
+              show-link
+            ></uvalib-qr>
+          </div>
+        </li>
+        <li class="event-card">
+          <div class="event-body">
+            <div class="event-text">
+              <h2>Makerspace open hours: 3D printing</h2>
+              <p class="event-when">Every Friday, 1:00–4:00 p.m.</p>
+              <p class="event-where">Scholars’ Lab Makerspace</p>
+              <p>Bring a design or start from one of ours. No experience needed.</p>
+            </div>
+            <uvalib-qr
+              id="qr-makerspace"
+              value="https://scholarslab.lib.virginia.edu/events/makerspace-open-hours/?utm_source=slides&amp;utm_medium=qr"
+              link-label="Makerspace open hours"
+            ></uvalib-qr>
+          </div>
+        </li>
+        <li class="event-card">
+          <div class="event-body">
+            <div class="event-text">
+              <h2>Spatial humanities workshop</h2>
+              <p class="event-when">Tuesday, February 9, 2027, 10:00 a.m.–noon</p>
+              <p class="event-where">Online</p>
+              <p>The plain variant: square black modules, no frame.</p>
+            </div>
+            <uvalib-qr
+              id="qr-workshop"
+              value="https://scholarslab.lib.virginia.edu/events/spatial-humanities-workshop/"
+              variant="plain"
+              show-link
+            ></uvalib-qr>
+          </div>
+        </li>
+      </ul>
+      <p>
+        <button type="button" class="uvalib-button uvalib-button--secondary" id="download-qr">
+          Download QR code (SVG)
+        </button>
+        for the first event, to print on a poster.
+      </p>
+      <script>
+        document.getElementById('download-qr').addEventListener('click', function () {
+          document.getElementById('qr-mapping').download('mapping-the-book-trade.svg');
+        });
+      </script>
+    </site-page>`,
+        }),
+      },
+      'styles.css': {
+        content: `/* Event cards: the code under the text, and beside it from 36rem of the card's own width. */
+.event-cards {
+  display: grid;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-card {
+  container-type: inline-size;
+  padding: 1.25rem;
+  border: 1px solid var(--uva-color-table-border, #dadada);
+  border-radius: 0.3rem;
+}
+.event-body {
+  display: grid;
+  gap: 1rem;
+}
+.event-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.375rem;
+}
+.event-text p {
+  margin: 0 0 0.5rem;
+}
+.event-when {
+  font-weight: 600;
+}
+.event-where {
+  color: var(--uva-color-text-muted, #4b5563);
+}
+.event-card uvalib-qr {
+  --uvalib-qr-size: 9rem;
+}
+@container (width >= 36rem) {
+  .event-body {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1.5rem;
+  }
+}
+`,
+      },
+    },
+  },
+  {
     id: 'analytics',
     group: 'Analytics',
     title: 'Analytics events',

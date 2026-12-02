@@ -195,6 +195,10 @@
       "types": "./dist/components/uvalib-audio/uvalib-audio.d.ts",
       "default": "./dist/components/uvalib-audio/uvalib-audio.js"
     },
+    "./uvalib-qr.js": {
+      "types": "./dist/components/uvalib-qr/uvalib-qr.d.ts",
+      "default": "./dist/components/uvalib-qr/uvalib-qr.js"
+    },
     "./tokens.css": "./dist/tokens.css",
     "./base.css": "./dist/base.css",
     "./pagefind.css": "./dist/pagefind.css",
@@ -238,6 +242,7 @@
     "report": "node --disable-warning=ExperimentalWarning scripts/test-report.mjs"
   },
   "dependencies": {
+    "lean-qr": "2.7.4",
     "lit": "^3.2.0"
   },
   "peerDependencies": {
