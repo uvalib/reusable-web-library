@@ -82,6 +82,7 @@ describe('playground presets', function () {
       'todays-hours',
       'weekly-hours',
       'events',
+      'event-qr',
       'analytics',
     ]);
   });
@@ -170,7 +171,7 @@ describe('playground presets', function () {
         'uvalib-date-histogram-light',
       ],
       Hours: ['todays-hours', 'weekly-hours'],
-      Events: ['events'],
+      Events: ['events', 'event-qr'],
       Analytics: ['analytics'],
     });
     // The menu order: each group's examples together, groups in GROUPS order.
@@ -916,6 +917,41 @@ describe('playground presets', function () {
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
+    }
+  });
+
+  it('event-qr: three named codes, real links under them, a download, and axe passes', async () => {
+    const p = presets.find((x) => x.id === 'event-qr')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    for (const width of [900, 320]) {
+      iframe.style.width = `${width}px`;
+      try {
+        const win = iframe.contentWindow!;
+        const doc = iframe.contentDocument!;
+        await whenAllDefined(win, ['site-page', 'uvalib-qr']);
+        type Qr = HTMLElement & { updateComplete: Promise<unknown>; download(name?: string): void };
+        const codes = [...doc.querySelectorAll<Qr>('uvalib-qr')];
+        for (const q of codes) await q.updateComplete;
+        expect(codes.length).to.equal(3);
+        const names = codes.map((q) => q.shadowRoot!.querySelector('svg title')!.textContent);
+        expect(names[0]).to.equal(
+          'QR code for scholarslab.lib.virginia.edu/events/mapping-the-book-trade',
+        );
+        const links = codes.map((q) => q.shadowRoot!.querySelector('a')?.textContent?.trim());
+        expect(links[1]).to.equal('Makerspace open hours');
+        expect(links.every(Boolean)).to.equal(true);
+        // The download button saves the first code (its click is stubbed: nothing is saved).
+        const saved: string[] = [];
+        codes[0]!.download = (name?: string) => void saved.push(name ?? '');
+        doc.getElementById('download-qr')!.click();
+        expect(saved).to.deep.equal(['mapping-the-book-trade.svg']);
+        await expectNoPageAxeViolations(doc);
+        expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+        expect(countMain(doc)).to.equal(1);
+        expect(errors).to.deep.equal([]);
+      } finally {
+        if (width === 320) iframe.remove();
+      }
     }
   });
 
