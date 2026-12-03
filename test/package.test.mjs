@@ -103,6 +103,7 @@ test('npm pack lists the agent skill', () => {
   });
   const paths = JSON.parse(out)[0].files.map((f) => f.path);
   assert.ok(paths.includes('skills/uvalib-web-components/SKILL.md'));
+  assert.ok(paths.includes('skills/uvalib-presentations/SKILL.md'));
 });
 
 test('manifest declares all tags', () => {
