@@ -16,3 +16,6 @@ test/baseline/bovweb-*/
 # Lighthouse CI reports (pnpm lhci) and the test results the test report reads
 .lighthouseci
 reports/
+
+# modern-web-guidance local settings (e.g. the volatile-features opt-in): per developer
+.mwgrc
