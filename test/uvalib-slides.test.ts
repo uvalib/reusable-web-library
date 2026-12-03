@@ -752,7 +752,9 @@ describe('slides.css before <uvalib-slides> is defined', function () {
         'beforeend',
         '<a class="uvalib-button" id="page-btn" href="#z">Page</a>',
       );
-      expect(win.getComputedStyle(doc.getElementById('page-btn')!).fontSize).to.equal('16px');
+      expect(win.getComputedStyle(doc.getElementById('page-btn')!).fontSize).to.equal(
+        win.getComputedStyle(doc.documentElement).fontSize,
+      );
     } finally {
       iframe.remove();
     }
