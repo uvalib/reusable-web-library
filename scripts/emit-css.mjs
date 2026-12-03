@@ -75,6 +75,10 @@ writeFileSync(
 );
 // edition-epub.css (EPUB 3 reading systems, and the base of a PDF) and edition-print.css (the
 // PDF's pages, on top of it): the same rules, in CSS reading systems handle (issue #42).
+// slides.css (<uvalib-slides>' Library look, layout classes and pre-upgrade rules): its own
+// import, like edition.css; the element installs only its structural rules itself.
+const { slidesProperty, slidesLook } = await load('slides');
+writeFileSync(join(outDir, 'slides.css'), `${slidesProperty.cssText}\n${slidesLook.cssText}`);
 const downloads = editionEpub(edition.cssText, editionPage.cssText);
 writeFileSync(join(outDir, 'edition-epub.css'), downloads.epub);
 writeFileSync(join(outDir, 'edition-print.css'), downloads.print);

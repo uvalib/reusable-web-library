@@ -46,6 +46,7 @@ const TAGS = [
   'uvalib-list-filter',
   'uvalib-audio',
   'uvalib-qr',
+  'uvalib-slides',
 ];
 
 const manifest = {
@@ -58,6 +59,7 @@ const manifest = {
     'edition.css',
     'edition-epub.css',
     'edition-print.css',
+    'slides.css',
   ],
   // Plain modules for a page's own scripts (no element): the analytics helpers.
   modules: ['analytics.js'],

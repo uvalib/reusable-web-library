@@ -199,12 +199,17 @@
       "types": "./dist/components/uvalib-qr/uvalib-qr.d.ts",
       "default": "./dist/components/uvalib-qr/uvalib-qr.js"
     },
+    "./uvalib-slides.js": {
+      "types": "./dist/components/uvalib-slides/uvalib-slides.d.ts",
+      "default": "./dist/components/uvalib-slides/uvalib-slides.js"
+    },
     "./tokens.css": "./dist/tokens.css",
     "./base.css": "./dist/base.css",
     "./pagefind.css": "./dist/pagefind.css",
     "./edition.css": "./dist/edition.css",
     "./edition-epub.css": "./dist/edition-epub.css",
     "./edition-print.css": "./dist/edition-print.css",
+    "./slides.css": "./dist/slides.css",
     "./custom-elements.json": "./dist/custom-elements.json",
     "./manifest.json": "./dist-cdn/manifest.json",
     "./package.json": "./package.json",

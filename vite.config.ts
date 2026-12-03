@@ -40,6 +40,8 @@ const tags = [
   'uvalib-list-filter',
   'uvalib-audio',
   'uvalib-qr',
+  // Its own import only (not in src/index.ts); its 3D stage is a lazy chunk (import()).
+  'uvalib-slides',
 ];
 
 /** Plain modules a page's own scripts import (no element): analytics.js, the track* helpers. */
