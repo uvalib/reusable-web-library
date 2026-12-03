@@ -20,6 +20,7 @@ export const GROUPS = [
   'Search',
   'Hours',
   'Events',
+  'Slides',
   'Analytics',
 ] as const;
 export type Group = (typeof GROUPS)[number];
@@ -122,6 +123,7 @@ function page({
   styles = false,
   components = [],
   head = '',
+  chrome = true,
 }: {
   title: string;
   body: string;
@@ -130,6 +132,8 @@ function page({
   components?: string[];
   /** Extra `<head>` markup, after the title. */
   head?: string;
+  /** Load site-page.js (the page chrome). A slide deck is a page of its own, without it. */
+  chrome?: boolean;
 }): string {
   const link = styles ? '\n    <link rel="stylesheet" href="./styles.css" />' : '';
   return `<!doctype html>
@@ -139,7 +143,7 @@ function page({
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>${head}
     <link rel="stylesheet" href="${CDN_TOKEN}base.css" />${link}
-    <script type="module" src="${CDN_TOKEN}site-page.js"></script>${components
+    ${chrome ? `<script type="module" src="${CDN_TOKEN}site-page.js"></script>` : ''}${components
       .map((c) => `\n    <script type="module" src="${CDN_TOKEN}${c}.js"></script>`)
       .join('')}
   </head>
@@ -390,6 +394,72 @@ export const EDITION_SAMPLE = `<div class="uvalib-edition" lang="en">
 /** The edition example's toggles, before the text: original line breaks and readings. */
 export const EDITION_TOGGLES = `<label class="uvalib-edition__lines"><input type="checkbox" /> Show original line breaks</label>
       <label class="uvalib-edition__readings"><input type="checkbox" /> Show original readings</label>`;
+
+/**
+ * The reader-view snippet (the README's "Slides"): a classic inline script for `<head>` that
+ * marks a `?view=read` page before the first paint, so slides.css lays the slides out as a
+ * page before the script runs (no layout shift).
+ */
+export const SLIDES_VIEW_SNIPPET =
+  "if(/[?&]view=read(&|$)/.test(location.search))document.documentElement.dataset.uvalibSlidesView='read'";
+
+/** The slides examples' deck: every layout class, notes, and a QR code on the closing slide. */
+export function slidesDeck(attrs: string, positions = false): string {
+  const at = (x: number, y: number, extra = '') =>
+    positions ? ` data-x="${x}" data-y="${y}"${extra}` : '';
+  return `      <uvalib-slides ${attrs} hosted-url="https://www.library.virginia.edu/">
+        <section id="title" class="uvalib-slide--title"${at(0, 0)}>
+          <p class="uvalib-slide__kicker">UVA Library · Staff day 2027</p>
+          <h1>Hoo Helper: asking the library in plain words</h1>
+          <p class="uvalib-slide__lede">How an assistant reads the catalog, the hours and the events for you</p>
+          <p class="uvalib-slide__footer">Library IT · March 2027</p>
+          <aside class="notes"><p>Welcome. Ask people to hold questions for the end; there is a demo at slide 6.</p></aside>
+        </section>
+        <section id="why" class="uvalib-slide--section"${at(2400, 0, ' data-rotate="10"')}>
+          <p class="uvalib-slide__kicker">Part 1</p>
+          <h2>Why plain words?</h2>
+          <aside class="notes"><p>Three quick stories from the service desk.</p></aside>
+        </section>
+        <section id="before-after" class="uvalib-slide--two-column"${at(4800, 0)}>
+          <h2>Before and after</h2>
+          <div>
+            <h3>Before</h3>
+            <ul><li>Five sites to search</li><li>Hours on another page</li><li>Events in a calendar</li></ul>
+          </div>
+          <div>
+            <h3>After</h3>
+            <ul><li>One question</li><li>Answers with links to the source</li><li>The same rules for privacy</li></ul>
+          </div>
+          <aside class="notes"><p>Stress that every answer links to where it came from.</p></aside>
+        </section>
+        <section id="quote" class="uvalib-slide--quote"${at(4800, 1800, ' data-z="-600"')}>
+          <blockquote>
+            <p>I asked when Clemons closes tonight and which study rooms are free, and got both in one answer.</p>
+            <footer>A second-year student, fall 2026</footer>
+          </blockquote>
+        </section>
+        <section id="grounds" class="uvalib-slide--image"${at(2400, 1800, ' data-scale="1.5"')}>
+          <figure>
+            <img src="${iiif('1043731', '!1920,1080')}" alt="The Rotunda and the Lawn, seen from the south, about 1910" width="5820" height="4668" />
+            <figcaption>The Rotunda and Lawn, about 1910 <span class="uvalib-slide__credit">Holsinger Studio Collection, Albert and Shirley Small Special Collections Library</span></figcaption>
+          </figure>
+        </section>
+        <section id="ask" class="uvalib-slide--code"${at(0, 1800, ' data-rotate-y="-20"')}>
+          <h2>Asking it from code</h2>
+          <pre><code>const res = await fetch('/ask', {
+  method: 'POST',
+  body: JSON.stringify({ q: 'Is Shannon open on Sunday?' }),
+});
+const { answer, sources } = await res.json();</code></pre>
+          <aside class="notes"><p>The same call the chat window makes. Sources come back as links.</p></aside>
+        </section>
+        <section id="thanks" class="uvalib-slide--title"${at(2400, 900, ' data-scale="3" data-z="1200"')}>
+          <h2>Thank you</h2>
+          <p class="uvalib-slide__lede">Questions? Get these slides:</p>
+          <uvalib-qr value="https://www.library.virginia.edu/" size="7.5em" show-link></uvalib-qr>
+        </section>
+      </uvalib-slides>`;
+}
 
 export const presets: Preset[] = [
   {
@@ -3279,6 +3349,42 @@ events-section:not(:defined) {
   }
 }
 `,
+      },
+    },
+  },
+  {
+    id: 'slides',
+    group: 'Slides',
+    title: 'A talk in slides (uvalib-slides)',
+    description:
+      'uvalib-slides with slides.css: each section is a slide on a 16:9 stage in the Library look, letterboxed and scaled to the window (it never reflows), in the navy theme for a projector. Try the keys: → or Space for the next slide, ← back, Esc for all slides, F full screen, S the presenter view (a second window with the next slide, the notes, the time and the pacer, kept in step), P the pacer (20 minutes here) and ? for the list. Each slide has its own #id in the URL, so Back and links work, and a screen reader hears “Slide 2 of 7: …”. The layouts: title, section divider, two columns, quote, full-bleed image with a caption and credit, code, and a closing slide with a QR code for the hosted copy (uvalib-qr). After the talk, share ?view=read: every slide as one page, with a Show speaker notes toggle; ?print=notes prints a slide a page with its notes. The inline snippet in <head> lays a ?view=read page out before the script runs.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Hoo Helper: asking the library in plain words',
+          components: ['uvalib-slides', 'uvalib-qr'],
+          chrome: false,
+          head: `\n    <script>${SLIDES_VIEW_SNIPPET}</script>\n    <link rel="stylesheet" href="${CDN_TOKEN}slides.css" />`,
+          body: `    <main>\n${slidesDeck('theme="navy" pacer="20m"')}\n    </main>`,
+        }),
+      },
+    },
+  },
+  {
+    id: 'slides-stage',
+    group: 'Slides',
+    title: 'Slides in 3D (effects="stage")',
+    description:
+      'The same deck with effects="stage" and impress-style positions on each slide (data-x, data-y, data-z, data-rotate, data-scale on a 1920×1080 design stage): the camera flies between slides in 3D, and Esc shows them all on the map. The 3D module (three.js) is loaded only for this, only while presenting and only without reduced motion, where WebGL works; otherwise the slides change with a View Transition, as in the plain example. Keys, the URL, the announcements, the presenter view and the reader view are the same.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Hoo Helper in 3D',
+          components: ['uvalib-slides', 'uvalib-qr'],
+          chrome: false,
+          head: `\n    <script>${SLIDES_VIEW_SNIPPET}</script>\n    <link rel="stylesheet" href="${CDN_TOKEN}slides.css" />`,
+          body: `    <main>\n${slidesDeck('theme="light" effects="stage"', true)}\n    </main>`,
+        }),
       },
     },
   },

@@ -16,6 +16,7 @@ Reusable web components for UVA Library sites, built with Lit and TypeScript:
 - **Reading texts:** `edition.css` (reading styles for TEI texts converted to class-annotated HTML), and `edition-epub.css` / `edition-print.css` for the same texts as EPUB and PDF downloads.
 - **Audio:** `<uvalib-audio>` (a long recording played by chapter: an audiobook, an oral history).
 - **QR codes:** `<uvalib-qr>` (a QR code in the library's colours, for an event's page on a slide or a poster).
+- **Slides:** `<uvalib-slides>` with `slides.css` (a talk in the Library look, with a presenter view and a reader view; its own import, not in the package index).
 - **Library hours:** `<site-hours-section>`, `<library-weekly-hours>` and `<library-hours-setup>`.
 - **Library events:** `<events-section>`.
 - **Search results:** `<bento-box>` (library.virginia.edu/search), with its `<catalog-section>`, `<articles-section>`, `<libguides-section>` and `<website-section>`.
@@ -105,6 +106,8 @@ Name the skill so the agent loads it, say what to keep, and ask it to audit befo
 | `grok`    | `.agents/skills` | `~/.grok/skills`    | Grok                                                                                       |
 
 The default (`claude` and `agents`) covers all of these. A tool that reads more than one of the folders (Copilot, Cursor and Grok read both `.claude/skills` and `.agents/skills`) may list the skill twice; the copies are identical, so it does no harm, or install for one folder with `--agent`. Agents check their folders when a session starts, so start a new session after installing. Add `--force` to replace an existing copy.
+
+**Other skills.** The package also ships `uvalib-presentations`, for slide decks and talks with `<uvalib-slides>` (building, presenting, hosting, and converting impress.js or other HTML decks). The installer adds only `uvalib-web-components` unless you name others with `--skill`: `install-skill --skill uvalib-presentations --global`, `--skill uvalib-web-components,uvalib-presentations`, or `--skill all` (each folder in `skills/`). Each goes to `<skills-folder>/<skill>` with its own `installed.json`; `--list` shows where, and `--check --skill …` checks those skills.
 
 Without the installer: copy `node_modules/@uvalib/web-components/skills/uvalib-web-components` into a skills folder, or point a chat assistant without skills at `https://unpkg.internal.lib.virginia.edu/web-components/v1/skills/uvalib-web-components/SKILL.md`. More in [docs/usage.md](docs/usage.md#agent-skill).
 
@@ -1366,6 +1369,56 @@ For the same text offered as an EPUB 3 file or a PDF printed from the same HTML,
 - **Before it upgrades**, `base.css` holds its square (`--uvalib-qr-size`, or the `size` attribute where the browser reads `attr()` lengths) and one line for the link, so nothing moves. A link that wraps to more lines moves what follows by those lines.
 - **Analytics.** `['uvalib-qr', 'link-click']` when the visible link is followed, never the URL. Showing the code is not an interaction and reports nothing.
 - Shadow DOM by default; `no-shadow-dom` and `no-style` (the code keeps its colours and its square) as for the other components; 320px reflow. It is encoded with [lean-qr](https://github.com/davidje13/lean-qr) (MIT), bundled.
+
+## Slides
+
+`<uvalib-slides>` is a talk in the UVA Library look: each child `<section>` is a slide on a 16:9 stage, letterboxed and scaled to the window (it never reflows). It is **its own import**: `uvalib-slides.js` and `slides.css` (Franklin Gothic, UVA navy and orange, the layout classes, and the rules before the script runs). Neither is in the package index or `base.css`, and `<site-page>` and `<site-style>` never load them; a deck is a page of its own, without the header and footer. See the [A talk in slides](https://uvalib.github.io/reusable-web-library/#slides) and [Slides in 3D](https://uvalib.github.io/reusable-web-library/#slides-stage) examples. To build or convert a talk with a coding agent, install the `uvalib-presentations` skill (`npx @uvalib/web-components install-skill --skill uvalib-presentations`).
+
+<!-- prettier-ignore -->
+```html
+<head>
+  <script>if(/[?&]view=read(&|$)/.test(location.search))document.documentElement.dataset.uvalibSlidesView='read'</script>
+  <link rel="stylesheet" href="https://use.typekit.net/oym8nvz.css" />
+  <link rel="stylesheet" href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/base.css" />
+  <link rel="stylesheet" href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/slides.css" />
+  <script type="module" src="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/uvalib-slides.js"></script>
+</head>
+<body>
+  <main>
+    <uvalib-slides
+      theme="navy"
+      pacer="30m"
+      hosted-url="https://static.lib.virginia.edu/talks/hoo-helper/"
+    >
+      <section id="title" class="uvalib-slide--title">
+        <h1>Hoo Helper</h1>
+        <p class="uvalib-slide__lede">Asking the library in plain words</p>
+        <aside class="notes"><p>Welcome; questions at the end.</p></aside>
+      </section>
+      <section class="uvalib-slide--two-column">
+        <h2>Before and after</h2>
+        <div>…</div>
+        <div>…</div>
+      </section>
+    </uvalib-slides>
+  </main>
+</body>
+```
+
+- **Slides.** Each direct child `<section>` is a slide; the class `uvalib-slide` is added, and an `id` made from its heading when it has none. Layouts (slides.css): `uvalib-slide--title`, `--section` (a navy divider), `--two-column` (the heading over two columns), `--quote` (the theme's blockquote, an orange rule, upright), `--image` (a full-bleed `<figure>` with a caption and `uvalib-slide__credit`; `uvalib-slide__contain` to fit rather than fill) and `--code` (a monospace block); `uvalib-slide__kicker`, `__lede` and `__footer`. `base.css` classes (`.uvalib-button`, `.uvalib-table`, badges) work inside slides. Sizes are in em of the slide (32px on the 1920×1080 design stage), so a slide looks the same at any size.
+- **Themes.** `theme="light"` (white slides, navy text) or `theme="navy"` (navy slides, white text, orange accents) for projectors; without `theme` the deck follows the opt-in dark mode. Body text is 7:1 or more on both. A slide's own `uvalib-slide--navy` or `--light` overrides the deck's. `--uvalib-slide-bg`, `--uvalib-slide-text` and the other `--uvalib-slide-*` properties retheme it.
+- **Logos and icons.** No UVA artwork ships with it. The Library logo, as `<site-header>` uses it (navy on light, the reversed one on navy), may go on a title slide or in a footer with `class="uvalib-slide__logo"`, unaltered and with clear space; never the Rotunda (a limited-use mark). Icons are inline SVG or emoji (no Font Awesome); give meaningful ones a text alternative.
+- **Keys.** → ↓ Space Page Down next; ← ↑ Shift+Space Page Up previous; Home and End; Esc all slides (a dialog of slide buttons, each with a picture); F full screen; S the presenter view; P the pacer; ? the shortcuts. Keys are never taken while focus is in a form field, a contenteditable, an iframe or anything inside `data-slides-keys="ignore"` (mark interactive demos with it). Swipe on touch screens. Previous, Next, All slides and Keyboard shortcuts (44px) appear on pointer movement and on focus, and always on touch screens.
+- **URL and announcements.** The slide's id is the URL's hash (replaced; `history="push"` adds a history entry per slide), so deep links and Back work. A polite status says "Slide 3 of 22: Heading"; a keyboard move puts focus on the slide. The deck is a region with the role description "slide deck", named by the first slide's heading (or `label`); each slide is a group, "slide", "3 of 22".
+- **Transitions.** A same-document View Transition, sliding by direction (types `uvalib-slides-forward` / `-back`); a crossfade under reduced motion; none without the API. `effects="stage"` moves between slides in 3D, from impress-style `data-x`, `data-y`, `data-z`, `data-rotate`, `data-rotate-x`, `data-rotate-y` and `data-scale` (px on the 1920×1080 stage; missing ones lay the slides out in a row). Its module (three.js) is a lazy chunk, loaded only while presenting, without reduced motion and where WebGL works, else the View Transitions are used, with no error shown.
+- **Presenter view (S).** A second window (allow pop-ups; the deck says so when they are blocked) with the current and next slide, the speaker notes (`<aside class="notes">`, hidden on the slide), the elapsed time and the pacer, and Previous / Next. Both windows drive each other (BroadcastChannel, same origin). Give a deck an `id` if a page has two.
+- **Pacer (P).** `pacer="30m"` (`1h`, `1h15m`, `45` minutes, `25:00`; default 30 minutes) shares the time left over the slides left, recomputed on every slide (never under 5 seconds), as the Hoo Helper deck's pacer did; the presenter view says "On track", "Move along" or "Speed up". `pacer-advance` moves to the next slide when a slide's time is up (off by default; P pauses it).
+- **After the talk.** Share `?view=read` (or set `view="read"`): every slide as one page at a readable width, with "Show speaker notes" and a Present link back; it is offered in the shortcuts dialog. The inline snippet above lays a `?view=read` page out before the script runs (without it the page would shift once). Print is one slide a page, landscape, backgrounds kept (`print-color-adjust`); `?print=notes`, `print="notes"` or "Print with notes" adds the notes under each slide. Without scripting, the deck is an ordinary article of sections.
+- **Closing slide.** With `hosted-url`, the shortcuts dialog and the reader view link to the hosted copy; put `<uvalib-qr value="…" show-link>` on the last slide ("Get these slides"; `uvalib-qr.js` is its own script).
+- **Events.** `uvalib-slides-change` (`{ index, id, previous }`, bubbles) on the deck; `slideenter` and `slideleave` on the slide elements (the first `slideenter` on load), for a demo to start and stop. `.goTo(idOrIndex)`, `.next()`, `.prev()` (each resolves when the move ends), `.index`, `.slides`, `.openPresenter()` (the same page with `?view=presenter`, in a second window; false when the browser blocks it), `.openOverview()`, `.openShortcuts()` (the keyboard shortcuts dialog), `.togglePacer()`.
+- **Hosting.** Any static host works: GitHub Pages, or static.lib.virginia.edu. Pin the CDN version (`/web-components/vX.Y.Z/`, the exact release you rehearsed with, not `v1`), so a talk given next year looks the same, and share the `?view=read` link.
+- **Analytics.** `['uvalib-slides', 'overview-open' | 'shortcuts-open' | 'presenter-open' | 'fullscreen' | 'pacer-start' | 'notes-show']` on the visitor's action; moving between slides is not reported.
+- Shadow DOM by default; `no-shadow-dom` and `no-style` (the stage, one slide at a time and the control positions stay) as for the other components. 320px: the stage stays 16:9 and letterboxed, and the reader view reflows.
 
 ## Back to top
 
@@ -4056,6 +4109,70 @@ The results summary of a search or listing page, such as “Showing 48 of 3,694 
 | Property | Default | Description |
 |---|---|---|
 | `--uva-color-text-muted` |  | Dark-mode role token: text colour (else `--uva-grey-A`, #4f4f4f). |
+
+### `<uvalib-slides>`
+
+A presentation in the UVA Library look: each child `<section>` is a slide on a 16:9 stage, letterboxed and scaled to the window (never reflowed). Load `slides.css` with it (the Library look, the layout classes and the rules before the script runs; it may sit beside base.css). The element and slides.css are their own imports: not in the package index, and not installed by `<site-page>`. Keys: → ↓ Space Page Down next; ← ↑ Shift+Space Page Up previous; Home and End; Esc all slides; F full screen; S presenter view; P the pacer; ? the shortcuts. Keys are left alone while focus is in a form field, a contenteditable, an iframe or anything inside `data-slides-keys="ignore"`. Swipe on touch screens; Previous, Next and All slides buttons appear on pointer movement and focus (always on touch screens). Each slide has an id (made from its heading if missing), written to the URL's hash (`history="push"` adds a history entry per slide), so links and Back work. A polite status says "Slide 3 of 22: Heading"; keyboard moves put focus on the slide. `<aside class="notes">` is speaker notes: hidden on the slide, shown in the presenter view (S: a second window kept in step with the deck, with the current and next slide, the notes, the time and the pacer; it is the same page opened with `?view=presenter`, which `openPresenter()` does for you), in the reader view (`?view=read` or `view="read"`: every slide as one page, with a "Show speaker notes" toggle and a Present link) and in print with `?print=notes` or `print="notes"` (one slide a page, landscape, the notes under it). `effects="stage"` moves between slides in 3D (the slides' `data-x`, `data-y`, `data-z`, `data-rotate`, `data-rotate-x`, `data-rotate-y`, `data-scale`), loaded only while presenting, without reduced motion, and only where WebGL works; otherwise (and always without it) slides change with a View Transition, a crossfade under reduced motion.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `theme` | `string` | `''` | `light` (white slides, navy text) or `navy` (navy slides, white text). Empty follows dark mode. |
+| `effects` | `string` | `''` | `stage`: move between slides in 3D (an opt-in module, loaded only when it can run). |
+| `pacer` | `string` | `''` | The talk's length for the pacer (P): `30m`, `1h`, `1h15m`, `45` (minutes) or `25:00`. Default 30 minutes. |
+| `pacer-advance` | `boolean` | `false` | With the pacer running, go to the next slide when a slide's time is up. |
+| `hosted-url` | `string` | `''` | Where the deck is published, for the shortcuts dialog's "These slides online" (and a closing slide's QR code). |
+| `view` | `string` | `''` | `read`: every slide as one page. The URL's `?view=read` wins; empty presents. |
+| `history` | `string` | `''` | `push`: one history entry per slide (Back steps through them). Default: the hash is replaced. |
+| `print` | `string` | `''` | `notes`: print the speaker notes under each slide (also `?print=notes`). |
+| `inline` | `boolean` | `false` | In the page's flow at 16:9 (an embedded deck), instead of filling the window. |
+| `label` | `string` | `''` | The deck's accessible name. Empty: the first slide's heading. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### Slots
+
+| Slot | Description |
+|---|---|
+| (default) | The slides: one `<section>` each (optionally `class="uvalib-slide uvalib-slide--title"` and so on; see slides.css). |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `chrome` | The layer over the slides with the controls. |
+| `controls` | Previous, the counter, Next, All slides and Keyboard shortcuts. |
+| `dialog` | The shortcuts and All slides dialogs. |
+| `presenter` | The presenter view. |
+| `reader-bar` | The reader view's bar (Present, Show speaker notes). |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-slides-change` | Another slide is shown. `detail` is `{ index, id, previous }` (indexes from 0). Not fired for the first slide. Bubbles and is composed. |
+| `slideenter` | On the slide element when it is shown, the first one included. `detail` is `{ index, id }`. Bubbles. |
+| `slideleave` | On the slide element as another one replaces it. `detail` is `{ index, id }`. Bubbles. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-slides', 'overview-open' \| 'shortcuts-open' \| 'presenter-open' \| 'fullscreen' \| 'pacer-start' \| 'notes-show']` on the visitor's action. Never a slide title or URL. Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-slide-width` | `1920px` | A slide's width (set by the element: the window, letterboxed); its height is 9/16 of it and its font size 1/60. |
+| `--uvalib-slide-bg` | `#ffffff` | (slides.css) Slide background (navy theme #232d4b). |
+| `--uvalib-slide-text` | `#232d4b` | (slides.css) Slide text (navy theme #ffffff). |
+| `--uvalib-slide-heading` | `#232d4b` | (slides.css) Headings. |
+| `--uvalib-slide-muted` | `#4b5563` | (slides.css) Footers, credits, attributions (7:1 or more). |
+| `--uvalib-slide-accent` | `#e57200` | (slides.css) Decoration only: rules, bullets, the code bar. |
+| `--uvalib-slide-accent-text` | `#232d4b` | (slides.css) Kickers (navy theme #ffb370). |
+| `--uvalib-slide-link` | `#232d4b` | (slides.css) Links (navy theme #91d8f2). |
+| `--uvalib-slides-letterbox` | `#0b1020` | (slides.css) Around the 16:9 slide. |
+| `--uva-color-surface-raised` |  | Dark-mode role token: the dialogs' background (else #fff). |
+| `--uva-color-text` |  | Dark-mode role token: the dialogs' text. |
+| `--uva-color-link` |  | Dark-mode role token: links in the dialogs and reader bar. |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring in the dialogs and reader bar. |
 
 ### `<uvalib-tabs>`
 

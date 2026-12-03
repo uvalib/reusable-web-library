@@ -47,6 +47,7 @@ const TAGS = [
   'uvalib-list-filter',
   'uvalib-audio',
   'uvalib-qr',
+  'uvalib-slides',
 ];
 
 const walk = (dir) =>
@@ -92,6 +93,7 @@ test('npm pack lists the css and the manifest', () => {
   assert.ok(paths.includes('dist/edition.css'));
   assert.ok(paths.includes('dist/edition-epub.css'));
   assert.ok(paths.includes('dist/edition-print.css'));
+  assert.ok(paths.includes('dist/slides.css'));
   assert.ok(paths.includes('dist/custom-elements.json'));
   assert.ok(paths.includes('dist-cdn/manifest.json'));
 });
@@ -103,6 +105,7 @@ test('npm pack lists the agent skill', () => {
   });
   const paths = JSON.parse(out)[0].files.map((f) => f.path);
   assert.ok(paths.includes('skills/uvalib-web-components/SKILL.md'));
+  assert.ok(paths.includes('skills/uvalib-presentations/SKILL.md'));
 });
 
 test('manifest declares all tags', () => {

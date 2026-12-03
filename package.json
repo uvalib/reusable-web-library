@@ -199,12 +199,17 @@
       "types": "./dist/components/uvalib-qr/uvalib-qr.d.ts",
       "default": "./dist/components/uvalib-qr/uvalib-qr.js"
     },
+    "./uvalib-slides.js": {
+      "types": "./dist/components/uvalib-slides/uvalib-slides.d.ts",
+      "default": "./dist/components/uvalib-slides/uvalib-slides.js"
+    },
     "./tokens.css": "./dist/tokens.css",
     "./base.css": "./dist/base.css",
     "./pagefind.css": "./dist/pagefind.css",
     "./edition.css": "./dist/edition.css",
     "./edition-epub.css": "./dist/edition-epub.css",
     "./edition-print.css": "./dist/edition-print.css",
+    "./slides.css": "./dist/slides.css",
     "./custom-elements.json": "./dist/custom-elements.json",
     "./manifest.json": "./dist-cdn/manifest.json",
     "./package.json": "./package.json",
@@ -243,7 +248,8 @@
   },
   "dependencies": {
     "lean-qr": "2.7.4",
-    "lit": "^3.2.0"
+    "lit": "^3.2.0",
+    "three": "0.187.0"
   },
   "peerDependencies": {
     "@axe-core/playwright": "^4.10.0",
@@ -263,6 +269,7 @@
     "@open-wc/testing": "^5.0.0",
     "@types/leaflet": "^1.9.22",
     "@types/mocha": "^10.0.10",
+    "@types/three": "0.187.0",
     "@web/dev-server-esbuild": "^2.0.1",
     "@web/test-runner": "^1.0.1",
     "@web/test-runner-commands": "^1.0.2",

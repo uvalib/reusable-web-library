@@ -92,8 +92,16 @@ describe('index', () => {
       'uvalib-list-filter',
       'uvalib-audio',
       'uvalib-qr',
+      'uvalib-slides',
     ]) {
       expect(customElements.get(tag) === undefined, `${tag} is defined`).to.equal(true);
     }
+  });
+
+  // The one exception to "every component class is exported from the index": <uvalib-slides>
+  // is its own import (uvalib-slides.js and slides.css), with its 3D stage as a lazy chunk.
+  it('does not export <uvalib-slides> (a separate import)', () => {
+    const names = Object.keys(lib);
+    expect(names.filter((n) => /slides|stage/i.test(n))).to.deep.equal([]);
   });
 });

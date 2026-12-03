@@ -1740,6 +1740,70 @@ The results summary of a search or listing page, such as “Showing 48 of 3,694 
 |---|---|---|
 | `--uva-color-text-muted` |  | Dark-mode role token: text colour (else `--uva-grey-A`, #4f4f4f). |
 
+## `<uvalib-slides>`
+
+A presentation in the UVA Library look: each child `<section>` is a slide on a 16:9 stage, letterboxed and scaled to the window (never reflowed). Load `slides.css` with it (the Library look, the layout classes and the rules before the script runs; it may sit beside base.css). The element and slides.css are their own imports: not in the package index, and not installed by `<site-page>`. Keys: → ↓ Space Page Down next; ← ↑ Shift+Space Page Up previous; Home and End; Esc all slides; F full screen; S presenter view; P the pacer; ? the shortcuts. Keys are left alone while focus is in a form field, a contenteditable, an iframe or anything inside `data-slides-keys="ignore"`. Swipe on touch screens; Previous, Next and All slides buttons appear on pointer movement and focus (always on touch screens). Each slide has an id (made from its heading if missing), written to the URL's hash (`history="push"` adds a history entry per slide), so links and Back work. A polite status says "Slide 3 of 22: Heading"; keyboard moves put focus on the slide. `<aside class="notes">` is speaker notes: hidden on the slide, shown in the presenter view (S: a second window kept in step with the deck, with the current and next slide, the notes, the time and the pacer; it is the same page opened with `?view=presenter`, which `openPresenter()` does for you), in the reader view (`?view=read` or `view="read"`: every slide as one page, with a "Show speaker notes" toggle and a Present link) and in print with `?print=notes` or `print="notes"` (one slide a page, landscape, the notes under it). `effects="stage"` moves between slides in 3D (the slides' `data-x`, `data-y`, `data-z`, `data-rotate`, `data-rotate-x`, `data-rotate-y`, `data-scale`), loaded only while presenting, without reduced motion, and only where WebGL works; otherwise (and always without it) slides change with a View Transition, a crossfade under reduced motion.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `theme` | `string` | `''` | `light` (white slides, navy text) or `navy` (navy slides, white text). Empty follows dark mode. |
+| `effects` | `string` | `''` | `stage`: move between slides in 3D (an opt-in module, loaded only when it can run). |
+| `pacer` | `string` | `''` | The talk's length for the pacer (P): `30m`, `1h`, `1h15m`, `45` (minutes) or `25:00`. Default 30 minutes. |
+| `pacer-advance` | `boolean` | `false` | With the pacer running, go to the next slide when a slide's time is up. |
+| `hosted-url` | `string` | `''` | Where the deck is published, for the shortcuts dialog's "These slides online" (and a closing slide's QR code). |
+| `view` | `string` | `''` | `read`: every slide as one page. The URL's `?view=read` wins; empty presents. |
+| `history` | `string` | `''` | `push`: one history entry per slide (Back steps through them). Default: the hash is replaced. |
+| `print` | `string` | `''` | `notes`: print the speaker notes under each slide (also `?print=notes`). |
+| `inline` | `boolean` | `false` | In the page's flow at 16:9 (an embedded deck), instead of filling the window. |
+| `label` | `string` | `''` | The deck's accessible name. Empty: the first slide's heading. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### Slots
+
+| Slot | Description |
+|---|---|
+| (default) | The slides: one `<section>` each (optionally `class="uvalib-slide uvalib-slide--title"` and so on; see slides.css). |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `chrome` | The layer over the slides with the controls. |
+| `controls` | Previous, the counter, Next, All slides and Keyboard shortcuts. |
+| `dialog` | The shortcuts and All slides dialogs. |
+| `presenter` | The presenter view. |
+| `reader-bar` | The reader view's bar (Present, Show speaker notes). |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-slides-change` | Another slide is shown. `detail` is `{ index, id, previous }` (indexes from 0). Not fired for the first slide. Bubbles and is composed. |
+| `slideenter` | On the slide element when it is shown, the first one included. `detail` is `{ index, id }`. Bubbles. |
+| `slideleave` | On the slide element as another one replaces it. `detail` is `{ index, id }`. Bubbles. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-slides', 'overview-open' \| 'shortcuts-open' \| 'presenter-open' \| 'fullscreen' \| 'pacer-start' \| 'notes-show']` on the visitor's action. Never a slide title or URL. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-slide-width` | `1920px` | A slide's width (set by the element: the window, letterboxed); its height is 9/16 of it and its font size 1/60. |
+| `--uvalib-slide-bg` | `#ffffff` | (slides.css) Slide background (navy theme #232d4b). |
+| `--uvalib-slide-text` | `#232d4b` | (slides.css) Slide text (navy theme #ffffff). |
+| `--uvalib-slide-heading` | `#232d4b` | (slides.css) Headings. |
+| `--uvalib-slide-muted` | `#4b5563` | (slides.css) Footers, credits, attributions (7:1 or more). |
+| `--uvalib-slide-accent` | `#e57200` | (slides.css) Decoration only: rules, bullets, the code bar. |
+| `--uvalib-slide-accent-text` | `#232d4b` | (slides.css) Kickers (navy theme #ffb370). |
+| `--uvalib-slide-link` | `#232d4b` | (slides.css) Links (navy theme #91d8f2). |
+| `--uvalib-slides-letterbox` | `#0b1020` | (slides.css) Around the 16:9 slide. |
+| `--uva-color-surface-raised` |  | Dark-mode role token: the dialogs' background (else #fff). |
+| `--uva-color-text` |  | Dark-mode role token: the dialogs' text. |
+| `--uva-color-link` |  | Dark-mode role token: links in the dialogs and reader bar. |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring in the dialogs and reader bar. |
+
 ## `<uvalib-tabs>`
 
 Tabs, as on library.virginia.edu: a row of buttons over one visible panel. Each panel is a child with `data-tab="Events"` (and an `id` when the tab should be linkable). Or put `<button slot="tab">` elements first and one panel element after each; the button text is the label and those buttons are hidden, because the component draws the real tabs. The selected panel stays visible across the upgrade. With `base.css`, later `data-tab` panels stay hidden before the element upgrades, and space is reserved for the tab row so the first panel does not jump. The tab row wraps on a narrow screen. Arrow keys, Home and End move between tabs. Selection follows the arrow unless `activation="manual"`, in which case Enter or Space selects the focused tab. `selected` is the panel id (a label or a 0-based index also selects). It reflects the panel id. `url-param` writes that id into the query string, or into the hash when the page is a hash route (`#/stories?tab=events`). `url-param="hash"` uses the hash itself (`#events`) and leaves a hash route (`#/…`) alone.

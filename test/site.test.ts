@@ -376,7 +376,12 @@ describe('examples page', function () {
         await chooseFromBar(doc, p);
         await expectShowing(win, doc, p);
         expect(win.location.hash).to.equal(`#${p.id}`);
-        expect(indexHtml(ide)).to.include(new URL('cdn/site-page.js', win.location.href).href);
+        // Its CDN token became this site's cdn/ folder. A deck is a page of its own, so it
+        // loads uvalib-slides.js and no page chrome.
+        const deck = p.files['index.html']!.content.includes('uvalib-slides.js');
+        const entry = deck ? 'cdn/uvalib-slides.js' : 'cdn/site-page.js';
+        expect(indexHtml(ide)).to.include(new URL(entry, win.location.href).href);
+        if (deck) expect(indexHtml(ide)).to.not.include('site-page.js');
         // Exactly one history entry per selection.
         expect(nav.currentEntry.index).to.equal(before + 1);
         // The panel closes, and focus moves to the example's heading.
