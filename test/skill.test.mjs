@@ -33,6 +33,18 @@ function frontmatter(skill) {
   assert.deepEqual(keys, ['name', 'description'], skill);
   const name = m[1].match(/^name:\s*(.+)$/m)?.[1].trim();
   const description = m[1].match(/^description:\s*(.+)$/m)?.[1].trim();
+  // The values are plain (unquoted) YAML scalars: strict parsers reject ": " inside one ("mapping
+  // values are not allowed here") and read " #" as a comment, and a leading indicator character
+  // starts another YAML construct. Lenient loaders cope; strict ones drop the frontmatter.
+  for (const [key, value] of Object.entries({ name, description })) {
+    assert.ok(value, `${skill}: ${key} is empty`);
+    assert.ok(!/: /.test(value), `${skill}: ${key} holds ": ", which strict YAML rejects`);
+    assert.ok(!/ #/.test(value), `${skill}: ${key} holds " #", which YAML reads as a comment`);
+    assert.ok(
+      !/^[-?:,[\]{}#&*!|>'"%@`]/.test(value),
+      `${skill}: ${key} starts with a YAML indicator`,
+    );
+  }
   return { name, description };
 }
 
