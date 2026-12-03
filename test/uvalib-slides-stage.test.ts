@@ -551,30 +551,43 @@ describe('uvalib-slides 3D stage: the current slide is never covered', () => {
     expectOthersDim(5, 'after the overview');
   });
 
-  itGL('the overview fits every slide in the viewport, each one’s centre showing', async () => {
-    stage = await createStage(h.options);
-    await stage.goTo(1, { direction: 1, instant: true });
-    await stage.overview(true);
-    const c = h.container.getBoundingClientRect();
-    let left = Infinity;
-    let right = -Infinity;
-    for (const s of h.slides) {
-      const r = s.getBoundingClientRect();
-      expect(r.left, s.id).to.be.at.least(Math.max(c.left, 0) - 1);
-      expect(r.top, s.id).to.be.at.least(Math.max(c.top, 0) - 1);
-      expect(r.right, s.id).to.be.at.most(Math.min(c.right, innerWidth) + 1);
-      expect(r.bottom, s.id).to.be.at.most(Math.min(c.bottom, innerHeight) + 1);
-      expect(Number(getComputedStyle(s).opacity), s.id).to.equal(1);
-      expect(coverAt(s)).to.equal('');
-      left = Math.min(left, r.left);
-      right = Math.max(right, r.right);
-    }
-    // Framed, not lost in the middle: the slides span most of the width.
-    expect((right - left) / c.width).to.be.above(0.75);
-    // Back on the slide it left, nothing covers it.
-    await stage.overview(false);
-    expect(coverAt(h.slides[1])).to.equal('');
-  });
+  // From slide 1, and from the scaled, nearer finale (thanks, ×3): as the current slide it must
+  // not be lifted over the others in the overview (it would hide them all), only outlined.
+  for (const from of [1, 6]) {
+    itGL(
+      `the overview from slide ${from} fits every slide in the viewport, each one’s centre showing`,
+      async () => {
+        stage = await createStage(h.options);
+        await stage.goTo(from, { direction: 1, instant: true });
+        await stage.overview(true);
+        const c = h.container.getBoundingClientRect();
+        let left = Infinity;
+        let right = -Infinity;
+        for (const s of h.slides) {
+          const r = s.getBoundingClientRect();
+          expect(r.left, s.id).to.be.at.least(Math.max(c.left, 0) - 1);
+          expect(r.top, s.id).to.be.at.least(Math.max(c.top, 0) - 1);
+          expect(r.right, s.id).to.be.at.most(Math.min(c.right, innerWidth) + 1);
+          expect(r.bottom, s.id).to.be.at.most(Math.min(c.bottom, innerHeight) + 1);
+          expect(Number(getComputedStyle(s).opacity), s.id).to.equal(1);
+          expect(coverAt(s)).to.equal('');
+          left = Math.min(left, r.left);
+          right = Math.max(right, r.right);
+        }
+        // Framed, not lost in the middle: the slides span most of the width.
+        expect((right - left) / c.width).to.be.above(0.75);
+        // The current slide is marked by an outline, not by being lifted; the outlines go after.
+        expect(getComputedStyle(h.slides[from]).outlineStyle).to.equal('solid');
+        expect(parseFloat(getComputedStyle(h.slides[from]).outlineWidth)).to.be.above(
+          parseFloat(getComputedStyle(h.slides[from === 1 ? 2 : 1]).outlineWidth),
+        );
+        // Back on the slide it left, nothing covers it.
+        await stage.overview(false);
+        expect(coverAt(h.slides[from])).to.equal('');
+        expect(h.slides[from].style.getPropertyValue('outline')).to.equal('');
+      },
+    );
+  }
 
   itGL('a move cross-fades: the destination is on top, and opaque when it ends', async () => {
     stage = await createStage(h.options);

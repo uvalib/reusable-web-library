@@ -300,6 +300,8 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     }
 
   let palette = paletteFor(options.theme, options.colors);
+  /** The deck's colours, for the overview's outlines (updated by setTheme). */
+  let deckColors = options.colors;
   const ambient: Ambient = createAmbient(bounds, palette);
   const camera = new PerspectiveCamera(FOV, 16 / 9, NEAR, 1e6);
   const applyPalette = () => {
@@ -551,14 +553,38 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     // The slides aren't in one 3D rendering context, so z-index stacks them: the current slide
     // (or a move's destination) on top; below it nearer slides above farther ones, or in the
     // overview smaller above larger, so every slide's centre shows.
+    // At rest in the overview nothing is lifted, the current slide included: a large slide (a
+    // scaled finale, say) would otherwise cover every other one when it is the current slide.
+    // The current slide is marked with an outline instead, and every slide gets a faint one so
+    // white slides stay distinct over a larger white one. Outlines are in the slide's em, so
+    // they scale down with it.
+    const settledOverview = inOverview && !tween;
     const order = states
       .map((_, i) => i)
       .sort((a, b) =>
-        a === top ? 1 : b === top ? -1 : byArea ? areas[b] - areas[a] : depths[b] - depths[a],
+        !settledOverview && a === top
+          ? 1
+          : !settledOverview && b === top
+            ? -1
+            : byArea
+              ? areas[b] - areas[a]
+              : depths[b] - depths[a],
       );
-    order.forEach((i, rank) =>
-      states[i].el.style.setProperty('z-index', String(rank + 1), 'important'),
-    );
+    order.forEach((i, rank) => {
+      const st = states[i].el.style;
+      st.setProperty('z-index', String(rank + 1), 'important');
+      if (settledOverview) {
+        st.setProperty(
+          'outline',
+          i === current
+            ? `0.35em solid ${deckColors.orange || '#e57200'}`
+            : `0.12em solid color-mix(in srgb, ${deckColors.navy || '#232d4b'} 30%, transparent)`,
+          'important',
+        );
+      } else {
+        st.removeProperty('outline');
+      }
+    });
   };
 
   /** A frame was skipped while the tab was hidden: draw one when it shows again. */
@@ -745,6 +771,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     },
     setTheme(theme, colors) {
       palette = paletteFor(theme, colors);
+      deckColors = colors;
       ambient.setPalette(palette);
       applyPalette();
       if (!destroyed) draw(performance.now());
