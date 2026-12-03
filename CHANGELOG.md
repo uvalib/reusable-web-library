@@ -1,5 +1,37 @@
 # Changelog
 
+## v1.14.0 — 2026-12-03
+
+### Features
+
+- <uvalib-slides> and slides.css, a presentation in the Library look
+- the 3D stage effect (createStage), three.js camera journeys between slides
+- skeleton uvalib-presentations skill for <uvalib-slides>
+- install-skill --skill <names> installs other shipped skills
+
+### Fixes
+
+- pin slides that are still hidden where the shown one is
+- the 3D stage pins each slide where it was laid out (no layout shift)
+- the overview never lifts the current slide over the others; it outlines it
+- decks without site-page.js; buttons, badges and the QR code scale with the slide; document openShortcuts and ?view=presenter
+- the 3D stage never lets another slide cover the current one
+- no ": " in the main skill's description, and a test for YAML-unsafe frontmatter
+
+### Other
+
+- ignore .mwgrc (modern-web-guidance's local settings)
+- Merge branch 'feat/uvalib-slides': <uvalib-slides>, slides.css, the opt-in 3D stage, install-skill --skill and the uvalib-presentations skill
+- decks load uvalib-slides.js and no page chrome; compare page buttons with the root size
+- slides.css budget for the em-sized buttons and badges on slides
+- Merge branch 'fix/slides-stage-occlusion' into feat/uvalib-slides
+- Merge branch 'docs/skill-presentations' into feat/uvalib-slides
+- Merge branch 'feat/skill-presentations' into feat/uvalib-slides
+- Merge branch 'feat/slides-stage' into feat/uvalib-slides
+- Merge branch 'feat/slides-core' into feat/uvalib-slides
+- register uvalib-slides.js and slides.css as their own import
+- add three 0.187.0 (and its types) for <uvalib-slides>' opt-in 3D stage
+
 ## v1.13.0 — 2026-12-02
 
 ### Features
