@@ -1394,6 +1394,15 @@ describe('playground presets', function () {
   });
 
   describe('slides', () => {
+    it('decks are pages of their own: no site-page.js, and the QR code scales with the slide', () => {
+      for (const id of ['slides', 'slides-stage']) {
+        const html = presets.find((x) => x.id === id)!.files['index.html']!.content;
+        expect(html, id).to.not.include('site-page.js');
+        expect(html, id).to.include('uvalib-slides.js');
+        expect(html, id).to.match(/<uvalib-qr[^>]*\ssize="[\d.]+em"/);
+      }
+    });
+
     it('presents the deck: one slide, keys move, the QR code on the last; axe passes', async () => {
       const p = presets.find((x) => x.id === 'slides')!;
       const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));

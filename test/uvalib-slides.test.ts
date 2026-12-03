@@ -725,6 +725,39 @@ describe('slides.css before <uvalib-slides> is defined', function () {
     }
   });
 
+  it('sizes base.css buttons and badges on a slide in em, so they scale with the stage', async () => {
+    const iframe = await frame(page());
+    try {
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      const slide = doc.querySelector<HTMLElement>('uvalib-slides > section')!;
+      slide.insertAdjacentHTML(
+        'beforeend',
+        '<a class="uvalib-button" href="#x">Go</a> <a class="uvalib-button uvalib-button--large" href="#y">Big</a> <span class="uvalib-badge">New</span>',
+      );
+      const [button, large] = [...slide.querySelectorAll<HTMLElement>('.uvalib-button')];
+      const badge = slide.querySelector<HTMLElement>('.uvalib-badge')!;
+      const em = parseFloat(win.getComputedStyle(slide).fontSize);
+      // 800px wide in this frame: a slide's em is 800 / 60.
+      expect(em).to.be.closeTo(800 / 60, 0.01);
+      expect(parseFloat(win.getComputedStyle(button!).fontSize)).to.be.closeTo(em, 0.01);
+      expect(parseFloat(win.getComputedStyle(button!).paddingInlineStart)).to.be.closeTo(
+        1.25 * em,
+        0.01,
+      );
+      expect(parseFloat(win.getComputedStyle(large!).fontSize)).to.be.closeTo(1.33 * em, 0.05);
+      expect(parseFloat(win.getComputedStyle(badge).fontSize)).to.be.closeTo(0.875 * em, 0.01);
+      // Outside a deck the page sizes stay in rem.
+      doc.body.insertAdjacentHTML(
+        'beforeend',
+        '<a class="uvalib-button" id="page-btn" href="#z">Page</a>',
+      );
+      expect(win.getComputedStyle(doc.getElementById('page-btn')!).fontSize).to.equal('16px');
+    } finally {
+      iframe.remove();
+    }
+  });
+
   it('with the reader-view snippet, lays the slides out as a page before the script', async () => {
     const iframe = await frame(
       page("<script>document.documentElement.dataset.uvalibSlidesView='read'</script>"),

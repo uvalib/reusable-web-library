@@ -691,4 +691,31 @@ ${reader(READ)}
     }
     ${reader(PRE)}
   }
+
+  /* base.css's buttons and badges are sized in rem for pages. On a slide everything is in em
+     (the slide's font size is a sixtieth of its width), so they scale with the stage like the
+     text around them. The 44px minimum stays on screen-sized decks: at 1920px wide a slide's
+     em is 32px, and 1.375em is 44px. Both files are unlayered, so these are one step more specific
+     than base.css's rules (.uvalib-button:not(…) is 0,1,1; its size variants 0,2,1) and win
+     whichever file loads first. */
+  uvalib-slides .uvalib-button.uvalib-button {
+    gap: 0.5em;
+    min-block-size: 1.375em;
+    padding: 0.5em 1.25em;
+    font-size: 1em;
+  }
+  uvalib-slides .uvalib-button.uvalib-button--small.uvalib-button--small {
+    min-block-size: 1em;
+    padding: 0.25em 0.875em;
+    font-size: 0.85em;
+  }
+  uvalib-slides .uvalib-button.uvalib-button--large.uvalib-button--large {
+    min-block-size: 1.625em;
+    padding: 0.75em 1.5em;
+    font-size: 1.33em;
+  }
+  uvalib-slides .uvalib-badge.uvalib-badge {
+    padding: 0.1em 0.6em;
+    font-size: 0.875em;
+  }
 `);

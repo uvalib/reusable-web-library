@@ -570,7 +570,8 @@ let seq = 0;
  * (`history="push"` adds a history entry per slide), so links and Back work. A polite status
  * says "Slide 3 of 22: Heading"; keyboard moves put focus on the slide. `<aside class="notes">`
  * is speaker notes: hidden on the slide, shown in the presenter view (S: a second window kept
- * in step with the deck, with the current and next slide, the notes, the time and the pacer),
+ * in step with the deck, with the current and next slide, the notes, the time and the pacer; it
+ * is the same page opened with `?view=presenter`, which `openPresenter()` does for you),
  * in the reader view (`?view=read` or `view="read"`: every slide as one page, with a
  * "Show speaker notes" toggle and a Present link) and in print with `?print=notes` or
  * `print="notes"` (one slide a page, landscape, the notes under it).

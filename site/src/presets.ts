@@ -123,6 +123,7 @@ function page({
   styles = false,
   components = [],
   head = '',
+  chrome = true,
 }: {
   title: string;
   body: string;
@@ -131,6 +132,8 @@ function page({
   components?: string[];
   /** Extra `<head>` markup, after the title. */
   head?: string;
+  /** Load site-page.js (the page chrome). A slide deck is a page of its own, without it. */
+  chrome?: boolean;
 }): string {
   const link = styles ? '\n    <link rel="stylesheet" href="./styles.css" />' : '';
   return `<!doctype html>
@@ -140,7 +143,7 @@ function page({
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>${head}
     <link rel="stylesheet" href="${CDN_TOKEN}base.css" />${link}
-    <script type="module" src="${CDN_TOKEN}site-page.js"></script>${components
+    ${chrome ? `<script type="module" src="${CDN_TOKEN}site-page.js"></script>` : ''}${components
       .map((c) => `\n    <script type="module" src="${CDN_TOKEN}${c}.js"></script>`)
       .join('')}
   </head>
@@ -453,7 +456,7 @@ const { answer, sources } = await res.json();</code></pre>
         <section id="thanks" class="uvalib-slide--title"${at(2400, 900, ' data-scale="3" data-z="1200"')}>
           <h2>Thank you</h2>
           <p class="uvalib-slide__lede">Questions? Get these slides:</p>
-          <uvalib-qr value="https://www.library.virginia.edu/" size="240" show-link></uvalib-qr>
+          <uvalib-qr value="https://www.library.virginia.edu/" size="7.5em" show-link></uvalib-qr>
         </section>
       </uvalib-slides>`;
 }
@@ -3360,6 +3363,7 @@ events-section:not(:defined) {
         content: page({
           title: 'Hoo Helper: asking the library in plain words',
           components: ['uvalib-slides', 'uvalib-qr'],
+          chrome: false,
           head: `\n    <script>${SLIDES_VIEW_SNIPPET}</script>\n    <link rel="stylesheet" href="${CDN_TOKEN}slides.css" />`,
           body: `    <main>\n${slidesDeck('theme="navy" pacer="20m"')}\n    </main>`,
         }),
@@ -3377,6 +3381,7 @@ events-section:not(:defined) {
         content: page({
           title: 'Hoo Helper in 3D',
           components: ['uvalib-slides', 'uvalib-qr'],
+          chrome: false,
           head: `\n    <script>${SLIDES_VIEW_SNIPPET}</script>\n    <link rel="stylesheet" href="${CDN_TOKEN}slides.css" />`,
           body: `    <main>\n${slidesDeck('theme="light" effects="stage"', true)}\n    </main>`,
         }),
