@@ -18,6 +18,14 @@
  *   ambient scene with the same camera, so slides and scene move together with real parallax.
  * - **The camera** flies between slides on an eased path (0.8 s for neighbours, up to 1.2 s for
  *   long trips) that pulls back a little mid-flight, as impress.js's zoom does.
+ * - **The current slide is always readable.** The slides aren't one 3D rendering context, so
+ *   their order is z-index: at rest the current slide is on top, the others are dimmed (0.3,
+ *   as impress.js) and hidden outright when they sit between the camera and the current slide
+ *   or project much larger than the viewport (a nearer, scaled-up slide would otherwise cover
+ *   it). A move cross-fades these opacities with the camera and keeps its destination on top.
+ *   The overview fits every slide's projected rectangle into the viewport, all at full
+ *   opacity, smaller slides above larger ones (so each one's centre shows) and the current
+ *   slide above all.
  *
  * Rendering happens only while the camera moves or while the ambient sway runs; the sway pauses
  * while the tab is hidden and whenever `prefers-reduced-motion: reduce` matches (checked live:
@@ -77,6 +85,14 @@ const FAR_MS = 1200;
 const AMBIENT_FRAME_MS = 32;
 /** Margin around all slides in the overview. */
 const OVERVIEW_MARGIN = 1.12;
+/** Opacity of the slides other than the current one at rest (impress.js dims them likewise). */
+const DIM = 0.3;
+/**
+ * A slide projecting larger than the viewport (this many times its width or height) fades
+ * out between these ratios, so it can never fill the screen around or over the current slide.
+ */
+const HUGE_FROM = 1.1;
+const HUGE_TO = 1.5;
 
 interface Pose {
   position: Vector3;
@@ -110,6 +126,10 @@ interface Tween {
   /** How far the camera pulls back mid-flight (world units). */
   lift: number;
   direction: 1 | -1;
+  /** The slide kept on top during the move (its destination, or the current one). */
+  top: number;
+  /** Stack the others as the overview does (the move starts or ends there), not by depth. */
+  byArea: boolean;
   resolve: () => void;
 }
 
@@ -311,7 +331,16 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   const shift = new Matrix4();
   const v = new Vector3();
   const back = new Vector3();
+  const view = new Matrix4();
+  const unit = new Vector3(1, 1, 1);
+  const box = { x0: 0, x1: 0, y0: 0, y1: 0 };
   const depths: number[] = [];
+  /** Projected area (NDC) of each slide, for the overview's stacking order. */
+  const areas: number[] = [];
+  /** Each slide's opacity before the size fade: now, at the start of a move, at its end. */
+  const base: number[] = states.map((_, i) => (i === 0 ? 1 : DIM));
+  const fromOpacity: number[] = [];
+  const toOpacity: number[] = [];
 
   /** The camera distance that fits a w×h (world) rectangle facing it into the container. */
   const fitDistance = (w: number, h: number) => {
@@ -327,16 +356,54 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     out.focus = d;
     return out;
   };
+  /** The overview's first guess: the world bounding box, fitted at its nearest plane. */
+  const roughOverviewDistance = () =>
+    fitDistance(
+      (bounds.maxX - bounds.minX) * OVERVIEW_MARGIN,
+      (bounds.maxY - bounds.minY) * OVERVIEW_MARGIN,
+    );
+  /** The view matrix (world → camera) of a pose. */
+  const viewOf = (p: Pose, out: Matrix4) => out.compose(p.position, p.quaternion, unit).invert();
+  /**
+   * The bounding box, in normalised device coordinates (−1…1), of the slides' corners seen from
+   * `p`; false when a corner is at or behind the camera.
+   */
+  const projectedBox = (p: Pose): boolean => {
+    viewOf(p, view);
+    box.x0 = box.y0 = Infinity;
+    box.x1 = box.y1 = -Infinity;
+    for (const s of states)
+      for (const c of s.corners) {
+        v.copy(c).applyMatrix4(view);
+        if (v.z > -NEAR * 2) return false;
+        v.applyMatrix4(camera.projectionMatrix);
+        box.x0 = Math.min(box.x0, v.x);
+        box.x1 = Math.max(box.x1, v.x);
+        box.y0 = Math.min(box.y0, v.y);
+        box.y1 = Math.max(box.y1, v.y);
+      }
+    return true;
+  };
   const overviewTarget = (out: Pose): Pose => {
-    const w = (bounds.maxX - bounds.minX) * OVERVIEW_MARGIN;
-    const h = (bounds.maxY - bounds.minY) * OVERVIEW_MARGIN;
-    const d = fitDistance(w, h);
+    let d = roughOverviewDistance();
     out.position.set(
       (bounds.minX + bounds.maxX) / 2,
       (bounds.minY + bounds.maxY) / 2,
       bounds.maxZ + d,
     );
     out.quaternion.identity();
+    // Deeper slides look smaller than the box at its nearest plane: refit to what the camera
+    // actually sees (the bounding box of the projected rectangles), centred, with the margin.
+    const tanHalf = Math.tan(MathUtils.degToRad(FOV / 2));
+    for (let pass = 0; pass < 8 && projectedBox(out); pass++) {
+      const s = Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2;
+      out.position.x += ((box.x0 + box.x1) / 2) * d * tanHalf * camera.aspect;
+      out.position.y += ((box.y0 + box.y1) / 2) * d * tanHalf;
+      if (!(s > 0)) break;
+      // Never closer than the box needs (a projected box is never larger than the world's).
+      d = Math.max(NEAR * 4, d * s * OVERVIEW_MARGIN);
+      out.position.z = bounds.maxZ + d;
+    }
     out.focus = d;
     return out;
   };
@@ -393,8 +460,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     }
     renderer.setSize(cw, ch, false);
     camera.aspect = cw / ch;
-    const farthest = overviewTarget(target).focus;
-    camera.far = Math.max(60000, farthest * 4);
+    camera.far = Math.max(60000, roughOverviewDistance() * 4);
     camera.updateProjectionMatrix();
   };
 
@@ -405,14 +471,38 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     if (s.style === null) s.el.removeAttribute('style');
   };
 
-  /** Writes each slide's projected transform for the current camera. */
+  /**
+   * Each slide's opacity at rest, seen through `viewMatrix` with slide `top` current (before
+   * the size fade): the current slide 1; in the overview every slide 1; otherwise the others
+   * dimmed, and 0 for any nearer to the camera than the current one (it would cover it).
+   */
+  const restOpacities = (viewMatrix: Matrix4, top: number, overview: boolean, out: number[]) => {
+    out.length = states.length;
+    if (overview) return out.fill(1);
+    const depthOf = (s: SlideState) => -v.copy(s.center).applyMatrix4(viewMatrix).z;
+    const near = depthOf(states[top]) * 0.98;
+    states.forEach((s, i) => {
+      out[i] = i === top ? 1 : depthOf(s) < near ? 0 : DIM;
+    });
+    return out;
+  };
+  /** The camera has arrived: the opacities of rest. */
+  const settle = () => {
+    camera.updateMatrixWorld();
+    restOpacities(camera.matrixWorldInverse, current, inOverview, base);
+  };
+
+  /** Writes each slide's projected transform, opacity and stacking for the current camera. */
   const placeSlides = () => {
     camera.updateMatrixWorld();
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     // Clip space → container CSS px (y down).
     viewport.set(cw / 2, 0, 0, cw / 2, 0, -ch / 2, 0, ch / 2, 0, 0, 1, 0, 0, 0, 0, 1);
     depths.length = 0;
-    for (const s of states) {
+    areas.length = 0;
+    const top = tween ? tween.top : current;
+    const byArea = tween ? tween.byArea : inOverview;
+    states.forEach((s, i) => {
       // Element px (y down, origin top-left) → unit square (y up, centred).
       normalise.set(1 / s.w, 0, 0, -0.5, 0, -1 / s.h, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
       shift.makeTranslation(-s.ox, -s.oy, 0);
@@ -422,15 +512,29 @@ export async function createStage(options: StageOptions): Promise<Stage> {
         .multiply(normalise);
       // Behind the camera (or through the near plane): CSS can't clip it, so hide it.
       let behind = false;
+      box.x0 = box.y0 = Infinity;
+      box.x1 = box.y1 = -Infinity;
       for (const c of s.corners) {
         v.copy(c).applyMatrix4(camera.matrixWorldInverse);
         if (v.z > -NEAR * 2) behind = true;
+        v.applyMatrix4(camera.projectionMatrix);
+        box.x0 = Math.min(box.x0, v.x);
+        box.x1 = Math.max(box.x1, v.x);
+        box.y0 = Math.min(box.y0, v.y);
+        box.y1 = Math.max(box.y1, v.y);
       }
       v.copy(s.center).applyMatrix4(camera.matrixWorldInverse);
       depths.push(-v.z);
+      // How many viewports wide or tall it projects (the viewport is 2 across in NDC).
+      const ratio = behind ? Infinity : Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2;
+      areas.push(behind ? Infinity : (box.x1 - box.x0) * (box.y1 - box.y0));
+      // A slide far larger than the viewport fades out (never the one kept on top).
+      const fade = i === top ? 1 : MathUtils.clamp((HUGE_TO - ratio) / (HUGE_TO - HUGE_FROM), 0, 1);
+      const opacity = behind ? 0 : base[i] * fade;
       const e = m.elements;
       const st = s.el.style;
-      st.setProperty('visibility', behind ? 'hidden' : 'visible', 'important');
+      st.setProperty('visibility', opacity < 0.005 ? 'hidden' : 'visible', 'important');
+      st.setProperty('opacity', String(Math.round(opacity * 1000) / 1000), 'important');
       // Head-on (no perspective terms): an exact 2D matrix keeps text crisp.
       const scale = Math.abs(e[15]) || 1;
       if (Math.abs(e[3] / scale) < 1e-9 && Math.abs(e[7] / scale) < 1e-9) {
@@ -443,9 +547,15 @@ export async function createStage(options: StageOptions): Promise<Stage> {
       } else {
         st.setProperty('transform', `matrix3d(${e.join(',')})`, 'important');
       }
-    }
-    // Nearer slides on top (the slides aren't in one 3D rendering context).
-    const order = states.map((_, i) => i).sort((a, b) => depths[b] - depths[a]);
+    });
+    // The slides aren't in one 3D rendering context, so z-index stacks them: the current slide
+    // (or a move's destination) on top; below it nearer slides above farther ones, or in the
+    // overview smaller above larger, so every slide's centre shows.
+    const order = states
+      .map((_, i) => i)
+      .sort((a, b) =>
+        a === top ? 1 : b === top ? -1 : byArea ? areas[b] - areas[a] : depths[b] - depths[a],
+      );
     order.forEach((i, rank) =>
       states[i].el.style.setProperty('z-index', String(rank + 1), 'important'),
     );
@@ -477,6 +587,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     impulse = 0;
     setCamera(t.to);
     for (const s of states) s.el.style.removeProperty('will-change');
+    settle();
     placeSlides();
     t.resolve();
   };
@@ -494,6 +605,9 @@ export async function createStage(options: StageOptions): Promise<Stage> {
       camera.position.addScaledVector(back, tween.lift * arc);
       focus = MathUtils.lerp(tween.from.focus, tween.to.focus, k) + tween.lift * arc;
       impulse = tween.direction * arc;
+      // Cross-fade with the camera: what will cover the destination is gone before it arrives.
+      for (let i = 0; i < base.length; i++)
+        base[i] = MathUtils.lerp(fromOpacity[i], toOpacity[i], k);
       if (t >= 1) finishTween();
       else placeSlides();
       draw(now);
@@ -504,10 +618,20 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     schedule();
   };
 
-  /** Moves the camera to `to`; resolves when it arrives (or is superseded). */
-  const move = (to: Pose, direction: 1 | -1, instant: boolean, steps: number): Promise<void> => {
+  /**
+   * Moves the camera to `to` (with `current` and `inOverview` already set to where it goes);
+   * resolves when it arrives (or is superseded). `fromOverview`: it leaves the overview.
+   */
+  const move = (
+    to: Pose,
+    direction: 1 | -1,
+    instant: boolean,
+    steps: number,
+    fromOverview: boolean,
+  ): Promise<void> => {
     if (destroyed) return Promise.resolve();
-    // A move in progress is superseded: it resolves now and the new one starts from here.
+    // A move in progress is superseded: it resolves now and the new one starts from here
+    // (and from the opacities shown now).
     if (tween) {
       const t = tween;
       tween = null;
@@ -515,6 +639,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     }
     if (instant || reduced.matches || document.hidden || contextLost) {
       setCamera(to);
+      settle();
       placeSlides();
       draw(performance.now());
       schedule();
@@ -533,7 +658,10 @@ export async function createStage(options: StageOptions): Promise<Stage> {
       steps <= 1 && ratio < 2.5 ? NEAR_MS : Math.min(FAR_MS, NEAR_MS + 120 * Math.log2(1 + ratio));
     // Pull back mid-flight on longer trips so the journey reads as travel, not a pan.
     const lift = ratio > 0.4 ? Math.min(distance * 0.3, reach * 1.2) : 0;
-    for (const s of states) s.el.style.setProperty('will-change', 'transform');
+    for (const s of states) s.el.style.setProperty('will-change', 'transform, opacity');
+    fromOpacity.length = 0;
+    fromOpacity.push(...base);
+    restOpacities(viewOf(toPose, view), current, inOverview, toOpacity);
     return new Promise<void>((resolve) => {
       tween = {
         from: fromPose,
@@ -543,6 +671,8 @@ export async function createStage(options: StageOptions): Promise<Stage> {
         lift,
         direction,
         resolve,
+        top: current,
+        byArea: inOverview || fromOverview,
       };
       schedule();
     });
@@ -584,14 +714,16 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   const stage: Stage = {
     goTo(index, { direction, instant = false }) {
       const i = Math.max(0, Math.min(states.length - 1, Math.trunc(index) || 0));
-      const steps = inOverview ? 2 : Math.abs(i - current);
+      const was = inOverview;
+      const steps = was ? 2 : Math.abs(i - current);
       current = i;
       inOverview = false;
-      return move(slideTarget(i, target), direction === -1 ? -1 : 1, instant, steps);
+      return move(slideTarget(i, target), direction === -1 ? -1 : 1, instant, steps, was);
     },
     overview(on) {
+      const was = inOverview;
       inOverview = on;
-      return move(on ? overviewTarget(target) : slideTarget(current, target), 1, false, 2);
+      return move(on ? overviewTarget(target) : slideTarget(current, target), 1, false, 2, was);
     },
     resize() {
       if (destroyed) return;
@@ -606,6 +738,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
         placeSlides();
       } else {
         setCamera(inOverview ? overviewTarget(target) : slideTarget(current, target));
+        settle();
         placeSlides();
       }
       draw(performance.now());
@@ -649,6 +782,7 @@ export async function createStage(options: StageOptions): Promise<Stage> {
 
   measure();
   setCamera(slideTarget(0, target));
+  settle();
   placeSlides();
   draw(performance.now());
   observer.observe(container);

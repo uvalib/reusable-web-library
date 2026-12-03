@@ -410,3 +410,190 @@ describe('uvalib-slides 3D stage (createStage)', () => {
     expect(renderer.getPixelRatio()).to.be.at.most(2);
   });
 });
+
+/**
+ * The site preset's map (`slides-stage`): `thanks` is nearer the camera and scaled ×3, so it
+ * projects far larger than the viewport over every other slide, and `grounds` is scaled ×1.5.
+ * The harness is 4:3 with the slides letterboxed 16:9, as the element lays them out; its slides
+ * are not inert (the element's are, and inert elements don't hit-test), so `elementFromPoint`
+ * sees what is on top.
+ */
+const PRESET_POSITIONS = [
+  at(0, 0), // title
+  at(2400, 0, { rotate: 10 }), // why
+  at(4800, 0), // before-after
+  at(4800, 1800, { z: -600 }), // quote
+  at(2400, 1800, { scale: 1.5 }), // grounds
+  at(0, 1800, { rotateY: -20 }), // ask
+  at(2400, 900, { z: 1200, scale: 3 }), // thanks
+];
+const PRESET_IDS = ['title', 'why', 'before-after', 'quote', 'grounds', 'ask', 'thanks'];
+
+function presetHarness(): Harness {
+  const host = document.createElement('div');
+  host.id = 'preset-host';
+  host.innerHTML = `
+    <div class="frame" style="position: fixed; left: 0; top: 0; width: 640px; height: 480px; overflow: hidden;">
+      <div class="container" style="position: absolute; inset: 0;"></div>
+      ${PRESET_IDS.map((id) => `<section id="${id}" class="uvalib-slide"><h2>${id}</h2><p>Text of ${id}</p></section>`).join('')}
+    </div>`;
+  const style = document.createElement('style');
+  style.textContent = `#preset-host .uvalib-slide { position: absolute; left: 0; top: 60px; width: 640px;
+    height: 360px; background: #fff; color: #232d4b; padding: 24px; box-sizing: border-box; }`;
+  host.append(style);
+  document.body.append(host);
+  const container = host.querySelector<HTMLElement>('.container')!;
+  const slides = [...host.querySelectorAll<HTMLElement>('section')];
+  return {
+    host,
+    frame: host.querySelector<HTMLElement>('.frame')!,
+    container,
+    slides,
+    options: {
+      host,
+      container,
+      slides,
+      positions: PRESET_POSITIONS,
+      theme: 'light',
+      colors: COLORS,
+    },
+  };
+}
+
+/** The element on top at (x, y), through open shadow roots. */
+function hitAt(x: number, y: number): Element | null {
+  let e = document.elementFromPoint(x, y);
+  for (;;) {
+    const inner = e?.shadowRoot?.elementFromPoint(x, y);
+    if (!inner || inner === e) return e;
+    e = inner;
+  }
+}
+
+/** What covers `slide` at a fraction (fx, fy) of its projected box: '' when it shows. */
+function coverAt(slide: HTMLElement, fx = 0.5, fy = 0.5): string {
+  const r = slide.getBoundingClientRect();
+  const e = hitAt(r.left + r.width * fx, r.top + r.height * fy);
+  return e && slide.contains(e)
+    ? ''
+    : `${slide.id} covered by ${e?.closest('section')?.id ?? e?.tagName}`;
+}
+
+describe('uvalib-slides 3D stage: the current slide is never covered', () => {
+  let h: Harness;
+  let stage: Stage | undefined;
+  beforeEach(() => {
+    h = presetHarness();
+  });
+  afterEach(() => {
+    stage?.destroy();
+    stage = undefined;
+    h.host.remove();
+  });
+
+  /** At rest on slide `i`: on top at its centre (and well inside its corners), opaque. */
+  const expectCurrent = (i: number, when: string) => {
+    const s = h.slides[i];
+    expect(coverAt(s), when).to.equal('');
+    for (const [fx, fy] of [
+      [0.1, 0.1],
+      [0.9, 0.1],
+      [0.1, 0.9],
+      [0.9, 0.9],
+    ])
+      expect(coverAt(s, fx, fy), `${when} (${fx}, ${fy})`).to.equal('');
+    expect(getComputedStyle(s).opacity, when).to.equal('1');
+    expect(getComputedStyle(s).visibility, when).to.equal('visible');
+  };
+  /** At rest: no other slide is more than half opaque. */
+  const expectOthersDim = (i: number, when: string) => {
+    h.slides.forEach((s, j) => {
+      if (j !== i)
+        expect(Number(getComputedStyle(s).opacity), `${when}: ${s.id}`).to.be.at.most(0.5);
+    });
+  };
+
+  itGL('on load, after each goTo forward and back, and after the overview', async function () {
+    this.timeout(40000);
+    stage = await createStage(h.options);
+    expectCurrent(0, 'on load');
+    for (let i = 1; i < h.slides.length; i++) {
+      await stage.goTo(i, { direction: 1 });
+      expectCurrent(i, `forward to ${PRESET_IDS[i]}`);
+    }
+    for (let i = h.slides.length - 2; i >= 0; i--) {
+      await stage.goTo(i, { direction: -1 });
+      expectCurrent(i, `back to ${PRESET_IDS[i]}`);
+    }
+    await stage.goTo(1, { direction: 1 });
+    await stage.overview(true);
+    await stage.overview(false);
+    expectCurrent(1, 'after the overview');
+    // Instant moves too (the element's first placement, reduced-motion jumps).
+    await stage.goTo(6, { direction: 1, instant: true });
+    expectCurrent(6, 'instant to thanks');
+    await stage.goTo(0, { direction: -1, instant: true });
+    expectCurrent(0, 'instant to title');
+  });
+
+  itGL('no slide but the current one is more than half opaque at rest', async function () {
+    this.timeout(20000);
+    stage = await createStage(h.options);
+    expectOthersDim(0, 'on load');
+    // The nearer ×3 slide is hidden outright while it would cover the current one.
+    expect(getComputedStyle(h.slides[6]).visibility).to.equal('hidden');
+    for (const i of [1, 6, 3, 5]) {
+      await stage.goTo(i, { direction: 1 });
+      expectOthersDim(i, `at ${PRESET_IDS[i]}`);
+    }
+    await stage.overview(true);
+    await stage.overview(false);
+    expectOthersDim(5, 'after the overview');
+  });
+
+  itGL('the overview fits every slide in the viewport, each one’s centre showing', async () => {
+    stage = await createStage(h.options);
+    await stage.goTo(1, { direction: 1, instant: true });
+    await stage.overview(true);
+    const c = h.container.getBoundingClientRect();
+    let left = Infinity;
+    let right = -Infinity;
+    for (const s of h.slides) {
+      const r = s.getBoundingClientRect();
+      expect(r.left, s.id).to.be.at.least(Math.max(c.left, 0) - 1);
+      expect(r.top, s.id).to.be.at.least(Math.max(c.top, 0) - 1);
+      expect(r.right, s.id).to.be.at.most(Math.min(c.right, innerWidth) + 1);
+      expect(r.bottom, s.id).to.be.at.most(Math.min(c.bottom, innerHeight) + 1);
+      expect(Number(getComputedStyle(s).opacity), s.id).to.equal(1);
+      expect(coverAt(s)).to.equal('');
+      left = Math.min(left, r.left);
+      right = Math.max(right, r.right);
+    }
+    // Framed, not lost in the middle: the slides span most of the width.
+    expect((right - left) / c.width).to.be.above(0.75);
+    // Back on the slide it left, nothing covers it.
+    await stage.overview(false);
+    expect(coverAt(h.slides[1])).to.equal('');
+  });
+
+  itGL('a move cross-fades: the destination is on top, and opaque when it ends', async () => {
+    stage = await createStage(h.options);
+    const moving = stage.goTo(6, { direction: 1 });
+    await wait(400);
+    const mid = Number(getComputedStyle(h.slides[6]).opacity);
+    expect(mid, 'thanks fades in').to.be.above(0).and.below(1);
+    expect(Number(h.slides[6].style.zIndex)).to.equal(h.slides.length);
+    await moving;
+    expect(getComputedStyle(h.slides[6]).opacity).to.equal('1');
+    expect(Number(getComputedStyle(h.slides[0]).opacity)).to.be.at.most(0.5);
+  });
+
+  itGL('destroy still restores every slide exactly (opacity, z-index and all)', async () => {
+    const before = h.host.outerHTML;
+    stage = await createStage(h.options);
+    await stage.goTo(3, { direction: 1, instant: true });
+    stage.destroy();
+    stage = undefined;
+    expect(h.host.outerHTML === before).to.equal(true);
+  });
+});
