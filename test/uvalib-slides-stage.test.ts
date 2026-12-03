@@ -610,3 +610,45 @@ describe('uvalib-slides 3D stage: the current slide is never covered', () => {
     expect(h.host.outerHTML === before).to.equal(true);
   });
 });
+
+describe('uvalib-slides 3D stage: taking over moves no layout box', () => {
+  let stage: Stage | undefined;
+  let h: Harness;
+  afterEach(() => {
+    stage?.destroy();
+    stage = undefined;
+    h.host.remove();
+  });
+
+  // The element letterboxes its slides (inset 0, margin auto, a 16:9 box smaller than the
+  // window). The stage used to pin every slide at the container's corner and transform it back,
+  // so the current slide's layout box jumped and Lighthouse counted a layout shift (0.20 on the
+  // slides-stage example). It pins each slide where it was laid out instead.
+  itGL(
+    'pins each slide where it was laid out, so the first slide does not move (no layout shift)',
+    async () => {
+      h = harness(960, 720);
+      const letterbox = document.createElement('style');
+      letterbox.textContent = `#host .uvalib-slide { inset: 0; margin: auto; width: 960px; height: 540px; }`;
+      h.host.append(letterbox);
+      const first = h.slides[0];
+      const before = [first.offsetLeft, first.offsetTop];
+      const rect = first.getBoundingClientRect();
+      expect(before[1]).to.equal(90);
+      let shift = 0;
+      const observer = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) shift += (e as unknown as { value: number }).value;
+      });
+      observer.observe({ type: 'layout-shift' });
+      stage = await createStage(h.options);
+      await stage.goTo(0, { direction: 1, instant: true });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      observer.disconnect();
+      expect([first.offsetLeft, first.offsetTop]).to.deep.equal(before);
+      const after = first.getBoundingClientRect();
+      expect(Math.round(after.top)).to.equal(Math.round(rect.top));
+      expect(Math.round(after.left)).to.equal(Math.round(rect.left));
+      expect(shift).to.be.at.most(0.001);
+    },
+  );
+});

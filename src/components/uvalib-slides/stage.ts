@@ -429,16 +429,20 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     // Fallback size for a slide with no box: 16:9 fitted into the container.
     const fit = Math.min(cw / DESIGN_W, ch / DESIGN_H);
     for (const s of states) restoreStyle(s);
+    // Where A laid each slide out (relative to its offset parent): it is pinned there, not at
+    // the corner, so taking over moves no layout box (a layout shift; the projection is all in
+    // the transform, which doesn't count). A hidden slide (display none) has no box: corner.
+    const at = states.map((s) => [s.el.offsetLeft, s.el.offsetTop] as const);
     for (const s of states) {
       s.w = s.el.offsetWidth || DESIGN_W * fit;
       s.h = s.el.offsetHeight || DESIGN_H * fit;
     }
-    for (const s of states) {
+    for (const [i, s] of states.entries()) {
       const st = s.el.style;
       for (const [k, val] of [
         ['position', 'absolute'],
-        ['left', '0px'],
-        ['top', '0px'],
+        ['left', `${at[i]![0]}px`],
+        ['top', `${at[i]![1]}px`],
         ['right', 'auto'],
         ['bottom', 'auto'],
         ['margin', '0px'],
