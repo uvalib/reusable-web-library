@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -12,20 +12,60 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const skillDir = join(root, 'skills/uvalib-web-components');
 const run = (file, ...args) => spawnSync('node', [join(root, file), ...args], { encoding: 'utf8' });
 
-test('SKILL.md frontmatter has the right name and a description of at most 1024 chars', () => {
-  const text = readFileSync(join(skillDir, 'SKILL.md'), 'utf8');
+/** Every skill the package ships: the folders in skills/. */
+const skillNames = readdirSync(join(root, 'skills'), { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name)
+  .sort();
+
+/** A skill's frontmatter `{ name, description }`, checked line by line. */
+function frontmatter(skill) {
+  const text = readFileSync(join(root, 'skills', skill, 'SKILL.md'), 'utf8');
   const m = text.match(/^---\n([\s\S]*?)\n---\n/);
-  assert.ok(m, 'frontmatter missing');
+  assert.ok(m, `${skill}: frontmatter missing`);
   // Every frontmatter line is one `key: value` pair, each key once: a stray line (a merge
   // conflict's base, as 1.12.0 shipped) makes agents' YAML parsers drop the whole frontmatter.
   const keys = m[1].split('\n').map((line) => {
     const k = line.match(/^([a-z][a-z-]*):\s/)?.[1];
-    assert.ok(k, `frontmatter line is not a key: value pair: ${line.slice(0, 60)}`);
+    assert.ok(k, `${skill}: frontmatter line is not a key: value pair: ${line.slice(0, 60)}`);
     return k;
   });
-  assert.deepEqual(keys, ['name', 'description']);
+  assert.deepEqual(keys, ['name', 'description'], skill);
   const name = m[1].match(/^name:\s*(.+)$/m)?.[1].trim();
   const description = m[1].match(/^description:\s*(.+)$/m)?.[1].trim();
+  return { name, description };
+}
+
+test('the package ships the main skill and the presentations skill', () => {
+  assert.ok(skillNames.includes('uvalib-web-components'));
+  assert.ok(skillNames.includes('uvalib-presentations'));
+});
+
+for (const skill of skillNames) {
+  test(`${skill}: SKILL.md frontmatter has the folder's name and a description of at most 1024 chars`, () => {
+    const { name, description } = frontmatter(skill);
+    assert.equal(name, skill);
+    assert.ok(
+      description && description.length <= 1024,
+      `description length ${description?.length}`,
+    );
+  });
+}
+
+test('uvalib-presentations: the description says when to use it', () => {
+  const { description } = frontmatter('uvalib-presentations');
+  for (const needle of [
+    '<uvalib-slides>',
+    'slides.css',
+    'presentation',
+    'impress.js',
+    'own import',
+  ])
+    assert.ok(description.includes(needle), `description lacks ${needle}`);
+});
+
+test('SKILL.md frontmatter has the right name and a description of at most 1024 chars', () => {
+  const { name, description } = frontmatter('uvalib-web-components');
   assert.equal(name, 'uvalib-web-components');
   assert.ok(description && description.length <= 1024, `description length ${description?.length}`);
   // The description names the page chrome and groups the rest, so it stays short as tags are
@@ -430,7 +470,172 @@ test('no shipped or documented text file holds a merge-conflict marker', () => {
     .stdout.split('\n')
     .filter((f) => /\.(md|ts|mjs|js|css|json|html)$/.test(f));
   assert.ok(files.length > 20);
+  for (const skill of skillNames) assert.ok(files.includes(`skills/${skill}/SKILL.md`), skill);
   const marker = /^(<{7}|\|{7}|>{7})( |$)/m;
   const found = files.filter((f) => marker.test(readFileSync(join(root, f), 'utf8')));
   assert.deepEqual(found, []);
+});
+
+test('install-skill --skill installs one, several or all skills, each with its own stamp', () => {
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const tmp = mkdtempSync(join(tmpdir(), 'uvalib-skill-'));
+  try {
+    // One: only that skill, not the main one.
+    let r = run(
+      'bin/install-skill.mjs',
+      'install-skill',
+      '--dir',
+      tmp,
+      '--skill',
+      'uvalib-presentations',
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(existsSync(join(tmp, 'uvalib-presentations/SKILL.md')));
+    assert.ok(!existsSync(join(tmp, 'uvalib-web-components')));
+    const stamp = JSON.parse(
+      readFileSync(join(tmp, 'uvalib-presentations/installed.json'), 'utf8'),
+    );
+    assert.equal(stamp.version, version);
+    assert.match(r.stdout, /Installed uvalib-presentations skill /);
+    // An existing copy of any named skill refuses the whole install.
+    r = run(
+      'bin/install-skill.mjs',
+      'install-skill',
+      '--dir',
+      tmp,
+      '--skill=uvalib-web-components,uvalib-presentations',
+    );
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /uvalib-presentations already exists/);
+    assert.ok(!existsSync(join(tmp, 'uvalib-web-components')));
+    // Several.
+    r = run(
+      'bin/install-skill.mjs',
+      'install-skill',
+      '--dir',
+      tmp,
+      '--force',
+      '--skill',
+      'uvalib-web-components,uvalib-presentations',
+    );
+    assert.equal(r.status, 0, r.stderr);
+    for (const skill of ['uvalib-web-components', 'uvalib-presentations'])
+      assert.ok(existsSync(join(tmp, skill, 'installed.json')), skill);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  // All: every folder in skills/.
+  const project = mkdtempSync(join(tmpdir(), 'uvalib-skill-project-'));
+  const home = mkdtempSync(join(tmpdir(), 'uvalib-skill-home-'));
+  try {
+    const r = runIn(project, home, '--global', '--skill', 'all');
+    assert.equal(r.status, 0, r.stderr);
+    for (const sub of ['.claude/skills', '.agents/skills'])
+      for (const skill of skillNames) {
+        assert.ok(existsSync(join(home, sub, skill, 'SKILL.md')), `${sub}/${skill}`);
+        assert.ok(existsSync(join(home, sub, skill, 'installed.json')), `${sub}/${skill}`);
+      }
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('install-skill rejects unknown skills with the list of available ones', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'uvalib-skill-'));
+  try {
+    const r = run(
+      'bin/install-skill.mjs',
+      'install-skill',
+      '--dir',
+      tmp,
+      '--skill',
+      'uvalib-presentations,bogus',
+    );
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Unknown skill: bogus\. Available: /);
+    for (const skill of skillNames) assert.ok(r.stderr.includes(skill), skill);
+    assert.ok(!existsSync(join(tmp, 'uvalib-presentations')));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('install-skill --list shows the folder each skill would go to', () => {
+  const project = mkdtempSync(join(tmpdir(), 'uvalib-skill-project-'));
+  const home = mkdtempSync(join(tmpdir(), 'uvalib-skill-home-'));
+  try {
+    const r = runIn(
+      project,
+      home,
+      '--list',
+      '--agent',
+      'claude',
+      '--skill',
+      'uvalib-web-components,uvalib-presentations',
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(
+      r.stdout
+        .trim()
+        .split('\n')
+        .map((l) => l.split('  ')[0]),
+      ['.claude/skills/uvalib-web-components', '.claude/skills/uvalib-presentations'],
+    );
+    // Default: the main skill only.
+    const d = runIn(project, home, '--list', '--agent', 'claude');
+    assert.equal(d.stdout, '.claude/skills/uvalib-web-components  (Claude Code)\n');
+    assert.ok(!existsSync(join(project, '.claude')));
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('install-skill --check checks each named skill and repeats --skill in the update command', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'uvalib-skill-'));
+  const reg = await registry(latest('99.0.0'));
+  const env = { UVALIB_SKILL_REGISTRY: reg.url };
+  try {
+    assert.equal(
+      run('bin/install-skill.mjs', 'install-skill', '--dir', tmp, '--skill', 'uvalib-presentations')
+        .status,
+      0,
+    );
+    // The default checks only the main skill, which is missing here.
+    let r = await runAsync(env, 'install-skill', '--check', '--dir', tmp);
+    assert.equal(r.stdout.trim().split('\n').length, 1);
+    assert.match(r.stdout, /uvalib-web-components agent skill is not installed/);
+    assert.match(r.stdout, /install-skill --dir \S+ --force$/m);
+
+    r = await runAsync(
+      env,
+      'install-skill',
+      '--check',
+      '--dir',
+      tmp,
+      '--skill',
+      'uvalib-presentations',
+    );
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim().split('\n').length, 1);
+    assert.match(
+      r.stdout,
+      /The uvalib-presentations agent skill in \S+ is .*; 99\.0\.0 is available/,
+    );
+    assert.match(
+      r.stdout,
+      /npx @uvalib\/web-components@latest install-skill --dir \S+ --skill uvalib-presentations --force/,
+    );
+
+    r = await runAsync(env, 'install-skill', '--check', '--dir', tmp, '--skill', 'all');
+    const lines = r.stdout.trim().split('\n');
+    assert.equal(lines.length, skillNames.length);
+    assert.match(r.stdout, /uvalib-web-components agent skill is not installed/);
+    assert.match(r.stdout, /uvalib-presentations agent skill in .*99\.0\.0 is available/);
+    assert.match(r.stdout, /--skill all --force/);
+  } finally {
+    await reg.close();
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

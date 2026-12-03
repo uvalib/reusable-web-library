@@ -106,6 +106,8 @@ Name the skill so the agent loads it, say what to keep, and ask it to audit befo
 
 The default (`claude` and `agents`) covers all of these. A tool that reads more than one of the folders (Copilot, Cursor and Grok read both `.claude/skills` and `.agents/skills`) may list the skill twice; the copies are identical, so it does no harm, or install for one folder with `--agent`. Agents check their folders when a session starts, so start a new session after installing. Add `--force` to replace an existing copy.
 
+**Other skills.** The package also ships `uvalib-presentations`, for slide decks and talks with `<uvalib-slides>` (building, presenting, hosting, and converting impress.js or other HTML decks). The installer adds only `uvalib-web-components` unless you name others with `--skill`: `install-skill --skill uvalib-presentations --global`, `--skill uvalib-web-components,uvalib-presentations`, or `--skill all` (each folder in `skills/`). Each goes to `<skills-folder>/<skill>` with its own `installed.json`; `--list` shows where, and `--check --skill …` checks those skills.
+
 Without the installer: copy `node_modules/@uvalib/web-components/skills/uvalib-web-components` into a skills folder, or point a chat assistant without skills at `https://unpkg.internal.lib.virginia.edu/web-components/v1/skills/uvalib-web-components/SKILL.md`. More in [docs/usage.md](docs/usage.md#agent-skill).
 
 ### Keeping the skill current

@@ -1,13 +1,22 @@
 #!/usr/bin/env node
-// Usage: npx @uvalib/web-components install-skill [--global] [--agent <names>] [--dir <dir>] [--force]
-//        npx @uvalib/web-components install-skill --check [--global] [--agent <names>] [--dir <dir>] [--strict]
-//        npx @uvalib/web-components install-skill --list [--global] [--agent <names>]
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// Usage: npx @uvalib/web-components install-skill [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--force]
+//        npx @uvalib/web-components install-skill --check [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--strict]
+//        npx @uvalib/web-components install-skill --list [--skill <names>] [--global] [--agent <names>]
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PACKAGE = '@uvalib/web-components';
+/** The main skill, installed when no --skill is given. Every folder in skills/ is a skill. */
 const SKILL = 'uvalib-web-components';
 /** Written next to SKILL.md in every installed copy. */
 const STAMP = 'installed.json';
@@ -35,12 +44,20 @@ const AGENTS = {
 /** Claude Code reads only its own folder; everything else reads the shared one. */
 const DEFAULT_AGENTS = ['claude', 'agents'];
 
-const usage = `Usage: npx ${PACKAGE} install-skill [--global] [--agent <names>] [--dir <dir>] [--force]
-       npx ${PACKAGE} install-skill --check [--global] [--agent <names>] [--dir <dir>] [--strict]
-       npx ${PACKAGE} install-skill --list [--global] [--agent <names>]
+const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** The skills this package ships: the folders in skills/ that hold a SKILL.md. */
+const AVAILABLE = readdirSync(join(pkgRoot, 'skills'), { withFileTypes: true })
+  .filter((d) => d.isDirectory() && existsSync(join(pkgRoot, 'skills', d.name, 'SKILL.md')))
+  .map((d) => d.name)
+  .sort();
 
-Copies the ${SKILL} agent skill (an Agent Skills folder with SKILL.md) into
-<skills-dir>/${SKILL} for each agent, and records the package version in ${STAMP}.
+const usage = `Usage: npx ${PACKAGE} install-skill [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--force]
+       npx ${PACKAGE} install-skill --check [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--strict]
+       npx ${PACKAGE} install-skill --list [--skill <names>] [--global] [--agent <names>]
+
+Copies the ${SKILL} agent skill (an Agent Skills folder with SKILL.md), or the
+skills named by --skill, into <skills-dir>/<skill> for each agent, and records the
+package version in each copy's ${STAMP}.
 
   (default)        this project: .claude/skills (Claude Code) and .agents/skills
                    (Codex, Gemini CLI, GitHub Copilot, Cursor, Grok and other tools
@@ -50,13 +67,16 @@ Copies the ${SKILL} agent skill (an Agent Skills folder with SKILL.md) into
   --agent <names>  comma-separated: ${Object.keys(AGENTS).join(', ')}, or all
                    (each tool's own folder; see --list)
   --dir <dir>      one skills folder of your choosing instead (overrides the above)
+  --skill <names>  comma-separated skills (folders under skills/): ${AVAILABLE.join(', ')},
+                   or all; default ${SKILL}. Each goes to <skills-dir>/<name>
   --force          overwrite existing copies (an update)
   --list           print the folders it would use, and exit
 
---check compares the installed copies with the latest release on npm. It prints one
-line per copy, with the update command, only when a copy is missing or out of date,
-and exits 0 (so it can run from an agent's session-start hook); --strict exits 1
-instead. A network failure only warns.`;
+--check compares the installed copies (of each skill named, by default ${SKILL})
+with the latest release on npm. It prints one line per copy, with the update
+command, only when a copy is missing or out of date, and exits 0 (so it can run
+from an agent's session-start hook); --strict exits 1 instead. A network failure
+only warns.`;
 
 const args = process.argv.slice(2);
 if (args[0] !== 'install-skill') {
@@ -71,6 +91,7 @@ let strict = false;
 let list = false;
 let global = false;
 let agentNames = null;
+let skillNames = null;
 for (let i = 1; i < args.length; i++) {
   const a = args[i];
   if (a === '--force') force = true;
@@ -81,6 +102,8 @@ for (let i = 1; i < args.length; i++) {
   else if (a === '--dir' && args[i + 1]) dir = args[++i];
   else if (a === '--agent' && args[i + 1]) agentNames = args[++i];
   else if (a.startsWith('--agent=')) agentNames = a.slice('--agent='.length);
+  else if (a === '--skill' && args[i + 1]) skillNames = args[++i];
+  else if (a.startsWith('--skill=')) skillNames = a.slice('--skill='.length);
   else if (a.startsWith('--dir=')) dir = a.slice('--dir='.length);
   else if (a === '--help' || a === '-h') {
     console.log(usage);
@@ -93,12 +116,15 @@ if (dir !== null && (agentNames !== null || global)) {
 
 /** Every folder to use: `{ dir, shown, reads }`, one per distinct path. */
 const targets = resolveTargets();
-const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** The skills to install or check, by folder name. */
+const skills = resolveSkills();
 const version = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')).version;
 const updateCommand = `npx ${PACKAGE}@latest install-skill${optionsText()} --force`;
 
 if (list) {
-  for (const t of targets) console.log(`${join(t.shown, SKILL)}  (${t.reads})`);
+  for (const t of targets) {
+    for (const skill of skills) console.log(`${join(t.shown, skill)}  (${t.reads})`);
+  }
   process.exit(0);
 }
 if (check) await runCheck();
@@ -144,28 +170,49 @@ function resolveTargets() {
   }));
 }
 
-/** The options that chose the folders, to repeat in the update command. */
+function resolveSkills() {
+  if (skillNames === null) return [SKILL];
+  let names = skillNames
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (names.includes('all')) names = AVAILABLE;
+  const unknown = names.filter((n) => !AVAILABLE.includes(n));
+  if (unknown.length || !names.length) {
+    fail(
+      `Unknown skill: ${unknown.join(', ') || '(none)'}. Available: ${AVAILABLE.join(', ')}, all.`,
+    );
+  }
+  return [...new Set(names)];
+}
+
+/** The options that chose the skills and folders, to repeat in the update command. */
 function optionsText() {
-  if (dir !== null) return ` --dir ${dir}`;
-  return `${global ? ' --global' : ''}${agentNames !== null ? ` --agent ${agentNames}` : ''}`;
+  const skill = skillNames !== null ? ` --skill ${skillNames}` : '';
+  if (dir !== null) return ` --dir ${dir}${skill}`;
+  return `${global ? ' --global' : ''}${agentNames !== null ? ` --agent ${agentNames}` : ''}${skill}`;
+}
+
+/** Every copy to make or check: `{ t, skill, dest }`, folder by folder. */
+function copies() {
+  return targets.flatMap((t) => skills.map((skill) => ({ t, skill, dest: join(t.dir, skill) })));
 }
 
 function install() {
-  const src = join(pkgRoot, 'skills', SKILL);
-  const existing = targets.filter((t) => existsSync(join(t.dir, SKILL)));
+  const all = copies();
+  const existing = all.filter((c) => existsSync(c.dest));
   if (existing.length && !force) {
-    for (const t of existing) console.error(`${join(t.dir, SKILL)} already exists.`);
+    for (const c of existing) console.error(`${c.dest} already exists.`);
     console.error('Pass --force to overwrite (nothing was changed).');
     process.exit(1);
   }
-  for (const t of targets) {
-    const dest = join(t.dir, SKILL);
+  for (const { t, skill, dest } of all) {
     rmSync(dest, { recursive: true, force: true });
     mkdirSync(t.dir, { recursive: true });
-    cpSync(src, dest, { recursive: true });
+    cpSync(join(pkgRoot, 'skills', skill), dest, { recursive: true });
     const stamp = { package: PACKAGE, version, installedAt: new Date().toISOString() };
     writeFileSync(join(dest, STAMP), JSON.stringify(stamp, null, 2) + '\n');
-    console.log(`Installed ${SKILL} skill ${version} to ${shownPath(dest)} (${t.reads})`);
+    console.log(`Installed ${skill} skill ${version} to ${shownPath(dest)} (${t.reads})`);
   }
 }
 
@@ -205,7 +252,9 @@ async function latestVersion() {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (res.status === 404) {
-      console.error(`${SKILL}: ${PACKAGE} has no release on npm yet; nothing to compare.`);
+      console.error(
+        `${skills.join(', ')}: ${PACKAGE} has no release on npm yet; nothing to compare.`,
+      );
       return null;
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -213,7 +262,7 @@ async function latestVersion() {
     if (typeof latest !== 'string') throw new Error('no version in the response');
     return latest;
   } catch (err) {
-    console.error(`${SKILL}: could not check for updates (${err.message}).`);
+    console.error(`${skills.join(', ')}: could not check for updates (${err.message}).`);
     return null;
   }
 }
@@ -221,11 +270,10 @@ async function latestVersion() {
 async function runCheck() {
   const messages = [];
   const stamped = [];
-  for (const t of targets) {
-    const dest = join(t.dir, SKILL);
+  for (const { t, skill, dest } of copies()) {
     if (!existsSync(join(dest, 'SKILL.md'))) {
       messages.push(
-        `The ${SKILL} agent skill is not installed in ${t.shown}. Install it: ${updateCommand}`,
+        `The ${skill} agent skill is not installed in ${t.shown}. Install it: ${updateCommand}`,
       );
       continue;
     }
@@ -235,18 +283,18 @@ async function runCheck() {
     } catch {
       // Copies installed before version stamps existed have none.
     }
-    stamped.push({ t, installed });
+    stamped.push({ t, skill, installed });
   }
   const latest = stamped.length ? await latestVersion() : null;
   if (latest) {
-    for (const { t, installed } of stamped) {
+    for (const { t, skill, installed } of stamped) {
       if (!installed) {
         messages.push(
-          `The ${SKILL} agent skill in ${t.shown} has no version stamp (it predates ${STAMP}); the latest is ${latest}. Update it: ${updateCommand}`,
+          `The ${skill} agent skill in ${t.shown} has no version stamp (it predates ${STAMP}); the latest is ${latest}. Update it: ${updateCommand}`,
         );
       } else if (compare(installed, latest) < 0) {
         messages.push(
-          `The ${SKILL} agent skill in ${t.shown} is ${installed}; ${latest} is available. Update it: ${updateCommand}`,
+          `The ${skill} agent skill in ${t.shown} is ${installed}; ${latest} is available. Update it: ${updateCommand}`,
         );
       }
     }
