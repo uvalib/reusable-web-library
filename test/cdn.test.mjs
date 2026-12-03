@@ -145,6 +145,7 @@ test('./manifest.json is exported and exists', () => {
 
 test('the agent skill is copied into dist-cdn/skills', () => {
   assert.ok(existsSync(join(cdn, 'skills/uvalib-web-components/SKILL.md')));
+  assert.ok(existsSync(join(cdn, 'skills/uvalib-presentations/SKILL.md')));
 });
 
 // <uvalib-slides> and slides.css are their own import: not in the package index, not in
