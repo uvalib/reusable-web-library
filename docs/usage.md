@@ -80,6 +80,14 @@ Link `edition.css` (npm `@uvalib/web-components/edition.css`) and put a TEI text
 - Additions and deletions are announced ("added: …", "deleted: …"); unclear text shows "[?]", or with `uvalib-edition--unclear-underline` on the edition (or `<body>` in an EPUB) a dotted underline read as "(unclear)". Quotations are upright; epigraphs italic, with italics inside them upright. Notes inside verse lines are boxes flush with the stanza. Page-image links work with `<uvalib-lightbox selector=".uvalib-edition a.pb-image">`. See the README's "Reading texts (edition.css)".
 - For EPUB and PDF downloads of the same text: `edition-epub.css` (npm `@uvalib/web-components/edition-epub.css`), generated from edition.css in CSS that reading systems handle (plain selectors, no wrapper needed, fixed light colours, no font or toggles), and `edition-print.css` after it for a PDF (`@page` margins, page numbers, print rules).
 
+## Slides (uvalib-slides)
+
+A talk is a page of its own (no `<site-page>`): link `base.css` and `slides.css`, load `uvalib-slides.js` (npm `@uvalib/web-components/uvalib-slides.js` and `/slides.css`), and put one `<section>` per slide in `<uvalib-slides>`, inside `<main>`. They are their own import: not in the package index or `base.css`, never loaded by `<site-page>`. `<aside class="notes">` is speaker notes. Layouts: `uvalib-slide--title`, `--section`, `--two-column`, `--quote`, `--image`, `--code`, with `uvalib-slide__kicker`, `__lede`, `__footer`, `__credit`, `__logo`. `theme="light"` or `"navy"`; `effects="stage"` for 3D (impress-style `data-x`… on each slide); `pacer="30m"`; `hosted-url`. Mark interactive demos `data-slides-keys="ignore"`. See the README's "Slides".
+
+- Keys: arrows, Space, Page Up/Down, Home/End; Esc all slides; F full screen; S presenter view (a second window, kept in step); P pacer; ? shortcuts. The hash is the slide's id.
+- After the talk: `?view=read` is the link to share (every slide as a page, with a speaker-notes toggle); add the README's one-line `<head>` snippet so that page does not shift before the script runs. `?print=notes` prints a slide a page with its notes.
+- Hosting: any static host (GitHub Pages, static.lib.virginia.edu). Pin the CDN version (`/web-components/vX.Y.Z/`), so the deck looks the same at every showing. The `uvalib-presentations` agent skill builds and converts decks.
+
 ## Analytics
 
 `<site-analytics matomoid="12" spa>` loads Matomo. It listens on `document` for `site-analytics-pageview`, `site-analytics-search` and `site-analytics-event`; (and the original `uvalib-analytics-*` names); dispatch those events to record data, ideally from a user action. They are queued for Matomo, so events fired before it has loaded are kept. See the README's "Analytics".
