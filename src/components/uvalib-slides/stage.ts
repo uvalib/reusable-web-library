@@ -431,8 +431,17 @@ export async function createStage(options: StageOptions): Promise<Stage> {
     for (const s of states) restoreStyle(s);
     // Where A laid each slide out (relative to its offset parent): it is pinned there, not at
     // the corner, so taking over moves no layout box (a layout shift; the projection is all in
-    // the transform, which doesn't count). A hidden slide (display none) has no box: corner.
-    const at = states.map((s) => [s.el.offsetLeft, s.el.offsetTop] as const);
+    // the transform, which doesn't count). A slide that is still hidden (display none, before
+    // the element shows them all for the stage) has no box: it takes the place of one that has
+    // (the element lays every slide out in the same letterboxed box), so a later measure, with
+    // all of them shown, finds it where it already is instead of moving it from the corner.
+    const laidOut = states.find((s) => s.el.offsetParent !== null);
+    const fallback = laidOut
+      ? ([laidOut.el.offsetLeft, laidOut.el.offsetTop] as const)
+      : ([0, 0] as const);
+    const at = states.map((s) =>
+      s.el.offsetParent !== null ? ([s.el.offsetLeft, s.el.offsetTop] as const) : fallback,
+    );
     for (const s of states) {
       s.w = s.el.offsetWidth || DESIGN_W * fit;
       s.h = s.el.offsetHeight || DESIGN_H * fit;

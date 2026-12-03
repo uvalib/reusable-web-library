@@ -651,4 +651,34 @@ describe('uvalib-slides 3D stage: taking over moves no layout box', () => {
       expect(shift).to.be.at.most(0.001);
     },
   );
+
+  // The element starts the stage while only the current slide is shown (the others display
+  // none), then shows them all and the stage measures again (resize): the others must not move
+  // from the corner to the letterbox then (Lighthouse caught section#ask doing it, CLS 0.16).
+  itGL(
+    'pins slides that were still hidden where the shown one is, so showing them moves nothing',
+    async () => {
+      h = harness(960, 720);
+      const letterbox = document.createElement('style');
+      letterbox.textContent = `#host .uvalib-slide { inset: 0; margin: auto; width: 960px; height: 540px; }
+      #host:not([data-all]) .uvalib-slide:not(:first-of-type) { display: none; }`;
+      h.host.append(letterbox);
+      stage = await createStage(h.options);
+      await stage.goTo(0, { direction: 1, instant: true });
+      const pinned = h.slides.map((s) => s.style.getPropertyValue('top'));
+      expect(new Set(pinned).size, pinned.join()).to.equal(1);
+      expect(pinned[0]).to.equal('90px');
+      let shift = 0;
+      const observer = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) shift += (e as unknown as { value: number }).value;
+      });
+      observer.observe({ type: 'layout-shift' });
+      h.host.setAttribute('data-all', '');
+      stage.resize();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      observer.disconnect();
+      expect(h.slides.map((s) => s.style.getPropertyValue('top'))).to.deep.equal(pinned);
+      expect(shift).to.be.at.most(0.001);
+    },
+  );
 });
