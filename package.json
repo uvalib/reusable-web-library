@@ -243,7 +243,8 @@
   },
   "dependencies": {
     "lean-qr": "2.7.4",
-    "lit": "^3.2.0"
+    "lit": "^3.2.0",
+    "three": "0.187.0"
   },
   "peerDependencies": {
     "@axe-core/playwright": "^4.10.0",
@@ -263,6 +264,7 @@
     "@open-wc/testing": "^5.0.0",
     "@types/leaflet": "^1.9.22",
     "@types/mocha": "^10.0.10",
+    "@types/three": "0.187.0",
     "@web/dev-server-esbuild": "^2.0.1",
     "@web/test-runner": "^1.0.1",
     "@web/test-runner-commands": "^1.0.2",
