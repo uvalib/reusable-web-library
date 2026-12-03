@@ -1,6 +1,6 @@
 ---
 name: uvalib-web-components
-description: Use when building or editing UVA Library web pages or sites with @uvalib/web-components: page chrome (<site-page>, <site-header>, <site-main-nav>, <site-footer>, <site-alerts>, <site-analytics>/<uvalib-analytics>, <site-style>), and other uvalib-* components (breadcrumbs, cards, pager, tabs, contents, metadata, citation, chips, tags, results count, filter, filter drawer, dialog, date range, date histogram, combobox, list filter, map (Leaflet), lightbox, photo grid, image regions, back to top, audio by chapter, QR code, Pagefind search, edition.css for TEI texts and EPUB/PDF), the library hours, events and bento-box elements (e.g. <library-weekly-hours>), base.css classes (incl. tables, sidebar layout), or script/link URLs on unpkg.internal.lib.virginia.edu (incl. old /web-components/latest/ or cdn-v URLs). Covers CDN vs npm, version pinning, shadow vs light DOM, theming with --uva-* tokens, WCAG 2.2 AA accessibility testing, requesting components via GitHub issues, and a verification checklist.
+description: Use when building or editing UVA Library web pages or sites with @uvalib/web-components: page chrome (<site-page>, <site-header>, <site-main-nav>, <site-footer>, <site-alerts>, <site-analytics>/<uvalib-analytics>, <site-style>), and other uvalib-* components (breadcrumbs, cards, pager, tabs, contents, metadata, citation, chips, tags, results count, filter, filter drawer, dialog, date range, date histogram, combobox, list filter, map (Leaflet), lightbox, photo grid, image regions, back to top, audio by chapter, QR code, slides, Pagefind search, edition.css for TEI texts and EPUB/PDF), the library hours, events and bento-box elements (e.g. <library-weekly-hours>), base.css classes (incl. tables, sidebar layout), or script/link URLs on unpkg.internal.lib.virginia.edu (incl. old /web-components/latest/ or cdn-v URLs). Covers CDN vs npm, version pinning, shadow vs light DOM, theming with --uva-* tokens, WCAG 2.2 AA accessibility testing, requesting components via GitHub issues, and a verification checklist.
 ---
 
 # UVA Library web components
@@ -658,6 +658,10 @@ A QR code for a link (an event's page on a slide, a poster, a room sign) is `<uv
 - The image is not a link and must not be wrapped in one: `show-link` (or `link-label="…"`) adds the address under it as a real link for people who cannot scan. Give each code's link different text when there are several.
 - No logo by default, and never a University or Library logo you have not been cleared to use: the marks may not be boxed or cut apart. With approved artwork, `logo-src` and `logo-alt` clear the centre (`logo-size`, default 20% of the side, at most 31%) and use level H.
 - Do not invert it or recolour it light for dark mode: it stays dark on white in dark mode and forced colors, and prints without the frame. `toSvgString()`, `toDataURL()` and `download('name.svg')` give the code for print. With `base.css` its square is held. README: "QR codes".
+
+### Presentations
+
+A slide deck in the Library look is `<uvalib-slides>` with `slides.css` (their own import: not in the index, not installed by `<site-page>`); to build or convert a talk, use the `uvalib-presentations` skill (`npx @uvalib/web-components install-skill --skill uvalib-presentations`).
 
 ### Results toolbar, badges and tags
 

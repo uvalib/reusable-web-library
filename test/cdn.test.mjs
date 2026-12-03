@@ -47,6 +47,7 @@ const TAGS = [
   'uvalib-list-filter',
   'uvalib-audio',
   'uvalib-qr',
+  'uvalib-slides',
 ];
 
 const manifest = () => JSON.parse(readFileSync(join(cdn, 'manifest.json'), 'utf8'));
@@ -61,6 +62,7 @@ test('manifest lists every element and style, and each file exists', () => {
     'edition.css',
     'edition-epub.css',
     'edition-print.css',
+    'slides.css',
   ]);
   for (const [tag, file] of Object.entries(m.elements)) {
     assert.equal(file, `${tag}.js`);
@@ -143,4 +145,38 @@ test('./manifest.json is exported and exists', () => {
 
 test('the agent skill is copied into dist-cdn/skills', () => {
   assert.ok(existsSync(join(cdn, 'skills/uvalib-web-components/SKILL.md')));
+});
+
+// <uvalib-slides> and slides.css are their own import: not in the package index, not in
+// base.css, not installed by <site-page> or <site-style>; its 3D stage (three.js) is a lazy
+// chunk of uvalib-slides.js alone.
+test('uvalib-slides is a separate import, and only its lazy chunk holds three.js', async () => {
+  const { moduleGraph } = await import('../scripts/bundle-sizes.mjs');
+  const read = (f) => readFileSync(join(cdn, f), 'utf8');
+  const core = moduleGraph('uvalib-slides.js', { staticOnly: true });
+  const lazy = moduleGraph('uvalib-slides.js').filter((f) => !core.includes(f));
+  assert.ok(
+    lazy.some((f) => /^chunks\/stage-/.test(f)),
+    `no lazy stage chunk: ${lazy.join()}`,
+  );
+  const isThree = (f) => /\bWebGLRenderer\b|three\.module/.test(read(f));
+  for (const f of core) assert.ok(!isThree(f), `${f} (uvalib-slides.js' static part) has three.js`);
+  // The element's own files: the entry, its lazy chunks, and any chunk with its code.
+  const own = (f) =>
+    f === 'uvalib-slides.js' ||
+    lazy.includes(f) ||
+    /uvalib-slides__|uvalib-slides-change/.test(read(f));
+  for (const entry of Object.values(manifest().elements)) {
+    if (entry === 'uvalib-slides.js') continue;
+    for (const f of moduleGraph(entry)) {
+      assert.ok(!own(f), `${entry} reaches ${f}, <uvalib-slides>' own code`);
+      assert.ok(!isThree(f), `${entry} reaches ${f}, which holds three.js`);
+    }
+  }
+  for (const file of ['base.css', 'tokens.css'])
+    assert.ok(!read(file).includes('uvalib-slides'), `${file} has slides rules`);
+  assert.ok(
+    !readFileSync(join(root, 'src/index.ts'), 'utf8').includes('uvalib-slides'),
+    'src/index.ts exports uvalib-slides',
+  );
 });

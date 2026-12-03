@@ -7,6 +7,7 @@ import {
   examples,
   GROUPS,
   presets,
+  SLIDES_VIEW_SNIPPET,
   withCdnBase,
   type Preset,
 } from '../site/src/presets.js';
@@ -83,6 +84,8 @@ describe('playground presets', function () {
       'weekly-hours',
       'events',
       'event-qr',
+      'slides',
+      'slides-stage',
       'analytics',
     ]);
   });
@@ -104,6 +107,7 @@ describe('playground presets', function () {
       'Search',
       'Hours',
       'Events',
+      'Slides',
       'Analytics',
     ]);
     expect(
@@ -172,6 +176,7 @@ describe('playground presets', function () {
       ],
       Hours: ['todays-hours', 'weekly-hours'],
       Events: ['events', 'event-qr'],
+      Slides: ['slides', 'slides-stage'],
       Analytics: ['analytics'],
     });
     // The menu order: each group's examples together, groups in GROUPS order.
@@ -1388,6 +1393,43 @@ describe('playground presets', function () {
     }
   });
 
+  describe('slides', () => {
+    it('presents the deck: one slide, keys move, the QR code on the last; axe passes', async () => {
+      const p = presets.find((x) => x.id === 'slides')!;
+      const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+      try {
+        const win = iframe.contentWindow!;
+        const doc = iframe.contentDocument!;
+        await whenAllDefined(win, ['uvalib-slides', 'uvalib-qr']);
+        type Deck = HTMLElement & {
+          index: number;
+          slides: HTMLElement[];
+          goTo(i: number): Promise<void>;
+        };
+        const deck = doc.querySelector('uvalib-slides') as Deck;
+        const visible = () =>
+          deck.slides.filter((s) => win.getComputedStyle(s).display !== 'none').map((s) => s.id);
+        expect(visible()).to.deep.equal(['title']);
+        expect(win.getComputedStyle(deck.slides[0]!).backgroundColor).to.equal('rgb(35, 45, 75)');
+        await expectNoPageAxeViolations(doc);
+        for (let i = 1; i < deck.slides.length; i++) {
+          await deck.goTo(i);
+          await expectNoPageAxeViolations(doc);
+        }
+        expect(visible()).to.deep.equal(['thanks']);
+        expect(deck.slides.at(-1)!.querySelector('uvalib-qr')).to.not.equal(null);
+        expect(errors).to.deep.equal([]);
+      } finally {
+        iframe.remove();
+      }
+    });
+
+    it('the README documents the reader-view snippet', async () => {
+      const readme = await (await fetch('/README.md')).text();
+      expect(readme).to.include(`<script>${SLIDES_VIEW_SNIPPET}</script>`);
+    });
+  });
+
   for (const p of examples) {
     describe(p.id, () => {
       it('loads components through {{CDN}} and never from the internal CDN', () => {
@@ -1413,8 +1455,10 @@ describe('playground presets', function () {
           for (const t of tags) {
             expect(doc.querySelector(`${t}:not(:defined)`), `${t} defined`).to.equal(null);
           }
-          await (doc.querySelector('site-page') as unknown as { updateComplete: Promise<unknown> })
-            .updateComplete;
+          // A slide deck is a page of its own, with no <site-page> (no header or footer).
+          await (
+            doc.querySelector('site-page') as unknown as { updateComplete: Promise<unknown> } | null
+          )?.updateComplete;
           await new Promise((r) => setTimeout(r, 300)); // header and footer render asynchronously
           expect(countMain(doc)).to.equal(1);
           expect(errors).to.deep.equal([]);
