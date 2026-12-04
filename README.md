@@ -32,7 +32,7 @@ npx @uvalib/web-components install-skill            # this project, for every ag
 npx @uvalib/web-components install-skill --global   # your home folder, for every project
 ```
 
-It is an [Agent Skills](https://agentskills.io) folder (`SKILL.md` and its references), the open format most coding agents read. By default it goes into `.claude/skills/` (Claude Code) and `.agents/skills/` (the shared folder that Codex, Gemini CLI, GitHub Copilot, Cursor, Grok and other tools read); `--global` uses `~/.claude/skills/` and `~/.agents/skills/` instead. See [Installing the skill](#installing-the-skill) for one agent's own folder.
+It is an [Agent Skills](https://agentskills.io) folder (`SKILL.md` and its references), the open format most coding agents read. By default it goes into `.claude/skills/` (Claude Code) and `.agents/skills/` (the shared folder that Codex, Gemini CLI, GitHub Copilot, Cursor, Grok and other tools read); `--global` uses `~/.claude/skills/` and `~/.agents/skills/` instead. See [Installing the skill](#installing-the-skill) for one agent's own folder. For slide decks and talks there is a second skill, [`uvalib-presentations`](#the-presentations-skill), installed only where you ask for it.
 
 Then ask, for example:
 
@@ -107,9 +107,36 @@ Name the skill so the agent loads it, say what to keep, and ask it to audit befo
 
 The default (`claude` and `agents`) covers all of these. A tool that reads more than one of the folders (Copilot, Cursor and Grok read both `.claude/skills` and `.agents/skills`) may list the skill twice; the copies are identical, so it does no harm, or install for one folder with `--agent`. Agents check their folders when a session starts, so start a new session after installing. Add `--force` to replace an existing copy.
 
-**Other skills.** The package also ships `uvalib-presentations`, for slide decks and talks with `<uvalib-slides>` (building, presenting, hosting, and converting impress.js or other HTML decks). The installer adds only `uvalib-web-components` unless you name others with `--skill`: `install-skill --skill uvalib-presentations --global`, `--skill uvalib-web-components,uvalib-presentations`, or `--skill all` (each folder in `skills/`). Each goes to `<skills-folder>/<skill>` with its own `installed.json`; `--list` shows where, and `--check --skill …` checks those skills.
+**Other skills.** The package also ships [`uvalib-presentations`](#the-presentations-skill), for slide decks and talks. The installer adds only `uvalib-web-components` unless you name others with `--skill`: `--skill uvalib-presentations`, `--skill uvalib-web-components,uvalib-presentations`, or `--skill all` (each folder in `skills/`). Each goes to `<skills-folder>/<skill>` with its own `installed.json`; `--list` shows where, and `--check --skill …` checks those skills.
 
 Without the installer: copy `node_modules/@uvalib/web-components/skills/uvalib-web-components` into a skills folder, or point a chat assistant without skills at `https://unpkg.internal.lib.virginia.edu/web-components/v1/skills/uvalib-web-components/SKILL.md`. More in [docs/usage.md](docs/usage.md#agent-skill).
+
+### The presentations skill
+
+`uvalib-presentations` is a second skill for talks: it teaches a coding agent to build, present, host and convert slide decks with [`<uvalib-slides>`](#slides) and `slides.css`. It is separate from the main skill, and not installed by default, because most sites never need it and every installed skill adds to what an agent reads when it starts. Install it only in the projects that hold talks:
+
+```sh
+npx @uvalib/web-components install-skill --skill uvalib-presentations            # this project
+npx @uvalib/web-components install-skill --skill uvalib-presentations --global   # every project
+```
+
+The same options as the main skill apply (`--agent`, `--dir`, `--list`, `--force`, `--check`). It covers:
+
+- **Loading a deck:** its own import (`uvalib-slides.js` and `slides.css`, never through the main bundle, `base.css` or `<site-page>`), CDN or npm, pinned versions, and the tags with integrity hashes from `npx @uvalib/web-components sri <version> base.css slides.css uvalib-slides`.
+- **Deck markup:** one `<section>` per slide, speaker notes in `<aside class="notes">`, the light and navy themes, and the layouts: title, section divider, two columns, quote, image, code, card grids, callouts, numbered steps, labelled lists, a chat mock-up and dense slides (markup for each in its `reference/slide-layouts.md`).
+- **Presenting:** keyboard shortcuts, the presenter view in a second window, the pacer, full screen, and the events a deck's own demos hook into.
+- **The 3D stage:** `effects="stage"` and impress-style positions (`data-x`, `data-y`, `data-z`, `data-rotate`, `data-scale`), when it loads and when it doesn't (reduced motion, no WebGL), and what it costs.
+- **After the talk:** the reader view (`?view=read`), print and PDF with notes, a closing `<uvalib-qr>` slide, and hosting on GitHub Pages or static.lib.virginia.edu.
+- **Converting an impress.js deck:** a step-by-step procedure and mapping table (steps to sections, positions rescaled to the 1920×1080 stage, notes moved from a speaker-notes file into each slide, demos kept as page scripts), with a worked example in its `reference/impress-conversion.md`.
+- **Checks:** an accessibility checklist and a run-through to verify before presenting.
+
+For example:
+
+> Use the uvalib-presentations skill to build a 20-minute talk on our new study rooms as a `<uvalib-slides>` deck in the navy theme: a title slide, three sections, a card grid of the rooms, a closing slide with a QR code to the hosted copy, and speaker notes on every slide. Pin the CDN version with integrity hashes, and check it with the skill's accessibility checklist.
+
+> Use the uvalib-presentations skill to convert index.html from impress.js to `<uvalib-slides>`, keeping the slides, their positions and the demos; move the notes from SPEAKER-NOTES.md into each slide. Show me the plan before editing, and commit on a new branch.
+
+Update it like the main skill, with the same options plus `--force`: `npx @uvalib/web-components@latest install-skill --skill uvalib-presentations --force`.
 
 ### Keeping the skill current
 
