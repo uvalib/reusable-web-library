@@ -46,10 +46,50 @@ async function qrDetector(): Promise<Detector | null> {
   return detector;
 }
 
+type JsQr = (
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  options?: { inversionAttempts?: string },
+) => { data: string } | null;
+let jsQrLoaded: Promise<JsQr> | undefined;
 /**
- * Decode an SVG source with the browser's own QR reader, drawn at `perModule` pixels per
- * module; `paint` draws over it first (a logo at its worst). The result's values, or null
- * when the browser has no reader.
+ * jsQR (a port of ZXing's decoder, a dev dependency only), loaded as the classic script it is.
+ * It runs everywhere, CI included, where BarcodeDetector is often missing, and it reads codes
+ * the way Android and most apps do; BarcodeDetector on macOS is Apple's own reader (as iOS).
+ */
+function jsQr(): Promise<JsQr> {
+  jsQrLoaded ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/node_modules/jsqr/dist/jsQR.js';
+    s.onload = () => resolve((globalThis as unknown as { jsQR: JsQr }).jsQR);
+    s.onerror = () => reject(new Error('jsQR did not load'));
+    document.head.append(s);
+  });
+  return jsQrLoaded;
+}
+
+/** `el` drawn at `perModule` pixels per module; `paint` draws over it first (a logo at its worst). */
+async function draw(
+  el: UvalibQr,
+  perModule: number,
+  paint?: (ctx: CanvasRenderingContext2D, px: number) => void,
+): Promise<HTMLCanvasElement> {
+  const img = new Image();
+  img.src = el.toDataURL();
+  await img.decode();
+  const side = el.code!.size + 2 * Number(el.quietZone);
+  const c = document.createElement('canvas');
+  c.width = c.height = side * perModule;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  paint?.(ctx, perModule);
+  return c;
+}
+
+/**
+ * Decode `el` with the browser's own QR reader (null when it has none), drawn at `perModule`
+ * pixels per module.
  */
 async function decode(
   el: UvalibQr,
@@ -58,20 +98,31 @@ async function decode(
 ): Promise<string[] | null> {
   const d = await qrDetector();
   if (!d) return null;
-  const img = new Image();
-  img.src = el.toDataURL();
-  await img.decode();
-  const side = el.code!.size + 2 * Number(el.quietZone);
-  const c = document.createElement('canvas');
-  c.width = c.height = side * perModule;
-  const ctx = c.getContext('2d')!;
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  paint?.(ctx, perModule);
-  return (await d.detect(c)).map((b) => b.rawValue);
+  return (await d.detect(await draw(el, perModule, paint))).map((b) => b.rawValue);
 }
 
-/** Expect `el` to read back as its value, unless the browser has no reader. */
+/** Decode `el` with jsQR: the value, or null when it can't read it. */
+async function decodeJsQr(
+  el: UvalibQr,
+  perModule = 8,
+  paint?: (ctx: CanvasRenderingContext2D, px: number) => void,
+): Promise<string | null> {
+  const read = await jsQr();
+  const c = await draw(el, perModule, paint);
+  const { data } = c
+    .getContext('2d', { willReadFrequently: true })!
+    .getImageData(0, 0, c.width, c.height);
+  return read(data, c.width, c.height, { inversionAttempts: 'dontInvert' })?.data ?? null;
+}
+
+/**
+ * Expect `el` to read back as its value: always with jsQR, and with the browser's own reader
+ * where it has one. Both must agree (issue #63: a stricter decoder couldn't read the branded eyes).
+ */
 async function expectDecodes(el: UvalibQr, perModule = 8, paint?: Parameters<typeof decode>[2]) {
+  expect(await decodeJsQr(el, perModule, paint), `jsQR decoded ${el.value.slice(0, 40)}`).to.equal(
+    el.value,
+  );
   const got = await decode(el, perModule, paint);
   if (got === null) return;
   expect(got, `decoded ${el.value.slice(0, 40)}`).to.deep.equal([el.value]);

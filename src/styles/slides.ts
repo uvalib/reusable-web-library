@@ -668,6 +668,22 @@ const reader = (r: string) => `
     ${r} :where(.uvalib-slide__rules) > li > .uvalib-slide__label:first-child {
       margin-inline-start: 0;
     }
+    /* Reflow (issue #62): a table's long words may break, so a few columns still fit a
+       phone. A table too wide even so scrolls inside base.css's .uvalib-table-scroll region
+       (the layouts reference); without one, its slide scrolls sideways, never the page. The
+       table stays display: table, so screen readers keep reading it as a table. */
+    ${r} > :where(section, .uvalib-slide) :where(td, th) {
+      overflow-wrap: anywhere;
+      hyphens: auto;
+    }
+    ${r} > :where(section, .uvalib-slide) {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      overflow-x: auto;
+      /* Room for focus outlines at the edges, which a scroll container would clip. */
+      padding-inline: 4px;
+      margin-inline: -4px;
+    }
   }
 `;
 
@@ -712,6 +728,12 @@ export const slidesLook = unsafeCSS(`
   :where(${S}) :where(p, ul, ol, dl, h1, h2, h3, h4, h5, h6, figure, blockquote, table, pre, hr, form, fieldset, details, address, menu) {
     margin: 0;
   }
+  /* base.css's table scroll region sets a margin in rem (a fixed 16px on the stage); in a
+     slide the gaps space it like any other block (issue #62). One class above base.css's rule
+     (both are unlayered), so it wins whichever file loads first. */
+  uvalib-slides .uvalib-table-scroll.uvalib-table-scroll {
+    margin-block: 0;
+  }
   :where(${S}) :where(h1, h2, h3, h4) {
     margin: 0;
     color: var(--uvalib-slide-heading);
@@ -747,6 +769,14 @@ export const slidesLook = unsafeCSS(`
     color: var(--uvalib-slide-link);
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.15em;
+  }
+  /* <uvalib-qr show-link> on a slide (issue #63): the slide's link colour (light on navy), in em
+     so it scales, and wider than a small code. Set on each slide, so a slide's own theme
+     (uvalib-slide--navy / --light) gives its own colour. */
+  :where(${S}) {
+    --uvalib-qr-link: var(--uvalib-slide-link);
+    --uvalib-qr-link-size: 0.75em;
+    --uvalib-qr-link-width: 24em;
   }
   :where(${S}) :where(a, button, input, select, textarea, summary, [tabindex='0']):focus-visible {
     outline: 0.1em solid var(--uvalib-slide-accent);

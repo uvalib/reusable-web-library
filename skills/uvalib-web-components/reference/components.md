@@ -1710,6 +1710,9 @@ A QR code for a link (an event's page on a slide or a poster), styled for UVA Li
 | `--uvalib-qr-color` | `#232d4b` | The modules (else `--uva-brand-blue`). Keep it dark: at least 7:1 on white. |
 | `--uvalib-qr-frame` | `#e57200` | The frame (else `--uva-brand-orange`). It is decoration: never needed to scan. |
 | `--uva-color-link` |  | Dark-mode role token: the visible link (else `--uva-brand-blue`). |
+| `--uvalib-qr-link` |  | The visible link's colour, over `--uva-color-link` (slides.css sets it to the slide's link colour). |
+| `--uvalib-qr-link-size` | `0.875rem` | The visible link's text size (slides.css: 0.75em, so it scales with the slide). |
+| `--uvalib-qr-link-width` |  | A width for the visible link, centred under the code, when it may be wider than the tile (slides.css: 24em). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
 ## `<uvalib-results-count>`
