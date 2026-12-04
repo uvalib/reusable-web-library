@@ -590,6 +590,60 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
     ).to.equal('0px');
   });
 
+  // Issue #63: <uvalib-qr show-link> on a navy slide had a navy link (about 1.2:1), in rem.
+  it('a QR code’s visible address takes the slide’s link colour, scales and runs wider (#63)', async () => {
+    const qr = (id: string) =>
+      `<uvalib-qr id="${id}" value="https://dougchestnut.github.io/ai-project-pres/" size="6em" show-link></uvalib-qr>`;
+    const body = `<main><uvalib-slides theme="navy">
+      <section id="plain"><h1>Thank you</h1>${qr('q-plain')}</section>
+      <section id="boxed"><h2>Get these slides</h2><div class="uvalib-slide__callout">${qr('q-boxed')}</div></section>
+      <section id="light" class="uvalib-slide--light"><h2>On a light slide</h2>${qr('q-light')}</section>
+    </uvalib-slides></main>`;
+    for (const width of [960, 1920]) {
+      iframe = await frame(body, {
+        width,
+        height: (width * 9) / 16,
+        head: `<script type="module" src="${CDN}uvalib-qr.js"></script>`,
+      });
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      await waitUntil(
+        () => win.customElements.get('uvalib-slides') && win.customElements.get('uvalib-qr'),
+        'defined',
+        { timeout: 5000 },
+      );
+      const deck = doc.querySelector('uvalib-slides') as Deck;
+      await waitUntil(() => deck.slides?.length === 3, 'upgraded');
+      for (const id of ['plain', 'boxed', 'light']) {
+        await deck.goTo(id);
+        const host = doc.getElementById(`q-${id}`)!;
+        await waitUntil(() => host.shadowRoot?.querySelector('.qr-link a'), 'link drawn');
+        const a = host.shadowRoot!.querySelector<HTMLAnchorElement>('.qr-link a')!;
+        const slide = doc.getElementById(id)!;
+        const bg = background(
+          win,
+          id === 'boxed' ? slide.querySelector('.uvalib-slide__callout')! : slide,
+        );
+        const color = win.getComputedStyle(a).color;
+        expect(contrast(color, bg), `${id} at ${width}px: ${color} on ${bg}`).to.be.at.least(4.5);
+        // 0.75em of the slide's text, so it scales with the stage (a slide's em is width / 60).
+        const slideEm = px(win.getComputedStyle(slide).fontSize);
+        expect(slideEm).to.be.closeTo(width / 60, 0.5);
+        expect(px(win.getComputedStyle(a).fontSize)).to.be.closeTo(
+          0.75 * px(win.getComputedStyle(host).fontSize),
+          0.5,
+        );
+        // Wider than the 6em tile, centred under it: the address doesn't break into a column.
+        const tile = host.shadowRoot!.querySelector('.qr-tile')!.getBoundingClientRect();
+        const link = host.shadowRoot!.querySelector('.qr-link')!.getBoundingClientRect();
+        expect(link.width).to.be.above(tile.width);
+        expect(Math.abs(link.left + link.width / 2 - (tile.left + tile.width / 2))).to.be.below(1);
+      }
+      iframe.remove();
+      iframe = undefined;
+    }
+  });
+
   it('a chat mock-up works on an ordinary page, light and in the opt-in dark mode (#50)', async () => {
     const chat = slidesLayoutsDeck('').match(
       /<div class="uvalib-slide__chat">[\s\S]*?\n {10}<\/div>/,

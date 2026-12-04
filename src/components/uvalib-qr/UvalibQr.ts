@@ -171,6 +171,9 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * @cssprop [--uvalib-qr-color=#232d4b] - The modules (else `--uva-brand-blue`). Keep it dark: at least 7:1 on white.
  * @cssprop [--uvalib-qr-frame=#e57200] - The frame (else `--uva-brand-orange`). It is decoration: never needed to scan.
  * @cssprop --uva-color-link - Dark-mode role token: the visible link (else `--uva-brand-blue`).
+ * @cssprop --uvalib-qr-link - The visible link's colour, over `--uva-color-link` (slides.css sets it to the slide's link colour).
+ * @cssprop [--uvalib-qr-link-size=0.875rem] - The visible link's text size (slides.css: 0.75em, so it scales with the slide).
+ * @cssprop --uvalib-qr-link-width - A width for the visible link, centred under the code, when it may be wider than the tile (slides.css: 24em).
  * @cssprop --uva-color-focus - Dark-mode role token: focus ring (else `--uva-brand-orange`).
  */
 export class UvalibQr extends UvalibElement {
@@ -209,19 +212,22 @@ export class UvalibQr extends UvalibElement {
         margin: 0;
       }
       .qr-link {
-        margin: 0.5rem 0 0;
-        font-size: 0.875rem;
+        /* --uvalib-qr-link-width lets the address run wider than a small tile, centred under
+           it (slides.css sets it, with the slide's link colour and an em size: issue #63). */
+        inline-size: var(--uvalib-qr-link-width, auto);
+        margin: 0.5rem calc((100% - var(--uvalib-qr-link-width, 100%)) / 2) 0;
+        font-size: var(--uvalib-qr-link-size, 0.875rem);
         line-height: 1.7;
         text-align: center;
         overflow-wrap: break-word;
       }
       .qr-link a {
-        color: ${LINK};
+        color: var(--uvalib-qr-link, ${LINK});
         text-decoration: underline;
         text-underline-offset: 0.15em;
       }
       .qr-link a:hover {
-        color: ${LINK_HOVER};
+        color: var(--uvalib-qr-link, ${LINK_HOVER});
         text-decoration-thickness: 2px;
       }
       .qr-link a:focus-visible {

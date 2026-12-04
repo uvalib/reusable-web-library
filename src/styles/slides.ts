@@ -770,6 +770,14 @@ export const slidesLook = unsafeCSS(`
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.15em;
   }
+  /* <uvalib-qr show-link> on a slide (issue #63): the slide's link colour (light on navy), in em
+     so it scales, and wider than a small code. Set on each slide, so a slide's own theme
+     (uvalib-slide--navy / --light) gives its own colour. */
+  :where(${S}) {
+    --uvalib-qr-link: var(--uvalib-slide-link);
+    --uvalib-qr-link-size: 0.75em;
+    --uvalib-qr-link-width: 24em;
+  }
   :where(${S}) :where(a, button, input, select, textarea, summary, [tabindex='0']):focus-visible {
     outline: 0.1em solid var(--uvalib-slide-accent);
     outline-offset: 0.08em;
