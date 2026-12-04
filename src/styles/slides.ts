@@ -303,6 +303,216 @@ const PRE_READ = ":root[data-uvalib-slides-view='read'] uvalib-slides:not(:defin
 const PRE_DECK = `:root:not([data-uvalib-slides-view='read']) ${PRE}:not([view='read'])`;
 const READ = `:where(uvalib-slides[data-view='read'], ${PRE_READ}, ${PRE}[view='read'])`;
 
+/** The boxes whose text is set a little smaller than a slide's body text (issue #49, #50). */
+const BOXES =
+  '.uvalib-slide__card, .uvalib-slide__callout, .uvalib-slide__steps, .uvalib-slide__rules, .uvalib-slide__chat';
+const TEXT = 'p, li, dd, dt, td, th, figcaption, blockquote';
+
+/** The chat mock-up's palette outside a deck (on an ordinary page): the light theme's, or the
+ * opt-in dark mode's. Inside a deck it takes the deck's (or the slide's) theme. */
+const CHAT_PAGE = '.uvalib-slide__chat:not(uvalib-slides *)';
+
+// Layouts for text-heavy slides (issue #49): a grid of cards, a callout, numbered steps, a
+// labelled list and the dense variant; and the chat mock-up (issue #50). All in em, coloured
+// only through --uvalib-slide-*, so both themes and the reader view work; borders, not
+// backgrounds, carry the shapes, so they stay visible in forced colors. The orange
+// (--uvalib-slide-accent) is decoration only: text uses --uvalib-slide-accent-text.
+const LAYOUTS = `
+  :where(${S}) :where(${BOXES}) {
+    font-size: 1.1em;
+  }
+  :where(${S}) :where(${BOXES}) :where(${BOXES}) {
+    font-size: 1em;
+  }
+  :where(${S}) :where(${BOXES}) :where(${TEXT}) {
+    font-size: 1em;
+  }
+  :where(${S}) :where(.uvalib-slide__card, .uvalib-slide__callout, .uvalib-slide__steps) :is(h3, h4) {
+    font-size: 1.15em;
+  }
+  :where(${S}) :where(.uvalib-slide__grid, .uvalib-slide__steps) {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0.8em;
+    padding: 0;
+    list-style: none;
+  }
+${[2, 3, 4, 5, 6]
+  .map(
+    (n) => `  :where(${S}) :where(.uvalib-slide__grid--${n}) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(${n}, minmax(0, 1fr));
+  }`,
+  )
+  .join('\n')}
+  :where(${S}) :where(.uvalib-slide__card, .uvalib-slide__callout, .uvalib-slide__steps > li) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4em;
+    min-inline-size: 0;
+    padding: 0.7em 0.9em;
+    border: 0.04em solid var(--uvalib-slide-rule);
+    background: var(--uvalib-slide-code-bg);
+  }
+  :where(${S}) :where(.uvalib-slide__card) {
+    border-block-start: 0.15em solid var(--uvalib-slide-accent);
+  }
+  :where(${S}) :where(.uvalib-slide__callout) {
+    border-inline-start: 0.2em solid var(--uvalib-slide-accent);
+  }
+  :where(${S}) :where(.uvalib-slide__steps) {
+    counter-reset: uvalib-step;
+  }
+  :where(${S}) :where(.uvalib-slide__steps) > li {
+    position: relative;
+    counter-increment: uvalib-step;
+  }
+  :where(${S}) :where(.uvalib-slide__steps) > li::before {
+    content: counter(uvalib-step);
+    content: counter(uvalib-step) / '';
+    color: var(--uvalib-slide-accent-text);
+    font-size: 1.5em;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  :where(${S}) :where(.uvalib-slide__steps:not([class*='uvalib-slide__grid--'])) > li:not(:last-child)::after {
+    content: '\\2192';
+    content: '\\2192' / '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: -0.8em;
+    inline-size: 0.8em;
+    translate: 0 -50%;
+    color: var(--uvalib-slide-accent-text);
+    font-weight: 700;
+    text-align: center;
+  }
+  :where(${S}) :where(.uvalib-slide__rules) {
+    gap: 0.45em;
+    padding: 0;
+    list-style: none;
+  }
+  :where(${S}) :where(.uvalib-slide__rules) > li {
+    padding-inline-start: 6.4em;
+    text-indent: -6.4em;
+  }
+  .uvalib-slide__label {
+    display: inline-block;
+    box-sizing: border-box;
+    min-inline-size: 7.5em;
+    margin-inline-end: 0.5em;
+    padding: 0.05em 0.4em;
+    border: 0.08em solid;
+    color: var(--uvalib-slide-accent-text);
+    font-size: 0.8em;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+    text-indent: 0;
+  }
+  ${S}:where(.uvalib-slide--dense) {
+    gap: 0.45em;
+    padding: 2em 3em;
+  }
+  ${S}:where(.uvalib-slide--dense) :where(${TEXT}) {
+    font-size: 1em;
+  }
+  ${S}:where(.uvalib-slide--dense) :where(${BOXES}) {
+    font-size: 0.9em;
+  }
+  ${S}:where(.uvalib-slide--dense) :where(${BOXES}) :where(${BOXES}) {
+    font-size: 1em;
+  }
+  ${S}:where(.uvalib-slide--dense) h2 {
+    font-size: 1.75em;
+  }
+  ${S}:where(.uvalib-slide--dense) .uvalib-slide__lede {
+    font-size: 1.25em;
+  }
+  :where(${CHAT_PAGE}) {${LIGHT}
+  }
+  @supports (color: light-dark(#000, #fff)) {
+    :root[data-uva-color-scheme] :where(${CHAT_PAGE}) {${AUTO}
+    }
+  }
+  :where(.uvalib-slide__chat) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6em;
+    min-inline-size: 0;
+    padding: 0.6em 0.9em;
+    border: 0.04em solid var(--uvalib-slide-rule);
+    border-radius: 0.3em;
+    background: var(--uvalib-slide-code-bg);
+    color: var(--uvalib-slide-text);
+  }
+  :where(.uvalib-slide__chat) :where(p, ul, ol, h3, h4, figure, blockquote, pre) {
+    margin: 0;
+  }
+  .uvalib-slide__chat-header {
+    padding-block-end: 0.3em;
+    border-block-end: 0.04em solid var(--uvalib-slide-rule);
+    color: var(--uvalib-slide-muted);
+    font-size: 0.85em;
+    font-weight: 700;
+  }
+  :where(.uvalib-slide__chat-msg) {
+    display: grid;
+    grid-template-columns: 1.6em minmax(0, 1fr);
+    align-items: start;
+    gap: 0.5em;
+  }
+  :where(.uvalib-slide__chat-msg) > :not(.uvalib-slide__chat-avatar) {
+    display: flex;
+    flex-direction: column;
+    grid-column: 2;
+    gap: 0.25em;
+    min-inline-size: 0;
+  }
+  .uvalib-slide__chat-avatar {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    inline-size: 1.6em;
+    block-size: 1.6em;
+    border: 0.04em solid transparent;
+    border-radius: 0.25em;
+    background: var(--uvalib-slide-rule);
+    color: var(--uvalib-slide-text);
+    font-weight: 700;
+    line-height: 1;
+  }
+  :where(.uvalib-slide__chat-msg--bot) .uvalib-slide__chat-avatar {
+    background: var(--uvalib-slide-accent-text);
+    color: var(--uvalib-slide-bg);
+  }
+  .uvalib-slide__chat-author {
+    font-weight: 700;
+  }
+  .uvalib-slide__chat-time,
+  .uvalib-slide__chat-badge {
+    margin-inline-start: 0.3em;
+    color: var(--uvalib-slide-muted);
+    font-size: 0.8em;
+    font-weight: 400;
+  }
+  .uvalib-slide__chat-badge {
+    padding: 0 0.3em;
+    border: 0.06em solid;
+    border-radius: 0.2em;
+    letter-spacing: 0.04em;
+  }
+  .uvalib-slide__chat-note {
+    align-self: flex-start;
+    padding: 0.05em 0.4em;
+    border: 0.06em dashed;
+    color: var(--uvalib-slide-muted);
+    font-size: 0.85em;
+  }
+`;
+
 /** Reader view's rules for the decks `r` matches: each slide at a readable width, in the page's
  * text size, not a 16:9 box. */
 const reader = (r: string) => `
@@ -347,9 +557,26 @@ const reader = (r: string) => `
   ${r} > :where(section, .uvalib-slide):where(.uvalib-slide--quote) blockquote {
     font-size: 1.35em;
   }
+  ${r} :where(.uvalib-slide--two-column > *, .uvalib-slide__stack) {
+    gap: 1em;
+  }
+  ${r} :where(${BOXES}) {
+    font-size: 1em;
+  }
+  ${r} :where(.uvalib-slide__grid, .uvalib-slide__steps) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  }
+  ${r} :where(.uvalib-slide__steps) > li:not(:last-child)::after {
+    content: none;
+  }
   @container (width < 40rem) {
     ${r} > :where(section, .uvalib-slide):where(.uvalib-slide--two-column) {
       grid-template-columns: 1fr;
+    }
+    ${r} :where(.uvalib-slide__rules) > li {
+      padding-inline-start: 0;
+      text-indent: 0;
     }
   }
 `;
@@ -385,6 +612,11 @@ export const slidesLook = unsafeCSS(`
     text-align: start;
   }
   :where(${S}) > * {
+    margin: 0;
+  }
+  /* Blocks nested in a slide lose the browser's margins too (issue #47): spacing comes from
+     gaps, as between a slide's own children. A dd keeps its indent. */
+  :where(${S}) :where(p, ul, ol, dl, h1, h2, h3, h4, h5, h6, figure, blockquote, table, pre, hr, form, fieldset, details, address, menu) {
     margin: 0;
   }
   :where(${S}) :where(h1, h2, h3, h4) {
@@ -532,6 +764,14 @@ export const slidesLook = unsafeCSS(`
   ${S}:where(.uvalib-slide--two-column) > :where(h1, h2, h3, .uvalib-slide__kicker, .uvalib-slide__lede, .uvalib-slide__footer, aside.notes) {
     grid-column: 1 / -1;
   }
+  /* A column (a <div>, <section> or <article>) and uvalib-slide__stack stack their children
+     with the slide's own gap. Wrap running text in a <p>: each child is a flex item. */
+  ${S}:where(.uvalib-slide--two-column) > :where(div, section, article),
+  :where(${S}) :where(.uvalib-slide__stack) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6em;
+  }
   ${S}:where(.uvalib-slide--quote) {
     justify-content: center;
   }
@@ -593,6 +833,7 @@ export const slidesLook = unsafeCSS(`
     min-block-size: 0;
     font-size: 0.95em;
   }
+${LAYOUTS}
   :where(uvalib-slides) .uvalib-slides__notes,
   :where(uvalib-slides) .uvalib-slides__print-notes,
   :where(uvalib-slides[data-view='read'][data-notes], uvalib-slides[data-print='notes']) aside.notes {
