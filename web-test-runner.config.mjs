@@ -62,6 +62,9 @@ export default {
   // Full-page axe runs take close to mocha's 2s default when the whole suite runs in
   // parallel, which made them flaky; suites that mount whole pages still set more.
   testFramework: { config: { timeout: 5000 } },
+  // The whole run's limit. The default (2 minutes) is now shorter than a full run on a busy
+  // machine (98 files, about 2.5 minutes), and a run that hits it fails with every test passing.
+  testsFinishTimeout: 600_000,
   files: ['test/**/*.test.ts', `!${TZ_FILES}`],
   browsers: [chromium()],
   groups: [
