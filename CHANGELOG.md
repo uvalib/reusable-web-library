@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.15.1 — 2026-12-04
+
+### Fixes
+
+- print, dense gaps, chat headings, rule labels, nested markers; flow steps, stat, count, labels, embed (issues #52 to #61)
+
+### Other
+
+- Merge branch 'fix/slides-52-61': print, dense gaps, chat headings, rule labels, nested markers; flow steps, stat and count, labels, embed (issues #52 to #61)
+
 ## v1.15.0 — 2026-12-03
 
 ### Features
