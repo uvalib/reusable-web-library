@@ -533,6 +533,63 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
     await expectNoPageAxeViolations(doc);
   });
 
+  // Issue #62: in the reader view at 320px a slide's table stretched the whole page (343px).
+  it('in the reader view at 320px, tables never make the page scroll sideways (#62)', async () => {
+    const row = (cells: string[]) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+    const head = (cells: string[]) =>
+      `<thead><tr>${cells.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>`;
+    const issue = `<table id="t-issue"><caption>Models</caption>${head(['Job', 'Model', 'Why'])}
+      <tbody>${row(['Search embeddings', 'Titan per-token', 'Embeddings are cheapest per-token'])}</tbody></table>`;
+    const wide = (id: string) =>
+      `<table id="${id}"><caption>Gate counts</caption>${head(['Library', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])}
+      <tbody>${row(['Clemons', '4120', '3988', '4210', '4011', '3502', '1203', '1588'])}</tbody></table>`;
+    const deck = `<main><uvalib-slides theme="navy" view="read">
+      <section id="s-title"><h1>Tables in the reader view</h1></section>
+      <section id="s-issue"><h2>Which model does each job</h2>${issue}</section>
+      <section id="s-wrapped"><h2 id="h-wrapped">Gate counts, wrapped</h2>
+        <div class="uvalib-table-scroll" id="region" role="region" tabindex="0" aria-labelledby="h-wrapped">${wide('t-wrapped')}</div>
+      </section>
+      <section id="s-bare"><h2>Gate counts, not wrapped</h2>${wide('t-bare')}</section>
+    </uvalib-slides></main>`;
+    iframe = await frame(deck, { width: 320, height: 700 });
+    const win = iframe.contentWindow!;
+    const doc = iframe.contentDocument!;
+    await waitUntil(() => win.customElements.get('uvalib-slides'), 'defined', { timeout: 5000 });
+    await waitUntil(() => doc.querySelector('uvalib-slides')!.dataset.view === 'read', 'reader');
+    const box = (id: string) => doc.getElementById(id)!.getBoundingClientRect();
+    // The page never scrolls sideways.
+    expect(doc.documentElement.scrollWidth).to.be.at.most(320);
+    // The issue's three columns of long words now fit their slide: words break.
+    expect(box('t-issue').right).to.be.at.most(box('s-issue').right + 0.5);
+    expect(win.getComputedStyle(doc.querySelector('#t-issue td')!).overflowWrap).to.equal(
+      'anywhere',
+    );
+    // Still a table, for screen readers.
+    expect(win.getComputedStyle(doc.getElementById('t-bare')!).display).to.equal('table');
+    // A wide table scrolls inside its region, which is no wider than the slide.
+    const region = doc.getElementById('region')!;
+    expect(region.scrollWidth).to.be.above(region.clientWidth);
+    expect(box('region').right).to.be.at.most(box('s-wrapped').right + 0.5);
+    // Without a region, its slide scrolls by itself (the page still doesn't).
+    const bare = doc.getElementById('s-bare')!;
+    expect(bare.scrollWidth).to.be.above(bare.clientWidth);
+    await expectNoPageAxeViolations(doc);
+  });
+
+  it('a table scroll region on the stage takes the slide gaps, not its 1rem page margin (#62)', async () => {
+    iframe = await frame(
+      `<main><uvalib-slides theme="navy"><section id="a"><h2 id="h">Table</h2>
+        <div class="uvalib-table-scroll" id="region" role="region" tabindex="0" aria-labelledby="h">
+          <table><caption>T</caption><tr><th scope="col">A</th></tr><tr><td>1</td></tr></table></div>
+      </section></uvalib-slides></main>`,
+    );
+    const win = iframe.contentWindow!;
+    await waitUntil(() => win.customElements.get('uvalib-slides'), 'defined', { timeout: 5000 });
+    expect(
+      win.getComputedStyle(iframe.contentDocument!.getElementById('region')!).marginBlockEnd,
+    ).to.equal('0px');
+  });
+
   it('a chat mock-up works on an ordinary page, light and in the opt-in dark mode (#50)', async () => {
     const chat = slidesLayoutsDeck('').match(
       /<div class="uvalib-slide__chat">[\s\S]*?\n {10}<\/div>/,

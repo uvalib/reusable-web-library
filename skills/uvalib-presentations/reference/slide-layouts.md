@@ -268,6 +268,50 @@ of the slide (as card text), rows padded 0.15em, the row rules kept. Use a plain
 </section>
 ```
 
+## Tables
+
+A table on a slide is a plain `<table>` with `<th scope>` headers and a `<caption>`
+(`uvalib-visually-hidden` if the slide's heading already says it). It is sized in em of the slide;
+base.css's `.uvalib-table` is sized in rem and doesn't scale with the slide. On a dense slide, and in
+a card or a chat, it is tighter (see [Dense slides](#dense-slides-uvalib-slide--dense)).
+
+**Wrap any table that may not fit a phone** in base.css's scroll region, so the reader view
+(`?view=read`, the accessible copy of the talk) reflows at 320px: the table scrolls sideways inside
+the region, never the page (WCAG 1.4.10 allows that for data tables). The region is a named,
+focusable group, so a keyboard can scroll it:
+
+```html
+<section id="models">
+  <h2 id="models-title">Which model does each job, and why</h2>
+  <div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="models-title">
+    <table>
+      <caption class="uvalib-visually-hidden">
+        Which model does each job, and why
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Job</th>
+          <th scope="col">Model</th>
+          <th scope="col">Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Search embeddings</th>
+          <td>Titan</td>
+          <td>Cheap per-token, good recall</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+```
+
+On the stage the region takes the slide's gaps like any other block (its page margin is reset). In
+the reader view on a narrow screen, long words in cells may break so a few columns still fit, and a
+slide whose table is still too wide scrolls sideways by itself rather than the page; wrap it anyway,
+since only the region is named and focusable for keyboard scrolling.
+
 ## Chat mock-up: `uvalib-slide__chat`
 
 A sample conversation as text (never a screenshot): it scales with the slide, reads in the reader

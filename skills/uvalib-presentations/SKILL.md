@@ -169,6 +169,9 @@ instead of `--check`.
   same at any size. Write the deck's own CSS in em too. base.css classes (`.uvalib-button`,
   `.uvalib-badge`, `.uvalib-table`) are sized in rem: they work on a slide but do not grow with it,
   so check them at projector size or use a deck class in em.
+- Tables: a plain `<table>` with `<th scope>` and a caption. Wrap any that may not fit a phone in
+  base.css's `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">`,
+  so the reader view reflows at 320px (markup in `reference/slide-layouts.md`, Tables).
 - Too much for one slide? Use `uvalib-slide--dense`, or split it. A slide that overflows scrolls inside itself (so zoomed text is
   still reachable); it never shrinks to fit.
 - Images: real `alt` (or `alt=""` when the caption says it all), `width` and `height`, a credit line.
