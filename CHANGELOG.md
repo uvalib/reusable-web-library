@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.15.0 — 2026-12-03
+
+### Features
+
+- nested margins, card/steps/rules/dense layouts, chat mock-up; base.css visually-hidden
+- Subresource Integrity hashes in manifest.json and an `sri` helper (issue #51)
+
+### Fixes
+
+- once any slide has a position, missing values are 0 (issue #46)
+
+### Other
+
+- Merge branch 'fix/slides-positions': slide positions (issue #46), nested margins (#47), visually-hidden (#48), slide layouts (#49), chat mock-up (#50), SRI hashes (#51)
+- Merge branch 'feat/cdn-integrity' into fix/slides-positions
+- Merge branch 'feat/slides-layouts' into fix/slides-positions
+
 ## v1.14.0 — 2026-12-03
 
 ### Features
