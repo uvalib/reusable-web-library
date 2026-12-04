@@ -154,11 +154,47 @@ wrap in that many columns, without arrows.
 </ol>
 ```
 
+Lists inside a card, a callout, a step or a chat get the slide's filled orange markers (not the
+browser's hollow circle for a nested list).
+
+To mark one step (the one being explained, in a demo), add `uvalib-slide__step--focus` to its
+`<li>`: the accent border, thicker, so it isn't colour alone. A demo that walks through the steps
+may set `aria-current="step"` on the current one instead (same look); say in the text why a box
+is marked when it matters.
+
+## Linked boxes: `uvalib-slide__steps--flow`
+
+For boxes that are linked but not a sequence (an exchange, an architecture strip: "AI assistants ↔
+MCP ↔ Library systems"): no numbers, centred text, a two-way arrow between boxes (drawn by CSS,
+hidden from screen readers, gone in the reader view). Use a `<ul>`, since the order is not a
+sequence. `uvalib-slide__step--focus` marks the box the talk is about. It is a class, not
+`aria-current`: `aria-current` says "the current item of a set", which a highlighted box in a
+diagram is not.
+
+```html
+<ul class="uvalib-slide__steps uvalib-slide__steps--flow" role="list">
+  <li>
+    <h3>AI assistants</h3>
+    <p>Asking in plain words.</p>
+  </li>
+  <li class="uvalib-slide__step--focus">
+    <h3>MCP</h3>
+    <p>One set of tools any assistant can call.</p>
+  </li>
+  <li>
+    <h3>Library systems</h3>
+    <p>Live data from the catalog, hours and events.</p>
+  </li>
+</ul>
+```
+
 ## Labelled list: `uvalib-slide__rules` and `uvalib-slide__label`
 
 A list whose items start with a short label in a box ("Replies", "Stays quiet"); wrapped lines hang
-under the text. The label is a word, never a colour or an icon alone, so it reads the same in
-forced colors and to a screen reader. `uvalib-slide__label` also works on its own, in a card or a
+exactly under the first word of the text (the label floats in the item's indent, so the space
+after it doesn't matter, and links or code in the text stay inline). The label is a word, never a
+colour or an icon alone, so it reads the same in forced colors and to a screen reader. The label
+must be the item's first element. `uvalib-slide__label` also works on its own, in a card or a
 sentence.
 
 ```html
@@ -169,13 +205,55 @@ sentence.
 </ul>
 ```
 
+## A row of labels: `uvalib-slide__labels`
+
+Labels side by side, wrapping, with a gap and no markers (a title slide's topics, the systems an
+answer used). `role="list"` keeps it a list for screen readers (Safari drops the semantics of a
+list without markers); in the reader view it stays a list, in a wrapping row.
+
+```html
+<ul class="uvalib-slide__labels" role="list">
+  <li><span class="uvalib-slide__label">Catalog</span></li>
+  <li><span class="uvalib-slide__label">Hours</span></li>
+  <li><span class="uvalib-slide__label">Events</span></li>
+</ul>
+```
+
+## Numbers: `uvalib-slide__stat` and `uvalib-slide__count`
+
+`uvalib-slide__stat` is a big number (1.75em, bold, digits of equal width) in the accent text
+colour, above its label: put the number in a `<strong>` and the label after it, in the same
+sentence, so it reads "8,515 pages of the Library website". Good in cards.
+
+```html
+<p class="uvalib-slide__stat"><strong>8,515</strong> pages of the Library website</p>
+<p class="uvalib-slide__stat"><strong>~16,000 → ~220</strong> tokens per answer</p>
+```
+
+`uvalib-slide__count` is a small filled badge after a heading's words, read with the heading
+("Tools 39"). It holds at least two digits' width (tabular digits), so a script can update it
+without moving anything; for a wider number set `--uvalib-slide-count-digits`
+(`style="--uvalib-slide-count-digits: 3"`). If the number alone would be unclear to a screen reader, add words in a
+`uvalib-visually-hidden` span inside it ("39<span class="uvalib-visually-hidden"> tools</span>").
+A count updated live is not announced; put a `role="status"` sentence elsewhere if it must be.
+
+```html
+<h3>Tools <span class="uvalib-slide__count">39</span></h3>
+```
+
 ## Dense slides: `uvalib-slide--dense`
 
 For a slide that holds a lot (an impress.js slide converted as it was): tighter spacing, body text
 at 1em of the slide (32px on the 1920×1080 stage, 1.25em normally), and the text in cards, callouts,
 steps, labelled lists and chats at **0.9em of the slide (29px), never smaller**. Small labels
 (times, badges, label chips, credits) stay at 0.7em or more. Don't shrink a dense slide's text in
-your own CSS: split the slide instead.
+your own CSS: split the slide instead. Spacing is tighter between rows only: with
+`uvalib-slide--two-column` the columns keep their 2em gap.
+
+Tables on a dense slide, and in a card or a chat on any slide, are tighter too: cell text at 0.9em
+of the slide (as card text), rows padded 0.15em, the row rules kept. Use a plain `<table>` with
+`<th scope>` headers and a caption (`uvalib-visually-hidden` if the heading says it); base.css's
+`.uvalib-table` is sized in rem and doesn't scale with the slide.
 
 ```html
 <section id="servers" class="uvalib-slide--dense">
@@ -228,6 +306,45 @@ not any product's: use made-up names, no product logos or colours.
 It also works outside a deck, on an ordinary page that links slides.css (a help page about the
 assistant): there it takes the light theme's colours (the opt-in dark mode's under
 `data-uva-color-scheme`) and the page's text size. On a slide it takes the slide's theme.
+
+A heading in a message (`<h3>` over a bot's answer) is set at the message's size, bold (1.05em of
+the chat), not the slide's heading size.
+
+## Embedded site: `uvalib-slide--embed`
+
+A live site on a slide: the heading, a one-line lede with a link to the site, then an `<iframe>`
+that fills the rest of the slide, with a rule-coloured border and a white background while it
+loads. The UX team discourages iframes on library pages (the design-system notes list them as
+deprecated), so use one only for a live demo, and always:
+
+- a `title` on the iframe that names the site ("UVA Library occupancy site");
+- a visible link to the same site that says it opens a new tab, with `target="_blank"` and
+  "(new tab)" in its text: it is the fallback when the venue's network blocks the frame, and what
+  the reader view and print show;
+- `loading="lazy"` (the element also adds it to iframes on other slides).
+
+```html
+<section id="occupancy" class="uvalib-slide--embed">
+  <h2>The occupancy site uses the same tools</h2>
+  <p class="uvalib-slide__lede">
+    No AI in the loop.
+    <a href="https://occupancy.library.virginia.edu" target="_blank" rel="noopener"
+      >Open the occupancy site (new tab)</a
+    >
+  </p>
+  <iframe
+    src="https://occupancy.library.virginia.edu"
+    title="UVA Library occupancy site"
+    loading="lazy"
+  ></iframe>
+  <aside class="notes"><p>If the frame is blank, use the link.</p></aside>
+</section>
+```
+
+In the reader view and in print the frame is left out (a frame prints empty, and a live site is no
+use in a document) and the link stays; print adds the address after it. The overview and the
+presenter view show the frame as a labelled box (its `title`). Keys typed in the frame stay in it:
+click the slide outside it to get the deck's keys back.
 
 ## Quote: `uvalib-slide--quote`
 
@@ -299,6 +416,9 @@ A monospace block that takes the slide's remaining height, with an orange bar at
 - `uvalib-slide__contain`: fit an image rather than fill (image layout).
 - `uvalib-slide__logo`: the Library logo, at the size slides.css gives it.
 - `uvalib-slide__stack`: stack a wrapper's children with the slide's gap.
+- `uvalib-slide__stat`, `uvalib-slide__count`: a big number with its label, a count badge after a
+  heading (see Numbers).
+- `uvalib-slide__labels`: a wrapping row of `uvalib-slide__label` items.
 - `uvalib-visually-hidden` (base.css): text for screen readers only.
 
 ## Per-slide theme
