@@ -300,7 +300,7 @@ const REPORT_YEARS = Array.from({ length: 10 }, (_, i) => 2024 - i)
             <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">${date}</span><span>${(n % 9) + 2} pages</span></p>
             <h3 class="uvalib-result__title"><a href="#report-${n}">${title}</a></h3>
             <p class="uvalib-result__snippet">The committee discussed ${a} and agreed to report on ${b} at its next meeting.</p>
-            <div class="uvalib-result__actions"><a class="uvalib-button uvalib-button--secondary uvalib-button--small" href="#report-${n}-pdf">PDF<span class="visually-hidden"> of ${title}, ${date}</span></a></div>
+            <div class="uvalib-result__actions"><a class="uvalib-button uvalib-button--secondary uvalib-button--small" href="#report-${n}-pdf">PDF<span class="uvalib-visually-hidden"> of ${title}, ${date}</span></a></div>
           </li>`;
     }).join('\n');
     return `      <section class="year" aria-labelledby="y${year}">
@@ -439,6 +439,7 @@ export function slidesDeck(attrs: string, positions = false): string {
           </blockquote>
         </section>
         <section id="grounds" class="uvalib-slide--image"${at(2400, 1800, ' data-scale="1.5"')}>
+          <h2 class="uvalib-visually-hidden">The Lawn in 1910</h2>
           <figure>
             <img src="${iiif('1043731', '!1920,1080')}" alt="The Rotunda and the Lawn, seen from the south, about 1910" width="5820" height="4668" />
             <figcaption>The Rotunda and Lawn, about 1910 <span class="uvalib-slide__credit">Holsinger Studio Collection, Albert and Shirley Small Special Collections Library</span></figcaption>
@@ -457,6 +458,102 @@ const { answer, sources } = await res.json();</code></pre>
           <h2>Thank you</h2>
           <p class="uvalib-slide__lede">Questions? Get these slides:</p>
           <uvalib-qr value="https://www.library.virginia.edu/" size="7.5em" show-link></uvalib-qr>
+        </section>
+      </uvalib-slides>`;
+}
+
+/** The layouts example's deck: cards, steps, a callout, a labelled list, a dense slide and a
+ * chat mock-up (issues #49, #50). */
+export function slidesLayoutsDeck(attrs: string): string {
+  return `      <uvalib-slides ${attrs}>
+        <section id="layouts" class="uvalib-slide--title">
+          <p class="uvalib-slide__kicker">slides.css</p>
+          <h1>Layouts for slides that hold a lot</h1>
+          <p class="uvalib-slide__lede">Cards, steps, callouts, labelled lists, a dense slide and a chat mock-up</p>
+        </section>
+        <section id="sources">
+          <h2>What Hoo Helper reads</h2>
+          <ul class="uvalib-slide__grid" role="list">
+            <li class="uvalib-slide__card">
+              <h3>The catalog</h3>
+              <p>Books, journals, maps and recordings in Virgo, with call numbers and where they are shelved.</p>
+            </li>
+            <li class="uvalib-slide__card">
+              <h3>Hours and spaces</h3>
+              <p>Today's hours for every library, and the study rooms free right now.</p>
+            </li>
+            <li class="uvalib-slide__card">
+              <h3>Events</h3>
+              <p>Workshops, talks and exhibitions, with dates, places and how to register.</p>
+            </li>
+          </ul>
+          <aside class="notes"><p>Three sources; each answer links back to the one it used.</p></aside>
+        </section>
+        <section id="steps">
+          <h2>How a question is answered</h2>
+          <ol class="uvalib-slide__steps" role="list">
+            <li><h3>Ask</h3><p>In plain words, in a chat or a direct message.</p></li>
+            <li><h3>Choose</h3><p>The assistant picks the tools that can answer.</p></li>
+            <li><h3>Look up</h3><p>Each tool asks a library system for live data.</p></li>
+            <li><h3>Answer</h3><p>One reply, with a link to every source.</p></li>
+          </ol>
+          <div class="uvalib-slide__callout">
+            <h3>Every answer links to its source</h3>
+            <p>If a system is down, it says so instead of guessing.</p>
+          </div>
+        </section>
+        <section id="replies">
+          <h2>When it replies</h2>
+          <ul class="uvalib-slide__rules" role="list">
+            <li><strong class="uvalib-slide__label">Replies</strong> when it is just you and the assistant, or someone mentions it by name</li>
+            <li><strong class="uvalib-slide__label">Asks itself</strong> otherwise: is this aimed at me, or an unanswered library question?</li>
+            <li><strong class="uvalib-slide__label">Stays quiet</strong> for chit-chat, thanks, and anything it is unsure about</li>
+          </ul>
+        </section>
+        <section id="servers" class="uvalib-slide--dense">
+          <h2>Four servers, about forty tools</h2>
+          <p class="uvalib-slide__lede">A dense slide: card text at 0.9em of the slide (29px on the 1920×1080 stage), never smaller.</p>
+          <ul class="uvalib-slide__grid uvalib-slide__grid--3" role="list">
+            <li class="uvalib-slide__card"><h3>Catalog</h3><p>Search Virgo, read a record, list a shelf, find course reserves.</p></li>
+            <li class="uvalib-slide__card"><h3>Collections</h3><p>Archival finding aids and scanned images, with their rights.</p></li>
+            <li class="uvalib-slide__card"><h3>Library</h3><p>Hours, spaces, equipment, events and how busy each library is.</p></li>
+            <li class="uvalib-slide__card"><h3>Courses</h3><p>Classes by subject, term and instructor, for reserves and guides.</p></li>
+            <li class="uvalib-slide__card"><h3>Transit</h3><p>Bus stops near a library and the next buses, for directions.</p></li>
+            <li class="uvalib-slide__card"><h3>Site</h3><p>Pages on the Library website, with suggestions as you type.</p></li>
+          </ul>
+        </section>
+        <section id="thread" class="uvalib-slide--two-column">
+          <h2>In a thread</h2>
+          <div>
+            <p>It answers the question it was asked, and stays out of the conversation that follows.</p>
+            <div class="uvalib-slide__callout"><p>The notes in the mock-up say what the assistant does; they are not part of the chat.</p></div>
+          </div>
+          <div class="uvalib-slide__chat">
+            <p class="uvalib-slide__chat-header"># events-team</p>
+            <div class="uvalib-slide__chat-msg">
+              <span class="uvalib-slide__chat-avatar" aria-hidden="true">A</span>
+              <div>
+                <p class="uvalib-slide__chat-author">Alex <span class="uvalib-slide__chat-time">2:14 PM</span></p>
+                <p>@Hoo Helper is the Rotunda Room free on Thursday afternoon?</p>
+              </div>
+            </div>
+            <div class="uvalib-slide__chat-msg uvalib-slide__chat-msg--bot">
+              <span class="uvalib-slide__chat-avatar" aria-hidden="true">H</span>
+              <div>
+                <p class="uvalib-slide__chat-author">Hoo Helper <span class="uvalib-slide__chat-badge">APP</span> <span class="uvalib-slide__chat-time">2:14 PM</span></p>
+                <p>Yes: it is free from 1 to 5 PM. Book it in the room calendar.</p>
+                <p class="uvalib-slide__chat-note">Mentioned by name: replies</p>
+              </div>
+            </div>
+            <div class="uvalib-slide__chat-msg">
+              <span class="uvalib-slide__chat-avatar" aria-hidden="true">B</span>
+              <div>
+                <p class="uvalib-slide__chat-author">Blair <span class="uvalib-slide__chat-time">2:15 PM</span></p>
+                <p>nice, want to grab it for the workshop?</p>
+                <p class="uvalib-slide__chat-note">People talking to each other: stays quiet</p>
+              </div>
+            </div>
+          </div>
         </section>
       </uvalib-slides>`;
 }
@@ -2311,7 +2408,7 @@ ${SHOOTS}
         <div class="shoots" id="loading" aria-hidden="true" hidden>
 ${SKELETONS}
         </div>
-        <p class="visually-hidden" role="status" id="loading-status"></p>
+        <p class="uvalib-visually-hidden" role="status" id="loading-status"></p>
         <div class="uvalib-empty-state" id="empty" hidden>
           <svg class="uvalib-empty-state__icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" /><path d="M16 16l5 5" stroke="currentColor" stroke-width="2" /></svg>
           <h2>No shoots match</h2>
@@ -3384,6 +3481,24 @@ events-section:not(:defined) {
           chrome: false,
           head: `\n    <script>${SLIDES_VIEW_SNIPPET}</script>\n    <link rel="stylesheet" href="${CDN_TOKEN}slides.css" />`,
           body: `    <main>\n${slidesDeck('theme="light" effects="stage"', true)}\n    </main>`,
+        }),
+      },
+    },
+  },
+  {
+    id: 'slides-layouts',
+    group: 'Slides',
+    title: 'Slide layouts for text-heavy talks',
+    description:
+      'slides.css layouts for slides that hold a lot, all in em and coloured by the theme: a row of cards (uvalib-slide__grid with uvalib-slide__card; uvalib-slide__grid--2 to --6 for a fixed number of columns), numbered steps (uvalib-slide__steps, an ordered list with decorative arrows), a callout (uvalib-slide__callout), a labelled list (uvalib-slide__rules, a text label per item in uvalib-slide__label), a dense slide (uvalib-slide--dense: body text never under 0.9em of the slide) and a chat mock-up (uvalib-slide__chat: messages with the author before the text, an APP badge and notes in words). Try ?view=read: the grids reflow to one column on a narrow screen and the arrows go.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Layouts for slides that hold a lot',
+          components: ['uvalib-slides'],
+          chrome: false,
+          head: `\n    <script>${SLIDES_VIEW_SNIPPET}</script>\n    <link rel="stylesheet" href="${CDN_TOKEN}slides.css" />`,
+          body: `    <main>\n${slidesLayoutsDeck('theme="navy" pacer="10m"')}\n    </main>`,
         }),
       },
     },

@@ -120,6 +120,13 @@ instead of `--check`.
   `--section` (a navy divider), `--two-column`, `--quote`, `--image` (a full-bleed `<figure>`;
   `uvalib-slide__contain` to fit), `--code`; utilities `uvalib-slide__kicker`, `__lede`, `__footer`,
   `__credit`, `__logo`. No class: a plain slide (heading, then content top to bottom).
+- Text-heavy slides: a row of cards `uvalib-slide__grid` (`--2` to `--6`) of `uvalib-slide__card`,
+  a callout `uvalib-slide__callout`, numbered steps `<ol class="uvalib-slide__steps">`, a labelled
+  list `uvalib-slide__rules` with a `uvalib-slide__label` per item, a chat mock-up
+  `uvalib-slide__chat`, and `uvalib-slide--dense` for a slide that holds a lot (card text 0.9em of
+  the slide, never smaller). Use them before writing a deck class; nested blocks have no margins
+  (gaps space them), and `uvalib-slide__stack` stacks any wrapper. Hidden headings and status text:
+  base.css's `uvalib-visually-hidden`.
 - Themes: `theme="navy"` (navy slides, white text, orange accents; best on projectors) or
   `theme="light"` (white slides, navy text). Always set one: without it the deck follows the opt-in
   dark mode, which only a `<site-page>` or `<site-header>` with `color-scheme-switch` turns on. `uvalib-slide--navy` or
@@ -128,7 +135,7 @@ instead of `--check`.
   same at any size. Write the deck's own CSS in em too. base.css classes (`.uvalib-button`,
   `.uvalib-badge`, `.uvalib-table`) are sized in rem: they work on a slide but do not grow with it,
   so check them at projector size or use a deck class in em.
-- Too much for one slide? Split it. A slide that overflows scrolls inside itself (so zoomed text is
+- Too much for one slide? Use `uvalib-slide--dense`, or split it. A slide that overflows scrolls inside itself (so zoomed text is
   still reachable); it never shrinks to fit.
 - Images: real `alt` (or `alt=""` when the caption says it all), `width` and `height`, a credit line.
   Icons: inline SVG with `aria-hidden="true"` (decorative) or `role="img"` and a label, or emoji with
@@ -272,8 +279,9 @@ Procedure:
 3. Turn each `.step` into a `<section>` in the same order, keeping its id. Rescale its position
    (table above), drop zero defaults, delete the overview step.
 4. Give each slide one heading (the embedded-site slides have only a `<div>` title), rebuild the
-   content with layout classes, and delete inline styles. Split any slide whose text would fall below
-   the slide's own sizes.
+   content with layout classes (cards, steps, callouts, labelled lists, chats), and delete inline
+   styles. A slide that held a lot gets `uvalib-slide--dense`; split any slide whose text would
+   still fall below its sizes.
 5. Move each `## N.` section of SPEAKER-NOTES.md into slide N's `<aside class="notes">`; put "Before
    you start" and "If something goes wrong" in the title slide's notes. Check every pairing by eye.
 6. Replace each Font Awesome icon with inline SVG or nothing, in the markup and in the scripts.

@@ -6,6 +6,7 @@ import { table } from './table.js';
 import { layout } from './layout.js';
 import { hidden } from './hidden.js';
 import { fieldText } from './field-text.js';
+import { visuallyHidden } from './visually-hidden.js';
 
 // Buttons, toggles and form fields for host content, in base.css only: no component
 // installs them, so no component bundle carries them. Like the rest of base.css they are
@@ -216,4 +217,5 @@ export const controls = css`
   ${layout}
   ${hidden}
   ${fieldText}
+  ${visuallyHidden}
 `;

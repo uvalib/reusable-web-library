@@ -1028,6 +1028,7 @@ The mode is read once, at first connect; do not toggle it afterwards.
 - **Dark mode and forced colors:** they follow the `--uva-color-button-*` role tokens. `base.css` carries every role token it reads itself (the same values as `tokens.css`), so a page that links only `base.css` stays readable under `data-uva-color-scheme`; link `tokens.css` too for your own content's other `--uva-color-*` tokens. Turn dark mode on with `color-scheme-switch` (see [Dark mode](#dark-mode)). In Windows high-contrast mode they keep visible outlines, show hover and press as a Highlight outline (dashed while pressed), a highlighted pressed toggle, and GrayText when disabled.
 - **Cascade:** like the rest of `base.css` the rules are unlayered, so a host reset such as `button { background: none }` does not undo them; restyle with a more specific selector. They are only in `base.css`: `<site-page>` does not install them. The components' own buttons (bento-box, events-section, library-weekly-hours) keep their look, in light DOM too.
 - **`hidden` hides them.** Every `base.css` class that sets `display` (buttons, fields, the search form, badges, media, the toolbar, the empty state, skeletons, messages, the results list) is hidden by the `hidden` attribute, so `button.hidden = true` takes it out of sight, the tab order and the accessibility tree. The rule is scoped to those classes (`:where(.uvalib-button, …)[hidden] { display: none !important }`), not a global `[hidden]` reset, so a page's own `[hidden]` content behaves as it did before.
+- **`.uvalib-visually-hidden`** is text for screen readers only (the usual clip rule: one pixel, clipped, out of the flow, on one line): the rest of a short link's name (`PDF<span class="uvalib-visually-hidden"> of the March minutes</span>`), a hidden heading, a table caption, an empty `role="status"` region filled later. `hidden` still removes it entirely. Never put it on something that can take focus. The components' shadow roots keep their own internal `.visually-hidden`; this is the page's class (slides too).
 
 ## Messages
 
@@ -1405,7 +1406,7 @@ For the same text offered as an EPUB 3 file or a PDF printed from the same HTML,
 </body>
 ```
 
-- **Slides.** Each direct child `<section>` is a slide; the class `uvalib-slide` is added, and an `id` made from its heading when it has none. Layouts (slides.css): `uvalib-slide--title`, `--section` (a navy divider), `--two-column` (the heading over two columns), `--quote` (the theme's blockquote, an orange rule, upright), `--image` (a full-bleed `<figure>` with a caption and `uvalib-slide__credit`; `uvalib-slide__contain` to fit rather than fill) and `--code` (a monospace block); `uvalib-slide__kicker`, `__lede` and `__footer`. `base.css` classes (`.uvalib-button`, `.uvalib-table`, badges) work inside slides. Sizes are in em of the slide (32px on the 1920×1080 design stage), so a slide looks the same at any size.
+- **Slides.** Each direct child `<section>` is a slide; the class `uvalib-slide` is added, and an `id` made from its heading when it has none. Layouts (slides.css): `uvalib-slide--title`, `--section` (a navy divider), `--two-column` (the heading over two columns), `--quote` (the theme's blockquote, an orange rule, upright), `--image` (a full-bleed `<figure>` with a caption and `uvalib-slide__credit`; `uvalib-slide__contain` to fit rather than fill) and `--code` (a monospace block); `uvalib-slide__kicker`, `__lede` and `__footer`. For text-heavy slides: a row of cards (`uvalib-slide__grid`, one row, or `--2` to `--6` columns, of `uvalib-slide__card`), a callout (`uvalib-slide__callout`), numbered steps (`<ol class="uvalib-slide__steps">`, arrows drawn by CSS and dropped in the reader view), a labelled list (`uvalib-slide__rules`, a `uvalib-slide__label` word per item), a chat mock-up (`uvalib-slide__chat`, also usable on an ordinary page) and `uvalib-slide--dense` (card text 0.9em of the slide, 29px on the stage, never smaller); markup in the presentations skill's layouts reference and the [Slide layouts](https://uvalib.github.io/reusable-web-library/#slides-layouts) example. Blocks nested in a slide have no browser margins: gaps space them, and a two-column column (or `uvalib-slide__stack`) stacks its children with the slide's gap. `base.css` classes (`.uvalib-button`, `.uvalib-table`, badges, `.uvalib-visually-hidden` for a hidden heading over an image slide) work inside slides. Sizes are in em of the slide (32px on the 1920×1080 design stage), so a slide looks the same at any size.
 - **Themes.** `theme="light"` (white slides, navy text) or `theme="navy"` (navy slides, white text, orange accents) for projectors; without `theme` the deck follows the opt-in dark mode. Body text is 7:1 or more on both. A slide's own `uvalib-slide--navy` or `--light` overrides the deck's. `--uvalib-slide-bg`, `--uvalib-slide-text` and the other `--uvalib-slide-*` properties retheme it.
 - **Logos and icons.** No UVA artwork ships with it. The Library logo, as `<site-header>` uses it (navy on light, the reversed one on navy), may go on a title slide or in a footer with `class="uvalib-slide__logo"`, unaltered and with clear space; never the Rotunda (a limited-use mark). Icons are inline SVG or emoji (no Font Awesome); give meaningful ones a text alternative.
 - **Keys.** → ↓ Space Page Down next; ← ↑ Shift+Space Page Up previous; Home and End; Esc all slides (a dialog of slide buttons, each with a picture); F full screen; S the presenter view; P the pacer; ? the shortcuts. Keys are never taken while focus is in a form field, a contenteditable, an iframe or anything inside `data-slides-keys="ignore"` (mark interactive demos with it). Swipe on touch screens. Previous, Next, All slides and Keyboard shortcuts (44px) appear on pointer movement and on focus, and always on touch screens.
@@ -1995,7 +1996,7 @@ For long result sets (hundreds or thousands of rows that re-render as the visito
         class="uvalib-button uvalib-button--secondary uvalib-button--small"
         href="/minutes/1999-03-12.pdf"
       >
-        PDF<span class="visually-hidden"> of Meeting of the Board, March 12, 1999</span>
+        PDF<span class="uvalib-visually-hidden"> of Meeting of the Board, March 12, 1999</span>
       </a>
     </div>
   </li>
@@ -2057,7 +2058,7 @@ A labelled list (`label`, shown above it or visually hidden with `hide-label`) t
     <div class="uvalib-skeleton uvalib-skeleton--media"></div>
     <p><span class="uvalib-skeleton-text"></span><span class="uvalib-skeleton-text"></span></p>
   </div>
-  <p class="visually-hidden" role="status">Loading results</p>
+  <p class="uvalib-visually-hidden" role="status">Loading results</p>
 </div>
 ```
 
