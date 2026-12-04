@@ -154,7 +154,11 @@ instead of `--check`.
   a callout `uvalib-slide__callout`, numbered steps `<ol class="uvalib-slide__steps">`, a labelled
   list `uvalib-slide__rules` with a `uvalib-slide__label` per item, a chat mock-up
   `uvalib-slide__chat`, and `uvalib-slide--dense` for a slide that holds a lot (card text 0.9em of
-  the slide, never smaller). Use them before writing a deck class; nested blocks have no margins
+  the slide, never smaller; tighter tables). Also linked boxes without numbers
+  `uvalib-slide__steps--flow` (two-way arrows; `uvalib-slide__step--focus` marks one box), a big
+  number `uvalib-slide__stat`, a count badge `uvalib-slide__count`, a row of labels
+  `uvalib-slide__labels`, and an embedded site `uvalib-slide--embed` (an iframe with a `title`,
+  `loading="lazy"` and a visible "(new tab)" link to the site; the UX team discourages iframes). Use them before writing a deck class; nested blocks have no margins
   (gaps space them), and `uvalib-slide__stack` stacks any wrapper. Hidden headings and status text:
   base.css's `uvalib-visually-hidden`.
 - Themes: `theme="navy"` (navy slides, white text, orange accents; best on projectors) or
@@ -217,8 +221,10 @@ instead of `--check`.
   `prev()` (each resolves when the move ends), `index`, `slides`, `openPresenter()` (false when
   blocked), `openOverview()`, `openShortcuts()`, `togglePacer()`. Start timers, animations and live
   calls on `slideenter` and stop them on `slideleave`.
-- Iframes: keep them, with a `title`. Those on other slides get `loading="lazy"` unless they set
-  `loading`. The presenter view and overview show an iframe as a labelled box, not live.
+- Iframes: keep them, with a `title`, `loading="lazy"` and a visible link to the site that says
+  "(new tab)", on a `uvalib-slide--embed` slide. Those on other slides get `loading="lazy"` unless
+  they set `loading`. The presenter view and overview show an iframe as a labelled box, not live;
+  the reader view and print show the link instead of the frame.
 
 Rehearsal checklist:
 
@@ -296,7 +302,7 @@ Mapping, for the Hoo Helper deck (`ai-images-pres`; worked example and full posi
 | the dark glass theme (`css/presentation.css`, Google Fonts)       | `theme="navy"`, layout classes, a small `deck.css` in em for what they lack                                                             |
 | inline `style=""` (172 of them)                                   | layout classes and deck classes                                                                                                         |
 | demos (sandbox, live toolbox, flow, copy cards, recorded answers) | kept as page scripts, started and stopped on the slide events                                                                           |
-| embedded sites (`<iframe … loading="lazy">`)                      | kept, with `title` and an `<h2>` on the slide                                                                                           |
+| embedded sites (`<iframe … loading="lazy">`)                      | `uvalib-slide--embed`: kept, with `title`, an `<h2>` and a "(new tab)" link on the slide                                                |
 | `#/id` links                                                      | `#id`; a one-line `<head>` redirect keeps old links                                                                                     |
 
 Procedure:

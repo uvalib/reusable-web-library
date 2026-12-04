@@ -51,7 +51,7 @@ async function frame(
 
 async function deckFrame(attrs: string, opts: Parameters<typeof frame>[1] = {}) {
   const iframe = await frame(
-    `<main>${slidesLayoutsDeck(attrs).replace('</uvalib-slides>', `${NESTED}</uvalib-slides>`)}</main>`,
+    `<main>${slidesLayoutsDeck(attrs).replace('</uvalib-slides>', `${NESTED}${ROUND2}</uvalib-slides>`)}</main>`,
     opts,
   );
   const win = iframe.contentWindow!;
@@ -99,7 +99,36 @@ const TEXT_PARTS = [
   '.uvalib-slide__chat-badge',
   '.uvalib-slide__chat-msg p:not([class])',
   '.uvalib-slide__chat-note',
+  '.uvalib-slide__chat h3',
+  '.uvalib-slide__stat',
+  '.uvalib-slide__stat strong',
+  '.uvalib-slide__count',
+  '.uvalib-slide__labels .uvalib-slide__label',
+  'table :is(th, td)',
+  '.uvalib-slide--embed .uvalib-slide__lede a',
 ];
+
+/** Slides for the issues of the second round (#52 to #61) that the preset deck doesn't hold. */
+const LONG =
+  'Run our 49 test questions on each candidate model and compare quality per dollar, then <a href="#layouts">write it up</a> for the team and the steering group before the spring term starts';
+const ROUND2 = `<section id="rules-normal">
+    <h2>Rules</h2>
+    <ul class="uvalib-slide__rules" role="list"><li id="rule-normal"><strong class="uvalib-slide__label">Next</strong> ${LONG}</li></ul>
+  </section>
+  <section id="rules-dense" class="uvalib-slide--dense">
+    <h2>Rules, dense</h2>
+    <ul class="uvalib-slide__rules" role="list"><li id="rule-dense"><strong class="uvalib-slide__label">Next</strong> ${LONG}</li></ul>
+  </section>
+  <section id="boxes">
+    <h2>Lists and tables in boxes</h2>
+    <div class="uvalib-slide__grid">
+      <div class="uvalib-slide__callout"><ul id="callout-ul"><li>One</li><li>Two</li></ul></div>
+      <ol class="uvalib-slide__steps" role="list"><li><ul id="step-ul"><li>One</li></ul></li></ol>
+      <div class="uvalib-slide__chat"><ul id="chat-ul"><li>One</li></ul>
+        <table><tr><td id="chat-td">1</td></tr></table></div>
+    </div>
+    <ul><li>Top<ul id="plain-nested"><li>Nested</li></ul></li></ul>
+  </section>`;
 
 describe('slides.css layouts (issues #47, #49, #50)', function () {
   this.timeout(20000);
@@ -214,18 +243,30 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
         0.5,
       );
       await deck.goTo('replies');
-      const label = cs('.uvalib-slide__label');
+      const label = cs('.uvalib-slide__rules .uvalib-slide__label');
       expect(label.borderTopStyle).to.equal('solid');
       expect(label.fontWeight).to.equal('700');
-      // Wrapped lines hang under the text, not the label.
-      const li = cs('.uvalib-slide__rules > li');
-      expect(px(li.paddingInlineStart)).to.be.closeTo(-px(li.textIndent), 0.01);
+      // Wrapped lines hang under the text, not the label: the label floats in the start padding
+      // (issue #56; the line positions are tested below).
+      expect(['left', 'inline-start']).to.include(label.float);
+      expect(px(cs('.uvalib-slide__rules > li').paddingInlineStart)).to.be.closeTo(6.4 * 35.2, 0.1);
       await deck.goTo('thread');
       expect(q('.uvalib-slide__chat-avatar').getAttribute('aria-hidden')).to.equal('true');
       expect(cs('.uvalib-slide__chat').backgroundColor).to.equal(card.backgroundColor);
       expect(cs('.uvalib-slide__chat-note').borderTopStyle).to.equal('dashed');
       // Contrast: every text part at least 4.5:1 against what it sits on.
-      for (const id of ['sources', 'steps', 'replies', 'servers', 'thread']) {
+      for (const id of [
+        'layouts',
+        'sources',
+        'exchange',
+        'numbers',
+        'steps',
+        'replies',
+        'servers',
+        'thread',
+        'busy',
+        'occupancy',
+      ]) {
         await deck.goTo(id);
         for (const sel of TEXT_PARTS)
           for (const el of doc.querySelectorAll(`#${id} ${sel}`)) {
@@ -239,6 +280,195 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
       expect(contrast(win.getComputedStyle(bot).color, background(win, bot))).to.be.at.least(4.5);
     });
   }
+
+  it('dense two columns keep the 2em column gap; chat headings, tables and nested lists (#53, #54, #55, #57)', async () => {
+    const f = await deckFrame('theme="navy"');
+    iframe = f.iframe;
+    const { win, doc, deck } = f;
+    const cs = (sel: string) => win.getComputedStyle(doc.querySelector(sel)!);
+    await deck.goTo('busy');
+    // #53: --dense sets only the row gap; --two-column's 2em (64px) column gap stays.
+    expect(cs('#busy').columnGap).to.equal('64px');
+    expect(px(cs('#busy').rowGap)).to.be.closeTo(0.45 * 32, 0.01);
+    const [left, right] = [...doc.querySelectorAll('#busy > :is(table, div)')].map((e) =>
+      e.getBoundingClientRect(),
+    );
+    expect(right!.left - left!.right).to.be.at.least(63.5);
+    // #54: a heading in a chat message is 1.05em of the chat's text, bold, not the slide's 1.375em.
+    const msg = px(cs('#busy .uvalib-slide__chat-msg p:not([class])').fontSize);
+    expect(px(cs('#busy .uvalib-slide__chat h3').fontSize)).to.be.closeTo(1.05 * msg, 0.05);
+    expect(cs('#busy .uvalib-slide__chat h3').fontWeight).to.equal('700');
+    // #55: an 8-row table on a dense slide: cell text 0.9em of the slide (as card text), rows
+    // padded 0.15em; with 1em text and 0.3em padding it was about 40% taller.
+    const td = cs('#busy td');
+    expect(td.fontSize).to.equal('28.8px');
+    expect(px(td.paddingTop)).to.be.closeTo(0.15 * 28.8, 0.05);
+    expect(px(td.paddingLeft)).to.be.closeTo(0.6 * 28.8, 0.05);
+    expect(td.borderBottomStyle).to.equal('solid');
+    const table = doc.querySelector('#busy table')!;
+    expect(table.querySelectorAll('tr')).to.have.length(8);
+    const before = 8 * (32 * 1.35 + 0.6 * 32);
+    expect(table.getBoundingClientRect().height).to.be.below(0.8 * before);
+    // In a chat or a card: 0.9em of the box's text, never under 0.9em of the slide.
+    await deck.goTo('boxes');
+    const chatText = px(cs('#chat-ul li').fontSize);
+    expect(px(cs('#chat-td').fontSize)).to.be.closeTo(0.9 * chatText, 0.05);
+    expect(px(cs('#chat-td').fontSize)).to.be.at.least(28.8);
+    // #57: lists in cards, callouts, steps and chats have the filled marker (the browser's
+    // nested-list circle stays for a list nested in a list item elsewhere).
+    for (const id of ['callout-ul', 'step-ul', 'chat-ul'])
+      expect(cs(`#${id}`).listStyleType, id).to.equal('disc');
+    expect(cs('#plain-nested').listStyleType).to.equal('circle');
+    await deck.goTo('numbers');
+    expect(cs('#numbers .uvalib-slide__card ul').listStyleType).to.equal('disc');
+    expect(
+      win.getComputedStyle(doc.querySelector('#numbers .uvalib-slide__card ul li')!, '::marker')
+        .color,
+    ).to.equal('rgb(229, 114, 0)');
+  });
+
+  it('labelled lists: wrapped lines start exactly under the first word, normal and dense (#56)', async () => {
+    const f = await deckFrame('theme="light"');
+    iframe = f.iframe;
+    const { doc, deck } = f;
+    for (const id of ['rule-normal', 'rule-dense']) {
+      await deck.goTo(id.replace('rule', 'rules'));
+      const li = doc.getElementById(id)!;
+      const label = li.querySelector('.uvalib-slide__label')!;
+      const range = doc.createRange();
+      range.setStartAfter(label);
+      range.setEnd(li, li.childNodes.length);
+      // The start of each line: the leftmost fragment at each line's top.
+      const lines = new Map<number, number>();
+      for (const r of range.getClientRects()) {
+        if (r.width < 1) continue;
+        const top = Math.round(r.top / 4);
+        lines.set(top, Math.min(lines.get(top) ?? Infinity, r.left));
+      }
+      const starts = [...lines.values()];
+      expect(starts.length, id).to.be.at.least(2);
+      for (const x of starts) expect(x, id).to.be.closeTo(starts[0]!, 1);
+      // The text starts after the label, never under it.
+      expect(starts[0]!, id).to.be.at.least(label.getBoundingClientRect().right);
+    }
+  });
+
+  for (const theme of ['light', 'navy'] as const)
+    it(`flow steps, stats, counts, labels and an embedded site in the ${theme} theme (#58 to #61)`, async () => {
+      const f = await deckFrame(`theme="${theme}"`);
+      iframe = f.iframe;
+      const { win, doc, deck } = f;
+      const q = (sel: string) => doc.querySelector<HTMLElement>(sel)!;
+      const cs = (sel: string) => win.getComputedStyle(q(sel));
+      const accent = 'rgb(229, 114, 0)';
+      const accentText = theme === 'navy' ? 'rgb(255, 179, 112)' : 'rgb(35, 45, 75)';
+      // #60: a row of labels, no markers, still a list.
+      const row = cs('#layouts .uvalib-slide__labels');
+      expect([row.flexDirection, row.flexWrap, row.listStyleType]).to.deep.equal([
+        'row',
+        'wrap',
+        'none',
+      ]);
+      const tops = [...doc.querySelectorAll('#layouts .uvalib-slide__labels > li')].map(
+        (li) => li.getBoundingClientRect().top,
+      );
+      expect(new Set(tops).size).to.equal(1);
+      // #58: no numbers, centred, a decorative two-way arrow between boxes.
+      await deck.goTo('exchange');
+      const boxes = [...doc.querySelectorAll('#exchange .uvalib-slide__steps > li')];
+      expect(win.getComputedStyle(boxes[0]!, '::before').content).to.equal('none');
+      expect(win.getComputedStyle(boxes[0]!, '::after').content).to.equal('"↔" / ""');
+      expect(win.getComputedStyle(boxes[2]!, '::after').content).to.equal('none');
+      expect(win.getComputedStyle(boxes[0]!).textAlign).to.equal('center');
+      // The marked box: the accent border, thicker (an outline inside it), not colour alone.
+      const focus = cs('.uvalib-slide__step--focus');
+      const plain = win.getComputedStyle(boxes[0]!);
+      expect(focus.borderTopColor).to.equal(accent);
+      expect(focus.outlineStyle).to.equal('solid');
+      expect(px(focus.outlineWidth) + px(focus.borderTopWidth)).to.be.at.least(
+        3 * px(plain.borderTopWidth),
+      );
+      // The same size as the others: nothing moves when a demo marks another box.
+      expect(boxes[1]!.getBoundingClientRect().height).to.equal(
+        boxes[0]!.getBoundingClientRect().height,
+      );
+      // #59: a big tabular number in the accent text colour, its label after it; a count badge.
+      await deck.goTo('numbers');
+      const stat = cs('.uvalib-slide__stat strong');
+      expect(stat.color).to.equal(accentText);
+      expect(stat.fontVariantNumeric).to.equal('tabular-nums');
+      expect(stat.display).to.equal('block');
+      expect(px(stat.fontSize)).to.be.closeTo(1.75 * px(cs('.uvalib-slide__stat').fontSize), 0.1);
+      const count = q('#numbers h3 .uvalib-slide__count');
+      expect(q('#numbers h3').textContent).to.equal('Tools 39');
+      const c = win.getComputedStyle(count);
+      expect(c.backgroundColor).to.equal(accentText);
+      expect(c.fontVariantNumeric).to.equal('tabular-nums');
+      expect(contrast(c.color, c.backgroundColor)).to.be.at.least(7);
+      // A script updating the count moves nothing (one or two digits, the same width).
+      const w = count.getBoundingClientRect().width;
+      for (const n of ['41', '7', '39']) {
+        count.textContent = n;
+        expect(count.getBoundingClientRect().width, n).to.be.closeTo(w, 0.1);
+      }
+      // #61: the frame fills the rest of the slide, inside it, with a rule-coloured border.
+      await deck.goTo('occupancy');
+      const slide = q('#occupancy');
+      const s = slide.getBoundingClientRect();
+      const ss = win.getComputedStyle(slide);
+      const frameEl = q('#occupancy iframe');
+      const r = frameEl.getBoundingClientRect();
+      const fr = win.getComputedStyle(frameEl);
+      expect(r.bottom).to.be.closeTo(s.bottom - px(ss.paddingBottom), 1);
+      expect(r.width).to.be.closeTo(s.width - px(ss.paddingLeft) - px(ss.paddingRight), 1);
+      expect(r.height).to.be.above(s.height / 2);
+      expect(fr.borderTopColor).to.equal(
+        theme === 'navy' ? 'rgb(79, 90, 122)' : 'rgb(218, 218, 218)',
+      );
+      expect(fr.backgroundColor).to.equal('rgb(255, 255, 255)');
+      expect(frameEl.title).to.not.equal('');
+      expect(frameEl.getAttribute('loading')).to.equal('lazy');
+      const link = q('#occupancy .uvalib-slide__lede a') as HTMLAnchorElement;
+      expect(link.target).to.equal('_blank');
+      expect(link.textContent).to.include('(new tab)');
+      expect(slide.scrollHeight).to.be.at.most(slide.clientHeight);
+    });
+
+  it('an embedded site in the reader view and in print: the link, no frame (#61)', async () => {
+    const f = await deckFrame('theme="navy" view="read"', { width: 800, height: 700 });
+    iframe = f.iframe;
+    const { win, doc } = f;
+    expect(win.getComputedStyle(doc.querySelector('#occupancy iframe')!).display).to.equal('none');
+    const link = doc.querySelector('#occupancy .uvalib-slide__lede a')!;
+    expect(link.getBoundingClientRect().width).to.be.above(0);
+    // Labels stay a list (role="list", list items) in a wrapping row.
+    const labels = doc.querySelector('#layouts .uvalib-slide__labels')!;
+    expect(labels.getAttribute('role')).to.equal('list');
+    expect(win.getComputedStyle(labels).flexWrap).to.equal('wrap');
+    // Flow arrows go, as the steps' arrows do.
+    const box = doc.querySelector('#exchange .uvalib-slide__steps > li')!;
+    expect(win.getComputedStyle(box, '::after').content).to.equal('none');
+    iframe.remove();
+    const p = await deckFrame('theme="navy"');
+    iframe = p.iframe;
+    await emulateMedia({ media: 'print' });
+    try {
+      const frameStyle = p.win.getComputedStyle(p.doc.querySelector('#occupancy iframe')!);
+      expect(frameStyle.display).to.equal('none');
+      const a = p.doc.querySelector('#occupancy .uvalib-slide__lede a')!;
+      expect(p.win.getComputedStyle(a, '::after').content).to.include(
+        'https://www.library.virginia.edu/',
+      );
+      // Every slide keeps its own layout in print (flex, grid), not display: block (#52).
+      expect(p.win.getComputedStyle(p.doc.getElementById('busy')!).display).to.equal('grid');
+      expect(p.win.getComputedStyle(p.doc.getElementById('occupancy')!).display).to.equal('flex');
+      // No letterbox around the slides: a white page (#52).
+      const host = p.win.getComputedStyle(p.deck).backgroundColor;
+      expect(host).to.equal('rgba(0, 0, 0, 0)');
+    } finally {
+      await emulateMedia({ media: 'screen' });
+    }
+  });
 
   it('keeps the shapes in forced colors', async () => {
     const f = await deckFrame('theme="navy"');
@@ -258,12 +488,24 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
     expect(sides('.uvalib-slide__card')).to.deep.equal(['solid', true, 'solid', true]);
     expect(sides('.uvalib-slide__callout')).to.deep.equal(['solid', true, 'solid', true]);
     expect(sides('.uvalib-slide__steps > li')).to.deep.equal(['solid', true, 'solid', true]);
-    expect(sides('.uvalib-slide__label')).to.deep.equal(['solid', true, 'solid', true]);
+    expect(sides('.uvalib-slide__rules .uvalib-slide__label')).to.deep.equal([
+      'solid',
+      true,
+      'solid',
+      true,
+    ]);
     expect(sides('.uvalib-slide__chat')).to.deep.equal(['solid', true, 'solid', true]);
     expect(sides('.uvalib-slide__chat-avatar')).to.deep.equal(['solid', true, 'solid', true]);
     expect(sides('.uvalib-slide__chat-badge')).to.deep.equal(['solid', true, 'solid', true]);
+    expect(sides('.uvalib-slide__count')).to.deep.equal(['solid', true, 'solid', true]);
+    await deck.goTo('exchange');
+    const focus = win.getComputedStyle(doc.querySelector('.uvalib-slide__step--focus')!);
+    expect(focus.outlineStyle).to.equal('solid');
+    expect(px(focus.outlineWidth)).to.be.above(1);
     // Text stays text: the label and the APP badge are words.
-    expect(doc.querySelector('.uvalib-slide__label')!.textContent).to.equal('Replies');
+    expect(doc.querySelector('.uvalib-slide__rules .uvalib-slide__label')!.textContent).to.equal(
+      'Replies',
+    );
     expect(doc.querySelector('.uvalib-slide__chat-badge')!.textContent).to.equal('APP');
   });
 

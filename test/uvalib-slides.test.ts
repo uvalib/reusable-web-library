@@ -433,6 +433,22 @@ for (const mode of ['shadow', 'light'] as const) {
       expect(notes[0]!.previousElementSibling === el.slides[0]).to.equal(true);
       expect(getComputedStyle(notes[0]!).breakAfter).to.equal('page');
       expect(s.printColorAdjust).to.equal('exact');
+      // Issue #52: no letterbox in print (it is screen-only, so the element's layered print
+      // reset isn't beaten by slides.css's unlayered rule): a white page around the slides, the
+      // notes dark on white; each slide keeps its own layout (the two-column grid).
+      for (const theme of ['light', 'navy']) {
+        el.setAttribute('theme', theme);
+        expect(getComputedStyle(el).backgroundColor, theme).to.equal('rgba(0, 0, 0, 0)');
+        const n = getComputedStyle(notes[0]!);
+        expect(n.backgroundColor, theme).to.equal('rgb(255, 255, 255)');
+        expect(n.color, theme).to.equal('rgb(43, 43, 43)'); // #2b2b2b on white: 14:1
+        expect(getComputedStyle(el.slides[2]!).display, theme).to.equal('grid');
+        expect(getComputedStyle(el.slides[0]!).display, theme).to.equal('flex');
+      }
+      el.removeAttribute('theme');
+      await emulateMedia({ media: 'screen' });
+      expect(getComputedStyle(el).backgroundColor).to.equal('rgb(11, 16, 32)');
+      await emulateMedia({ media: 'print' });
       const chrome = root(el).querySelector('.uvalib-slides__chrome')!;
       expect(getComputedStyle(chrome).display).to.equal('none');
       el.print = '';

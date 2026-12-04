@@ -469,7 +469,14 @@ export function slidesLayoutsDeck(attrs: string): string {
         <section id="layouts" class="uvalib-slide--title">
           <p class="uvalib-slide__kicker">slides.css</p>
           <h1>Layouts for slides that hold a lot</h1>
-          <p class="uvalib-slide__lede">Cards, steps, callouts, labelled lists, a dense slide and a chat mock-up</p>
+          <p class="uvalib-slide__lede">Cards, steps, numbers, labelled lists, a dense slide, a chat mock-up and a live site</p>
+          <ul class="uvalib-slide__labels" role="list">
+            <li><span class="uvalib-slide__label">Cards</span></li>
+            <li><span class="uvalib-slide__label">Steps</span></li>
+            <li><span class="uvalib-slide__label">Numbers</span></li>
+            <li><span class="uvalib-slide__label">Chats</span></li>
+            <li><span class="uvalib-slide__label">Live sites</span></li>
+          </ul>
         </section>
         <section id="sources">
           <h2>What Hoo Helper reads</h2>
@@ -501,6 +508,32 @@ export function slidesLayoutsDeck(attrs: string): string {
             <h3>Every answer links to its source</h3>
             <p>If a system is down, it says so instead of guessing.</p>
           </div>
+        </section>
+        <section id="exchange">
+          <h2>Assistants and library systems, through MCP</h2>
+          <ul class="uvalib-slide__steps uvalib-slide__steps--flow" role="list">
+            <li><h3>AI assistants</h3><p>Claude, Copilot or a chat bot, asking in plain words.</p></li>
+            <li class="uvalib-slide__step--focus"><h3>MCP</h3><p>One set of tools, described once, that any assistant can call.</p></li>
+            <li><h3>Library systems</h3><p>The catalog, hours, events and spaces, with live data.</p></li>
+          </ul>
+          <p>Questions go one way and answers come back: an exchange, not a sequence.</p>
+        </section>
+        <section id="numbers">
+          <h2>In numbers</h2>
+          <ul class="uvalib-slide__grid" role="list">
+            <li class="uvalib-slide__card">
+              <h3>Tools <span class="uvalib-slide__count">39</span></h3>
+              <p class="uvalib-slide__stat"><strong>8,515</strong> pages of the Library website it can search</p>
+            </li>
+            <li class="uvalib-slide__card">
+              <h3>Tokens per answer</h3>
+              <p class="uvalib-slide__stat"><strong>~16,000 → ~220</strong> after trimming the tool results</p>
+            </li>
+            <li class="uvalib-slide__card">
+              <h3>Sources</h3>
+              <ul><li>Virgo and ArchivesSpace</li><li>LibCal hours and spaces</li><li>The gate counters</li></ul>
+            </li>
+          </ul>
         </section>
         <section id="replies">
           <h2>When it replies</h2>
@@ -554,6 +587,39 @@ export function slidesLayoutsDeck(attrs: string): string {
               </div>
             </div>
           </div>
+        </section>
+        <section id="busy" class="uvalib-slide--two-column uvalib-slide--dense">
+          <h2>How busy is it?</h2>
+          <table>
+            <caption class="uvalib-visually-hidden">People in each library at 10 AM</caption>
+            <thead><tr><th scope="col">Library</th><th scope="col">People</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Clemons</th><td>412</td></tr>
+              <tr><th scope="row">Shannon</th><td>388</td></tr>
+              <tr><th scope="row">Brown Science and Engineering</th><td>161</td></tr>
+              <tr><th scope="row">Small Special Collections</th><td>23</td></tr>
+              <tr><th scope="row">Music</th><td>18</td></tr>
+              <tr><th scope="row">Fine Arts</th><td>41</td></tr>
+              <tr><th scope="row">Health Sciences</th><td>97</td></tr>
+            </tbody>
+          </table>
+          <div class="uvalib-slide__chat">
+            <p class="uvalib-slide__chat-header">Direct message</p>
+            <div class="uvalib-slide__chat-msg uvalib-slide__chat-msg--bot">
+              <span class="uvalib-slide__chat-avatar" aria-hidden="true">H</span>
+              <div>
+                <p class="uvalib-slide__chat-author">Hoo Helper <span class="uvalib-slide__chat-badge">APP</span></p>
+                <h3>Quietest right now</h3>
+                <p>Music (18 people) and Small (23). Clemons is the busiest.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section id="occupancy" class="uvalib-slide--embed">
+          <h2>The occupancy site uses the same tools</h2>
+          <p class="uvalib-slide__lede">No AI in the loop. <a href="https://www.library.virginia.edu/" target="_blank" rel="noopener">Open the Library website (new tab)</a></p>
+          <iframe title="Sample embedded page: library occupancy" loading="lazy" srcdoc="<!doctype html><html lang=en><title>Library occupancy (sample)</title><style>body{margin:1.5rem;color:#232d4b;font:1.25rem/1.4 Arial,sans-serif}</style><h1>Library occupancy</h1><p>A sample page in the frame: a deck would embed the live site here.</p></html>"></iframe>
+          <aside class="notes"><p>If the frame is blank, use the link.</p></aside>
         </section>
       </uvalib-slides>`;
 }
@@ -3490,7 +3556,7 @@ events-section:not(:defined) {
     group: 'Slides',
     title: 'Slide layouts for text-heavy talks',
     description:
-      'slides.css layouts for slides that hold a lot, all in em and coloured by the theme: a row of cards (uvalib-slide__grid with uvalib-slide__card; uvalib-slide__grid--2 to --6 for a fixed number of columns), numbered steps (uvalib-slide__steps, an ordered list with decorative arrows), a callout (uvalib-slide__callout), a labelled list (uvalib-slide__rules, a text label per item in uvalib-slide__label), a dense slide (uvalib-slide--dense: body text never under 0.9em of the slide) and a chat mock-up (uvalib-slide__chat: messages with the author before the text, an APP badge and notes in words). Try ?view=read: the grids reflow to one column on a narrow screen and the arrows go.',
+      'slides.css layouts for slides that hold a lot, all in em and coloured by the theme: a row of cards (uvalib-slide__grid with uvalib-slide__card; uvalib-slide__grid--2 to --6 for a fixed number of columns), numbered steps (uvalib-slide__steps, an ordered list with decorative arrows), a callout (uvalib-slide__callout), a labelled list (uvalib-slide__rules, a text label per item in uvalib-slide__label), a dense slide (uvalib-slide--dense: body text never under 0.9em of the slide, tighter tables), a chat mock-up (uvalib-slide__chat: messages with the author before the text, an APP badge and notes in words), linked boxes without numbers (uvalib-slide__steps--flow, two-way arrows, one box marked uvalib-slide__step--focus), big numbers (uvalib-slide__stat) and count badges (uvalib-slide__count), a row of labels (uvalib-slide__labels) and an embedded site (uvalib-slide--embed: a titled, lazy iframe under a link that opens it in a new tab). Try ?view=read: the grids reflow to one column on a narrow screen, the arrows go and the embedded frame gives way to its link.',
     files: {
       'index.html': {
         content: page({

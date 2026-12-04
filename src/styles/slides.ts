@@ -189,9 +189,10 @@ export const slidesStructure = unsafeCSS(`
       overflow: visible;
       background: none;
     }
+    /* No display here: the not-shown rule above is screen-only, and a layered !important
+       display would beat slides.css's unlayered flex and grid layouts (issue #52). */
     uvalib-slides[data-view]:not([data-view='read']) > .uvalib-slide {
       --uvalib-slide-width: 100cqi;
-      display: block !important;
       position: relative;
       inset: auto;
       margin: 0 auto;
@@ -318,6 +319,9 @@ const CHAT_PAGE = '.uvalib-slide__chat:not(uvalib-slides *)';
 // backgrounds, carry the shapes, so they stay visible in forced colors. The orange
 // (--uvalib-slide-accent) is decoration only: text uses --uvalib-slide-accent-text.
 const LAYOUTS = `
+  :where(.uvalib-slide__card, .uvalib-slide__callout, .uvalib-slide__steps > li, .uvalib-slide__chat) :where(ul) {
+    list-style-type: disc;
+  }
   :where(${S}) :where(${BOXES}) {
     font-size: 1.1em;
   }
@@ -329,6 +333,11 @@ const LAYOUTS = `
   }
   :where(${S}) :where(.uvalib-slide__card, .uvalib-slide__callout, .uvalib-slide__steps) :is(h3, h4) {
     font-size: 1.15em;
+  }
+  :where(.uvalib-slide__chat) :is(h3, h4) {
+    font-size: 1.05em;
+    font-weight: 700;
+    line-height: 1.2;
   }
   :where(${S}) :where(.uvalib-slide__grid, .uvalib-slide__steps) {
     display: grid;
@@ -389,14 +398,44 @@ ${[2, 3, 4, 5, 6]
     font-weight: 700;
     text-align: center;
   }
+  :where(${S}) :where(.uvalib-slide__steps--flow) {
+    column-gap: 1.4em;
+  }
+  :where(${S}) :where(.uvalib-slide__steps--flow) > li {
+    justify-content: center;
+    text-align: center;
+  }
+  :where(${S}) :where(.uvalib-slide__steps--flow) > li::before {
+    content: none;
+  }
+  :where(${S}) :where(.uvalib-slide__steps--flow:not([class*='uvalib-slide__grid--'])) > li:not(:last-child)::after {
+    content: '\\2194';
+    content: '\\2194' / '';
+    inset-inline-end: -1.4em;
+    inline-size: 1.4em;
+  }
+  :where(${S}) :where(.uvalib-slide__steps) > li:is(.uvalib-slide__step--focus, [aria-current]:not([aria-current='false'])) {
+    /* The accent border, thicker (not colour alone), drawn as an outline inside it so the box
+       doesn't move when a demo marks another step. */
+    border-color: var(--uvalib-slide-accent);
+    outline: 0.11em solid var(--uvalib-slide-accent);
+    outline-offset: -0.13em;
+  }
   :where(${S}) :where(.uvalib-slide__rules) {
     gap: 0.45em;
     padding: 0;
     list-style: none;
   }
+  /* The label floats in the item's start padding: the space after it then begins the line and
+     collapses, so every line of the text starts at the same edge (issue #56). A grid would make
+     each inline element of the text (a link, code) a cell of its own. */
   :where(${S}) :where(.uvalib-slide__rules) > li {
     padding-inline-start: 6.4em;
-    text-indent: -6.4em;
+  }
+  :where(${S}) :where(.uvalib-slide__rules) > li > .uvalib-slide__label:first-child {
+    float: inline-start;
+    margin-block-start: 0.15em;
+    margin-inline-start: -8em;
   }
   .uvalib-slide__label {
     display: inline-block;
@@ -412,8 +451,47 @@ ${[2, 3, 4, 5, 6]
     text-align: center;
     text-indent: 0;
   }
+  :where(${S}) :where(.uvalib-slide__labels) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    padding: 0;
+    list-style: none;
+  }
+  :where(.uvalib-slide__labels) .uvalib-slide__label {
+    margin-inline-end: 0;
+  }
+  .uvalib-slide__stat > strong {
+    display: block;
+    color: var(--uvalib-slide-accent-text);
+    font-size: 1.75em;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .uvalib-slide__count {
+    display: inline-block;
+    box-sizing: content-box;
+    min-inline-size: calc(var(--uvalib-slide-count-digits, 2) * 1ch);
+    margin-inline-start: 0.3em;
+    padding: 0 0.3em;
+    border: 0.06em solid var(--uvalib-slide-accent-text);
+    border-radius: 0.3em;
+    background: var(--uvalib-slide-accent-text);
+    color: var(--uvalib-slide-bg);
+    font-size: 0.8em;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    vertical-align: 0.1em;
+    font-variant-numeric: tabular-nums;
+  }
+  :where(${S}) :where(.uvalib-slide__card, .uvalib-slide__chat) :where(td, th) {
+    padding-block: 0.15em;
+    font-size: 0.9em;
+  }
   ${S}:where(.uvalib-slide--dense) {
-    gap: 0.45em;
+    row-gap: 0.45em;
     padding: 2em 3em;
   }
   ${S}:where(.uvalib-slide--dense) :where(${TEXT}) {
@@ -423,6 +501,13 @@ ${[2, 3, 4, 5, 6]
     font-size: 0.9em;
   }
   ${S}:where(.uvalib-slide--dense) :where(${BOXES}) :where(${BOXES}) {
+    font-size: 1em;
+  }
+  ${S}:where(.uvalib-slide--dense) :where(td, th) {
+    padding-block: 0.15em;
+    font-size: 0.9em;
+  }
+  ${S}:where(.uvalib-slide--dense) :where(${BOXES}) :where(td, th) {
     font-size: 1em;
   }
   ${S}:where(.uvalib-slide--dense) h2 {
@@ -570,13 +655,18 @@ const reader = (r: string) => `
   ${r} :where(.uvalib-slide__steps) > li:not(:last-child)::after {
     content: none;
   }
+  ${r} :where(.uvalib-slide--embed) > iframe {
+    display: none;
+  }
   @container (width < 40rem) {
     ${r} > :where(section, .uvalib-slide):where(.uvalib-slide--two-column) {
       grid-template-columns: 1fr;
     }
     ${r} :where(.uvalib-slide__rules) > li {
       padding-inline-start: 0;
-      text-indent: 0;
+    }
+    ${r} :where(.uvalib-slide__rules) > li > .uvalib-slide__label:first-child {
+      margin-inline-start: 0;
     }
   }
 `;
@@ -596,8 +686,11 @@ export const slidesLook = unsafeCSS(`
     :root[data-uva-color-scheme] :where(uvalib-slides:not([theme='light'], [theme='navy'])) {${AUTO}
     }
   }
-  :where(uvalib-slides[data-view='present'], ${PRE_DECK}) {
-    background: var(--uvalib-slides-letterbox);
+  /* Screen only: unlayered, it would beat the element's layered print reset (issue #52). */
+  @media screen {
+    :where(uvalib-slides[data-view='present'], ${PRE_DECK}) {
+      background: var(--uvalib-slides-letterbox);
+    }
   }
   ${S} {
     display: flex;
@@ -833,6 +926,26 @@ export const slidesLook = unsafeCSS(`
     min-block-size: 0;
     font-size: 0.95em;
   }
+  ${S}:where(.uvalib-slide--embed) {
+    gap: 0.5em;
+    padding: 2em 3em;
+  }
+  ${S}:where(.uvalib-slide--embed) h2 {
+    font-size: 1.6em;
+  }
+  ${S}:where(.uvalib-slide--embed) .uvalib-slide__lede {
+    max-inline-size: none;
+    font-size: 1.1em;
+  }
+  ${S}:where(.uvalib-slide--embed) > :where(iframe, .uvalib-slides__frame) {
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    inline-size: 100%;
+    block-size: auto;
+    min-block-size: 0;
+    border: 0.04em solid var(--uvalib-slide-rule);
+    background: #ffffff;
+  }
 ${LAYOUTS}
   :where(uvalib-slides) .uvalib-slides__notes,
   :where(uvalib-slides) .uvalib-slides__print-notes,
@@ -872,6 +985,15 @@ ${reader(READ)}
     }
     :where(uvalib-slides) .uvalib-slide__logo {
       print-color-adjust: exact;
+    }
+    :where(uvalib-slides) .uvalib-slides__print-notes {
+      background: #ffffff;
+    }
+    :where(${S}) :where(.uvalib-slide--embed iframe, .uvalib-slide--embed .uvalib-slides__frame) {
+      display: none;
+    }
+    :where(${S}):where(.uvalib-slide--embed) a[href^='http']::after {
+      content: ' (' attr(href) ')';
     }
   }
 

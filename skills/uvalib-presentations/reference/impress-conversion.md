@@ -141,9 +141,9 @@ words the screen reader hears first, and the size is fixed in px.
 After:
 
 ```html
-<section id="not-just-ai" class="deck-embed" data-x="4634" data-y="1425">
+<section id="not-just-ai" class="uvalib-slide--embed" data-x="4634" data-y="1425">
   <h2>MCP without AI: the occupancy site uses the same tools</h2>
-  <p>
+  <p class="uvalib-slide__lede">
     No AI in the loop.
     <a href="https://occupancy.library.virginia.edu" target="_blank" rel="noopener"
       >Open the occupancy site (new tab)</a
@@ -165,16 +165,9 @@ After:
 </section>
 ```
 
-```css
-/* deck.css: what the layouts lack, in em of the slide */
-.deck-embed iframe {
-  flex: 1 1 auto;
-  inline-size: 100%;
-  min-block-size: 0;
-  border: 0.04em solid var(--uvalib-slide-rule);
-  background: #ffffff;
-}
-```
+`uvalib-slide--embed` (see [slide-layouts.md](slide-layouts.md)) sizes the frame to the rest of the
+slide, with a border and a white background while it loads; the reader view and print show the
+link instead of the frame.
 
 The element lazy-loads iframes on slides that are not current (it adds `loading="lazy"` where
 there is none). Keys typed while the frame has focus stay in the frame: click the slide outside it
