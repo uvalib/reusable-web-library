@@ -202,8 +202,10 @@ Enter returns. Keys, the URL, announcements, focus and the presenter view work a
 
 - Positions are px on the 1920×1080 design stage: `data-x`, `data-y` (down is positive), `data-z`,
   `data-rotate` (degrees, in the screen's plane), `data-rotate-x`, `data-rotate-y`, `data-scale`
-  (3 is a slide three times as large, so the camera pulls back for it). Slides without positions are
-  laid out in a row.
+  (3 is a slide three times as large, so the camera pulls back for it). As in impress.js, once any
+  slide has a position every missing value is 0 (scale 1): a slide with only `data-y` sits at x 0, one
+  with none at the origin, so zero defaults can be dropped. A deck with no positions at all is laid out
+  in a row.
 - It is a lazy chunk of `uvalib-slides.js` (three.js, about 143 kB gzipped), loaded only when all of
   these hold: `effects="stage"`, the deck is presenting (not `?view=read`, the presenter window or
   print), `prefers-reduced-motion` is not `reduce`, and WebGL works. Otherwise slides change with a
