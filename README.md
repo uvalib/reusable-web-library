@@ -181,6 +181,55 @@ The page is built with the library itself. Its header's main navigation is the e
 - `site-page.js` also loads the header and footer. For Matomo, give `<site-page>` a `matomo-id` (it then loads the analytics code itself), or add `site-analytics.js` and a `<site-analytics>` element; see [Analytics](#analytics).
 - Link `base.css` in `<head>` too. `<site-page>` installs the same page-level base styles itself, but only after the first paint, so without the link the page jumps once: the browser's default body margin goes away, and a heading's top margin stops collapsing through the not-yet-upgraded `<site-page>` (layout shifts Lighthouse counts on every page). With the link, `<site-page>` also stays invisible until its script has run, so its content never paints above where the header goes; if the script fails to load, the content appears anyway after two seconds. Sites with `no-global-styles` skip `base.css`, as that attribute turns those styles off.
 
+#### Subresource Integrity (exact versions only)
+
+An exact version never changes (it is served `immutable`, with `access-control-allow-origin: *`), so its tags can carry `integrity`: the browser then refuses a file whose bytes differ from the hash. Add `crossorigin="anonymous"` with it, or the check fails and the file is blocked.
+
+```html
+<link
+  rel="stylesheet"
+  href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/base.css"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+/>
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/site-page.js"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+></script>
+```
+
+- **The hashes** are in that version's `manifest.json` (`…/vX.Y.Z/manifest.json`, also `dist-cdn/manifest.json` in the npm package): `integrity` has a `sha384-…` for every file of the version (entries, `chunks/…`, CSS, source maps, the skills' files), and `dependencies` lists every file each JS entry imports, statically or lazily. Releases after 1.14.0 have them. `npx @uvalib/web-components sri X.Y.Z site-page base.css` prints the tags above, filled in, with the import map below (`--manifest <file>` reads a local manifest instead of the CDN's).
+- **Never on the `v1` alias.** Its files change with every release, so a hash written today blocks the file after the next release and the page loses its components.
+- **Chunks are not covered by the entry's hash.** `integrity` on a module `<script>` checks that file only; the chunks it imports (Lit, shared code, and lazy ones such as `<uvalib-slides>`' 3D stage with three.js) are fetched by the module itself. An import map's `integrity` section covers them: one URL and hash per file in the entry's `dependencies`. Chromium-based browsers (Chrome and Edge 127 and later) check it; check Safari's and Firefox's current support (MDN's `<script type="importmap">` page) before relying on it there. A browser that does not support it ignores the section and loads the chunks unchecked. The import map must come before every module script on the page; if the page already has one, add the `integrity` section to it.
+
+```html
+<!-- From …/vX.Y.Z/manifest.json: dependencies["site-page.js"], each with its integrity. -->
+<script type="importmap">
+  {
+    "integrity": {
+      "https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/chunks/UvalibElement-….js": "sha384-…",
+      "https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/site-alerts.js": "sha384-…"
+    }
+  }
+</script>
+```
+
+The same from the manifest in a build step (Node 22 or later):
+
+```js
+const base = 'https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z';
+const m = await (await fetch(`${base}/manifest.json`)).json();
+const entries = ['site-page.js'];
+const files = [...new Set(entries.flatMap((e) => m.dependencies[e]))];
+const importMap = {
+  integrity: Object.fromEntries(files.map((f) => [`${base}/${f}`, m.integrity[f]])),
+};
+```
+
+Data and images the elements fetch at run time (alerts, hours, the logo) are not covered by any of this.
+
 ### npm (bundled apps)
 
 ```sh

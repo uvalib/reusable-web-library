@@ -1,7 +1,11 @@
 #!/usr/bin/env node
-// Writes dist-cdn/manifest.json, which CDN loaders read to find each element's module.
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+// Writes dist-cdn/manifest.json, which CDN loaders read to find each element's module, with
+// each JS entry's module graph (`dependencies`) and a Subresource Integrity hash (`integrity`,
+// sha384) of every other file in dist-cdn (issue #51). It must run last in `build:cdn`: every
+// file it hashes has to be final, and nothing may change dist-cdn after it.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,4 +68,50 @@ const manifest = {
   // Plain modules for a page's own scripts (no element): the analytics helpers.
   modules: ['analytics.js'],
 };
-writeFileSync(join(root, 'dist-cdn/manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+
+const cdn = join(root, 'dist-cdn');
+/** Every file in dist-cdn except the manifest itself, as sorted '/'-separated paths. */
+const files = readdirSync(cdn, { recursive: true, withFileTypes: true })
+  .filter((d) => d.isFile())
+  .map((d) => relative(cdn, join(d.parentPath, d.name)).split(sep).join('/'))
+  .filter((f) => f !== 'manifest.json')
+  .sort();
+
+/**
+ * The files a module imports, statically or with import(), as dist-cdn paths. Rollup writes
+ * every import of another dist-cdn file as a relative string literal after `from`, `import`
+ * or `import(`; test/sri.test.mjs checks that no relative .js string is missed.
+ */
+const IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}\/[^"'\s]+\.js)["']/g;
+const importsOf = (file) =>
+  [...readFileSync(join(cdn, file), 'utf8').matchAll(IMPORT)].map((m) =>
+    posix.normalize(posix.join(posix.dirname(file), m[1])),
+  );
+/** A JS entry's whole graph (static and dynamic imports, transitively), sorted. */
+function dependencies(entry) {
+  const seen = new Set();
+  const visit = (file) => {
+    for (const dep of importsOf(file)) {
+      if (dep === entry || seen.has(dep)) continue;
+      if (!files.includes(dep))
+        throw new Error(`build-manifest: ${file} imports ${dep}, which is missing`);
+      seen.add(dep);
+      visit(dep);
+    }
+  };
+  visit(entry);
+  return [...seen].sort();
+}
+const entries = [...Object.values(manifest.elements), ...manifest.modules];
+manifest.dependencies = Object.fromEntries(entries.map((e) => [e, dependencies(e)]));
+
+// Subresource Integrity: sha384 of each file's bytes, as browsers check them.
+manifest.integrity = Object.fromEntries(
+  files.map((f) => [
+    f,
+    `sha384-${createHash('sha384')
+      .update(readFileSync(join(cdn, f)))
+      .digest('base64')}`,
+  ]),
+);
+writeFileSync(join(cdn, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

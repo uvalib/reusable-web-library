@@ -239,7 +239,7 @@
     "release": "node scripts/release.mjs",
     "build": "pnpm build:npm && pnpm build:cdn",
     "analyze": "cem analyze --litelement --globs \"src/**/*.ts\" --outdir dist",
-    "build:cdn": "vite build && node scripts/emit-css.mjs dist-cdn && node -e \"require('fs').copyFileSync('dist/custom-elements.json','dist-cdn/custom-elements.json')\" && node scripts/build-manifest.mjs && node scripts/copy-skills.mjs",
+    "build:cdn": "vite build && node scripts/emit-css.mjs dist-cdn && node -e \"require('fs').copyFileSync('dist/custom-elements.json','dist-cdn/custom-elements.json')\" && node scripts/copy-skills.mjs && node scripts/build-manifest.mjs",
     "build:site": "vite build -c vite.site.config.ts",
     "start": "vite -c vite.site.config.ts --open /site/",
     "sync:main-nav": "node scripts/sync-main-nav.mjs",
