@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.15.2 — 2026-12-04
+
+### Fixes
+
+- show-link on a slide takes the slide's link colour, scales and runs wider (issue #63); decode with jsQR too
+- tables never make the reader view scroll sideways on a phone (issue #62)
+
+### Other
+
+- Merge branch 'fix/slides-62': reader-view tables (issue #62), QR address on slides and jsQR decoding (issue #63), a 10-minute test-run limit
+- add jsqr 1.4.0 (dev) to decode <uvalib-qr> in tests on every platform
+- a 10-minute limit for the whole browser run (the 2-minute default is now too short)
+
 ## v1.15.1 — 2026-12-04
 
 ### Fixes
