@@ -24,6 +24,23 @@ CDN URLs (all files at one prefix):
 
 - Major alias: `https://unpkg.internal.lib.virginia.edu/web-components/v1/<tag>.js`. Updates within major 1 within about 5 minutes. Default choice.
 - Exact version: `https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/<tag>.js`. Immutable. Use when the site must not change without a deploy.
+- Optional on an exact version only: Subresource Integrity. Add `integrity="sha384-…" crossorigin="anonymous"` to its `<script type="module">` and `<link rel="stylesheet">` tags, with the hashes from `…/vX.Y.Z/manifest.json` (`integrity`; releases after 1.14.0), or let `npx @uvalib/web-components sri X.Y.Z <tags/files…>` print the tags. NEVER put `integrity` on a `v1` URL: the alias changes every release and the hash would then block the file. The entry's hash does not cover the chunks it imports (Lit, lazy chunks such as the slides' 3D stage): an import map `{"integrity": {…}}` before the module scripts covers them (the `sri` output includes it, from the manifest's `dependencies`); Chromium checks it, other browsers may ignore it (check before relying on it). See the README's "Subresource Integrity".
+
+  ```html
+  <link
+    rel="stylesheet"
+    href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/base.css"
+    integrity="sha384-…"
+    crossorigin="anonymous"
+  />
+  <script
+    type="module"
+    src="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/site-page.js"
+    integrity="sha384-…"
+    crossorigin="anonymous"
+  ></script>
+  ```
+
 - `tokens.css` and `base.css` live at the same prefix (`.../v1/tokens.css`).
 - NEVER write or recommend `/web-components/latest/...` or `/web-components/cdn-vX.Y.Z/...`. Those are legacy paths for old components. If you see them, migrate (see migration.md). There is no cross-major "latest" alias.
 

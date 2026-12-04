@@ -91,6 +91,36 @@ A deck is a page of its own: no `<site-page>`, no header or footer. `uvalib-slid
   `tokens.css` (same prefix) is needed only if the deck's own CSS reads `--uva-*` tokens.
 - **Pin an exact version** (`/web-components/vX.Y.Z/`, the release you rehearsed with), not `v1`: a
   talk given again next year must look the same. Never `/web-components/latest/` or `/cdn-v…/`.
+- Optional, for a pinned version only (never `v1`): Subresource Integrity, so a changed file is
+  refused. `npx @uvalib/web-components sri X.Y.Z base.css slides.css uvalib-slides` prints the
+  `<head>` tags below with the hashes from that version's `manifest.json` (releases after 1.14.0).
+  Keep `crossorigin="anonymous"` with every `integrity`. The import map goes before the module
+  script and covers the chunks `uvalib-slides.js` imports, the 3D stage's three.js chunk included;
+  Chromium checks it, other browsers may load those chunks unchecked (check before relying on it).
+  A deck run from a local copy of `dist-cdn/` keeps the same hashes (change only the URLs).
+
+  ```html
+  <script type="importmap">
+    {
+      "integrity": {
+        "https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/chunks/stage-….js": "sha384-…"
+      }
+    }
+  </script>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/slides.css"
+    integrity="sha384-…"
+    crossorigin="anonymous"
+  />
+  <script
+    type="module"
+    src="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/uvalib-slides.js"
+    integrity="sha384-…"
+    crossorigin="anonymous"
+  ></script>
+  ```
+
 - npm (a deck built with Vite or similar): `import '@uvalib/web-components/uvalib-slides.js'` and
   `@uvalib/web-components/slides.css` (and `/base.css`), never from the package root.
 - `<uvalib-qr>` for a closing slide is its own script too: `…/vX.Y.Z/uvalib-qr.js`.

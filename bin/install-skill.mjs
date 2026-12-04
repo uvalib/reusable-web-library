@@ -2,6 +2,7 @@
 // Usage: npx @uvalib/web-components install-skill [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--force]
 //        npx @uvalib/web-components install-skill --check [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--strict]
 //        npx @uvalib/web-components install-skill --list [--skill <names>] [--global] [--agent <names>]
+//        npx @uvalib/web-components sri <version> <files…> [--base <url>] [--manifest <file>]  (bin/sri.mjs)
 import {
   cpSync,
   existsSync,
@@ -54,6 +55,7 @@ const AVAILABLE = readdirSync(join(pkgRoot, 'skills'), { withFileTypes: true })
 const usage = `Usage: npx ${PACKAGE} install-skill [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--force]
        npx ${PACKAGE} install-skill --check [--skill <names>] [--global] [--agent <names>] [--dir <dir>] [--strict]
        npx ${PACKAGE} install-skill --list [--skill <names>] [--global] [--agent <names>]
+       npx ${PACKAGE} sri <version> <files…>   (pinned CDN tags with integrity; sri --help)
 
 Copies the ${SKILL} agent skill (an Agent Skills folder with SKILL.md), or the
 skills named by --skill, into <skills-dir>/<skill> for each agent, and records the
@@ -79,6 +81,11 @@ from an agent's session-start hook); --strict exits 1 instead. A network failure
 only warns.`;
 
 const args = process.argv.slice(2);
+// `sri`: the tags for an exact CDN version with Subresource Integrity (bin/sri.mjs).
+if (args[0] === 'sri') {
+  const { main } = await import('./sri.mjs');
+  process.exit(await main(args.slice(1)));
+}
 if (args[0] !== 'install-skill') {
   console.error(usage);
   process.exit(args[0] === '--help' || args[0] === '-h' ? 0 : 1);
