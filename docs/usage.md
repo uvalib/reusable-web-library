@@ -21,6 +21,39 @@ Custom elements for UVA Library pages: `<site-page>`, `<site-header>`, `<site-fo
 - Do not use the legacy `/web-components/latest/...` or `/web-components/cdn-vX.Y.Z/...` paths. See [migration](migration.md).
 - `site-page.js` also loads the header and footer. For Matomo, set `matomo-id` on `<site-page>`, or add `site-analytics.js` and a `<site-analytics>`.
 
+#### Subresource Integrity (exact versions only)
+
+A pinned version can carry `integrity` with `crossorigin="anonymous"` (the CDN sends `access-control-allow-origin: *`; without `crossorigin` the check fails and the file is blocked):
+
+```html
+<link
+  rel="stylesheet"
+  href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/base.css"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+/>
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/site-page.js"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+></script>
+```
+
+- Get the hashes from the version's `manifest.json` (`/web-components/vX.Y.Z/manifest.json`): `integrity` maps every file to its `sha384-…`, and `dependencies` lists the files each JS entry imports. Releases after 1.14.0 have them. `npx @uvalib/web-components sri X.Y.Z site-page base.css` prints the tags, filled in.
+- Never put `integrity` on a `/web-components/v1/` URL: the alias moves with every release, and the next one would block the file.
+- The entry's hash covers the entry only, not the chunks it imports (Lit, shared code, lazy chunks such as the slides' three.js stage). An import map's `integrity` section, before any module script, covers them (one line per file in `dependencies[entry]`). Chromium-based browsers (Chrome and Edge 127+) check it; check Safari and Firefox before relying on it there (others ignore the section and load the chunks unchecked).
+
+```html
+<script type="importmap">
+  {
+    "integrity": {
+      "https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/chunks/UvalibElement-….js": "sha384-…"
+    }
+  }
+</script>
+```
+
 ### npm (bundled apps)
 
 ```sh
@@ -82,11 +115,11 @@ Link `edition.css` (npm `@uvalib/web-components/edition.css`) and put a TEI text
 
 ## Slides (uvalib-slides)
 
-A talk is a page of its own (no `<site-page>`): link `base.css` and `slides.css`, load `uvalib-slides.js` (npm `@uvalib/web-components/uvalib-slides.js` and `/slides.css`), and put one `<section>` per slide in `<uvalib-slides>`, inside `<main>`. They are their own import: not in the package index or `base.css`, never loaded by `<site-page>`. `<aside class="notes">` is speaker notes. Layouts: `uvalib-slide--title`, `--section`, `--two-column`, `--quote`, `--image`, `--code`, with `uvalib-slide__kicker`, `__lede`, `__footer`, `__credit`, `__logo`. `theme="light"` or `"navy"`; `effects="stage"` for 3D (impress-style `data-x`… on each slide); `pacer="30m"`; `hosted-url`. Mark interactive demos `data-slides-keys="ignore"`. See the README's "Slides".
+A talk is a page of its own (no `<site-page>`): link `base.css` and `slides.css`, load `uvalib-slides.js` (npm `@uvalib/web-components/uvalib-slides.js` and `/slides.css`), and put one `<section>` per slide in `<uvalib-slides>`, inside `<main>`. They are their own import: not in the package index or `base.css`, never loaded by `<site-page>`. `<aside class="notes">` is speaker notes. Layouts: `uvalib-slide--title`, `--section`, `--two-column`, `--quote`, `--image`, `--code`, with `uvalib-slide__kicker`, `__lede`, `__footer`, `__credit`, `__logo`. Text-heavy slides: `uvalib-slide__grid` (`--2`…`--6`) of `uvalib-slide__card`, `__callout`, `__steps` (an `<ol>`), `__rules` with `__label`, `__chat` (a chat mock-up) and `uvalib-slide--dense` (never under 0.9em of the slide). `base.css`'s `uvalib-visually-hidden` hides a heading or status text from sight only. `theme="light"` or `"navy"`; `effects="stage"` for 3D (impress-style `data-x`… on each slide); `pacer="30m"`; `hosted-url`. Mark interactive demos `data-slides-keys="ignore"`. See the README's "Slides".
 
 - Keys: arrows, Space, Page Up/Down, Home/End; Esc all slides; F full screen; S presenter view (a second window, kept in step); P pacer; ? shortcuts. The hash is the slide's id.
 - After the talk: `?view=read` is the link to share (every slide as a page, with a speaker-notes toggle); add the README's one-line `<head>` snippet so that page does not shift before the script runs. `?print=notes` prints a slide a page with its notes.
-- Hosting: any static host (GitHub Pages, static.lib.virginia.edu). Pin the CDN version (`/web-components/vX.Y.Z/`), so the deck looks the same at every showing. The `uvalib-presentations` agent skill builds and converts decks.
+- Hosting: any static host (GitHub Pages, static.lib.virginia.edu). Pin the CDN version (`/web-components/vX.Y.Z/`), so the deck looks the same at every showing. It can carry `integrity` (see Subresource Integrity above). The `uvalib-presentations` agent skill builds and converts decks.
 
 ## Analytics
 

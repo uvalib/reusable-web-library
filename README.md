@@ -181,6 +181,55 @@ The page is built with the library itself. Its header's main navigation is the e
 - `site-page.js` also loads the header and footer. For Matomo, give `<site-page>` a `matomo-id` (it then loads the analytics code itself), or add `site-analytics.js` and a `<site-analytics>` element; see [Analytics](#analytics).
 - Link `base.css` in `<head>` too. `<site-page>` installs the same page-level base styles itself, but only after the first paint, so without the link the page jumps once: the browser's default body margin goes away, and a heading's top margin stops collapsing through the not-yet-upgraded `<site-page>` (layout shifts Lighthouse counts on every page). With the link, `<site-page>` also stays invisible until its script has run, so its content never paints above where the header goes; if the script fails to load, the content appears anyway after two seconds. Sites with `no-global-styles` skip `base.css`, as that attribute turns those styles off.
 
+#### Subresource Integrity (exact versions only)
+
+An exact version never changes (it is served `immutable`, with `access-control-allow-origin: *`), so its tags can carry `integrity`: the browser then refuses a file whose bytes differ from the hash. Add `crossorigin="anonymous"` with it, or the check fails and the file is blocked.
+
+```html
+<link
+  rel="stylesheet"
+  href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/base.css"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+/>
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/site-page.js"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+></script>
+```
+
+- **The hashes** are in that version's `manifest.json` (`…/vX.Y.Z/manifest.json`, also `dist-cdn/manifest.json` in the npm package): `integrity` has a `sha384-…` for every file of the version (entries, `chunks/…`, CSS, source maps, the skills' files), and `dependencies` lists every file each JS entry imports, statically or lazily. Releases after 1.14.0 have them. `npx @uvalib/web-components sri X.Y.Z site-page base.css` prints the tags above, filled in, with the import map below (`--manifest <file>` reads a local manifest instead of the CDN's).
+- **Never on the `v1` alias.** Its files change with every release, so a hash written today blocks the file after the next release and the page loses its components.
+- **Chunks are not covered by the entry's hash.** `integrity` on a module `<script>` checks that file only; the chunks it imports (Lit, shared code, and lazy ones such as `<uvalib-slides>`' 3D stage with three.js) are fetched by the module itself. An import map's `integrity` section covers them: one URL and hash per file in the entry's `dependencies`. Chromium-based browsers (Chrome and Edge 127 and later) check it; check Safari's and Firefox's current support (MDN's `<script type="importmap">` page) before relying on it there. A browser that does not support it ignores the section and loads the chunks unchecked. The import map must come before every module script on the page; if the page already has one, add the `integrity` section to it.
+
+```html
+<!-- From …/vX.Y.Z/manifest.json: dependencies["site-page.js"], each with its integrity. -->
+<script type="importmap">
+  {
+    "integrity": {
+      "https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/chunks/UvalibElement-….js": "sha384-…",
+      "https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/site-alerts.js": "sha384-…"
+    }
+  }
+</script>
+```
+
+The same from the manifest in a build step (Node 22 or later):
+
+```js
+const base = 'https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z';
+const m = await (await fetch(`${base}/manifest.json`)).json();
+const entries = ['site-page.js'];
+const files = [...new Set(entries.flatMap((e) => m.dependencies[e]))];
+const importMap = {
+  integrity: Object.fromEntries(files.map((f) => [`${base}/${f}`, m.integrity[f]])),
+};
+```
+
+Data and images the elements fetch at run time (alerts, hours, the logo) are not covered by any of this.
+
 ### npm (bundled apps)
 
 ```sh
@@ -1028,6 +1077,7 @@ The mode is read once, at first connect; do not toggle it afterwards.
 - **Dark mode and forced colors:** they follow the `--uva-color-button-*` role tokens. `base.css` carries every role token it reads itself (the same values as `tokens.css`), so a page that links only `base.css` stays readable under `data-uva-color-scheme`; link `tokens.css` too for your own content's other `--uva-color-*` tokens. Turn dark mode on with `color-scheme-switch` (see [Dark mode](#dark-mode)). In Windows high-contrast mode they keep visible outlines, show hover and press as a Highlight outline (dashed while pressed), a highlighted pressed toggle, and GrayText when disabled.
 - **Cascade:** like the rest of `base.css` the rules are unlayered, so a host reset such as `button { background: none }` does not undo them; restyle with a more specific selector. They are only in `base.css`: `<site-page>` does not install them. The components' own buttons (bento-box, events-section, library-weekly-hours) keep their look, in light DOM too.
 - **`hidden` hides them.** Every `base.css` class that sets `display` (buttons, fields, the search form, badges, media, the toolbar, the empty state, skeletons, messages, the results list) is hidden by the `hidden` attribute, so `button.hidden = true` takes it out of sight, the tab order and the accessibility tree. The rule is scoped to those classes (`:where(.uvalib-button, …)[hidden] { display: none !important }`), not a global `[hidden]` reset, so a page's own `[hidden]` content behaves as it did before.
+- **`.uvalib-visually-hidden`** is text for screen readers only (the usual clip rule: one pixel, clipped, out of the flow, on one line): the rest of a short link's name (`PDF<span class="uvalib-visually-hidden"> of the March minutes</span>`), a hidden heading, a table caption, an empty `role="status"` region filled later. `hidden` still removes it entirely. Never put it on something that can take focus. The components' shadow roots keep their own internal `.visually-hidden`; this is the page's class (slides too).
 
 ## Messages
 
@@ -1405,12 +1455,12 @@ For the same text offered as an EPUB 3 file or a PDF printed from the same HTML,
 </body>
 ```
 
-- **Slides.** Each direct child `<section>` is a slide; the class `uvalib-slide` is added, and an `id` made from its heading when it has none. Layouts (slides.css): `uvalib-slide--title`, `--section` (a navy divider), `--two-column` (the heading over two columns), `--quote` (the theme's blockquote, an orange rule, upright), `--image` (a full-bleed `<figure>` with a caption and `uvalib-slide__credit`; `uvalib-slide__contain` to fit rather than fill) and `--code` (a monospace block); `uvalib-slide__kicker`, `__lede` and `__footer`. `base.css` classes (`.uvalib-button`, `.uvalib-table`, badges) work inside slides. Sizes are in em of the slide (32px on the 1920×1080 design stage), so a slide looks the same at any size.
+- **Slides.** Each direct child `<section>` is a slide; the class `uvalib-slide` is added, and an `id` made from its heading when it has none. Layouts (slides.css): `uvalib-slide--title`, `--section` (a navy divider), `--two-column` (the heading over two columns), `--quote` (the theme's blockquote, an orange rule, upright), `--image` (a full-bleed `<figure>` with a caption and `uvalib-slide__credit`; `uvalib-slide__contain` to fit rather than fill) and `--code` (a monospace block); `uvalib-slide__kicker`, `__lede` and `__footer`. For text-heavy slides: a row of cards (`uvalib-slide__grid`, one row, or `--2` to `--6` columns, of `uvalib-slide__card`), a callout (`uvalib-slide__callout`), numbered steps (`<ol class="uvalib-slide__steps">`, arrows drawn by CSS and dropped in the reader view), a labelled list (`uvalib-slide__rules`, a `uvalib-slide__label` word per item), a chat mock-up (`uvalib-slide__chat`, also usable on an ordinary page) and `uvalib-slide--dense` (card text 0.9em of the slide, 29px on the stage, never smaller); markup in the presentations skill's layouts reference and the [Slide layouts](https://uvalib.github.io/reusable-web-library/#slides-layouts) example. Blocks nested in a slide have no browser margins: gaps space them, and a two-column column (or `uvalib-slide__stack`) stacks its children with the slide's gap. `base.css` classes (`.uvalib-button`, `.uvalib-table`, badges, `.uvalib-visually-hidden` for a hidden heading over an image slide) work inside slides. Sizes are in em of the slide (32px on the 1920×1080 design stage), so a slide looks the same at any size.
 - **Themes.** `theme="light"` (white slides, navy text) or `theme="navy"` (navy slides, white text, orange accents) for projectors; without `theme` the deck follows the opt-in dark mode. Body text is 7:1 or more on both. A slide's own `uvalib-slide--navy` or `--light` overrides the deck's. `--uvalib-slide-bg`, `--uvalib-slide-text` and the other `--uvalib-slide-*` properties retheme it.
 - **Logos and icons.** No UVA artwork ships with it. The Library logo, as `<site-header>` uses it (navy on light, the reversed one on navy), may go on a title slide or in a footer with `class="uvalib-slide__logo"`, unaltered and with clear space; never the Rotunda (a limited-use mark). Icons are inline SVG or emoji (no Font Awesome); give meaningful ones a text alternative.
 - **Keys.** → ↓ Space Page Down next; ← ↑ Shift+Space Page Up previous; Home and End; Esc all slides (a dialog of slide buttons, each with a picture); F full screen; S the presenter view; P the pacer; ? the shortcuts. Keys are never taken while focus is in a form field, a contenteditable, an iframe or anything inside `data-slides-keys="ignore"` (mark interactive demos with it). Swipe on touch screens. Previous, Next, All slides and Keyboard shortcuts (44px) appear on pointer movement and on focus, and always on touch screens.
 - **URL and announcements.** The slide's id is the URL's hash (replaced; `history="push"` adds a history entry per slide), so deep links and Back work. A polite status says "Slide 3 of 22: Heading"; a keyboard move puts focus on the slide. The deck is a region with the role description "slide deck", named by the first slide's heading (or `label`); each slide is a group, "slide", "3 of 22".
-- **Transitions.** A same-document View Transition, sliding by direction (types `uvalib-slides-forward` / `-back`); a crossfade under reduced motion; none without the API. `effects="stage"` moves between slides in 3D, from impress-style `data-x`, `data-y`, `data-z`, `data-rotate`, `data-rotate-x`, `data-rotate-y` and `data-scale` (px on the 1920×1080 stage; missing ones lay the slides out in a row). Its module (three.js) is a lazy chunk, loaded only while presenting, without reduced motion and where WebGL works, else the View Transitions are used, with no error shown.
+- **Transitions.** A same-document View Transition, sliding by direction (types `uvalib-slides-forward` / `-back`); a crossfade under reduced motion; none without the API. `effects="stage"` moves between slides in 3D, from impress-style `data-x`, `data-y`, `data-z`, `data-rotate`, `data-rotate-x`, `data-rotate-y` and `data-scale` (px on the 1920×1080 stage; as in impress.js, once any slide has one every missing value is 0, scale 1; a deck with none is laid out in a row). Its module (three.js) is a lazy chunk, loaded only while presenting, without reduced motion and where WebGL works, else the View Transitions are used, with no error shown.
 - **Presenter view (S).** A second window (allow pop-ups; the deck says so when they are blocked) with the current and next slide, the speaker notes (`<aside class="notes">`, hidden on the slide), the elapsed time and the pacer, and Previous / Next. Both windows drive each other (BroadcastChannel, same origin). Give a deck an `id` if a page has two.
 - **Pacer (P).** `pacer="30m"` (`1h`, `1h15m`, `45` minutes, `25:00`; default 30 minutes) shares the time left over the slides left, recomputed on every slide (never under 5 seconds), as the Hoo Helper deck's pacer did; the presenter view says "On track", "Move along" or "Speed up". `pacer-advance` moves to the next slide when a slide's time is up (off by default; P pauses it).
 - **After the talk.** Share `?view=read` (or set `view="read"`): every slide as one page at a readable width, with "Show speaker notes" and a Present link back; it is offered in the shortcuts dialog. The inline snippet above lays a `?view=read` page out before the script runs (without it the page would shift once). Print is one slide a page, landscape, backgrounds kept (`print-color-adjust`); `?print=notes`, `print="notes"` or "Print with notes" adds the notes under each slide. Without scripting, the deck is an ordinary article of sections.
@@ -1995,7 +2045,7 @@ For long result sets (hundreds or thousands of rows that re-render as the visito
         class="uvalib-button uvalib-button--secondary uvalib-button--small"
         href="/minutes/1999-03-12.pdf"
       >
-        PDF<span class="visually-hidden"> of Meeting of the Board, March 12, 1999</span>
+        PDF<span class="uvalib-visually-hidden"> of Meeting of the Board, March 12, 1999</span>
       </a>
     </div>
   </li>
@@ -2057,7 +2107,7 @@ A labelled list (`label`, shown above it or visually hidden with `hide-label`) t
     <div class="uvalib-skeleton uvalib-skeleton--media"></div>
     <p><span class="uvalib-skeleton-text"></span><span class="uvalib-skeleton-text"></span></p>
   </div>
-  <p class="visually-hidden" role="status">Loading results</p>
+  <p class="uvalib-visually-hidden" role="status">Loading results</p>
 </div>
 ```
 

@@ -26,7 +26,10 @@ test('exported as ./testing, npm only (not in the CDN build), axe as an optional
   assert.ok(pkg.peerDependencies['@axe-core/playwright']);
   assert.ok(!existsSync(join(root, 'dist-cdn/testing')));
   const manifest = JSON.parse(readFileSync(join(root, 'dist-cdn/manifest.json'), 'utf8'));
-  assert.ok(!JSON.stringify(manifest).includes('testing'));
+  // The integrity list names every dist-cdn file, the skills' accessibility-testing.md included.
+  const { integrity, ...rest } = manifest;
+  assert.ok(!JSON.stringify(rest).includes('testing'));
+  assert.ok(!Object.keys(integrity).some((f) => /(^|\/)testing\//.test(f)));
 });
 
 test('the module imports neither Playwright nor @axe-core/playwright up front', () => {

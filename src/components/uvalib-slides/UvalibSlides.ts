@@ -54,13 +54,22 @@ interface PacerShared {
 }
 
 /** A slide's place on the 1920×1080 design stage, from data-x … data-scale (the 3D stage uses it). */
+/** The dataset keys of a slide's position (data-x … data-scale). */
+const POSITION_KEYS = ['x', 'y', 'z', 'rotate', 'rotateZ', 'rotateX', 'rotateY', 'scale'] as const;
+
 export function readPositions(slides: readonly HTMLElement[]): SlidePosition[] {
   const num = (el: HTMLElement, name: string, fallback: number) => {
     const v = parseFloat(el.dataset[name] ?? '');
     return Number.isFinite(v) ? v : fallback;
   };
+  // As impress.js: once any slide has a position, every missing value is 0 (scale 1), so a slide
+  // with only data-y sits at x 0 and one with none sits at the origin (issue #46). Only a deck with
+  // no positions at all is laid out in a row.
+  const positioned = slides.some((el) =>
+    POSITION_KEYS.some((k) => el.dataset[k] !== undefined && el.dataset[k] !== ''),
+  );
   return slides.map((el, i) => ({
-    x: num(el, 'x', i * 2200),
+    x: num(el, 'x', positioned ? 0 : i * 2200),
     y: num(el, 'y', 0),
     z: num(el, 'z', 0),
     rotate: num(el, 'rotate', num(el, 'rotateZ', 0)),

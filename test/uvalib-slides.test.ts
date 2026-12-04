@@ -120,16 +120,46 @@ describe('uvalib-slides helpers', () => {
     expect(formatClock(-3)).to.equal('0:00');
   });
 
-  it('reads positions, laying out missing ones in a row', () => {
+  it('reads positions; once any slide has one, missing values are 0 (issue #46)', () => {
     const a = document.createElement('section');
     a.dataset.x = '100';
     a.dataset.rotateY = '30';
     const b = document.createElement('section');
     expect(readPositions([a, b])).to.deep.equal([
       { x: 100, y: 0, z: 0, rotate: 0, rotateX: 0, rotateY: 30, scale: 1 },
-      { x: 2200, y: 0, z: 0, rotate: 0, rotateX: 0, rotateY: 0, scale: 1 },
+      { x: 0, y: 0, z: 0, rotate: 0, rotateX: 0, rotateY: 0, scale: 1 },
     ]);
     expect(slugify('Hoo Helper: what’s new?')).to.equal('hoo-helper-whats-new');
+  });
+
+  it('places the issue #46 grid: only data-x, only data-y, both and neither', () => {
+    const slide = (x?: string, y?: string) => {
+      const s = document.createElement('section');
+      if (x !== undefined) s.dataset.x = x;
+      if (y !== undefined) s.dataset.y = y;
+      return s;
+    };
+    const at = readPositions([
+      slide(),
+      slide('2317'),
+      slide(undefined, '1425'),
+      slide('2317', '1425'),
+    ]).map((p) => [p.x, p.y]);
+    expect(at).to.deep.equal([
+      [0, 0],
+      [2317, 0],
+      [0, 1425],
+      [2317, 1425],
+    ]);
+  });
+
+  it('lays a deck with no positions at all out in a row', () => {
+    const slides = [1, 2, 3].map(() => document.createElement('section'));
+    expect(readPositions(slides).map((p) => [p.x, p.y])).to.deep.equal([
+      [0, 0],
+      [2200, 0],
+      [4400, 0],
+    ]);
   });
 });
 

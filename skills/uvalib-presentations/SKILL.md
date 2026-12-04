@@ -91,6 +91,36 @@ A deck is a page of its own: no `<site-page>`, no header or footer. `uvalib-slid
   `tokens.css` (same prefix) is needed only if the deck's own CSS reads `--uva-*` tokens.
 - **Pin an exact version** (`/web-components/vX.Y.Z/`, the release you rehearsed with), not `v1`: a
   talk given again next year must look the same. Never `/web-components/latest/` or `/cdn-v…/`.
+- Optional, for a pinned version only (never `v1`): Subresource Integrity, so a changed file is
+  refused. `npx @uvalib/web-components sri X.Y.Z base.css slides.css uvalib-slides` prints the
+  `<head>` tags below with the hashes from that version's `manifest.json` (releases after 1.14.0).
+  Keep `crossorigin="anonymous"` with every `integrity`. The import map goes before the module
+  script and covers the chunks `uvalib-slides.js` imports, the 3D stage's three.js chunk included;
+  Chromium checks it, other browsers may load those chunks unchecked (check before relying on it).
+  A deck run from a local copy of `dist-cdn/` keeps the same hashes (change only the URLs).
+
+  ```html
+  <script type="importmap">
+    {
+      "integrity": {
+        "https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/chunks/stage-….js": "sha384-…"
+      }
+    }
+  </script>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/slides.css"
+    integrity="sha384-…"
+    crossorigin="anonymous"
+  />
+  <script
+    type="module"
+    src="https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/uvalib-slides.js"
+    integrity="sha384-…"
+    crossorigin="anonymous"
+  ></script>
+  ```
+
 - npm (a deck built with Vite or similar): `import '@uvalib/web-components/uvalib-slides.js'` and
   `@uvalib/web-components/slides.css` (and `/base.css`), never from the package root.
 - `<uvalib-qr>` for a closing slide is its own script too: `…/vX.Y.Z/uvalib-qr.js`.
@@ -120,6 +150,13 @@ instead of `--check`.
   `--section` (a navy divider), `--two-column`, `--quote`, `--image` (a full-bleed `<figure>`;
   `uvalib-slide__contain` to fit), `--code`; utilities `uvalib-slide__kicker`, `__lede`, `__footer`,
   `__credit`, `__logo`. No class: a plain slide (heading, then content top to bottom).
+- Text-heavy slides: a row of cards `uvalib-slide__grid` (`--2` to `--6`) of `uvalib-slide__card`,
+  a callout `uvalib-slide__callout`, numbered steps `<ol class="uvalib-slide__steps">`, a labelled
+  list `uvalib-slide__rules` with a `uvalib-slide__label` per item, a chat mock-up
+  `uvalib-slide__chat`, and `uvalib-slide--dense` for a slide that holds a lot (card text 0.9em of
+  the slide, never smaller). Use them before writing a deck class; nested blocks have no margins
+  (gaps space them), and `uvalib-slide__stack` stacks any wrapper. Hidden headings and status text:
+  base.css's `uvalib-visually-hidden`.
 - Themes: `theme="navy"` (navy slides, white text, orange accents; best on projectors) or
   `theme="light"` (white slides, navy text). Always set one: without it the deck follows the opt-in
   dark mode, which only a `<site-page>` or `<site-header>` with `color-scheme-switch` turns on. `uvalib-slide--navy` or
@@ -128,7 +165,7 @@ instead of `--check`.
   same at any size. Write the deck's own CSS in em too. base.css classes (`.uvalib-button`,
   `.uvalib-badge`, `.uvalib-table`) are sized in rem: they work on a slide but do not grow with it,
   so check them at projector size or use a deck class in em.
-- Too much for one slide? Split it. A slide that overflows scrolls inside itself (so zoomed text is
+- Too much for one slide? Use `uvalib-slide--dense`, or split it. A slide that overflows scrolls inside itself (so zoomed text is
   still reachable); it never shrinks to fit.
 - Images: real `alt` (or `alt=""` when the caption says it all), `width` and `height`, a credit line.
   Icons: inline SVG with `aria-hidden="true"` (decorative) or `role="img"` and a label, or emoji with
@@ -202,8 +239,10 @@ Enter returns. Keys, the URL, announcements, focus and the presenter view work a
 
 - Positions are px on the 1920×1080 design stage: `data-x`, `data-y` (down is positive), `data-z`,
   `data-rotate` (degrees, in the screen's plane), `data-rotate-x`, `data-rotate-y`, `data-scale`
-  (3 is a slide three times as large, so the camera pulls back for it). Slides without positions are
-  laid out in a row.
+  (3 is a slide three times as large, so the camera pulls back for it). As in impress.js, once any
+  slide has a position every missing value is 0 (scale 1): a slide with only `data-y` sits at x 0, one
+  with none at the origin, so zero defaults can be dropped. A deck with no positions at all is laid out
+  in a row.
 - It is a lazy chunk of `uvalib-slides.js` (three.js, about 143 kB gzipped), loaded only when all of
   these hold: `effects="stage"`, the deck is presenting (not `?view=read`, the presenter window or
   print), `prefers-reduced-motion` is not `reduce`, and WebGL works. Otherwise slides change with a
@@ -270,8 +309,9 @@ Procedure:
 3. Turn each `.step` into a `<section>` in the same order, keeping its id. Rescale its position
    (table above), drop zero defaults, delete the overview step.
 4. Give each slide one heading (the embedded-site slides have only a `<div>` title), rebuild the
-   content with layout classes, and delete inline styles. Split any slide whose text would fall below
-   the slide's own sizes.
+   content with layout classes (cards, steps, callouts, labelled lists, chats), and delete inline
+   styles. A slide that held a lot gets `uvalib-slide--dense`; split any slide whose text would
+   still fall below its sizes.
 5. Move each `## N.` section of SPEAKER-NOTES.md into slide N's `<aside class="notes">`; put "Before
    you start" and "If something goes wrong" in the title slide's notes. Check every pairing by eye.
 6. Replace each Font Awesome icon with inline SVG or nothing, in the markup and in the scripts.

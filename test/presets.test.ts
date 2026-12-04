@@ -86,6 +86,7 @@ describe('playground presets', function () {
       'event-qr',
       'slides',
       'slides-stage',
+      'slides-layouts',
       'analytics',
     ]);
   });
@@ -176,7 +177,7 @@ describe('playground presets', function () {
       ],
       Hours: ['todays-hours', 'weekly-hours'],
       Events: ['events', 'event-qr'],
-      Slides: ['slides', 'slides-stage'],
+      Slides: ['slides', 'slides-stage', 'slides-layouts'],
       Analytics: ['analytics'],
     });
     // The menu order: each group's examples together, groups in GROUPS order.
@@ -1430,6 +1431,33 @@ describe('playground presets', function () {
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();
+      }
+    });
+
+    it('fits every slide of the decks on the 1920×1080 stage (issue #47); axe passes on the layouts', async function () {
+      this.timeout(30000);
+      for (const id of ['slides', 'slides-layouts']) {
+        const p = presets.find((x) => x.id === id)!;
+        const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+        iframe.style.cssText = 'width: 1920px; height: 1080px; border: 0';
+        try {
+          const win = iframe.contentWindow!;
+          const doc = iframe.contentDocument!;
+          await whenAllDefined(win, ['uvalib-slides']);
+          type Deck = HTMLElement & { slides: HTMLElement[]; goTo(i: number): Promise<void> };
+          const deck = doc.querySelector('uvalib-slides') as Deck;
+          for (let i = 0; i < deck.slides.length; i++) {
+            await deck.goTo(i);
+            const s = deck.slides[i]!;
+            expect(s.getBoundingClientRect().width, `${id} ${s.id}`).to.equal(1920);
+            expect(s.scrollHeight, `${id} ${s.id}`).to.be.at.most(s.clientHeight);
+            expect(s.scrollWidth, `${id} ${s.id}`).to.be.at.most(s.clientWidth);
+            if (id === 'slides-layouts') await expectNoPageAxeViolations(doc);
+          }
+          expect(errors).to.deep.equal([]);
+        } finally {
+          iframe.remove();
+        }
       }
     });
 
