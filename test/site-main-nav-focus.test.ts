@@ -4,6 +4,7 @@ import '../src/components/site-page/site-page.js';
 import '../src/components/site-main-nav/site-main-nav.js';
 import type { SiteMainNav } from '../src/components/site-main-nav/SiteMainNav.js';
 import type { SitePage } from '../src/components/site-page/SitePage.js';
+import { SHIFT_TAB, TAB } from './helpers/engine.js';
 
 type Updatable = Element & { updateComplete: Promise<unknown> };
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
@@ -62,7 +63,7 @@ function ringContrast(el: HTMLElement): number {
 /** Tab from a button before the nav to its first group button, so focus is :focus-visible. */
 async function focusFirstToggle(before: HTMLElement): Promise<HTMLElement> {
   before.focus();
-  await sendKeys({ press: 'Tab' });
+  await sendKeys({ press: TAB });
   const t = active();
   expect(t.localName).to.equal('button');
   expect(t.matches(':focus-visible')).to.equal(true);
@@ -150,7 +151,7 @@ describe('site-main-nav focus rings inside a light-mode site-page', () => {
     expect(ringContrast(active())).to.be.at.least(MIN);
     // Other components keep the page's ring.
     utility.focus();
-    await sendKeys({ press: 'Shift+Tab' });
+    await sendKeys({ press: SHIFT_TAB });
     expect(getComputedStyle(active()).outlineOffset).to.equal('2px');
   });
 });

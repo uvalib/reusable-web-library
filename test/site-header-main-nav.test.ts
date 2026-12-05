@@ -6,6 +6,7 @@ import type { SiteMainNav } from '../src/components/site-main-nav/SiteMainNav.js
 import { mainNavTiming } from '../src/components/site-main-nav/main-nav-items.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { HEADER_SNAPSHOT, normalizeMarkup } from './helpers/header-snapshot.js';
+import './helpers/engine.js'; // WebKit: keeps shadow media queries current across resizes
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const ALL_IMPACTS = ['minor', 'moderate', 'serious', 'critical'];
@@ -361,7 +362,9 @@ for (const mode of ['shadow', 'light'] as const) {
 
     for (const width of [1280, 390]) {
       for (const state of ['closed', 'open'] as const) {
-        it(`has no axe violations at any impact at ${width}px, ${state}`, async () => {
+        it(`has no axe violations at any impact at ${width}px, ${state}`, async function () {
+          // Full axe runs: slower in WebKit and Firefox than mocha's 5s default allows under load.
+          this.timeout(15000);
           await setViewport({ width, height: 900 });
           const el = await make();
           if (state === 'open') {

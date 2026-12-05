@@ -1,5 +1,6 @@
 import { expect } from '@open-wc/testing';
 import { countMain, mount, whenAllDefined } from './helpers/page-probe.js';
+import { isWebKit } from './helpers/engine.js';
 
 // Raw text of the skill files, served by the dev server at their repo paths.
 const files = ['SKILL.md', 'reference/snippets.md'];
@@ -46,8 +47,10 @@ describe('skill html snippets', function () {
       errors.some((e) => e.includes('/dist-cdn/missing-classic.js')),
       errors.join(),
     ).to.equal(true);
+    // WebKit reports an inline script's error in a srcdoc frame muted, as "Script error.":
+    // still recorded, without its message.
     expect(
-      errors.some((e) => e.includes('boom')),
+      errors.some((e) => e.includes('boom') || (isWebKit && e === 'Script error.')),
       errors.join(),
     ).to.equal(true);
     expect(

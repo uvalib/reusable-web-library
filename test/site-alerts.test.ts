@@ -7,6 +7,7 @@ import { COLOR_SCHEME_ATTR, installColorSchemeStyles } from '../src/base/color-s
 import { expectNoPageAxeViolations } from './helpers/axe.js';
 import { contrast } from './helpers/scheme-colors.js';
 import { recordAnalytics } from './helpers/analytics.js';
+import { SHIFT_TAB, TAB } from './helpers/engine.js';
 
 // The alerts hosts are routed to a stub by the test runner (test/helpers/alerts-intercept.mjs):
 // a fake headless <uvalib-alerts> with the real element's properties, dismiss() and events.
@@ -501,8 +502,10 @@ describe('site-alerts accessibility', function () {
 
   /** A page laid out as site-page lays it out: banner in a header, list band, regional in main. */
   async function page(light: string): Promise<SiteAlerts[]> {
+    // The page's own surface and text, as site-page draws them (else the test page's text is
+    // the engine's dark CanvasText on a background axe takes as white).
     const wrap = await fixture<HTMLElement>(
-      `<div>
+      `<div style="background: var(--uva-color-surface, #ffffff); color: var(--uva-color-text, #2b2b2b)">
         <header><site-alerts ${light} show="header" alerts-src="${SRC}"></site-alerts><p>Library</p></header>
         <section aria-label="Library alerts"><site-alerts ${light} show="list" alerts-src="${SRC}"></site-alerts></section>
         <main><site-alerts ${light} show="regional" alerts-src="${SRC}"></site-alerts><h1>Page</h1><p>Text</p></main>
@@ -583,8 +586,8 @@ describe('site-alerts accessibility', function () {
         // Focus ring: the text colour, on the alert's own background.
         const button = root(els[1]!).querySelector<HTMLElement>('.alert2 .dismiss')!;
         button.focus();
-        await sendKeys({ press: 'Shift+Tab' });
-        await sendKeys({ press: 'Tab' });
+        await sendKeys({ press: SHIFT_TAB });
+        await sendKeys({ press: TAB });
         const ring = getComputedStyle(button);
         expect(ring.outlineStyle).to.equal('solid');
         expect(contrast(ring.outlineColor, bg(button))).to.be.at.least(3);

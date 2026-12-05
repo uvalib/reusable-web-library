@@ -38,13 +38,17 @@ export async function fetchJson(
   for (let i = 0; i < attempts; i++) {
     if (i > 0) await new Promise((r) => setTimeout(r, timing.retryDelay));
     signal?.throwIfAborted();
+    // A hung attempt times out and counts as a failed attempt.
+    const timeout = AbortSignal.timeout(timing.timeout);
+    const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    // The attempt ends when its signal aborts even if the engine's fetch has not settled yet
+    // (seen in Playwright's WebKit while the request is held).
+    const stop = new Promise<never>((_, reject) =>
+      both.addEventListener('abort', () => reject(both.reason as Error), { once: true }),
+    );
+    stop.catch(() => {});
     try {
-      // A hung attempt times out and counts as a failed attempt.
-      const timeout = AbortSignal.timeout(timing.timeout);
-      const response = await fetch(url, {
-        ...init,
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
+      const response = await Promise.race([fetch(url, { ...init, signal: both }), stop]);
       if (!response.ok) {
         error = Object.assign(new Error(`${response.status} ${response.statusText} for ${url}`), {
           status: response.status,
@@ -52,10 +56,12 @@ export async function fetchJson(
         if (retryStatus && !retryStatus(response.status)) break;
         continue;
       }
-      return await (text ? response.text() : response.json());
+      return await Promise.race([text ? response.text() : response.json(), stop]);
     } catch (e) {
       signal?.throwIfAborted();
-      error = e;
+      // WebKit rejects a timed-out fetch with a generic AbortError, not the signal's
+      // TimeoutError: report the timeout the same way in every engine.
+      error = timeout.aborted ? timeout.reason : e;
     }
   }
   throw error instanceof Error ? error : new Error(String(error));

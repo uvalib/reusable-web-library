@@ -17,6 +17,11 @@ import '../src/components/uvalib-lightbox/uvalib-lightbox.js';
 import type { UvalibLightbox } from '../src/components/uvalib-lightbox/UvalibLightbox.js';
 
 const CDN = `${location.origin}/dist-cdn/`;
+/**
+ * A computed `content` with its adjacent strings joined: Chromium serializes ' [' attr(title) ']'
+ * as one string, Firefox and WebKit as three.
+ */
+const joined = (content: string) => content.replace(/"\s+"/g, '');
 const PAGE = `<main><h1>Sample text</h1>${EDITION_TOGGLES}${EDITION_SAMPLE}</main>`;
 
 async function frame(
@@ -93,7 +98,11 @@ describe('edition.css', function () {
     expect(parseFloat(h2.fontSize)).to.be.closeTo(17 * 2.074, 0.2);
     // Verse: a block per line, hanging, indented lines further in, a visual line number.
     expect(cs('.l').display).to.equal('block');
-    expect(cs('.l').textIndent).to.equal(`-${parseFloat(cs('.l').fontSize) * 2}px`);
+    // Within rounding: Firefox keeps four decimals of the computed length.
+    expect(parseFloat(cs('.l').textIndent)).to.be.closeTo(
+      -parseFloat(cs('.l').fontSize) * 2,
+      0.001,
+    );
     expect(parseFloat(cs('.l.rend-indent').paddingLeft)).to.be.greaterThan(
       parseFloat(cs('.l').paddingLeft),
     );
@@ -160,7 +169,7 @@ describe('edition.css', function () {
     ]);
     expect(cs('.orig[title]', '::after').content).to.equal('none');
     $('.uvalib-edition__readings input').click();
-    expect(cs('.orig[title]', '::after').content).to.equal('" [Regularized: weather]"');
+    expect(joined(cs('.orig[title]', '::after').content)).to.equal('" [Regularized: weather]"');
   });
 
   it('reflows prose by default without running words together; the toggle shows lines', async () => {
@@ -273,7 +282,7 @@ describe('edition.css', function () {
     expect(cs('.pb').display).to.not.equal('none');
     expect(cs('.pb-image').color).to.equal('rgb(0, 0, 0)');
     expect(cs('label.uvalib-edition__lines').display).to.equal('none');
-    expect(cs('.orig[title]', '::after').content).to.equal('" [Regularized: weather]"');
+    expect(joined(cs('.orig[title]', '::after').content)).to.equal('" [Regularized: weather]"');
     expect(parseFloat(cs('.footnotes').fontSize)).to.be.at.least(12);
     expect(cs('.uvalib-edition').maxWidth).to.equal('none');
   });
