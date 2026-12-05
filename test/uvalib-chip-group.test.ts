@@ -9,6 +9,16 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/** WebKit has no forced colors mode, so no `forced-color-adjust` to check. */
+const hasForcedColorAdjust = CSS.supports('forced-color-adjust', 'none');
+
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
+
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const group = (el: Element) => root(el).querySelector<HTMLElement>('.chips')!;
 const chips = (el: Element) => [...group(el).querySelectorAll<HTMLElement>(':scope > .chip')];
@@ -62,7 +72,14 @@ function contrast(a: string, b: string): number {
   return (x! + 0.05) / (y! + 0.05);
 }
 
-const clean = () => history.replaceState(null, '', location.pathname);
+/**
+ * Back to the bare address, only when it is not already: WebKit allows 100 history writes per
+ * 10 seconds, so a reset before and after every test would use them up.
+ */
+const clean = () => {
+  if (location.search || location.hash || history.state !== null)
+    history.replaceState(null, '', location.pathname);
+};
 /** Longer than the shortened settle time. */
 const settle = () => new Promise((r) => setTimeout(r, 150));
 async function back(): Promise<void> {
@@ -150,7 +167,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       after.textContent = 'after';
       el.after(after);
       before.focus();
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       const r = radios(el);
       const active = () => (el.shadowRoot ? el.shadowRoot.activeElement : document.activeElement);
       expect(active() === r[1]).to.equal(true);
@@ -158,12 +175,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await sendKeys({ press: 'ArrowRight' });
       await el.updateComplete;
       expect(el.value).to.equal('2005');
-      // The disabled chip is skipped, wrapping to the first.
+      // The disabled chip is skipped, wrapping to the first. Safari's native radios stop at
+      // the last enabled one instead (every radio group there does).
       await sendKeys({ press: 'ArrowRight' });
       await el.updateComplete;
-      expect(el.value).to.equal('');
+      expect(el.value).to.equal(isWebKit ? '2005' : '');
       // Tab leaves the group: no trap.
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(document.activeElement === after).to.equal(true);
       before.remove();
       after.remove();
@@ -499,7 +517,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       before.textContent = 'before';
       el.before(before);
       before.focus();
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       const f = getComputedStyle(face(chips(el)[1]!));
       expect([f.outlineStyle, f.outlineWidth]).to.deep.equal(['solid', '3px']);
       before.remove();
@@ -669,7 +687,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         });
         for (const c of chips(el).slice(0, 2)) {
           const s = getComputedStyle(swatch(c)!);
-          expect(s.forcedColorAdjust).to.equal('none');
+          if (hasForcedColorAdjust) expect(s.forcedColorAdjust).to.equal('none');
           expect(s.borderTopStyle).to.equal('solid');
           expect(s.borderTopColor).to.equal(getComputedStyle(face(c)).color);
           expect(s.borderTopColor).to.not.equal(getComputedStyle(face(c)).backgroundColor);
@@ -743,7 +761,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const hint = 'Keyword matches your words.';
       const el = await make(`label="Search by" value="2004" description="${hint}"`);
       (document.activeElement as HTMLElement | null)?.blur();
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       const focused = (el.shadowRoot ?? document).activeElement as HTMLElement;
       expect(focused.closest('[role="radiogroup"]')?.getAttribute('aria-describedby')).to.equal(
         group(el).getAttribute('aria-describedby'),

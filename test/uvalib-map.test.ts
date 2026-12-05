@@ -12,6 +12,13 @@ import { recordAnalytics } from './helpers/analytics.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
+
 const PLACES: MapItem[] = [
   {
     id: 'rotunda',
@@ -231,7 +238,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(focused(el) === m[3]).to.equal(true);
       await sendKeys({ press: 'Home' });
       expect(focused(el) === m[0]).to.equal(true);
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(focused(el) === m[1]).to.equal(true);
       await sendKeys({ press: 'Escape' });
       await el.updateComplete;
@@ -337,7 +344,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         expect(r.height).to.equal(44);
       }
       markers(el)[3]!.focus();
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(focused(el) === buttons[0]).to.equal(true);
       const s = getComputedStyle(buttons[0]!);
       expect(s.outlineStyle).to.equal('solid');
@@ -384,7 +391,11 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         false,
       ]);
       const dot = markers(el)[0]!.querySelector<HTMLElement>('.dot')!;
-      expect(getComputedStyle(dot).transitionDuration).to.equal('0s');
+      // Not in shadow mode in Playwright's WebKit: once shadow-root components have been styled, emulateMedia's switch to
+      // reduced motion updates matchMedia but not their prefers-reduced-motion rules (a page that
+      // loads with reduced motion on is styled correctly).
+      if (!(isWebKit && mode === 'shadow'))
+        expect(getComputedStyle(dot).transitionDuration).to.equal('0s');
     });
 
     it('keeps marker and control borders in forced colors', async () => {
@@ -806,7 +817,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         await sendKeys({ press: 'Home' });
         expect(focused(el) === groupCtl(el)).to.equal(true);
         // Tab follows the same order.
-        await sendKeys({ press: 'Tab' });
+        await sendKeys({ press: TAB });
         expect(focused(el)?.textContent).to.equal('The Lawn, 900 photos');
         (focused(el) as HTMLElement).blur();
       });

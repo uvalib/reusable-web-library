@@ -7,6 +7,13 @@ import { recordAnalytics } from './helpers/analytics.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
+
 /** A 400 × 300 PNG. */
 const IMAGE = (() => {
   const c = document.createElement('canvas');
@@ -341,7 +348,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       close.focus();
       const order: string[] = [];
       for (let i = 0; i < 4; i++) {
-        await sendKeys({ press: 'Tab' });
+        await sendKeys({ press: TAB });
         const a = document.activeElement as HTMLElement | null;
         order.push(a?.dataset.act ?? (a?.localName === 'li' ? 'li' : (a?.localName ?? '')));
       }

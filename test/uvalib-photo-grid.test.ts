@@ -6,6 +6,13 @@ import { recordAnalytics } from './helpers/analytics.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
+
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4AWP4z8Dwn4Hh/38AD/kD/dtv74kAAAAASUVORK5CYII=';
 
@@ -320,7 +327,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(button.querySelector('[slot="badge"]')!.textContent).to.equal('seq');
       expect(button.hasAttribute('aria-label')).to.equal(false);
       (document.activeElement as HTMLElement | null)?.blur();
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(document.activeElement?.id).to.equal('seq');
       expect(document.activeElement?.querySelector('[slot="badge"]') !== null).to.equal(true);
       await expectNoAxeViolations(el);

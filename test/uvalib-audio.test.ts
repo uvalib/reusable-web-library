@@ -14,6 +14,13 @@ import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 import { brokenUrl, revokeWavs, wavUrl } from './helpers/wav.js';
 
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
+
 /*
  * Playback is real: each chapter is a tiny WAV made in the test (a Blob URL), so <audio>
  * loads, plays and ends in headless Chromium with no network. Chromium only lets a page play
@@ -44,6 +51,8 @@ const settle = async (el: UvalibAudio) => {
   await nextFrame();
 };
 const playing = (el: Element) => !audio(el).paused;
+/** WebKit has no forced colors mode, so no `forced-color-adjust` to check. */
+const hasForcedColorAdjust = CSS.supports('forced-color-adjust', 'none');
 
 /** A link click would navigate the test page: cancel it once it reaches `document`. */
 const cancel = (e: Event) => {
@@ -118,7 +127,11 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     };
     let timing: typeof audioTiming;
 
-    beforeEach(() => {
+    beforeEach(async () => {
+      // In WebKit a trusted click before each test, not only once per file: it can withdraw
+      // the page's permission to play (NotAllowedError) between tests. Only there: in Firefox
+      // the click could land in another test file's drag (the pages share the mouse).
+      if (isWebKit) await sendMouse({ type: 'click', position: [1, 1] });
       clearSaved();
       timing = { ...audioTiming };
       document.addEventListener('click', cancel);
@@ -264,7 +277,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(Math.round(audio(el).currentTime)).to.equal(90);
       // One announcement, for where it ended, after the wait.
       expect(text(status(el))).to.not.match(/^At /);
-      await waitUntil(() => text(status(el)) === 'At 1 minute 30 seconds', 'no announcement');
+      // Firefox fires `ended` on a seek to the end while paused, so there it says Finished.
+      await waitUntil(
+        () =>
+          text(status(el)) === 'At 1 minute 30 seconds' ||
+          (audio(el).ended && text(status(el)) === 'Finished'),
+        'no announcement',
+      );
       // Named “Back 15 seconds”; the visible “15” (beside the rewind arrow) is in the name.
       expect(text(back(el))).to.equal('Back 15 seconds');
       expect(text(forward(el))).to.equal('Forward 30 seconds');
@@ -338,7 +357,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       resume.click();
       await waitUntil(() => playing(again), 'resume never played');
       expect(again.current).to.equal(1);
-      expect(Math.floor(audio(again).currentTime)).to.be.at.least(42);
+      // WebKit reports playing before the metadata arrives, and the seek waits for it.
+      await waitUntil(() => audio(again).currentTime >= 42, 'resume did not seek to 0:42');
       expect(audio(again).playbackRate).to.equal(1.25);
       await settle(again);
       expect(root(again).querySelector('button.resume')).to.equal(null);
@@ -443,8 +463,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await waitUntil(() => !playing(el));
       // The focus ring is visible.
       rowButton(el, 0).focus();
-      await sendKeys({ press: 'Shift+Tab' });
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: `Shift+${TAB}` });
+      await sendKeys({ press: TAB });
       expect(getComputedStyle(rowButton(el, 0)).outlineWidth).to.equal('3px');
     });
 
@@ -485,7 +505,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         const row = rows(el)[0]!;
         expect(getComputedStyle(row).borderInlineStartWidth).to.equal('4px');
         const marker = row.querySelector('.marker')!;
-        expect(getComputedStyle(marker).forcedColorAdjust).to.equal('none');
+        if (hasForcedColorAdjust)
+          expect(getComputedStyle(marker).forcedColorAdjust).to.equal('none');
       } finally {
         await emulateMedia({ forcedColors: 'none' });
       }

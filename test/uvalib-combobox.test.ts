@@ -10,6 +10,13 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
+
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const input = (el: Element) => root(el).querySelector<HTMLInputElement>('[role="combobox"]')!;
 const listbox = (el: Element) => root(el).querySelector<HTMLElement>('[role="listbox"]')!;
@@ -260,18 +267,35 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     });
 
     it('Home, End and the side arrows move the caret and leave the option', async () => {
+      // Where Home and End put the caret in a plain field: the start and end, but on macOS
+      // Safari and Firefox leave it where it is. The combobox must do the same.
+      const caretAfter = async (key: string) => {
+        const plain = document.createElement('input');
+        plain.value = 'el';
+        document.body.append(plain);
+        plain.focus();
+        plain.setSelectionRange(1, 1);
+        await sendKeys({ press: key });
+        const at = plain.selectionStart;
+        plain.remove();
+        return at;
+      };
+      const home = await caretAfter('Home');
+      const end = await caretAfter('End');
       const el = await make();
       await type(el, 'el');
+      input(el).setSelectionRange(1, 1);
       await press(el, 'ArrowDown');
       expect(activeId(el)).to.not.equal(null);
       await press(el, 'Home');
       expect(activeId(el)).to.equal(null);
-      expect(input(el).selectionStart).to.equal(0);
+      expect(input(el).selectionStart).to.equal(home);
       expect(input(el).getAttribute('aria-expanded')).to.equal('true');
       await press(el, 'ArrowDown');
+      input(el).setSelectionRange(1, 1);
       await press(el, 'End');
       expect(activeId(el)).to.equal(null);
-      expect(input(el).selectionStart).to.equal(2);
+      expect(input(el).selectionStart).to.equal(end);
     });
 
     it('Tab leaves without choosing and commits the typed text once', async () => {
@@ -283,8 +307,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       el.addEventListener('change', (e) => changes.push((e as CustomEvent).detail));
       await type(el, 'ama');
       await press(el, 'ArrowDown');
-      await press(el, 'Tab'); // to the clear button
-      await press(el, 'Tab');
+      await press(el, TAB); // to the clear button
+      await press(el, TAB);
       expect(document.activeElement === after).to.equal(true);
       expect(el.value).to.equal('ama');
       expect(el.selected).to.equal(null);
@@ -494,15 +518,16 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
           comboboxTiming.debounce = 200;
           await type(el, 'ms');
           await waitUntil(() => stub.calls.length === 3, 'no request after typing');
-          comboboxTiming.debounce = 30;
           await wait(80);
           expect(stub.calls).to.have.length(3);
           expect(stub.calls[2]!.url).to.include('q=adams');
-          // Back to a cached text: no request.
+          // Back to a cached text: no request (the longer pause again, so the two keys are one
+          // change in every engine).
           await sendKeys({ press: 'Backspace' });
           await sendKeys({ press: 'Backspace' });
           await el.updateComplete;
-          await wait(80);
+          await wait(250);
+          comboboxTiming.debounce = 30;
           expect(stub.calls).to.have.length(3);
           expect(labels(el)).to.deep.equal(['Ada Ellis']);
           await press(el, 'ArrowDown');
