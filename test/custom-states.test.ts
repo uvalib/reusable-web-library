@@ -132,7 +132,9 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(is(el, 'modal')).to.equal(false);
       expect(is(el, 'open')).to.equal(false);
       await setViewport({ width: 390, height: 700 });
-      await waitUntil(() => is(el, 'modal'), 'modal at a phone width');
+      // The media query's change event comes with a rendering update after the resize: over 1s
+      // (waitUntil's default) in WebKit once, with all three engines running at once.
+      await waitUntil(() => is(el, 'modal'), 'modal at a phone width', { timeout: 3000 });
       el.show();
       await el.updateComplete;
       expect(is(el, 'open')).to.equal(true);

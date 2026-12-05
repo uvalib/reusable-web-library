@@ -19,6 +19,22 @@ async function footerReady(el: SitePage): Promise<SiteFooter> {
 
 const typekitLinks = () => document.head.querySelectorAll(`link[href="${TYPEKIT_URL}"]`);
 const removeTypekitLinks = () => typekitLinks().forEach((l) => l.remove());
+/**
+ * Resolve once every Typekit stylesheet link has loaded or failed. While a <head> stylesheet
+ * is loading, WebKit doesn't apply <style> elements added to a page that had no active
+ * stylesheets yet, which is the test page's case (see test/helpers/static-intercept.mjs).
+ */
+const typekitSettled = () =>
+  Promise.all(
+    [...typekitLinks()].map((l) =>
+      (l as HTMLLinkElement).sheet
+        ? undefined
+        : new Promise((r) => {
+            l.addEventListener('load', r, { once: true });
+            l.addEventListener('error', r, { once: true });
+          }),
+    ),
+  );
 
 /** Document sheets holding the unscoped global page styles (a top-level `html, body` rule). */
 const globalSheets = () =>
@@ -322,6 +338,7 @@ describe('site-page layering trade-offs', () => {
     document.head.append(host);
     try {
       await fixture('<site-page></site-page>');
+      await typekitSettled();
       expect(
         getComputedStyle(document.documentElement).getPropertyValue('--uva-brand-blue').trim(),
       ).to.equal('rgb(1, 2, 3)');
@@ -359,6 +376,7 @@ describe('site-page exported parts (shadow mode)', () => {
           updateComplete: Promise<unknown>;
         };
         await host.updateComplete;
+        await typekitSettled();
         await nextFrame();
         const inner = host.shadowRoot!.querySelector(part)!;
         expect(getComputedStyle(inner).outlineColor).to.equal('rgb(1, 2, 3)');
