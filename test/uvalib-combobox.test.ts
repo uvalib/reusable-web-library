@@ -519,22 +519,25 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
           await waitUntil(() => options(el).length === 1, 'no results');
           expect(labels(el)).to.deep.equal(['Ada Ellis']);
           expect(options(el)[0]!.querySelector('mark')!.textContent).to.equal('Ada');
-          // Typing fast: one request for the last text. A longer pause for this step only: the
-          // suite's 30ms debounce can be shorter than the gap between two keys when every test
-          // file runs at once, which made a request per key (4, not 3).
-          comboboxTiming.debounce = 200;
-          await type(el, 'ms');
+          // Typing fast: one request for the last text. The debounce reads its delay when a key
+          // restarts it, so the first key gets one no gap between keys reaches (a fixed 30 or
+          // 200ms was shorter than the gap in Firefox with every file running at once: a request
+          // per key, 4, not 3) and the last key the suite's short one.
+          comboboxTiming.debounce = 10_000;
+          await type(el, 'm');
+          comboboxTiming.debounce = 30;
+          await type(el, 's');
           await waitUntil(() => stub.calls.length === 3, 'no request after typing');
           await wait(80);
           expect(stub.calls).to.have.length(3);
           expect(stub.calls[2]!.url).to.include('q=adams');
-          // Back to a cached text: no request (the longer pause again, so the two keys are one
-          // change in every engine).
+          // Back to a cached text: no request (the two keys one change, the same way).
+          comboboxTiming.debounce = 10_000;
           await sendKeys({ press: 'Backspace' });
+          comboboxTiming.debounce = 30;
           await sendKeys({ press: 'Backspace' });
           await el.updateComplete;
-          await wait(250);
-          comboboxTiming.debounce = 30;
+          await wait(80);
           expect(stub.calls).to.have.length(3);
           expect(labels(el)).to.deep.equal(['Ada Ellis']);
           await press(el, 'ArrowDown');
