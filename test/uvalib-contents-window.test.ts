@@ -8,6 +8,7 @@ import type { UvalibContents } from '../src/components/uvalib-contents/UvalibCon
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { focusFromTop, TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const nav = (el: Element) =>
@@ -194,8 +195,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
 
       it('shows a visible focus ring on the link (keyboard), after the entries', async () => {
         const el = await make(WINDOW, 'full-href="/t/" total="243"');
-        (document.activeElement as HTMLElement | null)?.blur();
-        for (let i = 0; i < 5; i++) await sendKeys({ press: 'Tab' });
+        focusFromTop();
+        for (let i = 0; i < 5; i++) await sendKeys({ press: TAB });
         const a = full(el)!;
         expect(a.matches(':focus-visible')).to.equal(true);
         const s = getComputedStyle(a);

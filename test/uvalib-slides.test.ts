@@ -18,6 +18,7 @@ import { slidesLook, slidesProperty } from '../src/styles/slides.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { isWebKit } from './helpers/keys.js';
 
 const DECK = `
   <section id="title" class="uvalib-slide--title" data-x="0" data-y="0">
@@ -839,9 +840,12 @@ describe('slides.css before <uvalib-slides> is defined', function () {
       ];
       expect(slides.every((s) => win.getComputedStyle(s).display !== 'none')).to.equal(true);
       expect(win.getComputedStyle(slides[0]!).breakAfter).to.equal('page');
-      expect(
-        (win.getComputedStyle(slides[0]!) as CSSStyleDeclaration & { page?: string }).page,
-      ).to.equal('uvalib-slide');
+      // The named page (landscape @page uvalib-slide). WebKit parses `page` but its computed
+      // style is always '' (no named pages there), so the check is Chromium and Firefox only.
+      if (!isWebKit)
+        expect(
+          (win.getComputedStyle(slides[0]!) as CSSStyleDeclaration & { page?: string }).page,
+        ).to.equal('uvalib-slide');
     } finally {
       await emulateMedia({ media: 'screen' });
       iframe.remove();

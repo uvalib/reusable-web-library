@@ -5,6 +5,7 @@ import type { UvalibTagList } from '../src/components/uvalib-tag-list/UvalibTagL
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { SHIFT_TAB, TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const list = (el: Element) => root(el).querySelector<HTMLUListElement>('ul')!;
@@ -264,8 +265,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       (document.activeElement as HTMLElement | null)?.blur();
       const first = tagsOf(el)[0]!;
       first.focus();
-      await sendKeys({ press: 'Shift+Tab' });
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: SHIFT_TAB });
+      await sendKeys({ press: TAB });
       expect(first.matches(':focus-visible')).to.equal(true);
       expect(getComputedStyle(first).outlineWidth).to.equal('3px');
       first.blur();

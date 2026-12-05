@@ -174,10 +174,11 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
     // A column stacks its children with the slide's gap (0.6em of the slide: 19.2px).
     const slide = doc.getElementById('nested')!;
     expect(cs('col1').display).to.equal('flex');
-    expect(cs('col1').rowGap).to.equal('19.2px');
+    // (closeTo: WebKit serializes some em lengths as 19.200001px.)
+    expect(px(cs('col1').rowGap)).to.be.closeTo(19.2, 0.01);
     expect(
-      win.getComputedStyle(slide.closest('uvalib-slides')!.querySelector('#steps')!).rowGap,
-    ).to.equal('19.2px');
+      px(win.getComputedStyle(slide.closest('uvalib-slides')!.querySelector('#steps')!).rowGap),
+    ).to.be.closeTo(19.2, 0.01);
     const gap =
       doc.getElementById('n-p2')!.getBoundingClientRect().top -
       doc.getElementById('n-p1')!.getBoundingClientRect().bottom;
@@ -217,8 +218,8 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
       expect(card.backgroundColor).to.equal(
         theme === 'navy' ? 'rgb(20, 30, 60)' : 'rgb(241, 241, 241)',
       );
-      expect(card.fontSize).to.equal('35.2px'); // 1.1em of the slide
-      expect(cs('#sources .uvalib-slide__card p').fontSize).to.equal('35.2px');
+      expect(px(card.fontSize)).to.be.closeTo(35.2, 0.01); // 1.1em of the slide
+      expect(px(cs('#sources .uvalib-slide__card p').fontSize)).to.be.closeTo(35.2, 0.01);
       expect(px(cs('#sources .uvalib-slide__card h3').fontSize)).to.be.closeTo(1.15 * 35.2, 0.1);
       await deck.goTo('servers');
       expect(cs('#servers .uvalib-slide__grid').gridTemplateColumns.split(' ')).to.have.length(3);
@@ -226,7 +227,7 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
       expect(cs('#servers .uvalib-slide__lede').fontSize).to.equal('40px');
       for (const p of doc.querySelectorAll<HTMLElement>('#servers :is(p, li, h3)'))
         expect(px(win.getComputedStyle(p).fontSize)).to.be.at.least(0.9 * 32 - 0.01);
-      expect(cs('#servers .uvalib-slide__card p').fontSize).to.equal('28.8px');
+      expect(px(cs('#servers .uvalib-slide__card p').fontSize)).to.be.closeTo(28.8, 0.01);
       await deck.goTo('steps');
       const steps = cs('#steps .uvalib-slide__steps');
       expect(steps.display).to.equal('grid');
@@ -301,7 +302,7 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
     // #55: an 8-row table on a dense slide: cell text 0.9em of the slide (as card text), rows
     // padded 0.15em; with 1em text and 0.3em padding it was about 40% taller.
     const td = cs('#busy td');
-    expect(td.fontSize).to.equal('28.8px');
+    expect(px(td.fontSize)).to.be.closeTo(28.8, 0.01);
     expect(px(td.paddingTop)).to.be.closeTo(0.15 * 28.8, 0.05);
     expect(px(td.paddingLeft)).to.be.closeTo(0.6 * 28.8, 0.05);
     expect(td.borderBottomStyle).to.equal('solid');
@@ -338,14 +339,17 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
       const range = doc.createRange();
       range.setStartAfter(label);
       range.setEnd(li, li.childNodes.length);
-      // The start of each line: the leftmost fragment at each line's top.
-      const lines = new Map<number, number>();
+      // The start of each line: the leftmost fragment of each line. A fragment belongs to a
+      // line whose top is within half its height (rounding tops into fixed buckets split a line
+      // whose fragments' tops straddle a bucket edge, as in Firefox).
+      const lines: { top: number; left: number }[] = [];
       for (const r of range.getClientRects()) {
         if (r.width < 1) continue;
-        const top = Math.round(r.top / 4);
-        lines.set(top, Math.min(lines.get(top) ?? Infinity, r.left));
+        const line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
+        if (line) line.left = Math.min(line.left, r.left);
+        else lines.push({ top: r.top, left: r.left });
       }
-      const starts = [...lines.values()];
+      const starts = lines.map((l) => l.left);
       expect(starts.length, id).to.be.at.least(2);
       for (const x of starts) expect(x, id).to.be.closeTo(starts[0]!, 1);
       // The text starts after the label, never under it.

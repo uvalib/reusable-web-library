@@ -1,4 +1,4 @@
-import { expect, fixture, nextFrame } from '@open-wc/testing';
+import { expect, fixture, nextFrame, waitUntil } from '@open-wc/testing';
 import { emulateMedia, sendKeys, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-citation/uvalib-citation.js';
 import {
@@ -9,6 +9,7 @@ import {
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const radios = (el: Element) => [
@@ -211,13 +212,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       before.textContent = 'Before';
       el.before(before);
       before.focus();
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(isFocused(radios(el)[2]!)).to.equal(true);
       expect(radios(el)[2]!.matches(':focus-visible')).to.equal(true);
       await sendKeys({ press: 'ArrowRight' });
       await settle(el);
       expect(checked(el)).to.equal('Bluebook');
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(isFocused(copyButton(el))).to.equal(true);
       before.remove();
       expect(fired).to.deep.equal(['Chicago', 'Bluebook']);
@@ -275,7 +276,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         const el = await make('format="Bluebook"');
         expect(status(el).textContent!.trim()).to.equal('');
         copyButton(el).click();
-        await new Promise((r) => setTimeout(r, 30));
+        // Reading the ClipboardItem's blobs can take WebKit longer than a fixed 30 ms.
+        await waitUntil(() => clip.copied.length > 0, 'not copied');
         await settle(el);
         expect(clip.copied).to.have.length(1);
         const c = clip.copied[0]!;

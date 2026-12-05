@@ -8,6 +8,7 @@ import type { UvalibPager } from '../src/components/uvalib-pager/UvalibPager.js'
 import { expectNoAxeViolations, expectNoPageAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { focusFromTop, TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const navOf = (el: Element) => root(el).querySelector('nav');
@@ -303,9 +304,9 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const current = navOf(pages)!.querySelector('.page')!;
       expect(current.getBoundingClientRect().height).to.be.at.least(24);
       await expectNoAxeViolations(pages);
-      (document.activeElement as HTMLElement | null)?.blur();
+      focusFromTop();
       const link = navOf(pages)!.querySelector('a')!;
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(link.matches(':focus-visible')).to.equal(true);
       expect(getComputedStyle(link).outlineStyle).to.equal('solid');
       expect(getComputedStyle(link).outlineWidth).to.equal('3px');
@@ -553,8 +554,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         const button = root(el).querySelector('button')!;
         expect(getComputedStyle(button).color).to.equal('rgb(16, 23, 43)');
         await expectNoAxeViolations(el);
-        (document.activeElement as HTMLElement | null)?.blur();
-        await sendKeys({ press: 'Tab' });
+        focusFromTop();
+        await sendKeys({ press: TAB });
         expect(button.matches(':focus-visible')).to.equal(true);
         expect(getComputedStyle(button).outlineWidth).to.equal('3px');
         button.blur();

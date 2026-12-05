@@ -13,6 +13,7 @@ import type { UvalibResultsCount } from '../src/components/uvalib-results-count/
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const input = (el: Element) => root(el).querySelector<HTMLInputElement>('input')!;
@@ -149,7 +150,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await sendKeys({ type: 'angus' });
       await el.updateComplete;
       expect(visible(list).length).to.equal(1);
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(isFocused(clearButton(el))).to.equal(true);
       await sendKeys({ press: 'Enter' });
       await el.updateComplete;
