@@ -18,9 +18,10 @@ describe('<site-page> installs the Franklin Gothic fallback', () => {
     await fixture(html`<site-page><h1>Title</h1></site-page>`);
     expect(before).to.equal(0);
     expect(fallbackFaces().length).to.equal(4);
-    // The page's font stack names it right after Franklin Gothic.
+    // The page's font stack names it right after Franklin Gothic. (Chromium quotes the name when
+    // it serialises the computed value; Firefox and WebKit don't.)
     expect(getComputedStyle(document.body).fontFamily).to.match(
-      /^franklin-gothic-urw, "UVA Franklin Fallback", Arial/,
+      /^franklin-gothic-urw, "?UVA Franklin Fallback"?, Arial/,
     );
     // Issue #35: every face is loaded up front, not when text first needs it. This page draws
     // only regular and bold text, so without that the medium and italic faces would stay

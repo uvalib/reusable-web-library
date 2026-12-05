@@ -227,7 +227,10 @@ describe('edition-epub.css', function () {
     expect(cs('body').color).to.equal(BLACK);
     expect(parseFloat(cs('body').fontSize)).to.be.closeTo((11 * 4) / 3, 0.01); // 11pt
     // Readings shown inline: a printed page can't be hovered.
-    expect(cs('.orig[title]', '::after').content).to.equal('" [Regularized: weather]"');
+    // Chromium joins the computed strings ('" [Regularized: weather]"'); Firefox and WebKit keep
+    // them apart ('" [" "Regularized: weather" "]"'). What's drawn is their concatenation.
+    const strings = (c: string) => [...c.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join('');
+    expect(strings(cs('.orig[title]', '::after').content)).to.equal(' [Regularized: weather]');
     expect(cs('.lg').breakInside).to.equal('avoid');
     // The page: margins, and its number at the foot (none on the first, a title page).
     const pages = [...b.styleSheets]
@@ -235,8 +238,15 @@ describe('edition-epub.css', function () {
       .filter((r): r is CSSPageRule => r.constructor.name === 'CSSPageRule'); // the frame's own
     expect(pages.map((p) => p.selectorText)).to.deep.equal(['', ':first']);
     expect(pages[0]!.style.marginTop).to.equal('2cm');
-    expect(pages[0]!.cssText).to.match(/@bottom-center\s*\{[^}]*content: counter\(page\)/);
-    expect(pages[1]!.cssText).to.match(/@bottom-center\s*\{[^}]*content: none/);
+    // Page-margin boxes are drawn only by engines that parse them (Chromium; CSSMarginRule).
+    // Firefox and WebKit drop the @bottom-center rules from the CSSOM (no page numbers there,
+    // nothing else changes), so read the shipped sheet's own text instead.
+    const [first, rest] =
+      'CSSMarginRule' in window
+        ? [pages[0]!.cssText, pages[1]!.cssText]
+        : (await (await fetch(`${CDN}edition-print.css`)).text()).split(/@page\s*:first/);
+    expect(first).to.match(/@bottom-center\s*\{[^}]*content:\s*counter\(page\)/);
+    expect(rest).to.match(/@bottom-center\s*\{[^}]*content:\s*none/);
   });
 
   it('keeps the look: italics, small caps, note size, line numbers, ornaments', async () => {

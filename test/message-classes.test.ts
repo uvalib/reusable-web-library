@@ -176,7 +176,10 @@ describe('base.css .uvalib-message', function () {
       .flatMap((sh) => [...sh.cssRules])
       .find((r) => (r as CSSStyleRule).selectorText === '.uvalib-message a:focus-visible') as
       CSSStyleRule | undefined;
-    expect(rule?.style.outline).to.contain('currentcolor');
+    // The longhand: Firefox and WebKit leave currentcolor (the initial value) out of the
+    // serialised outline shorthand.
+    expect(rule?.style.outlineColor.toLowerCase()).to.equal('currentcolor');
+    expect(rule?.style.outlineStyle).to.equal('solid');
     expect(contrast(s.color, cs('error').backgroundColor)).to.be.at.least(3);
   });
 });
