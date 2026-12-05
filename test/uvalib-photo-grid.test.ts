@@ -5,13 +5,12 @@ import '../src/components/uvalib-lightbox/uvalib-lightbox.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
+import { TAB } from './helpers/keys.js';
 
 /**
  * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
  * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
  */
-const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
-const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
 
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4AWP4z8Dwn4Hh/38AD/kD/dtv74kAAAAASUVORK5CYII=';

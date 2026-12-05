@@ -6,10 +6,7 @@
  * reaches everything. Keyboard users turn the setting on (or use Option+Tab), so tests that walk
  * links and buttons press Option+Tab in WebKit. Chromium and Firefox keep the plain keys.
  */
-const ua = navigator.userAgent;
-export const isWebKit = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Firefox/.test(ua);
-export const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
-export const SHIFT_TAB = isWebKit ? 'Alt+Shift+Tab' : 'Shift+Tab';
+export { isWebKit, SHIFT_TAB, TAB } from './engine.js';
 
 /**
  * Blur and move the sequential focus navigation starting point to the top of the page, so the

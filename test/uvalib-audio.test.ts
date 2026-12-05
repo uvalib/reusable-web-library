@@ -13,13 +13,12 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 import { brokenUrl, revokeWavs, wavUrl } from './helpers/wav.js';
+import { isWebKit, TAB } from './helpers/keys.js';
 
 /**
  * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
  * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
  */
-const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
-const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
 
 /*
  * Playback is real: each chapter is a tiny WAV made in the test (a Blob URL), so <audio>

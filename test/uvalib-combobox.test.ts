@@ -9,13 +9,12 @@ import {
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { TAB } from './helpers/keys.js';
 
 /**
  * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
  * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
  */
-const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
-const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const input = (el: Element) => root(el).querySelector<HTMLInputElement>('[role="combobox"]')!;
