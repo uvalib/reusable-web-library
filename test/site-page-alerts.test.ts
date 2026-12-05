@@ -1,4 +1,4 @@
-import { expect, fixture, nextFrame } from '@open-wc/testing';
+import { expect, fixture, nextFrame, waitUntil } from '@open-wc/testing';
 import { setViewport } from '@web/test-runner-commands';
 import '../src/components/site-page/site-page.js';
 import { ALERTS_PRODUCTION_SRC, ALERTS_STAGING_SRC } from '../src/components/site-page/SitePage.js';
@@ -90,6 +90,13 @@ for (const mode of ['shadow', 'light'] as const) {
   const light = mode === 'light' ? 'no-shadow-dom' : '';
 
   describe(`site-page alerts (${mode})`, () => {
+    // The shared headless element goes a task after its last user disconnects; the previous
+    // test's can outlive that test's cleanup in a slow engine (Firefox, all three at once).
+    beforeEach(() =>
+      waitUntil(() => headless().length === 0, 'shared alerts element left behind', {
+        timeout: 2000,
+      }),
+    );
     afterEach(async () => {
       (window as unknown as StubWindow).__uvalibAlertsStubSet?.(undefined);
       await setViewport({ width: 800, height: 600 });

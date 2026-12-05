@@ -54,6 +54,31 @@ async function settled(el: EventsSection) {
   await el.updateComplete;
 }
 
+/**
+ * Resolve once no fetch has started for 150ms (at most 3s). A load an element started just
+ * before it was removed still makes its own attempts after that, and a slow engine spreads them
+ * out (over 100ms in Firefox with all three engines at once), so a removed element's attempts,
+ * this test's or the previous one's, can land in a count. A retry every 30ms never goes quiet.
+ */
+async function fetchesQuiet(): Promise<void> {
+  const rec = recordFetches();
+  try {
+    let seen = -1;
+    await waitUntil(
+      async () => {
+        if (seen === rec.urls.length) return true;
+        seen = rec.urls.length;
+        await new Promise((r) => setTimeout(r, 150));
+        return false;
+      },
+      'still fetching',
+      { timeout: 3000, interval: 0 },
+    );
+  } finally {
+    rec.restore();
+  }
+}
+
 async function make(attrs: string): Promise<EventsSection> {
   const el = await fixture<EventsSection>(`<events-section ${attrs}></events-section>`);
   await settled(el);
@@ -534,10 +559,11 @@ describe('events-section', () => {
 
     it('refetches quietly once its events are an hour old, keeping the cards on screen', async () => {
       eventsTiming.retryEvery = 30;
+      await fetchesQuiet();
       const rec = recordFetches();
       try {
         const el = await make('limit="2"');
-        expect(rec.urls).to.have.length(1);
+        expect(rec.urls, rec.urls.join(' ')).to.have.length(1);
         // Only now an age limit (each tick reads it): set before make(), a slow engine could
         // already have refetched by the line above (Firefox, all three engines at once).
         eventsTiming.maxAge = 60;
@@ -566,9 +592,7 @@ describe('events-section', () => {
       useEventsHost('events-fail.test');
       const el = await make('limit="2"');
       el.remove();
-      // A retry the 30ms interval started just before the removal may still be fetching
-      // (a slow engine leaves more time for one): let it fail, then count new fetches.
-      await new Promise((r) => setTimeout(r, 100));
+      await fetchesQuiet();
       const rec = recordFetches();
       try {
         await new Promise((r) => setTimeout(r, 200));
