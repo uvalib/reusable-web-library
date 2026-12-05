@@ -534,11 +534,13 @@ describe('events-section', () => {
 
     it('refetches quietly once its events are an hour old, keeping the cards on screen', async () => {
       eventsTiming.retryEvery = 30;
-      eventsTiming.maxAge = 60;
       const rec = recordFetches();
       try {
         const el = await make('limit="2"');
         expect(rec.urls).to.have.length(1);
+        // Only now an age limit (each tick reads it): set before make(), a slow engine could
+        // already have refetched by the line above (Firefox, all three engines at once).
+        eventsTiming.maxAge = 60;
         let emptied = false;
         const watch = setInterval(() => (emptied ||= cards(el).length !== 2), 5);
         try {

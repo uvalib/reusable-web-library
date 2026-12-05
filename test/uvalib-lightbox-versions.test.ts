@@ -359,9 +359,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const el = await make(shot('Street', TWO), 'compare="wipe"');
       await open(el);
       range(el).focus();
-      // Eight keys are one change: a pause longer than a key press takes to arrive in every
-      // engine (40 ms can be shorter than that in Firefox).
-      timing.settle = 400;
+      // Eight keys are one change. The pause can't be one that a key press always beats (400ms
+      // wasn't, in Firefox with all three engines at once): the first seven keys get a pause
+      // no key takes, and the last key, which restarts the timer, the usual short one.
+      timing.settle = 10_000;
       const steps: [string, string][] = [
         ['ArrowRight', '51'],
         ['Shift+ArrowRight', '61'],
@@ -373,13 +374,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         ['End', '100'],
       ];
       for (const [press, want] of steps) {
+        if (press === 'End') timing.settle = 40;
         await sendKeys({ press });
         await el.updateComplete;
         expect(range(el).value, press).to.equal(want);
       }
       expect(range(el).getAttribute('aria-valuetext')).to.equal('100% AI colorization');
       await waitUntil(() => events.length > 0, 'not reported', { timeout: 2000 });
-      timing.settle = 40;
       await settle();
       expect(events).to.deep.equal([{ id: 'Street', mode: 'wipe', index: 1, value: 100 }]);
       expect(compares().map((d) => d.event)).to.deep.equal([
