@@ -596,7 +596,11 @@ describe('site-page alerts script loading', function () {
     expect(alertScripts(doc).length).to.equal(1);
     expect(win.__uvalibAlertsStub).to.equal(1);
     expect(deepAll(doc, 'site-alerts').length).to.equal(9);
-    // Nine <site-alerts>, one headless element.
+    // Nine <site-alerts>, one headless element. <site-alerts> creates it once its own code has
+    // loaded (a dynamic import, which WebKit took longer than the 50ms above to finish with all
+    // three engines running); then wait a moment more, so a second one would be seen.
+    await until(() => uiDefined(win) && shared(doc).length > 0, 'shared element created');
+    await new Promise((r) => setTimeout(r, 50));
     expect(shared(doc).length).to.equal(1);
   });
 

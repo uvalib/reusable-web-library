@@ -229,7 +229,8 @@ describe('edition-epub.css', function () {
     // Readings shown inline: a printed page can't be hovered.
     // Chromium joins the computed strings ('" [Regularized: weather]"'); Firefox and WebKit keep
     // them apart ('" [" "Regularized: weather" "]"'). What's drawn is their concatenation.
-    const strings = (c: string) => [...c.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join('');
+    const strings = (c: string) =>
+      [...c.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join('');
     expect(strings(cs('.orig[title]', '::after').content)).to.equal(' [Regularized: weather]');
     expect(cs('.lg').breakInside).to.equal('avoid');
     // The page: margins, and its number at the foot (none on the first, a title page).

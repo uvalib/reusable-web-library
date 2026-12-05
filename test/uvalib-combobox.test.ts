@@ -59,13 +59,13 @@ async function warnings(fn: () => Promise<void>): Promise<string[]> {
 }
 
 /** Stub `fetch` for `src`: each call is recorded, and answered from `answer`. */
-function stubFetch(answer: (url: string) => unknown | Promise<unknown>) {
+function stubFetch(answer: (url: string, signal: AbortSignal) => unknown | Promise<unknown>) {
   const orig = window.fetch;
   const calls: { url: string; signal: AbortSignal }[] = [];
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, signal: init!.signal! });
-    const body = await answer(url);
+    const body = await answer(url, init!.signal!);
     if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (body instanceof Response) return body;
     return new Response(JSON.stringify(body), {
@@ -487,9 +487,17 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
 
     describe('src', () => {
       it('fetches once typing pauses, aborts a stale request, and transforms the response', async () => {
-        const stub = stubFetch(async (url) => {
+        const stub = stubFetch(async (url, signal) => {
           const q = new URL(url).searchParams.get('q')!;
-          await wait(q === 'ad' ? 120 : 5);
+          // "ad" stays loading until the next text aborts it (at most 2s), so the stale request
+          // is still in flight however slowly the next key arrives; a fixed delay raced it
+          // (Firefox, every file at once).
+          if (q === 'ad')
+            await new Promise((r) => {
+              signal.addEventListener('abort', r, { once: true });
+              setTimeout(r, 2000);
+            });
+          else await wait(5);
           return { results: PEOPLE.filter((p) => p.label!.toLowerCase().includes(q)) };
         });
         try {

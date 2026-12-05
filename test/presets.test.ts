@@ -326,7 +326,10 @@ describe('playground presets', function () {
     });
   });
 
-  it('breadcrumbs sits between the header and main; the JS example re-renders from items', async () => {
+  it('breadcrumbs sits between the header and main; the JS example re-renders from items', async function () {
+    // Two full pages from dist-cdn, each audited by axe: about 4.5s in WebKit on its own, and
+    // more with all three engines running at once.
+    this.timeout(15000);
     for (const id of ['breadcrumbs', 'breadcrumbs-standalone']) {
       const p = presets.find((x) => x.id === id)!;
       const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
@@ -753,7 +756,10 @@ describe('playground presets', function () {
     }
   });
 
-  it('contents-sidebar and record-metadata render, follow the hash and pass axe', async () => {
+  it('contents-sidebar and record-metadata render, follow the hash and pass axe', async function () {
+    // Two full pages from dist-cdn, each audited by axe: about 4.5s in WebKit on its own, and
+    // more with all three engines running at once.
+    this.timeout(15000);
     for (const id of ['contents-sidebar', 'record-metadata']) {
       const p = presets.find((x) => x.id === id)!;
       const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
@@ -1088,7 +1094,7 @@ describe('playground presets', function () {
   });
 
   it('a photo grid inside a lightbox opens the viewer, and page links do too', async function () {
-    this.timeout(10000);
+    this.timeout(20000); // about 4.4s in WebKit alone; mount() alone may wait up to 10s
     for (const id of ['photo-grid', 'page-images'] as const) {
       const p = presets.find((x) => x.id === id)!;
       const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
@@ -1421,7 +1427,10 @@ describe('playground presets', function () {
       }
     });
 
-    it('presents the deck: one slide, keys move, the QR code on the last; axe passes', async () => {
+    it('presents the deck: one slide, keys move, the QR code on the last; axe passes', async function () {
+      // A full deck from dist-cdn, keys and axe: about 3.2s in WebKit on its own, over 5s with
+      // all three engines running at once.
+      this.timeout(15000);
       const p = presets.find((x) => x.id === 'slides')!;
       const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
       try {

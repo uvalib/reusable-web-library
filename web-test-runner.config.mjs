@@ -82,6 +82,12 @@ export default {
   // The whole run's limit. The default (2 minutes) is now shorter than a full run on a busy
   // machine (98 files, about 2.5 minutes), and a run that hits it fails with every test passing.
   testsFinishTimeout: 600_000,
+  // Opening a test page (default 30s) and its first test reporting in (default 20s). With all
+  // three engines, each time-zone group starts its own browsers while the main group's are busy,
+  // and Firefox then took over 30s to open a page ("unable to create and start a test page",
+  // NS_BINDING_ABORTED as the retry cancelled the first load). A hang still fails, later.
+  browserStartTimeout: 120_000,
+  testsStartTimeout: 60_000,
   files: ['test/**/*.test.ts', `!${TZ_FILES}`],
   browsers: browsers(),
   groups: [
