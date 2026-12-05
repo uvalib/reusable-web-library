@@ -633,12 +633,30 @@ describe('slides.css layouts (issues #47, #49, #50)', function () {
           0.75 * px(win.getComputedStyle(host).fontSize),
           0.5,
         );
-        // Wider than the 6em tile, centred under it: the address doesn't break into a column.
+        // Wider than the 6em tile, so the address doesn't break into a column, starting at the
+        // tile's left edge (issue #64), never left of it.
         const tile = host.shadowRoot!.querySelector('.qr-tile')!.getBoundingClientRect();
         const link = host.shadowRoot!.querySelector('.qr-link')!.getBoundingClientRect();
         expect(link.width).to.be.above(tile.width);
-        expect(Math.abs(link.left + link.width / 2 - (tile.left + tile.width / 2))).to.be.below(1);
+        expect(Math.abs(link.left - tile.left)).to.be.below(1);
+        // Inside its box: the slide's padding, or the callout's border.
+        const box = (
+          id === 'boxed' ? slide.querySelector('.uvalib-slide__callout')! : slide
+        ).getBoundingClientRect();
+        const pad = px(
+          win.getComputedStyle(
+            id === 'boxed' ? slide.querySelector('.uvalib-slide__callout')! : slide,
+          ).paddingInlineStart,
+        );
+        expect(link.left).to.be.at.least(box.left + pad - 1);
       }
+      // A code centred on its slide can centre the address under it.
+      const centred = doc.getElementById('q-plain')!;
+      centred.style.setProperty('--uvalib-qr-link-align', 'center');
+      await deck.goTo('plain');
+      const t = centred.shadowRoot!.querySelector('.qr-tile')!.getBoundingClientRect();
+      const l = centred.shadowRoot!.querySelector('.qr-link')!.getBoundingClientRect();
+      expect(Math.abs(l.left + l.width / 2 - (t.left + t.width / 2))).to.be.below(1);
       iframe.remove();
       iframe = undefined;
     }

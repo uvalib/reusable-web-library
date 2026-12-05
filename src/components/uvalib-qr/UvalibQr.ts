@@ -173,7 +173,8 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * @cssprop --uva-color-link - Dark-mode role token: the visible link (else `--uva-brand-blue`).
  * @cssprop --uvalib-qr-link - The visible link's colour, over `--uva-color-link` (slides.css sets it to the slide's link colour).
  * @cssprop [--uvalib-qr-link-size=0.875rem] - The visible link's text size (slides.css: 0.75em, so it scales with the slide).
- * @cssprop --uvalib-qr-link-width - A width for the visible link, centred under the code, when it may be wider than the tile (slides.css: 24em).
+ * @cssprop --uvalib-qr-link-width - A width for the visible link when it may be wider than the tile (slides.css: 24em).
+ * @cssprop [--uvalib-qr-link-align=center] - `center` (under the code) or `start` (from the code's start edge, running to the end side; slides.css sets `start`, as slide content starts at the left).
  * @cssprop --uva-color-focus - Dark-mode role token: focus ring (else `--uva-brand-orange`).
  */
 export class UvalibQr extends UvalibElement {
@@ -211,14 +212,22 @@ export class UvalibQr extends UvalibElement {
       .qr-fallback {
         margin: 0;
       }
+      /* The address may run wider than a small tile (--uvalib-qr-link-width), centred under it
+         (the default) or from the tile's start edge (--uvalib-qr-link-align: start), so it
+         lines up with content that starts at the left, as on a slide (issues #63, #64). */
+      :host {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+      }
       .qr-link {
-        /* --uvalib-qr-link-width lets the address run wider than a small tile, centred under
-           it (slides.css sets it, with the slide's link colour and an em size: issue #63). */
+        align-self: var(--uvalib-qr-link-align, center);
         inline-size: var(--uvalib-qr-link-width, auto);
-        margin: 0.5rem calc((100% - var(--uvalib-qr-link-width, 100%)) / 2) 0;
+        max-inline-size: var(--uvalib-qr-link-width, 100%);
+        margin: 0.5rem 0 0;
         font-size: var(--uvalib-qr-link-size, 0.875rem);
         line-height: 1.7;
-        text-align: center;
+        text-align: var(--uvalib-qr-link-align, center);
         overflow-wrap: break-word;
       }
       .qr-link a {

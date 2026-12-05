@@ -489,7 +489,8 @@ text at 7:1.
 
 `size` in em scales the code with the slide; a pixel `size` does not. Load `uvalib-qr.js` (its own
 script) for it. On a slide, `show-link`'s address takes the slide's link colour (light blue on navy),
-is sized in em (0.75em) and may run up to 24em wide, centred under a small code; set
-`--uvalib-qr-link-width` (or `link-label`, shorter text) to change that. The branded code reads in
+is sized in em (0.75em) and may run up to 24em wide, from the code's left edge so it lines up
+with the slide's content; set `--uvalib-qr-link-align: center` on a code centred on its slide,
+and `--uvalib-qr-link-width` (or `link-label`, shorter text) to change the width. The branded code reads in
 phone cameras' decoders (tested with Apple's and with jsQR, a port of ZXing); for the strictest
 scanners (OpenCV's, some kiosk readers) use `variant="plain"`, a square black code.

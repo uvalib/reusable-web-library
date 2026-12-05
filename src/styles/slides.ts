@@ -777,6 +777,9 @@ export const slidesLook = unsafeCSS(`
     --uvalib-qr-link: var(--uvalib-slide-link);
     --uvalib-qr-link-size: 0.75em;
     --uvalib-qr-link-width: 24em;
+    /* From the code's left edge, inside the slide's padding (issue #64); set center for a code
+       centred on its slide. */
+    --uvalib-qr-link-align: start;
   }
   :where(${S}) :where(a, button, input, select, textarea, summary, [tabindex='0']):focus-visible {
     outline: 0.1em solid var(--uvalib-slide-accent);
