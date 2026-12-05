@@ -6,6 +6,7 @@ import { rightsName } from '../src/components/uvalib-metadata/rights.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { focusFromTop, TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const dl = (el: Element) =>
@@ -285,8 +286,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
 
     it('has a 44px Copy citation button with a visible focus ring', async () => {
       const el = await make('', 'citation="Cite me."');
-      (document.activeElement as HTMLElement | null)?.blur();
-      await sendKeys({ press: 'Tab' });
+      focusFromTop();
+      await sendKeys({ press: TAB });
       const b = row(el, 'How to cite').querySelector('button')!;
       expect(b.matches(':focus-visible')).to.equal(true);
       expect(getComputedStyle(b).outlineWidth).to.equal('3px');

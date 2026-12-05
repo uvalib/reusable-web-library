@@ -53,13 +53,19 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     const make = (extra = '', body = PANELS) =>
       fixture<UvalibTabs>(`<uvalib-tabs ${attr} ${extra}>${body}</uvalib-tabs>`);
 
+    // Reset the URL only when a test changed it: WebKit allows 100 history calls per 10 s and
+    // throws a SecurityError past that, which two unconditional calls per test reach.
+    const resetUrl = () => {
+      if (location.search || location.hash || history.state !== null)
+        history.replaceState(null, '', location.pathname);
+    };
     beforeEach(() => {
       document.addEventListener('click', cancel);
-      history.replaceState(null, '', location.pathname);
+      resetUrl();
     });
     afterEach(() => {
       document.removeEventListener('click', cancel);
-      history.replaceState(null, '', location.pathname);
+      resetUrl();
     });
 
     it('shows the first panel, hides the rest, and builds one tablist', async () => {
