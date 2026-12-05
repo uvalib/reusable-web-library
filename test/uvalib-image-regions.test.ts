@@ -12,6 +12,16 @@ import { recordAnalytics } from './helpers/analytics.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/** WebKit has no forced colors mode, so no `forced-color-adjust` to check. */
+const hasForcedColorAdjust = CSS.supports('forced-color-adjust', 'none');
+
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+const TAB = isWebKit ? 'Alt+Tab' : 'Tab';
+
 /** A 400 × 300 PNG, so pixel regions have a known natural size. */
 const IMAGE = (() => {
   const c = document.createElement('canvas');
@@ -255,12 +265,14 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         w: 30,
         h: 40,
       });
+      // Not loaded: a lazy image far below the view. (An <img> with no src at all would do in
+      // Chromium, but WebKit draws its alt text there instead of reserving the space.)
       const pending = await make(
-        '',
-        `<img alt="Not loaded" width="400" height="300"><ol><li data-xywh="percent:1,1,5,5">A</li></ol>`,
+        'style="position: absolute; inset-block-start: 10000px; width: 200px"',
+        `<img alt="Not loaded" width="400" height="300" loading="lazy" src="/not-loaded.png"><ol><li data-xywh="percent:1,1,5,5">A</li></ol>`,
       );
-      pending.style.width = '200px';
       await nextFrame();
+      expect(pending.querySelector('img')!.complete).to.equal(false);
       expect(Math.round(pending.querySelector('img')!.getBoundingClientRect().height)).to.equal(
         150,
       );
@@ -460,7 +472,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       // Keyboard: Tab from the first entry's link reaches its button, not an outline.
       const link = entries(el)[0]!.querySelector('a')!;
       link.focus();
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(document.activeElement === button).to.equal(true);
       // Links are not followed by the test.
       const go = (e: Event) => e.preventDefault();
@@ -511,7 +523,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         expect(plain.borderTopColor).to.not.equal(plain.outlineColor);
         const on = getComputedStyle(outlines(el)[0]!);
         expect(on.outlineColor).to.not.equal(plain.outlineColor);
-        expect(getComputedStyle(overlay(el)).forcedColorAdjust).to.equal('none');
+        if (hasForcedColorAdjust)
+          expect(getComputedStyle(overlay(el)).forcedColorAdjust).to.equal('none');
         expect(getComputedStyle(entries(el)[0]!).borderInlineStartStyle).to.equal('solid');
       } finally {
         await emulateMedia({ forcedColors: 'none' });
@@ -534,7 +547,11 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(l2.left).to.be.at.least(m2.right - 1);
     });
 
-    it('reduced motion: no transitions', async () => {
+    it('reduced motion: no transitions', async function () {
+      // Playwright's WebKit: once shadow-root components have been styled, emulateMedia's switch to
+      // reduced motion updates matchMedia but not their prefers-reduced-motion rules (a page that
+      // loads with reduced motion on is styled correctly).
+      if (isWebKit && mode === 'shadow') this.skip();
       await emulateMedia({ reducedMotion: 'reduce' });
       try {
         const el = await make();

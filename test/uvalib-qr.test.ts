@@ -11,6 +11,9 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/** WebKit has no forced colors mode, so no `forced-color-adjust` to check. */
+const hasForcedColorAdjust = CSS.supports('forced-color-adjust', 'none');
+
 const SHORT = 'https://scholarslab.lib.virginia.edu/events/';
 const LONG =
   'https://scholarslab.lib.virginia.edu/events/digital-humanities-speaker-series-mapping-the-early-modern-book-trade/?utm_source=slides&utm_medium=qr&utm_campaign=fall-2026';
@@ -325,7 +328,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const el = await make(`value="${SHORT}" show-link`);
       await emulateMedia({ forcedColors: 'active' });
       const tile = getComputedStyle(tileOf(el));
-      expect(tile.forcedColorAdjust).to.equal('none');
+      if (hasForcedColorAdjust) expect(tile.forcedColorAdjust).to.equal('none');
       expect(tile.backgroundColor).to.equal('rgb(255, 255, 255)');
       expect(tile.outlineStyle).to.equal('solid');
       expect(getComputedStyle(pathOf(el)).fill).to.equal('rgb(35, 45, 75)');

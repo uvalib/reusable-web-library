@@ -196,7 +196,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const last = options(el).at(-1)!;
       const at = centre(last);
       expect(at.y).to.be.greaterThan(clip.getBoundingClientRect().bottom);
-      expect(hit(el, at.x, at.y)?.closest('[role="option"]')).to.equal(null);
+      // Firefox's shadow-root elementFromPoint gives null for a point outside the shadow tree.
+      expect(hit(el, at.x, at.y)?.closest('[role="option"]') ?? null).to.equal(null);
       // Keyboard and choosing work the same.
       await sendKeys({ press: 'ArrowDown' });
       await sendKeys({ press: 'Enter' });

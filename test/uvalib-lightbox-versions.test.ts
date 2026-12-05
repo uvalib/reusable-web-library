@@ -13,6 +13,9 @@ import { recordAnalytics } from './helpers/analytics.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/** WebKit has no forced colors mode, so no `forced-color-adjust` to check. */
+const hasForcedColorAdjust = CSS.supports('forced-color-adjust', 'none');
+
 /** A 400 × 300 PNG of one colour. */
 const png = (color: string) => {
   const c = document.createElement('canvas');
@@ -90,6 +93,34 @@ const compareLoaded = () =>
   performance.getEntriesByType('resource').some((e) => e.name.includes('/uvalib-lightbox/compare'));
 
 // First in the file: nothing else has opened an image with versions yet.
+/**
+ * Close every open viewer. Closing one that pushed a history entry goes back: wait for that
+ * popstate, which Firefox can deliver after the next test has opened its own viewer (closing it).
+ */
+const closeViewers = async () => {
+  let back: Promise<unknown> | undefined;
+  for (const d of document.querySelectorAll('uvalib-lightbox')) {
+    const close = view(d).querySelector<HTMLButtonElement>('dialog[open] button.close');
+    if (close && (d as unknown as { historyPushed: boolean }).historyPushed)
+      back ??= new Promise((r) => {
+        window.addEventListener('popstate', r, { once: true });
+        setTimeout(r, 1000);
+      });
+    close?.click();
+  }
+  await back;
+  await nextFrame();
+};
+
+/**
+ * Back to the bare address, only when it is not already: WebKit allows 100 history writes per
+ * 10 seconds, so a reset before and after every test would use them up.
+ */
+const resetUrl = () => {
+  if (location.search || location.hash || history.state !== null)
+    history.replaceState(null, '', location.pathname);
+};
+
 describe('uvalib-lightbox versions: lazy module', () => {
   it('a page without versions never loads the comparison; one with versions does, on open', async () => {
     const el = await fixture<UvalibLightbox>(
@@ -122,14 +153,16 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     let events: Record<string, unknown>[];
     const onVersion = (e: Event) => events.push((e as CustomEvent).detail);
 
+    let timing: { settle: number };
     before(async () => {
       const m = await import('../src/components/uvalib-lightbox/compare.js');
+      timing = m.compareTiming;
       m.compareTiming.settle = 40;
     });
     beforeEach(() => {
       rec = recordAnalytics();
       events = [];
-      history.replaceState(null, '', location.pathname);
+      resetUrl();
       document.addEventListener('click', cancelNav);
       document.addEventListener('uvalib-lightbox-version', onVersion);
     });
@@ -137,10 +170,9 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       rec.restore();
       document.removeEventListener('click', cancelNav);
       document.removeEventListener('uvalib-lightbox-version', onVersion);
-      for (const d of document.querySelectorAll('uvalib-lightbox'))
-        view(d).querySelector<HTMLButtonElement>('dialog[open] button.close')?.click();
-      await nextFrame();
-      history.replaceState(null, '', location.pathname);
+      timing.settle = 40;
+      await closeViewers();
+      resetUrl();
     });
 
     const open = async (el: UvalibLightbox, i = 0) => {
@@ -327,6 +359,9 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const el = await make(shot('Street', TWO), 'compare="wipe"');
       await open(el);
       range(el).focus();
+      // Eight keys are one change: a pause longer than a key press takes to arrive in every
+      // engine (40 ms can be shorter than that in Firefox).
+      timing.settle = 400;
       const steps: [string, string][] = [
         ['ArrowRight', '51'],
         ['Shift+ArrowRight', '61'],
@@ -343,6 +378,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         expect(range(el).value, press).to.equal(want);
       }
       expect(range(el).getAttribute('aria-valuetext')).to.equal('100% AI colorization');
+      await waitUntil(() => events.length > 0, 'not reported', { timeout: 2000 });
+      timing.settle = 40;
       await settle();
       expect(events).to.deep.equal([{ id: 'Street', mode: 'wipe', index: 1, value: 100 }]);
       expect(compares().map((d) => d.event)).to.deep.equal([
@@ -712,7 +749,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await emulateMedia({ forcedColors: 'active' });
       try {
         expect(getComputedStyle(handle).borderTopColor).to.not.equal(plain);
-        expect(getComputedStyle(bar).forcedColorAdjust).to.equal('none');
+        if (hasForcedColorAdjust) expect(getComputedStyle(bar).forcedColorAdjust).to.equal('none');
         expect(getComputedStyle(bar, '::before').backgroundColor).to.not.equal(
           'rgb(255, 255, 255)',
         );
@@ -841,15 +878,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       m.compareTiming.settle = 40;
     });
     beforeEach(() => {
-      history.replaceState(null, '', location.pathname);
+      resetUrl();
       document.addEventListener('click', cancelNav);
     });
     afterEach(async () => {
       document.removeEventListener('click', cancelNav);
-      for (const d of document.querySelectorAll('uvalib-lightbox'))
-        view(d).querySelector<HTMLButtonElement>('dialog[open] button.close')?.click();
-      await nextFrame();
-      history.replaceState(null, '', location.pathname);
+      await closeViewers();
+      resetUrl();
     });
 
     it("frame: percent and pixels (of the version's width and height) place it alike", async () => {
@@ -1313,7 +1348,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     beforeEach(() => {
       rec = recordAnalytics();
       events = [];
-      history.replaceState(null, '', location.pathname);
+      resetUrl();
       document.addEventListener('click', cancelNav);
       document.addEventListener('uvalib-lightbox-version', onVersion);
     });
@@ -1321,10 +1356,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       rec.restore();
       document.removeEventListener('click', cancelNav);
       document.removeEventListener('uvalib-lightbox-version', onVersion);
-      for (const d of document.querySelectorAll('uvalib-lightbox'))
-        view(d).querySelector<HTMLButtonElement>('dialog[open] button.close')?.click();
-      await nextFrame();
-      history.replaceState(null, '', location.pathname);
+      await closeViewers();
+      resetUrl();
     });
 
     it('a click opens on the link’s starting version: its name, note and image first; no event', async () => {

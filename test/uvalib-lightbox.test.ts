@@ -85,6 +85,15 @@ function stubNetworkImages(): { assigned: (img: HTMLImageElement) => string; res
   };
 }
 
+/**
+ * Back to the bare address, only when it is not already: WebKit allows 100 history writes per
+ * 10 seconds, so a reset before and after every test would use them up.
+ */
+const resetUrl = () => {
+  if (location.search || location.hash || history.state !== null)
+    history.replaceState(null, '', location.pathname);
+};
+
 describe('lightbox URLs', () => {
   const base = 'https://library.example/text/d9/';
 
@@ -186,13 +195,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
 
     beforeEach(() => {
       rec = recordAnalytics();
-      history.replaceState(null, '', location.pathname);
+      resetUrl();
       document.addEventListener('click', cancelNav);
     });
     afterEach(() => {
       rec.restore();
       document.removeEventListener('click', cancelNav);
-      history.replaceState(null, '', location.pathname);
+      resetUrl();
     });
 
     it('opens a dialog named by the caption, focuses Close, and returns focus on close', async () => {
