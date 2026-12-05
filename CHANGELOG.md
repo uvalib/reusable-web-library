@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.15.3 — 2026-12-05
+
+### Fixes
+
+- on a slide the address starts at the code's left edge, inside the slide's padding (issue #64)
+
+### Other
+
+- Merge branch 'fix/qr-link-align': the QR address on a slide starts at the code's left edge (issue #64)
+
 ## v1.15.2 — 2026-12-04
 
 ### Fixes
