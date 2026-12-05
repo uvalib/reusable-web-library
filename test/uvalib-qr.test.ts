@@ -224,7 +224,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       ['long', LONG],
     ] as const)
       for (const variant of ['', 'plain'])
-        it(`matches lean-qr module for module and decodes: ${name} URL, ${variant || 'branded'}, L to H`, async () => {
+        it(`matches lean-qr module for module and decodes: ${name} URL, ${variant || 'branded'}, L to H`, async function () {
+          // Four codes drawn and decoded: up to 1.3s in WebKit, and the file's first run of it
+          // (cold decoder) 2.5s in Chromium, over 5s with all three engines running at once.
+          this.timeout(15000);
           for (const level of LEVELS) {
             const el = await make(
               `value="${value}" error-correction="${level}" variant="${variant}"`,
