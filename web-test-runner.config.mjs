@@ -81,7 +81,8 @@ export default {
   testFramework: { config: { timeout: 5000 } },
   // The whole run's limit. The default (2 minutes) is now shorter than a full run on a busy
   // machine (98 files, about 2.5 minutes), and a run that hits it fails with every test passing.
-  testsFinishTimeout: 600_000,
+  // Ten minutes per engine: a three-engine run took 626s on a busy machine.
+  testsFinishTimeout: 600_000 * engines.length,
   // Opening a test page (default 30s) and its first test reporting in (default 20s). With all
   // three engines, each time-zone group starts its own browsers while the main group's are busy,
   // and Firefox then took over 30s to open a page ("unable to create and start a test page",
