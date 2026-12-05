@@ -1284,6 +1284,15 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         await waitUntil(() => customElements.get('uvalib-image-regions'));
         await waitUntil(() => framedNow(el), 'framed');
         await new Promise((r) => setTimeout(r, 250));
+        // And every finite animation (the viewer's fades): mid-fade the text is part
+        // transparent, and 250ms wasn't always enough in Firefox with all three engines at once.
+        const root = el.shadowRoot ?? document;
+        await Promise.all(
+          root
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+            .map((a) => a.finished.catch(() => undefined)),
+        );
         await expectNoAxeViolations(el);
         await inDarkMode(async () => {
           await expectNoAxeViolations(el);
