@@ -4,6 +4,7 @@ import { expect } from '@open-wc/testing';
 import { emulateMedia } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { wrapStyle } from './helpers/text-wrap.js';
+import { isFirefox } from './helpers/engine.js';
 
 const row = (n: number) => `<li class="uvalib-result" id="r${n}">
   <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">March ${n}, 1999</span><span>12 pages</span></p>
@@ -212,8 +213,23 @@ describe('base.css .uvalib-result-list', function () {
     const m = cs('mark1');
     expect(m.fontWeight).to.equal('700');
     expect(m.backgroundColor).to.not.equal(win.getComputedStyle(doc.body).backgroundColor);
-    expect(contrast(m.color, m.backgroundColor)).to.be.at.least(4.5);
-    await expectNoAxeViolations(doc.documentElement);
+    const system = (c: string) => {
+      const probe = doc.body.appendChild(doc.createElement('span'));
+      probe.style.color = c;
+      const value = win.getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    };
+    expect([m.backgroundColor, m.color]).to.deep.equal([
+      system('Highlight'),
+      system('HighlightText'),
+    ]);
+    // The pair's contrast is the contrast theme's. Firefox's emulated forced colours keep the
+    // desktop's selection colours (white on #3399ff, 2.9:1), which no contrast theme uses.
+    if (!isFirefox) expect(contrast(m.color, m.backgroundColor)).to.be.at.least(4.5);
+    await expectNoAxeViolations(doc.documentElement, undefined, {
+      disable: isFirefox ? ['color-contrast'] : [],
+    });
   });
 
   it('a mark outside a snippet is left to the page', async () => {

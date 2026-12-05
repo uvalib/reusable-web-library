@@ -2,6 +2,7 @@ import { expect, fixture, nextFrame } from '@open-wc/testing';
 import { setViewport } from '@web/test-runner-commands';
 import '../src/components/site-header/site-header.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
+import { isFirefox } from './helpers/engine.js'; // also keeps WebKit's shadow media queries current
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 
@@ -144,7 +145,9 @@ for (const mode of ['shadow', 'light'] as const) {
         const other = header.querySelector(g.other)!.getBoundingClientRect();
         const box = header.getBoundingClientRect();
         expect(other.top, 'shares the logo row').to.be.closeTo(logo.top, 0.5);
-        expect(box.height, 'header height on main').to.be.closeTo(g.height, 0.5);
+        // Main's heights as Chromium draws them. Firefox's line-height: normal is a little
+        // taller for the fallback font, so these two-line rows are 2.4px taller there, on main too.
+        expect(box.height, 'header height on main').to.be.closeTo(g.height, isFirefox ? 3 : 0.5);
         // Still pushed to the inline end, as main's space-between did.
         const padEnd = parseFloat(getComputedStyle(header).paddingRight);
         expect(other.right).to.be.closeTo(box.right - padEnd, 1);

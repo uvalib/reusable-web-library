@@ -69,14 +69,24 @@ async function open(
   return { win, doc: iframe.contentDocument! };
 }
 
-async function atWidth(width: number, run: () => Promise<void>) {
+/**
+ * Resize the page's frame and wait for the page itself to lay out at the new width (its own
+ * animation frames: WebKit updates a frame's media queries a frame or more after the parent).
+ */
+async function resizeFrame(width: number): Promise<void> {
   iframe!.style.width = `${width}px`;
   await frame();
+  const win = iframe!.contentWindow!;
+  await until(() => win.innerWidth === width, `the frame at ${width}px`);
+  await new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
+}
+
+async function atWidth(width: number, run: () => Promise<void>) {
+  await resizeFrame(width);
   try {
     await run();
   } finally {
-    iframe!.style.width = '1200px';
-    await frame();
+    await resizeFrame(1200);
   }
 }
 
@@ -504,7 +514,8 @@ describe('examples page', function () {
         toggle.click();
         await until(() => menuPopover(doc).matches(':popover-open'), 'Menu open');
         const n = accordion(doc);
-        expect(n.checkVisibility()).to.equal(true);
+        // Visible once the open popover has been laid out (in WebKit, a frame or so later).
+        await until(() => n.checkVisibility(), 'the accordion visible in the Menu');
         expect(toggles(n).map((b) => b.textContent!.trim())).to.deep.equal([...GROUPS]);
         const p = byId('weekly-hours');
         const nav = navigationOf(win);
@@ -675,6 +686,18 @@ describe('playground.html', function () {
 });
 
 // playground.html redirects to ./, so the site's directory URL must serve the page.
+/**
+ * An inline script as dist-site has it. The test server's esbuild plugin transpiles inline
+ * scripts for engines it does not count as current (WebKit, here), keeping the original in
+ * the inline source map's sourcesContent.
+ */
+function asServed(text: string): string {
+  const map = /sourceMappingURL=data:application\/json;base64,(\S+)/.exec(text);
+  return map
+    ? (JSON.parse(atob(map[1]!)) as { sourcesContent: string[] }).sourcesContent[0]!
+    : text;
+}
+
 it('the site root serves the examples page, its main nav and dark mode written in', async () => {
   const res = await fetch(SITE);
   expect(res.ok).to.equal(true);
@@ -698,9 +721,10 @@ it('the site root serves the examples page, its main nav and dark mode written i
     l.getAttribute('href'),
   );
   expect(links.slice(0, 2)).to.deep.equal(['./cdn/tokens.css', './cdn/base.css']);
-  const snippet = [...doc.head.querySelectorAll('script:not([src])')].map((s) => s.textContent);
-  expect(snippet).to.deep.equal([COLOR_SCHEME_SNIPPET]);
-  expect(head.indexOf(COLOR_SCHEME_SNIPPET)).to.be.below(head.indexOf('type="module"'));
+  const inline = [...doc.head.querySelectorAll('script:not([src])')];
+  expect(inline.map((s) => asServed(s.textContent!))).to.deep.equal([COLOR_SCHEME_SNIPPET]);
+  const module = doc.head.querySelector('script[type="module"]')!;
+  expect(head.indexOf(inline[0]!.outerHTML)).to.be.below(head.indexOf(module.outerHTML));
   for (const file of ['tokens.css', 'base.css']) {
     expect((await fetch(`${SITE}cdn/${file}`)).ok, file).to.equal(true);
   }

@@ -5,6 +5,7 @@
 import { expect } from '@open-wc/testing';
 import { emulateMedia, sendKeys } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
+import { TAB } from './helpers/engine.js';
 import {
   countFromMessage,
   withSlash,
@@ -209,7 +210,7 @@ describe('pagefind.css with the stock Pagefind UI', function () {
       '.pagefind-ui__button',
     ]) {
       const el = doc.querySelector<HTMLElement>(sel)!;
-      for (let i = 0; i < 40 && doc.activeElement !== el; i++) await sendKeys({ press: 'Tab' });
+      for (let i = 0; i < 40 && doc.activeElement !== el; i++) await sendKeys({ press: TAB });
       expect(doc.activeElement, `focus on ${sel}`).to.equal(el);
       const s = win.getComputedStyle(el);
       expect([s.outlineStyle, s.outlineWidth, s.outlineColor], sel).to.deep.equal([
@@ -740,10 +741,13 @@ describe('<uvalib-pagefind-search>', function () {
       expect(after.backgroundImage).to.match(/gradient/);
       const rowsAt = parseFloat(before.height);
       const row = parseFloat(after.backgroundSize.split(',')[0]!.trim().split(' ')[1]!);
-      // Forced colors would drop the gradients: kept, in GrayText.
-      await emulateMedia({ forcedColors: 'active' });
-      expect(win.getComputedStyle(el, '::after').forcedColorAdjust).to.equal('none');
-      await emulateMedia({ forcedColors: 'none' });
+      // Forced colors would drop the gradients: kept, in GrayText. (WebKit has no forced
+      // colors mode, nor the property.)
+      if (CSS.supports('forced-color-adjust', 'none')) {
+        await emulateMedia({ forcedColors: 'active' });
+        expect(win.getComputedStyle(el, '::after').forcedColorAdjust).to.equal('none');
+        await emulateMedia({ forcedColors: 'none' });
+      }
       (win as unknown as { PagefindUI: unknown }).PagefindUI = blank();
       const script = doc.createElement('script');
       script.type = 'module';
@@ -786,7 +790,10 @@ describe('<uvalib-pagefind-search>', function () {
       return cls;
     }
 
-    it('keeps a real ?q= search from moving the page (CLS under 0.05; without it, more)', async () => {
+    it('keeps a real ?q= search from moving the page (CLS under 0.05; without it, more)', async function () {
+      // Layout Instability (layout-shift entries) is Chromium's alone: Firefox and WebKit have
+      // nothing to measure CLS with. The reserved space itself is checked above in every engine.
+      if (!PerformanceObserver.supportedEntryTypes.includes('layout-shift')) this.skip();
       for (const width of [1000, 320]) {
         expect(await shifts('searching', width), `searching, ${width}px`).to.be.below(0.05);
         expect(await shifts('', width), `no searching, ${width}px`).to.be.above(0.05);

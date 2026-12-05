@@ -12,6 +12,23 @@ import {
   type Preset,
 } from '../site/src/presets.js';
 
+/**
+ * axe on a preview page once its finite animations (a dialog's or lightbox's 0.15s fade-in)
+ * are done: mid-fade the text is part transparent, and how far along it is when axe measures
+ * contrast depends on the engine's speed.
+ */
+async function auditPage(doc: Document): Promise<void> {
+  // Shadow roots' own too: not every engine lists them in the document's.
+  const roots: (Document | ShadowRoot)[] = [doc];
+  for (let i = 0; i < roots.length; i++)
+    for (const el of roots[i]!.querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+  const finite = [...new Set(roots.flatMap((r) => r.getAnimations()))].filter(
+    (a) => a.effect?.getComputedTiming().endTime !== Infinity,
+  );
+  await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
+  await expectNoPageAxeViolations(doc);
+}
+
 const STYLES_LINK = /<link rel="stylesheet" href="\.\/styles\.css"\s*\/?>/;
 
 /** The preview document: index.html with styles.css inlined in place of its link. */
@@ -343,7 +360,7 @@ describe('playground presets', function () {
           ]);
         }
         expect(countMain(doc)).to.equal(1);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();
@@ -378,7 +395,7 @@ describe('playground presets', function () {
       await hist.updateComplete;
       expect(hist.selected).to.equal('');
       expect(buttons().some((b) => b.getAttribute('aria-pressed') === 'true')).to.equal(false);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
@@ -434,7 +451,7 @@ describe('playground presets', function () {
       await formats.updateComplete;
       expect(doc.querySelector('#log')!.textContent).to.include('filter-change (applied)');
       expect(doc.querySelector('#log')!.textContent).to.include('"Map"');
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
@@ -470,7 +487,7 @@ describe('playground presets', function () {
         'The form would send person=person-261 and subject=snow.',
       );
       expect(countMain(doc)).to.equal(1);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
@@ -511,7 +528,7 @@ describe('playground presets', function () {
         );
         if (width < 768) expect(toggle.textContent).to.include('1');
         expect(countMain(doc)).to.equal(1);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         if (width < 768) {
           drawer.shadowRoot.querySelector<HTMLButtonElement>('button.fd-close')!.click();
           expect(dialog.open).to.equal(false);
@@ -548,7 +565,7 @@ describe('playground presets', function () {
       await tips.updateComplete;
       expect(tips.open).to.equal(true);
       expect(tips.shadowRoot.activeElement?.classList.contains('dlg-heading')).to.equal(true);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       tips.shadowRoot.querySelector<HTMLButtonElement>('.dlg-close')!.click();
       expect(doc.activeElement === tipsBtn).to.equal(true);
       citeBtn.focus();
@@ -561,7 +578,7 @@ describe('playground presets', function () {
       expect(cite.open, 'an empty email keeps it open').to.equal(true);
       expect(doc.querySelector('#cite-errors')!.textContent).to.include('Error:');
       expect(email.getAttribute('aria-invalid')).to.equal('true');
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       email.value = 'ada@virginia.edu';
       send.click();
       await waitUntil(() => !cite.open, 'Send did not close');
@@ -595,7 +612,7 @@ describe('playground presets', function () {
       while (!shown() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
       expect(shown()).to.equal(true);
       await new Promise((r) => setTimeout(r, 300)); // the 0.2s fade in
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       button.click();
       expect(doc.activeElement === doc.querySelector('h1')).to.equal(true);
       expect(errors).to.deep.equal([]);
@@ -630,7 +647,7 @@ describe('playground presets', function () {
           expect(side.hasAttribute('data-narrow')).to.equal(true);
         }
         expect(doc.documentElement.scrollWidth).to.be.at.most(win.innerWidth);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         expect(countMain(doc)).to.equal(1);
         expect(errors).to.deep.equal([]);
       } finally {
@@ -690,7 +707,7 @@ describe('playground presets', function () {
         markers.find((m) => m.textContent!.startsWith('Scott Stadium'))!.click();
         expect(doc.querySelector('#chosen')!.textContent).to.equal('You chose Scott Stadium.');
         expect(countMain(doc)).to.equal(1);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();
@@ -729,7 +746,7 @@ describe('playground presets', function () {
       ]);
       expect(getComputedStyle(swatches[0]!).backgroundColor).to.equal('rgb(229, 114, 0)');
       expect(countMain(doc)).to.equal(1);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
@@ -777,7 +794,7 @@ describe('playground presets', function () {
           ]);
         }
         expect(countMain(doc)).to.equal(1);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();
@@ -807,7 +824,7 @@ describe('playground presets', function () {
       await el.updateComplete;
       expect(shown()).to.equal(34);
       expect(b.getAttribute('aria-expanded')).to.equal('true');
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
@@ -845,7 +862,7 @@ describe('playground presets', function () {
       expect(ris.textContent!.trim()).to.equal('Download RIS');
       expect(doc.documentElement.scrollWidth).to.be.at.most(400);
       expect(countMain(doc)).to.equal(1);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
@@ -882,7 +899,7 @@ describe('playground presets', function () {
       expect(texts!.shadowRoot!.querySelector('[part="empty"]')!.textContent).to.contain(
         'No texts match',
       );
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       await type(texts, '');
       await type(letters, '1866');
       const groups = [...doc.querySelectorAll<HTMLElement>('#by-decade [data-filter-group]')];
@@ -917,7 +934,7 @@ describe('playground presets', function () {
         'Download the whole book · , 288 KB',
       );
       expect(r.querySelector('audio')!.getAttribute('src')).to.equal(null);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(doc.documentElement.scrollWidth).to.be.at.most(400);
       expect(countMain(doc)).to.equal(1);
       expect(errors).to.deep.equal([]);
@@ -951,7 +968,7 @@ describe('playground presets', function () {
         codes[0]!.download = (name?: string) => void saved.push(name ?? '');
         doc.getElementById('download-qr')!.click();
         expect(saved).to.deep.equal(['mapping-the-book-trade.svg']);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         expect(doc.documentElement.scrollWidth).to.be.at.most(width);
         expect(countMain(doc)).to.equal(1);
         expect(errors).to.deep.equal([]);
@@ -1009,7 +1026,7 @@ describe('playground presets', function () {
           expect(first.getAttribute('href')).to.equal('./');
         }
         expect(countMain(doc)).to.equal(1);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();
@@ -1063,7 +1080,7 @@ describe('playground presets', function () {
         'Showing 8 of 243 sections.',
       );
       expect(countMain(doc)).to.equal(1);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
@@ -1099,7 +1116,7 @@ describe('playground presets', function () {
           id === 'photo-grid' ? 'Rotunda, north front in snow, 1914' : 'Page 2',
         );
         expect(countMain(doc)).to.equal(1);
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();
@@ -1138,7 +1155,7 @@ describe('playground presets', function () {
       expect(top.getAttribute('src')).to.include('/bitonal.jpg');
       await waitUntil(() => top.classList.contains('on'), 'other version drawn', { timeout: 5000 });
       await new Promise((r) => setTimeout(r, 300));
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       box.shadowRoot.querySelector<HTMLButtonElement>('button.close')!.click();
       await box.updateComplete;
       // The detail and its Full plate: a frame, so the plate is drawn around the detail.
@@ -1208,7 +1225,7 @@ describe('playground presets', function () {
       el.querySelector<HTMLButtonElement>('button[data-name]')!.click();
       expect(doc.querySelector('#said')!.textContent).to.include('Naming Person 1');
       expect(countMain(doc)).to.equal(1);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       // The viewer shows the same regions with a toggle.
       const box2 = doc.querySelector('uvalib-lightbox') as Lit;
       doc.querySelector<HTMLAnchorElement>('uvalib-lightbox a')!.click();
@@ -1231,7 +1248,7 @@ describe('playground presets', function () {
       expect(dialog.querySelector('#viewer-said')!.textContent).to.include(
         'Marked as not Person 1',
       );
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       box2.shadowRoot.querySelector<HTMLButtonElement>('button.close')!.click();
       await box2.updateComplete;
       expect(people.hidden).to.equal(true);
@@ -1421,10 +1438,10 @@ describe('playground presets', function () {
           deck.slides.filter((s) => win.getComputedStyle(s).display !== 'none').map((s) => s.id);
         expect(visible()).to.deep.equal(['title']);
         expect(win.getComputedStyle(deck.slides[0]!).backgroundColor).to.equal('rgb(35, 45, 75)');
-        await expectNoPageAxeViolations(doc);
+        await auditPage(doc);
         for (let i = 1; i < deck.slides.length; i++) {
           await deck.goTo(i);
-          await expectNoPageAxeViolations(doc);
+          await auditPage(doc);
         }
         expect(visible()).to.deep.equal(['thanks']);
         expect(deck.slides.at(-1)!.querySelector('uvalib-qr')).to.not.equal(null);
@@ -1452,7 +1469,7 @@ describe('playground presets', function () {
             expect(s.getBoundingClientRect().width, `${id} ${s.id}`).to.equal(1920);
             expect(s.scrollHeight, `${id} ${s.id}`).to.be.at.most(s.clientHeight);
             expect(s.scrollWidth, `${id} ${s.id}`).to.be.at.most(s.clientWidth);
-            if (id === 'slides-layouts') await expectNoPageAxeViolations(doc);
+            if (id === 'slides-layouts') await auditPage(doc);
           }
           expect(errors).to.deep.equal([]);
         } finally {
@@ -1532,7 +1549,7 @@ describe('playground presets', function () {
       expect(doc.querySelector<HTMLElement>('#empty')!.hidden).to.equal(false);
       expect(win.getComputedStyle(doc.querySelector('#empty')!).display).to.equal('flex');
       expect(text()).to.equal('No shoots');
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       doc.querySelector<HTMLButtonElement>('#clear')!.click();
       await new Promise((r) => setTimeout(r, 50));
       expect(text()).to.equal('Showing all 6 shoots');
@@ -1540,7 +1557,7 @@ describe('playground presets', function () {
       doc.querySelector<HTMLButtonElement>('#reload')!.click();
       expect(doc.querySelector('#results')!.getAttribute('aria-busy')).to.equal('true');
       expect(doc.querySelector<HTMLElement>('#loading')!.hidden).to.equal(false);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       const tags = doc.querySelector('uvalib-tag-list')!;
       expect(tags.shadowRoot!.querySelector('button.toggle')!.textContent).to.include('Show all 8');
       expect(countMain(doc)).to.equal(1);
@@ -1582,7 +1599,7 @@ describe('playground presets', function () {
       expect(count.shadowRoot!.querySelector('.text')!.textContent).to.equal(
         `Showing ${shown.length} of 120 reports`,
       );
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       filter.value = 'nothing like this';
       filter.dispatchEvent(new Event('input', { bubbles: true }));
       await new Promise((r) => setTimeout(r, 50));
@@ -1615,7 +1632,7 @@ describe('playground presets', function () {
       const scroller = doc.querySelector<HTMLElement>('.uvalib-table-scroll')!;
       expect(scroller.scrollWidth).to.be.greaterThan(scroller.clientWidth);
       expect(scroller.tabIndex).to.equal(0);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(countMain(doc)).to.equal(1);
       expect(errors).to.deep.equal([]);
     } finally {
@@ -1640,7 +1657,7 @@ describe('playground presets', function () {
       doc.querySelector<HTMLInputElement>('.uvalib-edition__lines input')!.click();
       expect(win.getComputedStyle(doc.querySelector('br.lb')!).display).to.equal('inline');
       expect(doc.documentElement.scrollWidth).to.be.at.most(win.innerWidth);
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       const box = doc.querySelector('uvalib-lightbox') as HTMLElement & {
         updateComplete: Promise<unknown>;
       };
@@ -1673,7 +1690,7 @@ describe('playground presets', function () {
       await settled;
       expect(doc.querySelectorAll('.pagefind-ui__results > li').length).to.equal(3);
       expect(doc.querySelector('[role="status"]')!.textContent).to.equal('7 results for virginia');
-      await expectNoPageAxeViolations(doc);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();

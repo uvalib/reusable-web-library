@@ -5,6 +5,7 @@ import { allColors } from './helpers/scheme-fixtures.js';
 import { resetHours, setClock } from './helpers/hours.js';
 import { contrast, rgb, type Colors } from './helpers/scheme-colors.js';
 import { MAIN } from './helpers/main-colors.js';
+import './helpers/engine.js'; // WebKit: keeps shadow media queries current across resizes
 
 /** The two borders fixed for WCAG 1.4.11 (non-text contrast), with the background each sits on. */
 const FIXED_BORDERS: Record<string, string> = {
@@ -13,6 +14,17 @@ const FIXED_BORDERS: Record<string, string> = {
 };
 
 const WHITE = rgb('#ffffff');
+
+/** The engine's own link colour in a dark scheme (Chromium #9e9eff; Firefox and WebKit differ). */
+function darkLinkColor(): string {
+  const a = document.createElement('a');
+  a.href = '#dark-link-probe';
+  a.style.colorScheme = 'dark';
+  document.body.append(a);
+  const color = getComputedStyle(a).color;
+  a.remove();
+  return color;
+}
 
 /** `actual` must equal MAIN, apart from the fixed borders, which must reach 3:1. */
 function expectMainExceptBorders(actual: Colors, extra: Colors = {}): void {
@@ -50,7 +62,7 @@ describe('light mode is unchanged without the color-scheme switch', function () 
         // The pre-footer link is the site's own content, which keeps the page's scheme, so
         // the browser's dark link colour applies, as on main.
         expectMainExceptBorders(await allColors(mode), {
-          'footer pre link color': 'rgb(158, 158, 255)',
+          'footer pre link color': darkLinkColor(),
         });
         expect(document.documentElement.hasAttribute('data-uva-color-scheme')).to.equal(false);
       });

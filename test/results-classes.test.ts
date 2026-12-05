@@ -4,6 +4,7 @@ import { expect } from '@open-wc/testing';
 import { emulateMedia } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { wrapStyle } from './helpers/text-wrap.js';
+import { isFirefox } from './helpers/engine.js';
 
 const SAMPLE = `
   <main>
@@ -163,13 +164,12 @@ describe('base.css badges, toolbar, empty state and skeletons', function () {
   it('the category badge is the uvalib-card chip: same colours, shape and size', async () => {
     await open();
     const s = cs('category');
-    expect([s.backgroundColor, s.color, s.fontSize]).to.deep.equal([
-      'rgb(191, 231, 247)',
-      'rgb(0, 86, 121)',
-      '14.875px',
-    ]);
-    expect(parseFloat(s.lineHeight)).to.be.closeTo(14.875 * 1.4, 0.01);
-    expect([s.paddingTop, s.paddingLeft]).to.deep.equal(['1.7px', '10.2px']);
+    expect([s.backgroundColor, s.color]).to.deep.equal(['rgb(191, 231, 247)', 'rgb(0, 86, 121)']);
+    // Within Firefox's 1/60px rounding of computed lengths (14.8833px).
+    expect(parseFloat(s.fontSize)).to.be.closeTo(14.875, 0.02);
+    expect(parseFloat(s.lineHeight)).to.be.closeTo(14.875 * 1.4, 0.03);
+    expect(parseFloat(s.paddingTop)).to.be.closeTo(1.7, 0.02);
+    expect(parseFloat(s.paddingLeft)).to.be.closeTo(10.2, 0.02);
     expect(s.borderTopLeftRadius).to.equal('999px');
     expect(parseFloat(cs('body').fontSize)).to.equal(17);
   });
@@ -340,6 +340,11 @@ describe('base.css badges, toolbar, empty state and skeletons', function () {
     const count = cs('count');
     expect(channels(count.backgroundColor)[3] ?? 1).to.equal(1);
     expect(contrast(count.color, count.backgroundColor)).to.be.at.least(7);
-    await expectNoAxeViolations(doc.documentElement);
+    // The pressed toggle is drawn in Highlight and HighlightText, the contrast theme's pair.
+    // Firefox's emulated forced colours keep the desktop's selection colours (white on
+    // #3399ff, 2.9:1), which no contrast theme uses, so axe's contrast check is left out there.
+    await expectNoAxeViolations(doc.documentElement, undefined, {
+      disable: isFirefox ? ['color-contrast'] : [],
+    });
   });
 });

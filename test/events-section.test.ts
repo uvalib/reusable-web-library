@@ -564,6 +564,9 @@ describe('events-section', () => {
       useEventsHost('events-fail.test');
       const el = await make('limit="2"');
       el.remove();
+      // A retry the 30ms interval started just before the removal may still be fetching
+      // (a slow engine leaves more time for one): let it fail, then count new fetches.
+      await new Promise((r) => setTimeout(r, 100));
       const rec = recordFetches();
       try {
         await new Promise((r) => setTimeout(r, 200));

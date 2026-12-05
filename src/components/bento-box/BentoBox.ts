@@ -47,10 +47,12 @@ export function urlQuery(search = location.search): string | null {
 
 /**
  * Rules the box needs even with `no-style`: the host is a block, the status line is visually
- * hidden (it only speaks), and `[hidden]` hides.
+ * hidden (it only speaks), `[hidden]` hides, and the search button, whose label is visually
+ * hidden, is still a 24px target (WCAG 2.5.8; unstyled, Firefox draws it 12px by 6px).
  */
 const structuralRules = (host: string) => `
   ${host} { display: block; }
+  ${host} .uvalib-button-home-search { min-inline-size: 24px; min-block-size: 24px; }
   ${host} .bs-results-container > * { min-width: 0; }
   ${host}[hidden], ${host} [hidden] { display: none !important; }
   ${host} .visually-hidden {

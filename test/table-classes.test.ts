@@ -290,7 +290,13 @@ describe('base.css tables', function () {
     await open();
     const s = cs('middle');
     expect(s.borderBottomStyle).to.equal('solid');
-    expect(s.borderBottomColor).to.equal(cs('first').color);
+    // CanvasText: the text colour where the engine forces colours (Chromium, Firefox); WebKit
+    // only matches the media query and leaves author colours, so compare with the system colour.
+    const probe = doc.createElement('span');
+    probe.style.color = 'CanvasText';
+    doc.body.append(probe);
+    expect(s.borderBottomColor).to.equal(win.getComputedStyle(probe).color);
+    probe.remove();
   });
 
   it('print: black rules, no stripes, the wide table not clipped', async () => {

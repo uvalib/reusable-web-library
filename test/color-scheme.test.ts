@@ -7,6 +7,7 @@ import { DARK_LOGO_URL, type SiteHeader } from '../src/components/site-header/Si
 import { COLOR_SCHEME_ATTR, COLOR_SCHEME_STORAGE_KEY } from '../src/base/color-scheme.js';
 import { normalizeMarkup, HEADER_SNAPSHOT } from './helpers/header-snapshot.js';
 import { rootOf } from './helpers/scheme-colors.js';
+import './helpers/engine.js'; // WebKit: keeps shadow media queries current across resizes
 
 const html = document.documentElement;
 const stored = () => localStorage.getItem(COLOR_SCHEME_STORAGE_KEY);
@@ -382,7 +383,9 @@ describe('dark mode (color-scheme-switch)', function () {
           );
         };
         const off = await headerOf(await page(mode, ''));
-        expect(offsets(header)).to.deep.equal(offsets(off));
+        // Within a layout unit: WebKit centres the links' row a few 1/1000s of a pixel apart.
+        const [with_, without] = [offsets(header), offsets(off)];
+        with_.forEach((v, i) => expect(v).to.be.closeTo(without[i]!, 0.01));
       });
 
       for (const width of [993, 1100]) {

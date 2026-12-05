@@ -7,6 +7,7 @@ import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
 import { expectNoPageAxeViolations } from './helpers/axe.js';
 import { ALERTS_HOSTS } from './helpers/alerts-intercept.mjs';
 import { normalizeMarkup } from './helpers/header-snapshot.js';
+import './helpers/engine.js'; // WebKit: keeps shadow media queries current across resizes
 
 // The alerts hosts are routed to a stub by the test runner (test/helpers/alerts-intercept.mjs):
 // https://alerts.test/ serves the same stub, https://alerts-fail.test/ fails every request.
