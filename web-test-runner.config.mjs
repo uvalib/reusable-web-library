@@ -19,16 +19,16 @@ const NEW_YORK_TZ_FILES = [
 ];
 
 /**
- * A Chromium launcher whose every context routes the alerts CDN, the library-hours,
+ * A launcher (Chromium by default) whose every context routes the alerts CDN, the library-hours,
  * events and search-results (bento-box) endpoints, the main-nav test hosts, Matomo (a stub
  * matomo.js) and static.lib.virginia.edu (dark mode's logo) to
  * local fixtures, so no test reaches the network for any of them. Service workers
  * are blocked so every request, including from the playground's preview frames, goes
  * through the routes (a worker's own fetches would not).
  */
-const chromium = (options = {}) =>
+const launcher = (product, options = {}) =>
   playwrightLauncher({
-    product: 'chromium',
+    product,
     createBrowserContext: ({ browser }) =>
       // Events and bento last: their routes must be tried before hours-intercept's
       // catch-alls for LibCal and the JSON:API index.
@@ -46,6 +46,23 @@ const chromium = (options = {}) =>
         ),
       ),
   });
+
+/**
+ * The engines to run: Chromium unless UVALIB_BROWSERS names others, comma-separated
+ * (`chromium,firefox,webkit`, or `all`). `pnpm test:browser:all` runs all three; each needs
+ * its Playwright build installed (`pnpm exec playwright install firefox webkit`).
+ */
+const ENGINES = ['chromium', 'firefox', 'webkit'];
+const requested = (process.env.UVALIB_BROWSERS || 'chromium')
+  .split(',')
+  .map((b) => b.trim().toLowerCase())
+  .filter(Boolean);
+const engines = requested.includes('all') ? ENGINES : requested;
+for (const e of engines) {
+  if (!ENGINES.includes(e))
+    throw new Error(`UVALIB_BROWSERS: unknown engine "${e}" (${ENGINES.join(', ')} or all)`);
+}
+const browsers = (options = {}) => engines.map((e) => launcher(e, options));
 
 export default {
   nodeResolve: true,
@@ -66,20 +83,20 @@ export default {
   // machine (98 files, about 2.5 minutes), and a run that hits it fails with every test passing.
   testsFinishTimeout: 600_000,
   files: ['test/**/*.test.ts', `!${TZ_FILES}`],
-  browsers: [chromium()],
+  browsers: browsers(),
   groups: [
     {
       // Time-zone-sensitive tests: a browser context west of UTC.
       name: 'timezone',
       files: TZ_FILES,
-      browsers: [chromium({ timezoneId: 'America/New_York' })],
+      browsers: browsers({ timezoneId: 'America/New_York' }),
     },
     {
       // The library-hours and events time-zone tests again, far east of UTC: dates are
       // computed in America/New_York whatever the browser's own zone.
       name: 'timezone-tokyo',
       files: NEW_YORK_TZ_FILES,
-      browsers: [chromium({ timezoneId: 'Asia/Tokyo' })],
+      browsers: browsers({ timezoneId: 'Asia/Tokyo' }),
     },
   ],
 };
