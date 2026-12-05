@@ -1,4 +1,4 @@
-import { expect, fixture, nextFrame } from '@open-wc/testing';
+import { expect, fixture, nextFrame, waitUntil } from '@open-wc/testing';
 import { setViewport } from '@web/test-runner-commands';
 import '../src/components/site-page/site-page.js';
 import { ALERTS_PRODUCTION_SRC, ALERTS_STAGING_SRC } from '../src/components/site-page/SitePage.js';
@@ -90,6 +90,13 @@ for (const mode of ['shadow', 'light'] as const) {
   const light = mode === 'light' ? 'no-shadow-dom' : '';
 
   describe(`site-page alerts (${mode})`, () => {
+    // The shared headless element goes a task after its last user disconnects; the previous
+    // test's can outlive that test's cleanup in a slow engine (Firefox, all three at once).
+    beforeEach(() =>
+      waitUntil(() => headless().length === 0, 'shared alerts element left behind', {
+        timeout: 2000,
+      }),
+    );
     afterEach(async () => {
       (window as unknown as StubWindow).__uvalibAlertsStubSet?.(undefined);
       await setViewport({ width: 800, height: 600 });
@@ -596,7 +603,11 @@ describe('site-page alerts script loading', function () {
     expect(alertScripts(doc).length).to.equal(1);
     expect(win.__uvalibAlertsStub).to.equal(1);
     expect(deepAll(doc, 'site-alerts').length).to.equal(9);
-    // Nine <site-alerts>, one headless element.
+    // Nine <site-alerts>, one headless element. <site-alerts> creates it once its own code has
+    // loaded (a dynamic import, which WebKit took longer than the 50ms above to finish with all
+    // three engines running); then wait a moment more, so a second one would be seen.
+    await until(() => uiDefined(win) && shared(doc).length > 0, 'shared element created');
+    await new Promise((r) => setTimeout(r, 50));
     expect(shared(doc).length).to.equal(1);
   });
 

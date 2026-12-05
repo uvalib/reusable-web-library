@@ -1,5 +1,5 @@
-// Keeps browser tests off static.lib.virginia.edu, where dark mode's reversed logo lives,
-// off iiif.lib.virginia.edu, which the image examples link to, and off the map's hosts:
+// Keeps browser tests off static.lib.virginia.edu, where dark mode's reversed logo lives, off
+// the Adobe Fonts stylesheet (TYPEKIT_CSS, below), off iiif.lib.virginia.edu, which the image examples link to, and off the map's hosts:
 // OpenStreetMap's tiles (a plain stand-in tile) and the Leaflet copy on unpkg that the map
 // example loads (answered from node_modules/leaflet, the same files).
 // Every browser context the test runner opens answers that host with a white stand-in PNG
@@ -22,6 +22,17 @@ const LEAFLET_DIST = join(
   '../../node_modules/leaflet/dist',
 );
 const LEAFLET_TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+
+/**
+ * The Adobe Fonts (Typekit) stylesheet <site-page> adds to the document's <head>: answered with
+ * an empty stylesheet, so pages draw with the fallback faces in every run. From the network
+ * it could stay loading for seconds, and while a <head> stylesheet is loading, WebKit
+ * doesn't apply <style> elements added to a document that had no active stylesheets yet (the
+ * test page): `document.styleSheets` stayed empty, and a host <style> appended before the
+ * fixture had no effect (site-page layering and ::part tests, failing in some WebKit runs).
+ * Other paths on the host (the probe's deliberately missing sheet) still go to the network.
+ */
+export const TYPEKIT_CSS = 'https://use.typekit.net/oym8nvz.css';
 
 let tilePng;
 /** A 256px tile in a pale map colour. */
@@ -65,6 +76,16 @@ export async function interceptStatic(contextOrPromise) {
         contentType: 'image/png',
         headers: { 'access-control-allow-origin': '*' },
         body: logo(),
+      }),
+  );
+  await context.route(
+    (url) => url.href === TYPEKIT_CSS,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/css',
+        headers: { 'access-control-allow-origin': '*' },
+        body: '/* stand-in for the Adobe Fonts stylesheet */\n',
       }),
   );
   await context.route(
