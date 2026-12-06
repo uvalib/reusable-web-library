@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.15.6 — 2026-12-06
+
+### Other
+
+- the npm release gates on Chromium, Firefox and WebKit again, with a null audio sink for Linux Firefox
+- Merge branch 'test/linux-engines': Firefox and WebKit pass on Linux CI; Linux WebKit loads the bold and italic font fallbacks
+- Firefox and WebKit pass on Linux (CI) as on macOS
+
 ## v1.15.5 — 2026-12-05
 
 ### Other
