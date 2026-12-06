@@ -263,6 +263,12 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(baseImg(el).getAttribute('alt')).to.equal('Street (AI colorization)');
       expect(status(el)).to.equal('AI colorization shown');
       expect(notes(el)).to.deep.equal([`AI colorization: ${NOTE}`]);
+      // Once its 0.2s fade in has run (WebKit on Linux reads the fade's first frame as 0).
+      await Promise.all(
+        top(el)
+          .getAnimations()
+          .map((a) => a.finished.catch(() => {})),
+      );
       expect(getComputedStyle(top(el)).opacity).to.not.equal('0');
       expect(events).to.deep.equal([{ id: 'Street', mode: 'switch', index: 1, value: null }]);
       expect(compares().map((d) => d.event)).to.deep.equal([
@@ -770,8 +776,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         if (m === 'fade') btn(el, 'Jump to', '50/50').click();
         await loadedTop(el);
         await waitUntil(() => customElements.get('uvalib-image-regions'));
-        // The panel fades in over 0.15s; axe measures contrast through its opacity.
-        await new Promise((r) => setTimeout(r, 250));
+        // The panel fades in over 0.15s; axe measures contrast through its opacity. Wait for
+        // the fade itself: a fixed delay ran out on a busy machine.
+        const fades = [...document.getAnimations(), ...(el.shadowRoot?.getAnimations() ?? [])];
+        await Promise.all(fades.map((a) => a.finished.catch(() => {})));
         await expectNoAxeViolations(el);
         await inDarkMode(async () => {
           await expectNoAxeViolations(el);

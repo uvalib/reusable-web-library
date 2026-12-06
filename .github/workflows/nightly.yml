@@ -35,6 +35,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      # A silent sound output: with no audio device, Firefox on Linux fails every <audio>
+      # playback (OnMediaSinkAudioError), so uvalib-audio's tests could not play.
+      - name: Start a null audio sink
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
       - run: pnpm lint
       - run: pnpm test
         env:

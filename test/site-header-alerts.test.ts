@@ -3,6 +3,7 @@ import { setViewport } from '@web/test-runner-commands';
 import '../src/components/site-header/site-header.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
 import { isFirefox } from './helpers/engine.js'; // also keeps WebKit's shadow media queries current
+import { isChromium, isLinux } from './helpers/platform.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 
@@ -145,9 +146,12 @@ for (const mode of ['shadow', 'light'] as const) {
         const other = header.querySelector(g.other)!.getBoundingClientRect();
         const box = header.getBoundingClientRect();
         expect(other.top, 'shares the logo row').to.be.closeTo(logo.top, 0.5);
-        // Main's heights as Chromium draws them. Firefox's line-height: normal is a little
-        // taller for the fallback font, so these two-line rows are 2.4px taller there, on main too.
-        expect(box.height, 'header height on main').to.be.closeTo(g.height, isFirefox ? 3 : 0.5);
+        // Main's heights as Chromium on macOS draws them. These rows are two lines at
+        // line-height: normal, as on main, so they follow the fallback font's metrics: Firefox's
+        // normal is a little taller (2.4px over two lines), and on Linux, where the fallback is
+        // Liberation Sans rather than Arial, WebKit and Firefox draw them up to 6px taller.
+        const slack = isLinux && !isChromium ? 6.5 : isFirefox ? 3 : 0.5;
+        expect(box.height, 'header height on main').to.be.closeTo(g.height, slack);
         // Still pushed to the inline end, as main's space-between did.
         const padEnd = parseFloat(getComputedStyle(header).paddingRight);
         expect(other.right).to.be.closeTo(box.right - padEnd, 1);

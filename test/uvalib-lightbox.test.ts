@@ -650,6 +650,9 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       el.querySelector('a')!.click();
       await el.updateComplete;
       await nextFrame();
+      // After the opening fade: mid-fade, axe measures the controls half-blended.
+      const fades = [...document.getAnimations(), ...(el.shadowRoot?.getAnimations() ?? [])];
+      await Promise.all(fades.map((a) => a.finished.catch(() => {})));
       await expectNoAxeViolations(el);
     });
 

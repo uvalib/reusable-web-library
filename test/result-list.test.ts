@@ -4,7 +4,7 @@ import { expect } from '@open-wc/testing';
 import { emulateMedia } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { wrapStyle } from './helpers/text-wrap.js';
-import { isFirefox } from './helpers/engine.js';
+import { forcedHighlightIsContrastTheme } from './helpers/platform.js';
 
 const row = (n: number) => `<li class="uvalib-result" id="r${n}">
   <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">March ${n}, 1999</span><span>12 pages</span></p>
@@ -224,11 +224,11 @@ describe('base.css .uvalib-result-list', function () {
       system('Highlight'),
       system('HighlightText'),
     ]);
-    // The pair's contrast is the contrast theme's. Firefox's emulated forced colours keep the
-    // desktop's selection colours (white on #3399ff, 2.9:1), which no contrast theme uses.
-    if (!isFirefox) expect(contrast(m.color, m.backgroundColor)).to.be.at.least(4.5);
+    // The pair's contrast is the contrast theme's (see forcedHighlightIsContrastTheme).
+    const theme = forcedHighlightIsContrastTheme(doc);
+    if (theme) expect(contrast(m.color, m.backgroundColor)).to.be.at.least(4.5);
     await expectNoAxeViolations(doc.documentElement, undefined, {
-      disable: isFirefox ? ['color-contrast'] : [],
+      disable: theme ? [] : ['color-contrast'],
     });
   });
 

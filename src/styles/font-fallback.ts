@@ -13,7 +13,9 @@ import { css } from 'lit';
  *
  * `size-adjust` scales Arial's glyphs; the overrides are Franklin Gothic's ascent (0.95 em) and
  * descent (0.25 em) divided by that scale, with no line gap, so a line is as tall in both.
- * Liberation Sans (Linux) has Arial's metrics. Where neither is installed (Android has Roboto),
+ * Liberation Sans (Linux) has Arial's metrics. WebKit on Linux matches local() by family name
+ * only, choosing the face by the rule's weight and style, so the bold and italic rules end with
+ * the family name; other browsers match the face names before it. Where neither is installed (Android has Roboto),
  * the face is skipped and the next font in the stack is used, as before.
  */
 export const fontFallback = css`
@@ -41,7 +43,7 @@ export const fontFallback = css`
     font-family: 'UVA Franklin Fallback';
     src:
       local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
-      local('LiberationSans-Bold');
+      local('LiberationSans-Bold'), local('Liberation Sans');
     font-weight: 600 1000;
     font-style: normal;
     size-adjust: 91.32%;
@@ -53,7 +55,7 @@ export const fontFallback = css`
     font-family: 'UVA Franklin Fallback';
     src:
       local('Arial Italic'), local('Arial-ItalicMT'), local('Liberation Sans Italic'),
-      local('LiberationSans-Italic');
+      local('LiberationSans-Italic'), local('Liberation Sans');
     font-weight: 100 599;
     font-style: italic;
     size-adjust: 95.06%;

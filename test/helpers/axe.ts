@@ -1,5 +1,6 @@
 import type AxeCore from 'axe-core';
 import { LIGHTHOUSE_RULES } from '../../src/testing/lighthouse-rules.js';
+import { isLinux, isWebKitEngine } from './platform.js';
 
 type AxeWindow = Window & { axe?: typeof AxeCore };
 
@@ -75,6 +76,7 @@ export async function expectNoAxeViolations(
   const context = exclude ? { include: [el], exclude } : el;
   const results = await axe.run(context as AxeCore.ElementContext, {
     resultTypes: ['violations'],
+    elementRef: true,
     ...(rules
       ? { runOnly: { type: 'rule', values: rules } }
       : {
@@ -84,7 +86,12 @@ export async function expectNoAxeViolations(
           ]),
         }),
   });
-  const bad = results.violations.filter((v) => v.impact && impacts.includes(v.impact));
+  const bad = results.violations
+    .filter((v) => v.impact && impacts.includes(v.impact))
+    .map((v) =>
+      v.id === 'color-contrast' ? { ...v, nodes: v.nodes.filter((n) => !uaDarkButton(n)) } : v,
+    )
+    .filter((v) => v.nodes.length);
   if (bad.length) {
     throw new Error(
       'axe violations:\n' +
@@ -92,9 +99,32 @@ export async function expectNoAxeViolations(
           .map(
             (v) =>
               `- ${v.id} (${v.impact}): ${v.help}\n    ` +
-              v.nodes.map((n) => n.target.join(' ')).join('\n    '),
+              v.nodes
+                .map(
+                  (n) =>
+                    n.target.join(' ') +
+                    // axe's own reason (for contrast: the colours, the ratio and what it needs).
+                    (n.failureSummary
+                      ? `\n      ${n.failureSummary.replace(/^Fix any of the following:\s*/, '').replace(/\n\s*/g, '; ')}`
+                      : ''),
+                )
+                .join('\n    '),
           )
           .join('\n'),
     );
   }
+}
+
+/**
+ * Playwright's WebKit on Linux draws an unstyled button in dark mode in white on silver
+ * (#c0c0c0, 1.8:1): its build falls back to WebKit's base ButtonFace, which ignores the colour
+ * scheme. Safari, and WebKitGTK with its Adwaita theme, give dark buttons a dark face. Only
+ * there, a contrast failure on a button whose background is still that fallback is left out.
+ */
+function uaDarkButton(n: AxeCore.NodeResult): boolean {
+  if (!(isWebKitEngine && isLinux)) return false;
+  const el = n.element;
+  if (!el || el.localName !== 'button') return false;
+  const s = el.ownerDocument.defaultView!.getComputedStyle(el);
+  return s.backgroundColor === 'rgb(192, 192, 192)' && s.colorScheme.includes('dark');
 }
