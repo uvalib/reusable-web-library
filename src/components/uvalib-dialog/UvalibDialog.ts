@@ -499,6 +499,9 @@ export class UvalibDialog extends UvalibElement {
     this.opener = null;
     for (const c of candidates) {
       if (!(c instanceof HTMLElement) || !c.isConnected) continue;
+      // WebKit keeps the page inert from the modal just closed until the next layout: flush
+      // it first, or focus falls to <body>.
+      void document.documentElement.offsetHeight;
       c.focus();
       if (deepActive() === c) return;
     }

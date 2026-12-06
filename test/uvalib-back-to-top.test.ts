@@ -45,6 +45,9 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     async function scrollDown(el: UvalibBackToTop, y = 1200) {
       window.scrollTo(0, y);
       await waitUntil(() => shown(el), 'not shown after scrolling');
+      // And faded in: WebKit sometimes keeps the 0.2s fade although reduced motion is emulated,
+      // and axe would measure the text mid-fade.
+      await waitUntil(() => getComputedStyle(button(el)).opacity === '1', 'not faded in');
     }
 
     it('is hidden (not focusable, not in the accessibility tree) while the top is in view', async () => {

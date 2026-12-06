@@ -9,6 +9,12 @@ import {
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { TAB } from './helpers/keys.js';
+
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const input = (el: Element) => root(el).querySelector<HTMLInputElement>('[role="combobox"]')!;
@@ -53,13 +59,13 @@ async function warnings(fn: () => Promise<void>): Promise<string[]> {
 }
 
 /** Stub `fetch` for `src`: each call is recorded, and answered from `answer`. */
-function stubFetch(answer: (url: string) => unknown | Promise<unknown>) {
+function stubFetch(answer: (url: string, signal: AbortSignal) => unknown | Promise<unknown>) {
   const orig = window.fetch;
   const calls: { url: string; signal: AbortSignal }[] = [];
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, signal: init!.signal! });
-    const body = await answer(url);
+    const body = await answer(url, init!.signal!);
     if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (body instanceof Response) return body;
     return new Response(JSON.stringify(body), {
@@ -260,18 +266,35 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     });
 
     it('Home, End and the side arrows move the caret and leave the option', async () => {
+      // Where Home and End put the caret in a plain field: the start and end, but on macOS
+      // Safari and Firefox leave it where it is. The combobox must do the same.
+      const caretAfter = async (key: string) => {
+        const plain = document.createElement('input');
+        plain.value = 'el';
+        document.body.append(plain);
+        plain.focus();
+        plain.setSelectionRange(1, 1);
+        await sendKeys({ press: key });
+        const at = plain.selectionStart;
+        plain.remove();
+        return at;
+      };
+      const home = await caretAfter('Home');
+      const end = await caretAfter('End');
       const el = await make();
       await type(el, 'el');
+      input(el).setSelectionRange(1, 1);
       await press(el, 'ArrowDown');
       expect(activeId(el)).to.not.equal(null);
       await press(el, 'Home');
       expect(activeId(el)).to.equal(null);
-      expect(input(el).selectionStart).to.equal(0);
+      expect(input(el).selectionStart).to.equal(home);
       expect(input(el).getAttribute('aria-expanded')).to.equal('true');
       await press(el, 'ArrowDown');
+      input(el).setSelectionRange(1, 1);
       await press(el, 'End');
       expect(activeId(el)).to.equal(null);
-      expect(input(el).selectionStart).to.equal(2);
+      expect(input(el).selectionStart).to.equal(end);
     });
 
     it('Tab leaves without choosing and commits the typed text once', async () => {
@@ -283,8 +306,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       el.addEventListener('change', (e) => changes.push((e as CustomEvent).detail));
       await type(el, 'ama');
       await press(el, 'ArrowDown');
-      await press(el, 'Tab'); // to the clear button
-      await press(el, 'Tab');
+      await press(el, TAB); // to the clear button
+      await press(el, TAB);
       expect(document.activeElement === after).to.equal(true);
       expect(el.value).to.equal('ama');
       expect(el.selected).to.equal(null);
@@ -464,9 +487,17 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
 
     describe('src', () => {
       it('fetches once typing pauses, aborts a stale request, and transforms the response', async () => {
-        const stub = stubFetch(async (url) => {
+        const stub = stubFetch(async (url, signal) => {
           const q = new URL(url).searchParams.get('q')!;
-          await wait(q === 'ad' ? 120 : 5);
+          // "ad" stays loading until the next text aborts it (at most 2s), so the stale request
+          // is still in flight however slowly the next key arrives; a fixed delay raced it
+          // (Firefox, every file at once).
+          if (q === 'ad')
+            await new Promise((r) => {
+              signal.addEventListener('abort', r, { once: true });
+              setTimeout(r, 2000);
+            });
+          else await wait(5);
           return { results: PEOPLE.filter((p) => p.label!.toLowerCase().includes(q)) };
         });
         try {
@@ -488,18 +519,22 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
           await waitUntil(() => options(el).length === 1, 'no results');
           expect(labels(el)).to.deep.equal(['Ada Ellis']);
           expect(options(el)[0]!.querySelector('mark')!.textContent).to.equal('Ada');
-          // Typing fast: one request for the last text. A longer pause for this step only: the
-          // suite's 30ms debounce can be shorter than the gap between two keys when every test
-          // file runs at once, which made a request per key (4, not 3).
-          comboboxTiming.debounce = 200;
-          await type(el, 'ms');
-          await waitUntil(() => stub.calls.length === 3, 'no request after typing');
+          // Typing fast: one request for the last text. The debounce reads its delay when a key
+          // restarts it, so the first key gets one no gap between keys reaches (a fixed 30 or
+          // 200ms was shorter than the gap in Firefox with every file running at once: a request
+          // per key, 4, not 3) and the last key the suite's short one.
+          comboboxTiming.debounce = 10_000;
+          await type(el, 'm');
           comboboxTiming.debounce = 30;
+          await type(el, 's');
+          await waitUntil(() => stub.calls.length === 3, 'no request after typing');
           await wait(80);
           expect(stub.calls).to.have.length(3);
           expect(stub.calls[2]!.url).to.include('q=adams');
-          // Back to a cached text: no request.
+          // Back to a cached text: no request (the two keys one change, the same way).
+          comboboxTiming.debounce = 10_000;
           await sendKeys({ press: 'Backspace' });
+          comboboxTiming.debounce = 30;
           await sendKeys({ press: 'Backspace' });
           await el.updateComplete;
           await wait(80);

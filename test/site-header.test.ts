@@ -3,6 +3,7 @@ import { setViewport } from '@web/test-runner-commands';
 import '../src/components/site-header/site-header.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
+import './helpers/engine.js'; // WebKit: keeps shadow media queries current across resizes
 
 const root = (el: SiteHeader): ParentNode => el.shadowRoot ?? el;
 

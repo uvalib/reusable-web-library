@@ -8,6 +8,7 @@ import type { SitePage } from '../src/components/site-page/SitePage.js';
 import { COLOR_SCHEME_STORAGE_KEY } from '../src/base/color-scheme.js';
 import { expectNoAxeViolations, expectNoPageAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
+import './helpers/engine.js'; // WebKit: keeps shadow media queries current across resizes
 
 const NAME = 'Electronic Text Collections';
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
@@ -214,7 +215,9 @@ for (const mode of MODES) {
       });
     }
 
-    it('has no axe violations, wide and narrow', async () => {
+    it('has no axe violations, wide and narrow', async function () {
+      // Full axe runs: slower in WebKit and Firefox than mocha's 5s default allows under load.
+      this.timeout(15000);
       await setViewport({ width: 1280, height: 800 });
       const el = await header(`${attr(mode)} site-name="${NAME}"`);
       await expectNoAxeViolations(el);

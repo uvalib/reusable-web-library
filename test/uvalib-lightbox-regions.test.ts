@@ -6,6 +6,12 @@ import type { UvalibImageRegions } from '../src/components/uvalib-image-regions/
 import { recordAnalytics } from './helpers/analytics.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
+import { TAB } from './helpers/keys.js';
+
+/**
+ * Safari's Tab skips buttons, links, radios and sliders unless full keyboard access is on;
+ * Option+Tab reaches them, as a Safari keyboard user does. Plain Tab elsewhere.
+ */
 
 /** A 400 × 300 PNG. */
 const IMAGE = (() => {
@@ -341,7 +347,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       close.focus();
       const order: string[] = [];
       for (let i = 0; i < 4; i++) {
-        await sendKeys({ press: 'Tab' });
+        await sendKeys({ press: TAB });
         const a = document.activeElement as HTMLElement | null;
         order.push(a?.dataset.act ?? (a?.localName === 'li' ? 'li' : (a?.localName ?? '')));
       }

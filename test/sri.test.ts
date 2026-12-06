@@ -45,9 +45,12 @@ const script = (file: string, integrity: string, tag: string) => (id: number) =>
   `<script type="module" src="${url(file)}" integrity="${integrity}" crossorigin="anonymous"
     onload="${report(id, `defined: !!customElements.get('${tag}')`)}"
     onerror="${report(id, `defined: !!customElements.get('${tag}')`)}"></script>`;
+// Whether the link's sheet has rules: Firefox gives a blocked stylesheet an empty sheet object.
+const SHEET =
+  'sheet: (function (s) { try { return !!s && s.cssRules.length > 0; } catch (x) { return false; } })(this.sheet)';
 const stylesheet = (file: string, integrity: string) => (id: number) =>
   `<link rel="stylesheet" href="${url(file)}" integrity="${integrity}" crossorigin="anonymous"
-    onload="${report(id, 'sheet: !!this.sheet')}" onerror="${report(id, 'sheet: !!this.sheet')}">`;
+    onload="${report(id, SHEET)}" onerror="${report(id, SHEET)}">`;
 
 describe('Subresource Integrity from the manifest', () => {
   it('a module entry with its manifest hash loads and defines its element', async () => {

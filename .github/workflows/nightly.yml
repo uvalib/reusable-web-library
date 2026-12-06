@@ -1,0 +1,49 @@
+# Runs the browser tests in all three engines (Chromium, Firefox and WebKit, Safari's engine)
+# on main every night, so a cross-browser regression shows up within a day instead of at the
+# next release. Pull requests and pushes to main run Chromium only (ci.yml, pages.yml); the
+# npm release (release-npm.yml) also runs all three before it can publish.
+# Unprivileged: read-only token, no secrets, publishes nothing. GitHub emails a scheduled
+# workflow's failures to the person who last changed its schedule.
+name: Nightly browsers
+
+on:
+  schedule:
+    # 07:15 UTC: after midnight in Charlottesville, off the hour (scheduled runs queue then).
+    - cron: '15 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-browsers
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm lint
+      - run: pnpm test
+        env:
+          UVALIB_BROWSERS: all
+      # On a failure, keep the test results (which tests failed, in which engine) for
+      # diagnosis: Actions → the run → Artifacts.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results
+          path: reports/
+          retention-days: 14

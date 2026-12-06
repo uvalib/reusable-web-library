@@ -244,7 +244,8 @@
     "start": "vite -c vite.site.config.ts --open /site/",
     "sync:main-nav": "node scripts/sync-main-nav.mjs",
     "lhci": "pnpm build && pnpm build:site && node --disable-warning=ExperimentalWarning scripts/lhci.mjs",
-    "report": "node --disable-warning=ExperimentalWarning scripts/test-report.mjs"
+    "report": "node --disable-warning=ExperimentalWarning scripts/test-report.mjs",
+    "test:browser:all": "UVALIB_BROWSERS=all wtr --config web-test-runner.config.mjs"
   },
   "dependencies": {
     "lean-qr": "2.7.4",

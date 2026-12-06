@@ -486,7 +486,11 @@ export class UvalibFilterDrawer extends UvalibElement {
       const back = this.refocus;
       this.refocus = undefined;
       void this.updateComplete.then(() => {
-        if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+        if (!(back instanceof HTMLElement && back.isConnected)) return;
+        // Safari, which has no moveBefore: the move dropped focus, and focus given back before
+        // the moved filters are laid out is lost again at the next layout. Lay them out first.
+        back.getClientRects();
+        back.focus({ preventScroll: true });
       });
     } else if (this.narrow) {
       this.toggle?.focus();

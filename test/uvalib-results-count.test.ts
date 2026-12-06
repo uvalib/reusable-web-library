@@ -1,4 +1,4 @@
-import { expect, fixture, nextFrame } from '@open-wc/testing';
+import { expect, fixture, nextFrame, waitUntil } from '@open-wc/testing';
 import { emulateMedia, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-results-count/uvalib-results-count.js';
 import type { UvalibResultsCount } from '../src/components/uvalib-results-count/UvalibResultsCount.js';
@@ -109,7 +109,9 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await wait(20);
       el.shown = 10;
       await el.updateComplete;
-      await wait(200);
+      // Waits for the announcement rather than a fixed time: under a three-engine run a fixed
+      // 200ms could end just before the polite update arrived.
+      await waitUntil(() => heard.length >= 2, 'the second announcement', { timeout: 2000 });
       expect(heard).to.deep.equal(['Showing 10 of 3,694 shoots', 'Showing 10 of 3,694 shoots']);
       // Nothing changed: nothing new is said.
       el.noun = 'shoots';

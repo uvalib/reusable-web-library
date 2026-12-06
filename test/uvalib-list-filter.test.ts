@@ -13,6 +13,8 @@ import type { UvalibResultsCount } from '../src/components/uvalib-results-count/
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { isFirefox, isWebKit } from './helpers/engine.js';
+import { TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const input = (el: Element) => root(el).querySelector<HTMLInputElement>('input')!;
@@ -149,7 +151,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await sendKeys({ type: 'angus' });
       await el.updateComplete;
       expect(visible(list).length).to.equal(1);
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(isFocused(clearButton(el))).to.equal(true);
       await sendKeys({ press: 'Enter' });
       await el.updateComplete;
@@ -351,7 +353,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         times.push(performance.now() - t0);
       }
       // The first keystroke reads and folds every item's text once.
-      expect(Math.max(...times), times.map(Math.round).join(', ')).to.be.below(150);
+      // Chromium is the regression gate: about 30ms here, 150 leaves room for a busy machine.
+      // Firefox and WebKit are slower at showing all 3,000 again (the last, empty query): alone
+      // up to about 75ms (Firefox) and 110ms (WebKit), and WebKit reached 168ms with all three
+      // engines running at once. 300 still fails an engine-specific blow-up (a quadratic pass
+      // over 3,000 items takes seconds) without failing on load.
+      const limit = isFirefox || isWebKit ? 300 : 150;
+      expect(Math.max(...times), times.map(Math.round).join(', ')).to.be.below(limit);
       expect(el.shown).to.equal(3000);
     });
 

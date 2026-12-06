@@ -11,6 +11,9 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 
+/** WebKit has no forced colors mode, so no `forced-color-adjust` to check. */
+const hasForcedColorAdjust = CSS.supports('forced-color-adjust', 'none');
+
 const SHORT = 'https://scholarslab.lib.virginia.edu/events/';
 const LONG =
   'https://scholarslab.lib.virginia.edu/events/digital-humanities-speaker-series-mapping-the-early-modern-book-trade/?utm_source=slides&utm_medium=qr&utm_campaign=fall-2026';
@@ -221,7 +224,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       ['long', LONG],
     ] as const)
       for (const variant of ['', 'plain'])
-        it(`matches lean-qr module for module and decodes: ${name} URL, ${variant || 'branded'}, L to H`, async () => {
+        it(`matches lean-qr module for module and decodes: ${name} URL, ${variant || 'branded'}, L to H`, async function () {
+          // Four codes drawn and decoded: up to 1.3s in WebKit, and the file's first run of it
+          // (cold decoder) 2.5s in Chromium, over 5s with all three engines running at once.
+          this.timeout(15000);
           for (const level of LEVELS) {
             const el = await make(
               `value="${value}" error-correction="${level}" variant="${variant}"`,
@@ -325,7 +331,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const el = await make(`value="${SHORT}" show-link`);
       await emulateMedia({ forcedColors: 'active' });
       const tile = getComputedStyle(tileOf(el));
-      expect(tile.forcedColorAdjust).to.equal('none');
+      if (hasForcedColorAdjust) expect(tile.forcedColorAdjust).to.equal('none');
       expect(tile.backgroundColor).to.equal('rgb(255, 255, 255)');
       expect(tile.outlineStyle).to.equal('solid');
       expect(getComputedStyle(pathOf(el)).fill).to.equal('rgb(35, 45, 75)');

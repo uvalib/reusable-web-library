@@ -10,6 +10,7 @@ import type {
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { SHIFT_TAB, TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const dialog = (el: Element) => root(el).querySelector<HTMLDialogElement>('dialog.dlg')!;
@@ -272,7 +273,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(isFocused(other)).to.equal(false);
       const visited = new Set<Element>();
       for (let i = 0; i < 8; i++) {
-        await sendKeys({ press: 'Tab' });
+        await sendKeys({ press: TAB });
         const a = active();
         if (a && a !== document.body) {
           expect(inDialog(el, a), `Tab left the dialog for ${a.localName}#${a.id}`).to.equal(true);
@@ -282,7 +283,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(visited.has(closeBtn(el))).to.equal(true);
       expect(visited.has(document.getElementById('more')!)).to.equal(true);
       for (let i = 0; i < 4; i++) {
-        await sendKeys({ press: 'Shift+Tab' });
+        await sendKeys({ press: SHIFT_TAB });
         const a = active();
         if (a && a !== document.body) expect(inDialog(el, a)).to.equal(true);
       }

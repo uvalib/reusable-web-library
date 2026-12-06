@@ -5,6 +5,7 @@ import type { SiteMainNav } from '../src/components/site-main-nav/SiteMainNav.js
 import { mainNavTiming } from '../src/components/site-main-nav/main-nav-items.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { MAIN_NAV_TEST_ITEMS } from './helpers/main-nav-intercept.mjs';
+import { TAB } from './helpers/engine.js'; // also keeps WebKit's shadow media queries current
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 
@@ -268,6 +269,10 @@ for (const mode of ['shadow', 'light'] as const) {
       await settle(el);
       const link = panelOf(el, about).querySelector('a')!.getBoundingClientRect();
       // Pressing inside the open panel (on a link's padding, without releasing) keeps it open.
+      // Moving away while pressed would drag the link; WebKit's synthetic drag then swallows
+      // the next pointerdown, so no native drag here: only the press is under test.
+      const noDrag = (e: Event) => e.preventDefault();
+      document.addEventListener('dragstart', noDrag, true);
       await sendMouse({
         type: 'move',
         position: [Math.round(link.left + 4), Math.round(link.top + 4)],
@@ -277,6 +282,7 @@ for (const mode of ['shadow', 'light'] as const) {
       expect(about.getAttribute('aria-expanded')).to.equal('true');
       await sendMouse({ type: 'move', position: [1200, 700] });
       await sendMouse({ type: 'up' });
+      document.removeEventListener('dragstart', noDrag, true);
       // Outside: the document body, far from the nav.
       await sendMouse({ type: 'click', position: [1200, 700] });
       await settle(el);
@@ -323,7 +329,7 @@ for (const mode of ['shadow', 'light'] as const) {
       await sendKeys({ press: 'Home' });
       expect(active()!.textContent).to.equal('Search, borrow, request');
       // Tab still moves through the links (it is navigation, not a menu).
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(active()!.textContent).to.equal('Library spaces');
     });
 
@@ -664,7 +670,9 @@ for (const mode of ['shadow', 'light'] as const) {
 
     for (const width of [1280, 390]) {
       for (const state of ['closed', 'open'] as const) {
-        it(`has no axe violations at any impact at ${width}px, ${state}`, async () => {
+        it(`has no axe violations at any impact at ${width}px, ${state}`, async function () {
+          // Full axe runs: slower in WebKit and Firefox than mocha's 5s default allows under load.
+          this.timeout(15000);
           await setViewport({ width, height: 800 });
           const el = await make(`current="${W}/spaces"`);
           if (state === 'open') {

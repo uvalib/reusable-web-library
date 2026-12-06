@@ -7,6 +7,7 @@ import type { UvalibCardGrid } from '../src/components/uvalib-card-grid/UvalibCa
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { wrapStyle } from './helpers/text-wrap.js';
+import { focusFromTop, TAB } from './helpers/keys.js';
 
 const IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -418,8 +419,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     it('shows the focus ring on the card when the heading link is focused', async () => {
       const el = await make(`<span slot="heading">Early fiction</span>`, 'href="#early"');
       const link = linkOf(el)!;
-      (document.activeElement as HTMLElement | null)?.blur();
-      await sendKeys({ press: 'Tab' });
+      focusFromTop();
+      await sendKeys({ press: TAB });
       expect(link.matches(':focus-visible')).to.equal(true);
       const card = root(el).querySelector('.card')!;
       const ring = getComputedStyle(card);

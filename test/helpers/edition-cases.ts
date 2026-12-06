@@ -48,8 +48,9 @@ export function checkVerseNotes(doc: Document) {
       // The first line's text inside the border (in print, the border is drawn round it).
       expect(first.left, `${what} text inside the border`).to.be.at.least(box.left + border);
     }
-    const widths = notes.map((el) => Math.round(el.getBoundingClientRect().width));
-    expect(new Set(widths).size, `${kind} widths ${widths}`).to.equal(1);
+    // All one width, within a pixel's rounding (Firefox lays out to 1/60px).
+    const widths = notes.map((el) => el.getBoundingClientRect().width);
+    expect(Math.max(...widths) - Math.min(...widths), `${kind} widths ${widths}`).to.be.below(1);
   }
   // With line numbers or without, the same width.
   const w = (kind: string) =>

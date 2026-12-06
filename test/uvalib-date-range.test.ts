@@ -155,6 +155,13 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     });
 
     describe('pointer dragging', () => {
+      // Not in Firefox: Playwright's Firefox shares the mouse between the pages the runner
+      // drives in parallel, so another test file's clicks end or cancel a drag half-way (the
+      // slider stops short, or snaps back on release). Alone these pass there; a visitor's
+      // drag in Firefox is unaffected.
+      beforeEach(function () {
+        if (/Firefox\//.test(navigator.userAgent)) this.skip();
+      });
       const WEBKIT_THUMB = 24; // matches ::-webkit-slider-thumb width in the component CSS
       const thumb = (input: HTMLInputElement) => {
         const r = input.getBoundingClientRect();

@@ -153,7 +153,8 @@ const structuralRules = (host: string) => `
   ${host} .seek input { flex: 1; min-inline-size: 0; block-size: 44px; margin: 0; }
   ${host} .time { white-space: nowrap; font-variant-numeric: tabular-nums; }
   ${host} .speed { grid-area: speed; display: flex; align-items: center; gap: 0.5rem; block-size: 44px; }
-  ${host} .speed select { box-sizing: border-box; min-block-size: 44px; font: inherit; }
+  /* block-size too: Safari caps a bordered select's min-height at its own (about 23px). */
+  ${host} .speed select { box-sizing: border-box; min-block-size: 44px; block-size: 44px; font: inherit; }
   ${host} button, ${host} .link-button {
     box-sizing: border-box;
     min-block-size: 44px;
