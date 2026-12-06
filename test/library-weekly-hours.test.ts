@@ -443,7 +443,10 @@ describe('library-weekly-hours', () => {
     const hold = holdFetches((u) => u.includes('cal.lib.virginia.edu'));
     try {
       const el = await fixture<LibraryWeeklyHours>(
-        `<library-weekly-hours library-slug="clemons" refresh-every="0" style="width: 332px"></library-weekly-hours>`,
+        // In Arial, or Liberation Sans with the same metrics on Linux: in the default serif
+        // (Times on macOS, the wider DejaVu Serif on Linux) the placeholder "10am - 10pm" took
+        // three lines on Linux where the real "8am - 2am" took two.
+        `<library-weekly-hours library-slug="clemons" refresh-every="0" style="width: 332px; font-family: Arial, 'Liberation Sans', sans-serif"></library-weekly-hours>`,
       );
       await waitUntil(() => hold.count === 1, 'LibCal not requested');
       await el.updateComplete;

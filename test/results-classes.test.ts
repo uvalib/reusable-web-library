@@ -4,7 +4,7 @@ import { expect } from '@open-wc/testing';
 import { emulateMedia } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { wrapStyle } from './helpers/text-wrap.js';
-import { isFirefox } from './helpers/engine.js';
+import { forcedHighlightIsContrastTheme } from './helpers/platform.js';
 
 const SAMPLE = `
   <main>
@@ -340,11 +340,11 @@ describe('base.css badges, toolbar, empty state and skeletons', function () {
     const count = cs('count');
     expect(channels(count.backgroundColor)[3] ?? 1).to.equal(1);
     expect(contrast(count.color, count.backgroundColor)).to.be.at.least(7);
-    // The pressed toggle is drawn in Highlight and HighlightText, the contrast theme's pair.
-    // Firefox's emulated forced colours keep the desktop's selection colours (white on
-    // #3399ff, 2.9:1), which no contrast theme uses, so axe's contrast check is left out there.
+    // The pressed toggle is drawn in Highlight and HighlightText, the contrast theme's pair;
+    // where the emulated palette isn't a contrast theme, axe's contrast check is left out
+    // (see forcedHighlightIsContrastTheme).
     await expectNoAxeViolations(doc.documentElement, undefined, {
-      disable: isFirefox ? ['color-contrast'] : [],
+      disable: forcedHighlightIsContrastTheme(doc) ? [] : ['color-contrast'],
     });
   });
 });

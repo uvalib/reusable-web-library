@@ -67,9 +67,17 @@ describe('the Franklin Gothic fallback face', () => {
     return c.measureText(SAMPLE).width;
   };
   /** Whether the system has a font the fallback's src can use (Arial, or Liberation Sans). */
-  const available = async (weight: number) => {
-    const loaded = await document.fonts.load(`${weight} 16px "UVA Franklin Fallback"`);
-    return loaded.length > 0;
+  const available = async (weight: number, style = 'normal') => {
+    // WebKit rejects (NetworkError) when no local() font matches, where the others resolve empty.
+    const has = (font: string) =>
+      document.fonts.load(font).then(
+        (loaded) => loaded.length > 0,
+        () => false,
+      );
+    return (
+      (await has(`${style} ${weight} 16px "UVA Franklin Fallback"`)) &&
+      (await has(`${style} ${weight} 16px "UVA Franklin Fallback Unscaled"`))
+    );
   };
 
   for (const [weight, style, ratio] of [
@@ -79,8 +87,7 @@ describe('the Franklin Gothic fallback face', () => {
     [400, 'italic', 0.9506],
   ] as const) {
     it(`is ${(ratio * 100).toFixed(2)}% of its system font's width at ${style} ${weight}`, async function () {
-      if (!(await available(weight))) this.skip();
-      await document.fonts.load(`${style} ${weight} 16px "UVA Franklin Fallback Unscaled"`);
+      if (!(await available(weight, style))) this.skip();
       // At 1000px, and within 1%: Linux Chromium rounds each glyph's advance to a whole pixel,
       // so the measured ratio drifts by a few tenths of a percent from size-adjust (0.9487
       // for 0.9452 at 100px on CI); macOS measures it exactly. Unscaled would be 1.0, and the
