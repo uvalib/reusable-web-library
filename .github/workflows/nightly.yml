@@ -1,7 +1,7 @@
 # Runs the browser tests in all three engines (Chromium, Firefox and WebKit, Safari's engine)
 # on main every night, so a cross-browser regression shows up within a day instead of at the
-# next release. Pull requests and pushes to main run Chromium only (ci.yml, pages.yml); the
-# npm release (release-npm.yml) also runs all three before it can publish.
+# next release. Pull requests, pushes to main and the npm release run Chromium only (ci.yml,
+# pages.yml, release-npm.yml); this run doesn't block a release.
 # Unprivileged: read-only token, no secrets, publishes nothing. GitHub emails a scheduled
 # workflow's failures to the person who last changed its schedule.
 name: Nightly browsers

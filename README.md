@@ -177,7 +177,7 @@ Ask for a new component, a feature or change in an existing one, or report a bug
 
 Every push to `main` is tested before the examples site is published, and the results go up with it: **[test report](https://uvalib.github.io/reusable-web-library/report/)**. Lighthouse takes about half an hour, so it runs alongside: the site goes up as soon as the tests pass, showing the previous Lighthouse results (marked as from an earlier commit), and is published again with this commit's when the audit finishes. It lists:
 
-- **Tests:** every build and package test (Node) and every component test (Chromium; Firefox and WebKit run nightly and before each release), file by file, with each test's outcome.
+- **Tests:** every build and package test (Node) and every component test (Chromium; Firefox and WebKit run nightly), file by file, with each test's outcome.
 - **Accessibility:** the axe-core checks, in shadow and light DOM, light and dark, held to WCAG 2.2 AA plus the extra rules Lighthouse enables. Lighthouse must also score 100 for accessibility on every example.
 - **Lighthouse:** each example page's median performance, accessibility, best-practices, layout-shift and blocking-time results, against the budgets in [Quality checks](#quality-checks).
 
@@ -4382,7 +4382,7 @@ The library website's first pages (pages, people, libraries, news) matching `que
 - `pnpm test` builds first (`pnpm build`, then the playground site with `--base /dist-site/`), then runs the Node tests and the browser tests (headless Chromium).
 - `pnpm test:node` runs the Node tests alone; it needs a prior `pnpm build`.
 - `pnpm test:browser` runs the browser tests alone; it needs a prior `pnpm build` and `pnpm build:site --base /dist-site/`.
-- `pnpm test:browser:all` runs the browser tests in Chromium, Firefox and WebKit (Safari's engine), each in parallel. `UVALIB_BROWSERS` picks engines for any of these commands (`firefox`, `webkit`, `chromium,webkit` or `all`; Chromium by default). Install the other engines once with `pnpm exec playwright install firefox webkit`. Pull requests and pushes to `main` test in Chromium only; the npm release and a nightly run on `main` (`.github/workflows/nightly.yml`) test in all three. A test that differs by engine adapts to it (test/helpers/engine.ts: in WebKit, as in Safari's default settings, Tab skips buttons and links, so tests press Option+Tab there); the few that can't run in an engine skip there with the reason in the code.
+- `pnpm test:browser:all` runs the browser tests in Chromium, Firefox and WebKit (Safari's engine), each in parallel. `UVALIB_BROWSERS` picks engines for any of these commands (`firefox`, `webkit`, `chromium,webkit` or `all`; Chromium by default). Install the other engines once with `pnpm exec playwright install firefox webkit`. Pull requests, pushes to `main` and the npm release test in Chromium only; a nightly run on `main` (`.github/workflows/nightly.yml`) tests in all three, and doesn't block a release. A test that differs by engine adapts to it (test/helpers/engine.ts: in WebKit, as in Safari's default settings, Tab skips buttons and links, so tests press Option+Tab there); the few that can't run in an engine skip there with the reason in the code.
 - `pnpm build` builds the npm output (`dist/`, which also regenerates this README's component section and the skill's `reference/components.md`) and the CDN output (`dist-cdn/`).
 - `pnpm lint` runs ESLint and Prettier.
 
