@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.15.4 — 2026-12-05
+
+### Fixes
+
+- Safari's select height and focus after widening
+- return focus to the opener in WebKit after a script close
+
+### Other
+
+- Merge branch 'test/firefox-webkit': browser tests in Firefox and WebKit, six cross-browser fixes, release and nightly runs in all three engines
+- the npm release and a nightly run on main test in Chromium, Firefox and WebKit
+- results-count waits for the second announcement; the run limit scales with the engines
+- Merge branch 'test/browsers-last-15' into test/firefox-webkit
+- axe the framed viewer once its fades have finished
+- coalesce fast typing by the delay each key sets, not by key timing
+- 15s for the four-level match-and-decode tests under a three-engine run
+- events-section waits out a removed element's own fetch attempts before counting; site-page alerts waits for the previous test's shared element to go
+- deterministic events refetch and lightbox slider-settle tests under load (Firefox flakes)
+- answer the Adobe Fonts stylesheet locally; site-page waits for it before reading host styles
+- WebKit/Firefox load and timing fixes
+- a 300ms limit for Firefox and WebKit in the 3,000-item timing; Chromium keeps 150
+- engine-neutral computed-value checks (edition print content and page boxes, fallback font name, link outline colour)
+- one engine helper for Tab keys (test/helpers/engine.ts); slides budgets get their headroom back
+- Merge branch 'test/browsers-nav-slides' into test/firefox-webkit
+- Merge branch 'test/browsers-media-inputs' into test/firefox-webkit
+- Merge branch 'test/browsers-chrome-pages' into test/firefox-webkit
+- Firefox and WebKit triage for page chrome, data and stylesheet tests
+- media and input components pass in Firefox and WebKit
+- make the nav, dialog and slides tests engine-neutral for Firefox and WebKit
+- run the browser tests in Firefox and WebKit too, opt-in (UVALIB_BROWSERS, pnpm test:browser:all)
+
 ## v1.15.3 — 2026-12-05
 
 ### Fixes
