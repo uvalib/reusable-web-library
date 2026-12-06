@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.15.5 — 2026-12-05
+
+### Other
+
+- the npm release gates on Chromium; Firefox and WebKit run nightly only
+
 ## v1.15.4 — 2026-12-05
 
 ### Fixes
