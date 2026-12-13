@@ -40,15 +40,22 @@ setColorScheme('system');
 //   // An element needs data it was not given (another week, Retry): ask the server. If the
 //   // call fails (it throws, or the result has isError), show the element's error state:
 //   // its Retry asks again. Without that, the week would wait 30 seconds before giving up.
+//   // An answer to an older request (the visitor paged on meanwhile) is dropped.
+//   const latest = new WeakMap();
 //   document.addEventListener('uvalib-data-request', async (e) => {
 //     const el = e.target;
+//     latest.set(el, e.detail);
+//     let result;
 //     try {
-//       const result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
-//       if (result.isError) throw new Error('get_library_hours failed');
+//       result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
+//     } catch {
+//       result = { isError: true };
+//     }
+//     if (latest.get(el) !== e.detail) return;
+//     if (result.isError || !result.structuredContent) el.error = true;
+//     else {
 //       el.error = false;
 //       render(result.structuredContent);
-//     } catch {
-//       el.error = true;
 //     }
 //   });
 //   // Links: let the host open them (a sandboxed frame may not navigate).
