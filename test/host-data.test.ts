@@ -1,0 +1,395 @@
+// Issue #66: host data. The hours, events and alerts elements take the JSON they would have
+// fetched from the page (an MCP App reaches data only through its host) and then make no
+// request at all, keeping their loading, empty and error states.
+import { expect, fixture, waitUntil } from '@open-wc/testing';
+import '../src/components/library-weekly-hours/library-weekly-hours.js';
+import '../src/components/site-hours-section/site-hours-section.js';
+import '../src/components/events-section/events-section.js';
+import '../src/components/site-alerts/site-alerts.js';
+import type { LibraryWeeklyHours } from '../src/components/library-weekly-hours/LibraryWeeklyHours.js';
+import type { SiteHoursSection } from '../src/components/site-hours-section/SiteHoursSection.js';
+import type { EventsSection } from '../src/components/events-section/EventsSection.js';
+import type { SiteAlerts } from '../src/components/site-alerts/SiteAlerts.js';
+import type { DataRequestDetail } from '../src/data/host-data.js';
+import { setBody } from '../src/components/site-alerts/body.js';
+import { expectNoAxeViolations } from './helpers/axe.js';
+import { inDarkMode } from './helpers/dark.js';
+import { resetHours, setClock } from './helpers/hours.js';
+import { resetEvents } from './helpers/events.js';
+
+// Saturday 14 November 2026, noon in Charlottesville (the hours fixtures' week).
+const NOW = '2026-11-14T17:00:00Z';
+
+type Libcal = { lid: number; name: string; dates: Record<string, unknown> }[];
+let libraries: unknown;
+let libcal: Libcal;
+let events: { events: Record<string, unknown>[] };
+
+/** LibCal's answer for `ids` from `from` to `to`, as the server would pass it through. */
+const hoursFor = (from: string, to: string, ids?: number[]) =>
+  libcal
+    .filter((c) => !ids || ids.includes(c.lid))
+    .map((c) => ({
+      ...c,
+      dates: Object.fromEntries(Object.entries(c.dates).filter(([d]) => d >= from && d <= to)),
+    }));
+
+const MODES = { shadow: '', light: 'no-shadow-dom' } as const;
+const root = (el: HTMLElement): ParentNode => el.shadowRoot ?? el;
+const text = (n: Node | null | undefined) => (n?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Every request the page starts while a test runs: fetch() calls and any resource the
+ * browser loads (scripts, styles, images), from the Resource Timing buffer.
+ */
+function watchRequests() {
+  const original = window.fetch;
+  const urls: string[] = [];
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    urls.push(input instanceof Request ? input.url : String(input));
+    return original.call(window, input, init);
+  };
+  const seen = new Set(performance.getEntriesByType('resource').map((e) => e.name + e.startTime));
+  const scripts = document.querySelectorAll('script').length;
+  return {
+    urls: () => [
+      ...urls,
+      ...performance
+        .getEntriesByType('resource')
+        .filter((e) => !seen.has(e.name + e.startTime))
+        .map((e) => e.name),
+    ],
+    addedScripts: () => document.querySelectorAll('script').length - scripts,
+    restore: () => (window.fetch = original),
+  };
+}
+
+const requests = (el: HTMLElement) => {
+  const got: DataRequestDetail[] = [];
+  el.addEventListener('uvalib-data-request', (e) => got.push((e as CustomEvent).detail));
+  return got;
+};
+
+before(async () => {
+  // Read before any request is watched.
+  libraries = await (await fetch('/test/fixtures/hours/drupal-libraries.json')).json();
+  libcal = (await (await fetch('/test/fixtures/hours/libcal-hours.json')).json()).calendars;
+  events = await (await fetch('/test/fixtures/events/libcal-events.json')).json();
+  await setClock(NOW);
+});
+
+describe('host data: library-weekly-hours', () => {
+  beforeEach(resetHours);
+  after(resetHours);
+
+  for (const [mode, attrs] of Object.entries(MODES)) {
+    describe(mode, () => {
+      it('no-fetch: loading until data arrives, then the week, with no request at all', async () => {
+        const watch = watchRequests();
+        try {
+          const el = await fixture<LibraryWeeklyHours>(
+            `<library-weekly-hours library-slug="clemons" no-fetch ${attrs}></library-weekly-hours>`,
+          );
+          const asked = requests(el);
+          await new Promise((r) => setTimeout(r, 50));
+          expect(el.state).to.equal('loading');
+          expect(el.hasAttribute('loading')).to.equal(true);
+          expect(text(root(el).querySelector('[role=status]'))).to.equal('Loading hours…');
+
+          el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+          await el.updateComplete;
+          expect(el.state).to.equal('ready');
+          const row = root(el).querySelector('tr[part=building-hours]')!;
+          expect(text(row.querySelector('th'))).to.equal('Building hours');
+          expect(row.querySelectorAll('td')).to.have.length(7);
+          expect(asked).to.deep.equal([]);
+          expect(watch.urls()).to.deep.equal([]);
+          expect(watch.addedScripts()).to.equal(0);
+        } finally {
+          watch.restore();
+        }
+      });
+
+      it('asks for a week the data does not cover, and shows it once it is given', async () => {
+        const watch = watchRequests();
+        try {
+          // Data set before the element is connected (no `no-fetch`): never a fetch.
+          const el = document.createElement('library-weekly-hours') as LibraryWeeklyHours;
+          el.setAttribute('library-slug', 'clemons');
+          if (attrs) el.setAttribute(attrs, '');
+          el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+          const asked = requests(el);
+          await fixture(el);
+          await el.updateComplete;
+          expect(el.state).to.equal('ready');
+          const next = [...root(el).querySelectorAll('button')].find(
+            (b) => text(b) === 'Next week',
+          )!;
+          next.click();
+          await el.updateComplete;
+          expect(el.state).to.equal('loading');
+          // The previous week's rows stay, busy, until the new week arrives.
+          expect(root(el).querySelector('table')!.getAttribute('aria-busy')).to.equal('true');
+          expect(asked).to.deep.equal([
+            { reason: 'range', from: '2026-11-15', to: '2026-11-21', library: 'clemons' },
+          ]);
+          el.data = { libraries, hours: hoursFor('2026-11-15', '2026-11-21') };
+          await el.updateComplete;
+          expect(el.state).to.equal('ready');
+          expect(text(root(el).querySelector('[role=heading]'))).to.equal(
+            'Nov 15. 2026 - Nov 21. 2026',
+          );
+          expect(text(root(el).querySelector('[role=status]'))).to.contain(
+            'Showing hours for Sunday, November 15, 2026',
+          );
+          expect(asked).to.have.length(1);
+          expect(watch.urls()).to.deep.equal([]);
+        } finally {
+          watch.restore();
+        }
+      });
+
+      it('error: the error state, and Retry asks the host instead of fetching', async () => {
+        const watch = watchRequests();
+        try {
+          const el = await fixture<LibraryWeeklyHours>(
+            `<library-weekly-hours library-slug="clemons" no-fetch error ${attrs}></library-weekly-hours>`,
+          );
+          const asked = requests(el);
+          await el.updateComplete;
+          expect(el.state).to.equal('error');
+          const retry = [...root(el).querySelectorAll('button')].find((b) => text(b) === 'Retry')!;
+          retry.click();
+          expect(asked).to.deep.equal([
+            { reason: 'retry', from: '2026-11-08', to: '2026-11-14', library: 'clemons' },
+          ]);
+          el.error = false;
+          el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+          await el.updateComplete;
+          expect(el.state).to.equal('ready');
+          expect(watch.urls()).to.deep.equal([]);
+        } finally {
+          watch.restore();
+        }
+      });
+    });
+  }
+
+  it('accepts LibraryInfo[] as well as the JSON:API answer', async () => {
+    const el = await fixture<LibraryWeeklyHours>(
+      `<library-weekly-hours library-slug="test" no-fetch></library-weekly-hours>`,
+    );
+    el.data = {
+      libraries: [{ id: 'a', title: 'Test Library', slug: 'test', calId: 3638 }],
+      hours: hoursFor('2026-11-08', '2026-11-14', [3638]),
+    };
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+    expect(root(el).querySelectorAll('tr[part=building-hours] td')).to.have.length(7);
+  });
+
+  it('a library missing from the data is the error state', async () => {
+    const el = await fixture<LibraryWeeklyHours>(
+      `<library-weekly-hours library-slug="nowhere" no-fetch></library-weekly-hours>`,
+    );
+    el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+    await el.updateComplete;
+    expect(el.state).to.equal('error');
+  });
+});
+
+describe('host data: site-hours-section', () => {
+  beforeEach(resetHours);
+  after(resetHours);
+
+  for (const [mode, attrs] of Object.entries(MODES)) {
+    it(`${mode}: no-fetch, then today's hours from data, with no request`, async () => {
+      const watch = watchRequests();
+      try {
+        const el = await fixture<SiteHoursSection>(
+          `<site-hours-section limited no-fetch ${attrs}></site-hours-section>`,
+        );
+        const asked = requests(el);
+        await el.updateComplete;
+        expect(el.state).to.equal('loading');
+        el.data = { libraries, hours: hoursFor('2026-11-14', '2026-11-14') };
+        await el.updateComplete;
+        expect(el.state).to.equal('ready');
+        const pairs = [...root(el).querySelectorAll('dl > dt')].map((dt) => [
+          text(dt),
+          text(dt.nextElementSibling),
+        ]);
+        expect(pairs).to.deep.include(['Clemons', '9am - 12am']);
+        expect(asked).to.deep.equal([]);
+        expect(watch.urls()).to.deep.equal([]);
+        await expectNoAxeViolations(el);
+      } finally {
+        watch.restore();
+      }
+    });
+  }
+
+  it('asks for today when the data has no hours for it; error shows the error state', async () => {
+    const el = await fixture<SiteHoursSection>(`<site-hours-section limited></site-hours-section>`);
+    el.data = { libraries, hours: hoursFor('2026-11-13', '2026-11-13') };
+    const asked = requests(el);
+    await el.updateComplete;
+    await el.updateComplete;
+    expect(asked).to.deep.equal([{ reason: 'range', from: '2026-11-14', to: '2026-11-14' }]);
+    el.error = true;
+    await el.updateComplete;
+    expect(el.state).to.equal('error');
+    expect(text(root(el).querySelector('[role=status]'))).to.equal(
+      'Hours are unavailable right now.',
+    );
+  });
+});
+
+describe('host data: events-section', () => {
+  // Monday 16 November 2026, 9am: every fixture event is still to come.
+  before(() => setClock('2026-11-16T14:00:00Z'));
+  after(() => setClock(NOW));
+  beforeEach(resetEvents);
+  after(resetEvents);
+
+  for (const [mode, attrs] of Object.entries(MODES)) {
+    it(`${mode}: LibCal's answer as data, no request; empty and error states`, async () => {
+      const watch = watchRequests();
+      try {
+        const el = await fixture<EventsSection>(
+          `<events-section no-fetch limit="3" ${attrs}></events-section>`,
+        );
+        const asked = requests(el);
+        await el.updateComplete;
+        expect(el.state).to.equal('loading');
+        el.data = events;
+        await el.updateComplete;
+        expect(el.state).to.equal('ready');
+        const cards = root(el).querySelectorAll('.event:not(.event-placeholder)');
+        expect(cards).to.have.length(3);
+        expect(text(cards[0]!.querySelector('.event-title'))).to.equal('3D Printing Training');
+        await expectNoAxeViolations(el);
+
+        el.data = [];
+        await el.updateComplete;
+        expect(el.state).to.equal('empty');
+        expect(text(root(el).querySelector('[role=status]'))).to.equal('No upcoming events.');
+
+        el.error = true;
+        await el.updateComplete;
+        expect(el.state).to.equal('error');
+        const retry = root(el).querySelector<HTMLButtonElement>('.events-status button')!;
+        retry.click();
+        expect(asked).to.deep.equal([{ reason: 'retry' }]);
+        expect(watch.urls().filter((u) => !u.includes('axe'))).to.deep.equal([]);
+      } finally {
+        watch.restore();
+      }
+    });
+  }
+
+  it("a bare array of LibCal's events works too", async () => {
+    const el = await fixture<EventsSection>(`<events-section limit="2"></events-section>`);
+    el.data = events.events;
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+    expect(root(el).querySelectorAll('.event:not(.event-placeholder)')).to.have.length(2);
+  });
+});
+
+describe('host data: site-alerts', () => {
+  const doc = {
+    version: 1,
+    alerts: [
+      { uuid: 'h1', title: 'Banner', body: '<p>Closed today.</p>', severity: 'alert4' },
+      { uuid: 'c1', title: 'Outage', body: '<p>Virgo is down.</p>', severity: 'alert1' },
+      { uuid: 'w1', title: 'Heads up', body: '<p>Maintenance.</p>', severity: 'alert2' },
+    ],
+    regional: [
+      {
+        uuid: 'r1',
+        title: 'Clemons',
+        body: '<p>Clemons fire drill.</p>',
+        severity: 'alert2',
+        url: ['/clemons'],
+      },
+      {
+        uuid: 'r2',
+        title: 'Old',
+        body: '<p>Old.</p>',
+        severity: 'alert2',
+        url: ['/x'],
+        inactive: true,
+      },
+    ],
+  };
+
+  for (const [mode, attrs] of Object.entries(MODES)) {
+    it(`${mode}: the alerts.json document as data; no alerts script, no request`, async () => {
+      const watch = watchRequests();
+      try {
+        const el = await fixture<SiteAlerts>(
+          `<site-alerts no-fetch storage-key="host-data-${mode}" ${attrs}></site-alerts>`,
+        );
+        await el.updateComplete;
+        expect(el.hasAttribute('data-empty')).to.equal(true);
+        el.data = doc;
+        await el.updateComplete;
+        const r = root(el);
+        expect(text(r.querySelector('.banner'))).to.contain('Banner: Closed today.');
+        expect([...r.querySelectorAll('.list > .alert .title')].map(text)).to.deep.equal([
+          'Critical: Outage',
+          'Warning: Heads up',
+        ]);
+        expect([...r.querySelectorAll('.regional')].map(text)).to.deep.equal([
+          'Warning: Clemons fire drill.',
+        ]);
+        expect(document.querySelector('uvalib-alerts')).to.equal(null);
+        expect(watch.addedScripts()).to.equal(0);
+        expect(watch.urls()).to.deep.equal([]);
+        await expectNoAxeViolations(el);
+        await inDarkMode(() => expectNoAxeViolations(el));
+      } finally {
+        watch.restore();
+      }
+    });
+  }
+});
+
+describe('alert bodies without setHTML()', () => {
+  it('keep only the allowlist: no handlers, no images, no javascript: links', () => {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'setHTML', { value: undefined });
+    setBody(
+      el,
+      '<p onclick="x()">Hi <img src="data:," onerror="x()"><a href="javascript:x()">bad</a> ' +
+        '<a href="https://library.virginia.edu/" class="c" target="_blank">ok</a></p><script>x()</script>',
+    );
+    expect(el.innerHTML).to.equal(
+      '<p>Hi <a>bad</a> <a href="https://library.virginia.edu/" class="c">ok</a></p>',
+    );
+  });
+});
+
+describe('setColorScheme (host theme bridge)', () => {
+  const html = document.documentElement;
+  afterEach(() => html.removeAttribute('data-uva-color-scheme'));
+
+  it("maps the host's theme to data-uva-color-scheme, storing nothing", async () => {
+    const { setColorScheme } = await import('../src/base.js');
+    const surface = () =>
+      getComputedStyle(html).getPropertyValue('--uva-color-surface').replace(/\s/g, '');
+    localStorage.removeItem('uvalib-color-scheme');
+    expect(setColorScheme('dark')).to.equal('dark');
+    expect(html.getAttribute('data-uva-color-scheme')).to.equal('dark');
+    expect(getComputedStyle(html).colorScheme).to.equal('dark');
+    expect(setColorScheme('light')).to.equal('light');
+    expect(getComputedStyle(html).colorScheme).to.equal('light');
+    expect(surface()).to.contain('light-dark(#ffffff,#10172b)');
+    for (const other of [undefined, null, 'system', 'sepia'])
+      expect(setColorScheme(other)).to.be.oneOf(['light', 'dark']);
+    expect(html.getAttribute('data-uva-color-scheme')).to.equal('system');
+    expect(localStorage.getItem('uvalib-color-scheme')).to.equal(null);
+    await waitUntil(() => true);
+  });
+});

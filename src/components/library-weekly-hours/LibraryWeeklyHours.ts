@@ -5,8 +5,12 @@ import { UvalibElement } from '../../base/UvalibElement.js';
 import { precedingHeadingLevel } from '../../base/heading-level.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
+import { requestData, type DataRequestDetail } from '../../data/host-data.js';
 import {
   addDays,
+  coversDates,
+  hostHours,
+  hostLibraries,
   formatDay,
   fullDate,
   hoursEndpoints,
@@ -21,6 +25,7 @@ import {
   weekHeadingDate,
   weekStart,
   type HoursByCalendar,
+  type HoursData,
   type HoursEndpoints,
   type LibraryInfo,
 } from '../library-hours/hours-data.js';
@@ -80,7 +85,11 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
  * Used on library.virginia.edu/hours through `<library-hours-setup>`.
  *
  * @tagname library-weekly-hours
+ * With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an
+ * embedded view such as an MCP App, which reaches data only through its host.
+ *
  * @fires uvalib-analytics-event - For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' | 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed.
+ * @fires uvalib-data-request - With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed.
  * @csspart building-hours - The "Building hours" table row (shadow mode).
  * @cssprop [--library-weekly-hours-min-height=0] - Height the element keeps during its first load (while it has the `loading` attribute, before any rows show), so content below does not jump when the hours arrive. Applies with `no-style` too. Pages can reserve the same height before the element upgrades with `library-weekly-hours:not(:defined) { display: block; min-height: … }`.
  * @cssprop [--uva-brand-orange=#e57200] - Border of today's column; focus ring colour.
@@ -190,6 +199,30 @@ export class LibraryWeeklyHours extends UvalibElement {
   @property({ type: Number, attribute: 'headinglevelstart' })
   headingLevelStart?: number;
 
+  /**
+   * Host data: the hours to show, instead of fetching them. `{ libraries, hours }`, the same
+   * JSON the element would fetch: `libraries` the library website's JSON:API answer (or an
+   * array of `LibraryInfo`), `hours` LibCal's hours answer for the library's calendars, with
+   * at least the week shown. Unset (the default), the element fetches. Set (even to `null`,
+   * meaning "not here yet": `loading`), it makes no request at all. Property only.
+   */
+  @property({ attribute: false })
+  data?: HoursData | null;
+
+  /**
+   * Host data from the start: no request is ever made; `loading` until `data` is set. Put it
+   * in the HTML of an embedded view, so the element does not fetch before the data arrives.
+   */
+  @property({ type: Boolean, attribute: 'no-fetch' })
+  noFetch = false;
+
+  /**
+   * With host data: show the error state ("Hours are unavailable right now." and Retry, which
+   * fires `uvalib-data-request` instead of fetching). Ignored while the element fetches.
+   */
+  @property({ type: Boolean })
+  error = false;
+
   /** One below the nearest preceding heading, worked out on connect (see `level`). */
   @state() private inferredLevel = 2;
 
@@ -214,6 +247,15 @@ export class LibraryWeeklyHours extends UvalibElement {
   private userInitiated = false;
   private tickTimer?: ReturnType<typeof setInterval>;
   private refreshTimer?: ReturnType<typeof setInterval>;
+  /** A data request to fire once the update is done (never from inside it). */
+  private dataRequest?: DataRequestDetail;
+  /** The last range asked for, so one week is asked for once per data value. */
+  private requestedRange = '';
+
+  /** Whether the host gives the data (the element never fetches). */
+  private get hostData(): boolean {
+    return this.noFetch || this.data !== undefined;
+  }
 
   protected override createRenderRoot(): HTMLElement | DocumentFragment {
     const root = super.createRenderRoot();
@@ -244,7 +286,7 @@ export class LibraryWeeklyHours extends UvalibElement {
     this.tickTimer = setInterval(() => {
       const today = todayInNewYork();
       if (today !== this.today) this.today = today;
-      else if (this._state === 'error') void this.load({ background: true });
+      else if (this._state === 'error' && !this.hostData) void this.load({ background: true });
     }, hoursTiming.tick);
     this.restartRefresh();
   }
@@ -262,7 +304,7 @@ export class LibraryWeeklyHours extends UvalibElement {
     const every = this.refreshEvery;
     if (!this.isConnected || !(every > 0)) return;
     this.refreshTimer = setInterval(() => {
-      if (this.weekCount === 0 && this._state !== 'loading')
+      if (this.weekCount === 0 && this._state !== 'loading' && !this.hostData)
         void this.load({ background: true, maxAge: every / 2 });
     }, every);
   }
@@ -292,7 +334,18 @@ export class LibraryWeeklyHours extends UvalibElement {
   // A plain map: `today` is private, which PropertyValues<this> does not cover.
   protected override willUpdate(changed: Map<PropertyKey, unknown>) {
     if (!this.isConnected || !this.today) return;
-    if (!this.hasUpdated || changed.has('librarySlug') || changed.has('weekCount')) {
+    const host = ['data', 'noFetch', 'error'].some((k) => changed.has(k));
+    if (this.hostData) {
+      if (
+        host ||
+        !this.hasUpdated ||
+        ['librarySlug', 'weekCount', 'today'].some((k) => changed.has(k))
+      )
+        this.showHostData();
+      return;
+    }
+    const left = changed.has('data') || changed.has('noFetch'); // host data turned off
+    if (!this.hasUpdated || left || changed.has('librarySlug') || changed.has('weekCount')) {
       void this.load();
     } else if (changed.has('today')) {
       // The date rolled over: reload quietly. The same week keeps its rows on a failure.
@@ -303,9 +356,71 @@ export class LibraryWeeklyHours extends UvalibElement {
   protected override updated(changed: PropertyValues<this>) {
     // Only the first load, before any rows show, reserves --library-weekly-hours-min-height.
     this.toggleAttribute('loading', this._state === 'loading' && !this.view);
+    const request = this.dataRequest;
+    this.dataRequest = undefined;
+    if (request) requestData(this, request);
     // The first value is picked up by connectedCallback.
     if (changed.has('refreshEvery') && changed.get('refreshEvery') !== undefined)
       this.restartRefresh();
+  }
+
+  /**
+   * Show the week from host data: never a fetch. A week the data has no dates for stays
+   * `loading` (the previous rows kept, `aria-busy`) and asks the host for it, once per data.
+   */
+  private showHostData() {
+    this.loadId++; // a fetch still running (host data set while it ran) must not land
+    const slug = this.librarySlug;
+    if (!slug) {
+      this._state = 'ready';
+      this.view = undefined;
+      return;
+    }
+    const days = this.days;
+    const range = { from: days[0]!, to: days[6]! };
+    if (this.error) {
+      this.userInitiated = false;
+      if (this.view?.days[0] !== days[0]) this.view = undefined;
+      this.pending = undefined;
+      this._state = 'error';
+      return;
+    }
+    if (!this.data) {
+      this._state = 'loading';
+      this.announcement = '';
+      return;
+    }
+    const libraries = hostLibraries(this.data);
+    const library = libraries.find((l) => l.slug === slug);
+    const hours = hostHours(this.data);
+    if (!library) {
+      // The data has no such library: as when the fetched list lacks it.
+      this.userInitiated = false;
+      this.view = undefined;
+      this.pending = undefined;
+      this._state = 'error';
+      return;
+    }
+    const spaces = libraries.filter((l) => l.parent === library.id);
+    const ids = [library, ...spaces].map((l) => l.calId);
+    if (!coversDates(hours, ids, range.from, range.to)) {
+      this._state = 'loading';
+      this.announcement = '';
+      if (!this.view) this.pending = { days, library, spaces };
+      const key = `${range.from}/${range.to}`;
+      if (this.requestedRange !== key) {
+        this.requestedRange = key;
+        this.dataRequest = { reason: 'range', ...range, library: slug };
+      }
+      return;
+    }
+    this.requestedRange = '';
+    this.view = { days, library, spaces, hours };
+    this.pending = undefined;
+    this._state = 'ready';
+    if (this.userInitiated)
+      this.announcement = `Showing hours for ${fullDate(days[0]!)} to ${fullDate(days[6]!)}`;
+    this.userInitiated = false;
   }
 
   /**
@@ -334,6 +449,7 @@ export class LibraryWeeklyHours extends UvalibElement {
     }
     try {
       const libraries = await loadLibraries();
+      if (id !== this.loadId) return; // host data set, or a newer load: no hours fetch
       const library = libraries.find((l) => l.slug === slug);
       if (!library) throw new Error(`no library with slug "${slug}"`);
       const spaces = libraries.filter((l) => l.parent === library.id);
@@ -361,6 +477,16 @@ export class LibraryWeeklyHours extends UvalibElement {
 
   private retry() {
     this.userInitiated = true;
+    if (this.hostData) {
+      const days = this.days;
+      requestData(this, {
+        reason: 'retry',
+        from: days[0]!,
+        to: days[6]!,
+        library: this.librarySlug,
+      });
+      return;
+    }
     const hadFocus = this.focusedInside();
     void this.load().then(() => {
       // The Retry button is gone once the hours load; keep keyboard focus in the element.

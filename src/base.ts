@@ -5,3 +5,5 @@ export { analyticsAllowed, trackContent, trackEvent, trackSearch } from './base/
 export type { AnalyticsContent, AnalyticsEvent } from './base/analytics.js';
 export { createSearchTracker } from './base/search-tracker.js';
 export type { SearchTracker, SearchTrackerOptions, TrackedSearch } from './base/search-tracker.js';
+export { setColorScheme } from './base/color-scheme.js';
+export type { ColorSchemePreference, ResolvedColorScheme } from './base/color-scheme.js';

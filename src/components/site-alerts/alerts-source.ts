@@ -73,6 +73,31 @@ function alertsOf(v: unknown): SiteAlert[] {
   return out;
 }
 
+/**
+ * What a `<site-alerts>` draws from host data (an MCP App): the alerts project's `alerts.json`
+ * document (`{ alerts, regional }`), or a bare array of sitewide alerts. Header alerts are
+ * `alert4`; regional ones are every `regional` entry that is not `inactive` (there is no page
+ * URL to match them against: the host passes those that apply). Nothing is marked seen.
+ */
+export function hostSnapshot(data: unknown): AlertsSnapshot {
+  const doc = (Array.isArray(data) ? { alerts: data } : (data ?? {})) as {
+    alerts?: unknown;
+    regional?: unknown;
+  };
+  const alerts = alertsOf(doc.alerts);
+  const regional = Array.isArray(doc.regional)
+    ? (doc.regional as Record<string, unknown>[]).filter((r) => r?.inactive !== true)
+    : [];
+  return {
+    alerts,
+    seenAlerts: [],
+    headerAlerts: alerts.filter((a) => a.severity === 'alert4'),
+    menuAlerts: alerts.filter((a) => a.severity !== 'alert4'),
+    regionalAlerts: alertsOf(regional),
+    status: 'live',
+  };
+}
+
 function snapshot(el: Headless): AlertsSnapshot {
   try {
     return {

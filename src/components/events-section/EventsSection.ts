@@ -6,8 +6,10 @@ import { trackError, trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
+import { requestData } from '../../data/host-data.js';
 import {
   eventWhen,
+  parseEvents,
   eventsEndpoints,
   eventsTiming,
   loadEvents,
@@ -87,6 +89,10 @@ const lightTitleMargin = (tag: string) =>
  * `event-date`, `event--month`, `event--day`, `event--wkday`, `event-time`).
  *
  * @tagname events-section
+ * With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an
+ * embedded view such as an MCP App, which reaches data only through its host.
+ *
+ * @fires uvalib-data-request - With host data only: `{ reason: 'retry' }` when Retry is pressed in the error state (set with `error`). Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`: a click on an event, `['events-section', 'event-click', <category id, or all>, <position, from 1>]` (never its title or URL), and `['events-section', 'error', 'events-load']` once when the events cannot be loaded. Bubbles and is composed.
  * @cssprop [--events-section-min-height=0] - Height the element keeps during its first load (while it has the `loading` attribute). Its placeholder cards already hold the final height; this only matters for a page that wants more. Applies with `no-style` too. Pages can reserve height before the element upgrades with `events-section:not(:defined) { display: block; min-height: … }`.
  * @cssprop [--uva-brand-orange-dark=#b35900] - Background of the date column (white text on it is 4.8:1).
@@ -242,6 +248,36 @@ export class EventsSection extends UvalibElement {
   @property({ type: Number, attribute: 'heading-level' })
   headingLevel?: number;
 
+  /**
+   * Host data: the events to show, instead of fetching them. LibCal's events answer
+   * (`{ events: [...] }`, from its `events` or `event_search` API), the same JSON the element
+   * would fetch, or its `events` array. `limit` still applies and ended events are left out;
+   * `category` and `query` are not applied (filter on the server). Unset (the default), the
+   * element fetches. Set (even to `null`, meaning "not here yet": `loading`), it makes no
+   * request at all. Property only.
+   */
+  @property({ attribute: false })
+  data?: unknown;
+
+  /**
+   * Host data from the start: no request is ever made; `loading` until `data` is set. Put it
+   * in the HTML of an embedded view, so the element does not fetch before the data arrives.
+   */
+  @property({ type: Boolean, attribute: 'no-fetch' })
+  noFetch = false;
+
+  /**
+   * With host data: show the error state ("Events are unavailable right now." and Retry, which
+   * fires `uvalib-data-request` instead of fetching). Ignored while the element fetches.
+   */
+  @property({ type: Boolean })
+  error = false;
+
+  /** Whether the host gives the data (the element never fetches). */
+  private get hostData(): boolean {
+    return this.noFetch || this.data !== undefined;
+  }
+
   /** One below the nearest preceding heading, worked out on connect (see `level`). */
   @state() private inferredLevel = DEFAULT_LEVEL;
 
@@ -291,11 +327,16 @@ export class EventsSection extends UvalibElement {
     // Quietly try again after an error; once loaded, drop events that have since ended
     // (from the cache), fetching them again when the cached answer is an hour old.
     this.retryTimer = setInterval(() => {
-      if (this._state !== 'loading')
+      // Host data: drop events that have since ended, never fetch.
+      if (this.hostData) this.showHostData();
+      else if (this._state !== 'loading')
         void this.load({ background: true, maxAge: eventsTiming.maxAge });
     }, eventsTiming.retryEvery);
     // Reconnected after a disconnect: catch up.
-    if (this.hasUpdated) void this.load({ background: true });
+    if (this.hasUpdated) {
+      if (this.hostData) this.showHostData();
+      else void this.load({ background: true });
+    }
   }
 
   override disconnectedCallback(): void {
@@ -316,8 +357,35 @@ export class EventsSection extends UvalibElement {
 
   protected override willUpdate(changed: PropertyValues<this>) {
     if (!this.isConnected) return;
-    if (!this.hasUpdated || changed.has('limit') || changed.has('category') || changed.has('query'))
+    const host = changed.has('data') || changed.has('noFetch');
+    if (this.hostData) {
+      if (!this.hasUpdated || host || changed.has('error') || changed.has('limit'))
+        this.showHostData();
+    } else if (
+      !this.hasUpdated ||
+      host ||
+      changed.has('limit') ||
+      changed.has('category') ||
+      changed.has('query')
+    )
       void this.load();
+  }
+
+  /** Show host data: never a fetch. */
+  private showHostData() {
+    this.loadId++; // a fetch still running (host data set while it ran) must not land
+    if (this.error) {
+      this.events = undefined;
+      this._state = 'error';
+      return;
+    }
+    if (this.data === null || this.data === undefined) {
+      this._state = 'loading';
+      return;
+    }
+    const all = parseEvents(Array.isArray(this.data) ? { events: this.data } : this.data);
+    this.events = upcoming(all, this.count);
+    this._state = this.events.length ? 'ready' : 'empty';
   }
 
   protected override updated() {
@@ -368,6 +436,10 @@ export class EventsSection extends UvalibElement {
 
   private async retry() {
     if (this.retrying) return;
+    if (this.hostData) {
+      requestData(this, { reason: 'retry' });
+      return;
+    }
     const hadFocus = this.focusedInside();
     this.retrying = true;
     try {
