@@ -95,8 +95,11 @@ export function resolveLink(href: string, doc: Document = document): string {
  * Whether an href as written is relative: no scheme (`/x`, `x`, `?q`, `//host/x`). Tabs and line
  * breaks are dropped first, as the URL parser drops them.
  */
-const isRelative = (raw: string): boolean =>
-  !/^[a-z][a-z\d+.-]*:/i.test(raw.replace(/[\t\n\r]/g, ''));
+const isRelative = (raw: string): boolean => {
+  const s = raw.replace(/[\t\n\r]/g, '');
+  // "https:help" (a special scheme without "//") is relative to a base of the same scheme.
+  return !/^[a-z][a-z\d+.-]*:/i.test(s) || /^https?:(?![\\/]{2})/i.test(s);
+};
 
 /** Whether `doc` is an embedded view (`<html data-uva-embedded>`). */
 export function isEmbedded(doc: Document = document): boolean {

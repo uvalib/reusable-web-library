@@ -696,13 +696,13 @@ describe('uvalib-navigate (embedded mode)', () => {
   it("the App's own relative links: on the link base, relative: true; absolute ones as written", async () => {
     const wrap = await fixture<HTMLElement>(`<p>
       <a id="root" href="/help">Help</a><a id="bare" href="faq">FAQ</a><a id="query" href="?q=x">Q</a>
-      <a id="scheme" href="//example.edu/x">S</a><a id="abs" href="https://search.lib.virginia.edu/x">Virgo</a>
+      <a id="scheme" href="//example.edu/x">S</a><a id="same" href="https:faq">F</a><a id="abs" href="https://search.lib.virginia.edu/x">Virgo</a>
       <a id="mail" href="mailto:lib@virginia.edu">Mail</a></p>`);
     const a = app();
     const g = guard();
     const click = (id: string) => wrap.querySelector<HTMLAnchorElement>(`#${id}`)!.click();
     try {
-      for (const id of ['root', 'bare', 'query', 'scheme', 'abs', 'mail']) click(id);
+      for (const id of ['root', 'bare', 'query', 'scheme', 'same', 'abs', 'mail']) click(id);
       root.setAttribute('data-uva-link-base', 'https://staging.example.edu/lib/');
       click('root');
       click('bare');
@@ -711,6 +711,8 @@ describe('uvalib-navigate (embedded mode)', () => {
         { href: `${LINK_BASE}faq`, download: null, source: null, relative: true },
         { href: `${LINK_BASE}?q=x`, download: null, source: null, relative: true },
         { href: 'https://example.edu/x', download: null, source: null, relative: true },
+        // a special scheme without "//" is relative to a base of the same scheme
+        { href: `${LINK_BASE}faq`, download: null, source: null, relative: true },
         { href: 'https://search.lib.virginia.edu/x', download: null, source: null },
         { href: 'mailto:lib@virginia.edu', download: null, source: null },
         { href: 'https://staging.example.edu/help', download: null, source: null, relative: true },

@@ -19,7 +19,7 @@
  * app-shell.js, links.js and safe-area.js), ported with their tests.
  */
 import { setColorScheme } from './base/color-scheme.js';
-import type { NavigateDetail } from './base/navigate.js';
+import { listenForLinks, type NavigateDetail } from './base/navigate.js';
 
 /** The host context fields this helper reads (the SDK's `McpUiHostContext` has more). */
 export interface McpHostContext {
@@ -159,7 +159,8 @@ function canonicalBase64(bytes: Uint8Array): string | null {
  * is the type without its parameters. `null` for anything else, or base64 that is not.
  */
 export function parseDataUrl(href: string | null | undefined): DataUrlContent | null {
-  const match = /^\s*data:([^,]*),(.*)$/is.exec(href ?? '');
+  // The fragment is not part of the data (the URL standard).
+  const match = /^\s*data:([^,]*),([^#]*)/is.exec(href ?? '');
   if (!match) return null;
   const params = match[1].split(';').map((p) => p.trim());
   const type = params.shift()!.toLowerCase();
@@ -177,7 +178,10 @@ export function parseDataUrl(href: string | null | undefined): DataUrlContent | 
   const mimeType = valid ? type : 'text/plain';
   if (!charset || ['utf-8', 'utf8', 'us-ascii', 'ascii'].includes(charset)) {
     try {
-      return { mimeType, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+      return {
+        mimeType,
+        text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
+      };
     } catch {
       /* not UTF-8: keep the bytes */
     }
@@ -372,6 +376,12 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
     if (!status.hasAttribute('aria-atomic')) status.setAttribute('aria-atomic', 'true');
   }
   let shown = 0;
+  let mine: Element | null = null; // the message this helper put there, if it is still there
+  const clearMine = () => {
+    shown++;
+    if (mine?.parentNode === status) mine!.remove();
+    mine = null;
+  };
   const say = (info: LinkRefused) => {
     if (!status) return;
     const p = doc.createElement('p');
@@ -383,12 +393,15 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
       address.textContent = info.url;
       p.append(address);
     } else p.append("The file couldn't be saved from here.");
-    // Emptied first, then filled on the next task: the same message twice is announced twice.
+    // Its last message taken out first, the new one put in on a later task: the same message twice
+    // is announced twice. The App's own messages in a shared region are left alone.
     const target = status;
-    const at = ++shown;
-    target.replaceChildren();
+    clearMine();
+    const at = shown;
     win.setTimeout(() => {
-      if (live && at === shown) target.replaceChildren(p);
+      if (!live || at !== shown) return;
+      target.replaceChildren(p);
+      mine = p;
     }, 50);
   };
 
@@ -399,12 +412,9 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
     event.preventDefault(); // the frame stays put
     const detail = (event as CustomEvent<NavigateDetail>).detail;
     const route = routeLink(detail, win.location?.origin);
-    const at = ++activation;
-    if (status) {
-      shown++;
-      status.replaceChildren();
-    }
     if (route.kind === 'ignore') return;
+    const at = ++activation;
+    if (status) clearMine();
     const kind = route.kind === 'open' ? 'open' : 'download';
     const refuse = (reason: LinkRefused['reason']) => {
       if (!live || at !== activation) return;
@@ -455,12 +465,19 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
       return;
     }
   };
-  doc.addEventListener('click', blockScript, true);
-  doc.addEventListener('auxclick', blockScript, true);
-  cleanups.push(() => {
-    doc.removeEventListener('click', blockScript, true);
-    doc.removeEventListener('auxclick', blockScript, true);
-  });
+  // Checked twice: before anything else (capture), and last (the window, bubble phase), in case a
+  // handler on the way changed the href.
+  for (const type of ['click', 'auxclick']) {
+    doc.addEventListener(type, blockScript, true);
+    win.addEventListener(type, blockScript);
+    cleanups.push(() => {
+      doc.removeEventListener(type, blockScript, true);
+      win.removeEventListener(type, blockScript);
+    });
+  }
+  // uvalib-navigate is fired by the library's document listener: make sure it is there even in a
+  // view that uses no component.
+  listenForLinks(doc);
 
   const disconnect = () => {
     if (!live) return;

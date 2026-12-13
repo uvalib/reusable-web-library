@@ -355,6 +355,39 @@ describe('connectMcpApp', () => {
     expect(doc.title).to.equal(title);
   });
 
+  it('a handler that turns a link into javascript: on the way is still stopped', async () => {
+    const { doc, win, connect } = await appFrame();
+    connect(new FakeApp());
+    const last: boolean[] = []; // after the helper's own window listener
+    win.addEventListener('click', (e) => last.push(e.defaultPrevented));
+    const a = doc.getElementById('mail')!;
+    a.addEventListener('click', () => a.setAttribute('href', "javascript:document.title='ran'"));
+    const title = doc.title;
+    a.click();
+    await settle();
+    expect(last).to.deep.equal([true]);
+    expect(doc.title).to.equal(title);
+  });
+
+  it("leaves the App's own messages in a shared status region; ignored links clear nothing", async () => {
+    const { doc, connect } = await appFrame();
+    const region = doc.createElement('div');
+    region.setAttribute('data-uva-link-status', '');
+    region.textContent = 'Sample data.';
+    doc.body.prepend(region);
+    const app = new FakeApp();
+    app.answer = 'declined';
+    connect(app);
+    click(doc, 'mail'); // ignored: nothing sent, nothing cleared
+    expect(region.textContent).to.equal('Sample data.');
+    click(doc, 'virgo');
+    await waitUntil(() => /Its address/.test(region.textContent!), 'no message');
+    app.answer = 'ok';
+    region.append(doc.createTextNode(' The App says this.'));
+    click(doc, 'help'); // takes out only the helper's own message
+    expect(region.textContent).to.equal(' The App says this.');
+  });
+
   it('adds data-uva-embedded when missing; disconnect() removes what it added and stops routing', async () => {
     const { doc, connect, clicks } = await appFrame({ embedded: false });
     const app = new FakeApp();

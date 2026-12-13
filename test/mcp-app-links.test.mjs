@@ -93,6 +93,16 @@ test('data: URLs as the fetch standard reads them: case, padding, whitespace, by
   // a type that is not one: the default
   assert.deepEqual(parseDataUrl('data:nonsense,x'), { mimeType: 'text/plain', text: 'x' });
   assert.equal(parseDataUrl(null), null);
+  // the fragment is not data; a byte-order mark is kept
+  assert.deepEqual(parseDataUrl('data:text/plain,hi#note'), { mimeType: 'text/plain', text: 'hi' });
+  assert.deepEqual(parseDataUrl('data:text/plain;base64,aGk=#x'), {
+    mimeType: 'text/plain',
+    blob: 'aGk=',
+  });
+  assert.deepEqual(parseDataUrl('data:text/csv,%EF%BB%BFa'), {
+    mimeType: 'text/csv',
+    text: '\ufeffa',
+  });
 });
 
 test('file names: no folder parts, no dot segments or control characters', () => {
