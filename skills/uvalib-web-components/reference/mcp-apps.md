@@ -62,6 +62,8 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 7. **Links and navigation.** Links stay links, but the frame may not navigate: cancel `uvalib-card-navigate` / `uvalib-pager-navigate` and call `app.openLink({ url: e.detail.href })`. Images must be `data:` URLs under the CSP.
 
+8. **Superseded views.** Each tool call mounts a new view and older ones stay live. When a newer view of the same tool appears (the build-mcp-app skill detects it with a `BroadcastChannel` and a sequence number), set `inert` on the old view's root (`document.querySelector('main').inert = true`), show a note outside it ("A newer version of this view is further down"), and guard your own `sendMessage` / `callServerTool` calls with `if (view.inert) return`. Do this for every view with `<uvalib-confirm>`, `<uvalib-time-slots>`, `<uvalib-tree checkboxes>` or selectable cards: under `inert` they take no clicks, keys or focus and fire nothing, and `<uvalib-confirm>` also ignores a scripted `click()` and stays silent if `state` is still set.
+
 ## Verify
 
 - Load the built file in a sandboxed 320px iframe served with the CSP above: no request beyond the document, no `securitypolicyviolation`, every element defined, `document.fonts` shows `UVA Franklin Fallback` loaded and no `franklin-gothic-urw` face (the repository's `test/mcp-app.test.mjs` does this with Playwright).

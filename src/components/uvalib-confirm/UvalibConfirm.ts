@@ -65,6 +65,20 @@ function within(host: Element, node: Node | null): boolean {
 }
 
 /**
+ * Whether `el` is inside an `inert` subtree (across shadow roots): an MCP App makes a view
+ * that a newer one superseded inert. The browser already keeps clicks and keys out; this also
+ * stops a scripted `click()` and the panel's announcements.
+ */
+function isInert(el: Element): boolean {
+  for (let n: Node | null = el; n;) {
+    if (n instanceof HTMLElement && n.inert) return true;
+    const parent: Node | null = n.parentNode;
+    n = parent instanceof ShadowRoot ? parent.host : parent;
+  }
+  return false;
+}
+
+/**
  * A review-and-confirm panel for an action that matters: booking a room, reserving equipment,
  * registering for an event, placing, renewing or cancelling a hold. It shows what will happen
  * (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default
@@ -102,6 +116,10 @@ function within(host: Element, node: Node | null): boolean {
  * the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop;
  * Escape while busy only hides it, and the outcome is still announced). Inline (the default)
  * suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+ *
+ * Inside an `inert` subtree (an MCP App view that a newer one superseded) it does nothing:
+ * Confirm, Cancel and Close cannot be pressed (by pointer, keyboard or a scripted `click()`), no
+ * event fires, and nothing is announced, even when the app still sets `state`.
  *
  * @tagname uvalib-confirm
  * @slot item - What it is: the room, the item, the event.
@@ -488,6 +506,7 @@ export class UvalibConfirm extends UvalibElement {
   // ------------------------------------------------------------------ actions
 
   private readonly onPrimary = (): void => {
+    if (isInert(this)) return; // a superseded view
     const now = this.current;
     if (now === 'busy') return; // a second press: nothing
     if (now === 'done' || now === 'unknown') {
@@ -520,7 +539,7 @@ export class UvalibConfirm extends UvalibElement {
   };
 
   private readonly onCancel = (): void => {
-    if (this.current === 'busy') return;
+    if (this.current === 'busy' || isInert(this)) return;
     this.dismiss('uvalib-confirm-cancel', 'button');
   };
 
@@ -641,10 +660,11 @@ export class UvalibConfirm extends UvalibElement {
   private say(text: string, assertive: boolean): void {
     clearTimeout(this.liveTimer);
     this.live = { inner: ['', ''], outer: ['', ''] };
-    if (!text) return;
+    if (!text || isInert(this)) return; // an inert view is out of the accessibility tree
     // Cleared first, then written: the same words twice in a row are still read. Where is
     // decided when it is written, so a panel hidden meanwhile speaks from the host.
     this.liveTimer = setTimeout(() => {
+      if (isInert(this)) return;
       const where = this.visible ? 'inner' : 'outer';
       const pair: [string, string] = assertive ? ['', text] : [text, ''];
       this.live = { inner: ['', ''], outer: ['', ''], [where]: pair };
