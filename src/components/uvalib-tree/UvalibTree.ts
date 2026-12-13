@@ -1,6 +1,5 @@
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
-import { live } from 'lit/directives/live.js';
 import { trackError, trackEvent } from '../../base/analytics.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { normalize, safeHref, SourceChildren } from '../../base/source-children.js';
@@ -1028,10 +1027,19 @@ export class UvalibTree extends UvalibElement {
     }
   }
 
+  /**
+   * The roving tab stop is set here and in moveTo(), never by the template: keys move it
+   * without a render, and rows are reused by position.
+   */
   protected override updated(): void {
+    const row = this.rowOf(this.active ? this.index.get(this.active) : undefined);
+    for (const el of (this.renderRoot as ParentNode).querySelectorAll<HTMLElement>(
+      '[role="treeitem"][tabindex="0"]',
+    ))
+      if (el !== row) el.tabIndex = -1;
+    if (row) row.tabIndex = 0;
     if (!this.refocus) return;
     this.refocus = false;
-    const row = this.rowOf(this.active ? this.index.get(this.active) : undefined);
     row?.focus();
   }
 
@@ -1133,7 +1141,6 @@ export class UvalibTree extends UvalibElement {
         ></span
       >`;
     const common = {
-      tabindex: r.id === this.active ? 0 : -1,
       expanded: parent ? String(open) : undefined,
       checked: this.checkable(r) ? String(this.checked.has(r.id)) : undefined,
     };
@@ -1144,7 +1151,7 @@ export class UvalibTree extends UvalibElement {
           role="treeitem"
           id=${k}
           href=${r.href}
-          tabindex=${live(common.tabindex)}
+          tabindex="-1"
           aria-level=${r.level}
           aria-setsize=${r.size}
           aria-posinset=${r.pos}
@@ -1162,7 +1169,7 @@ export class UvalibTree extends UvalibElement {
           part="row"
           role="treeitem"
           id=${k}
-          tabindex=${live(common.tabindex)}
+          tabindex="-1"
           aria-level=${r.level}
           aria-setsize=${r.size}
           aria-posinset=${r.pos}
