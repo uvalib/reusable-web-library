@@ -267,7 +267,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const r = caret.getBoundingClientRect();
       expect(r.width).to.be.at.least(44);
       expect(r.height).to.be.at.least(44);
-      await sendMouse({ type: 'click', position: [r.x + r.width / 2, r.y + r.height / 2] });
+      await sendMouse({
+        type: 'click',
+        position: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)],
+      });
       await el.updateComplete;
       expect(item(el, 'Papers of the Carr family').getAttribute('aria-expanded')).to.equal('false');
       expect(prevented, 'the caret click is not a link click').to.equal(true);
@@ -277,7 +280,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await el.updateComplete;
       const s2 = item(el, 'Series II: Account books');
       const b = s2.querySelector('.name')!.getBoundingClientRect();
-      await sendMouse({ type: 'click', position: [b.x + 4, b.y + b.height / 2] });
+      await sendMouse({
+        type: 'click',
+        position: [Math.round(b.x + 4), Math.round(b.y + b.height / 2)],
+      });
       await el.updateComplete;
       expect(focusedLabel()).to.equal('Series II: Account books');
       expect(s2.getAttribute('aria-expanded')).to.equal('true');
@@ -427,7 +433,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       const box = item(el, 'Series III: Photographs').querySelector<HTMLElement>('.box')!;
       const r = box.getBoundingClientRect();
       expect(r.width).to.be.at.least(44);
-      await sendMouse({ type: 'click', position: [r.x + r.width / 2, r.y + r.height / 2] });
+      await sendMouse({
+        type: 'click',
+        position: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)],
+      });
       await el.updateComplete;
       expect(el.selected).to.deep.equal(['s1', 's3']);
       expect(el.selectedNodes.map((n) => n.label)).to.deep.equal([
