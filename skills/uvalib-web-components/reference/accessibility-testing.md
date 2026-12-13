@@ -153,6 +153,14 @@ Notes:
   inside it. A plain `strictAxe(page)` also reports the test page's own markup and compares landmarks
   across both documents. Axe does not run
   `html-has-lang` or `document-title` inside a frame: give the App's document `lang` and a title.
+  A transparent App (`html, body { background: transparent }`, as the connector directory asks) shows
+  the host's card through the frame, but axe cannot see through a cross-origin frame and checks it as
+  if on white: add `backdrop: 'host'` (the test page's computed background behind the `<iframe>`: the
+  iframe element's and its ancestors' backgrounds, else the page canvas in its colour scheme) or a colour
+  (`backdrop: '#212121'`). It is painted on the frame's root (an inline `!important` background colour,
+  under the root's own if that is see-through) while axe runs and taken off after, even when axe fails;
+  a root that paints its own opaque background (an opaque fallback) is left as it is. Run it with the
+  test host in light and in dark.
 - Analytics tests use the same module: `stubMatomo(page, { siteId })` (before `page.goto`) answers
   `matomo.js` with an empty script and `matomo.php` with 204, and gives `<site-page>` that `matomo-id`;
   `matomoQueue(page)` returns `window._paq`, the page views, site searches and events the page sent. See
