@@ -2335,7 +2335,7 @@ Three elements show opening hours from the library's own data, for library.virgi
 - **States.** On the first load a polite `role="status"` says "Loading hours…". Later loads keep the current rows on screen (the weekly table gets `aria-busy="true"`) until the new data lands. If the data cannot be loaded the status says "Hours are unavailable right now."; `<library-weekly-hours>` keeps its week header and adds a Retry button, and both elements retry quietly on their timers. Only user actions (the week buttons, Retry) are announced; midnight rollovers and background refreshes are silent. Read the read-only `state` (`loading`, `ready` or `error`) from script. On the first load `<library-weekly-hours>` draws its rows straight away (Building hours and each space, as soon as the library list is in) with invisible placeholder hours, so the table has its final height in the page's own font and nothing below it moves when the hours arrive. `--library-weekly-hours-min-height` can reserve space even before the library list is in (it applies while the element has a `loading` attribute), and `library-weekly-hours:not(:defined) { display: block; min-height: … }` before it upgrades. `<site-hours-section>` has `--site-hours-list-min-height` for the same purpose.
 - **Harrison special case.** `<library-hours-setup>` adds `hide-building-hours` to `library-slug="harrison"`: Harrison's building calendar (LibCal 4114) is also the calendar of its own "Harrison/Small Building & Exhibitions" space, so the building row would repeat it.
 - **Light DOM output** keeps the class names Drupal's CSS targets (`home-hours-block`, `hours-locations`, `weekly-hours-header-section`, `weekly-hours-body-section`, `date--mobile`, `lib-space-link`, …). `<library-weekly-hours>` keeps a few layout rules even with `no-style` (the host is `display: block`, the week header is a flex row, `[hidden]` hides), scoped to the tag in `@layer uvalib`. `headinglevelstart` is still read as an alias of `heading-level`. With neither set, the week heading's `aria-level` is one below the nearest heading before the element in the page (3 under each library's `<h2>` on /hours), or 2 when there is none, while its class stays `heading-h2`, the one the library website's CSS styles; set `heading-level` to override both. `<site-hours-section>` does not infer its level: on the home page it sits in a side column after another section's cards, where the heading before it in the page is not its parent, so it keeps its explicit default.
-- **Testing a site's analytics and accessibility.** `@uvalib/web-components/testing` (npm only, for Playwright; not on the CDN) has the helpers library sites share: `stubMatomo(page, { siteId? })` (call it before `page.goto`: `…/matomo.js` gets an empty script and `…/matomo.php` a 204, so nothing reaches Matomo, and `siteId` becomes the `matomo-id` of each `<site-page>` without one), `matomoQueue(page)` (a copy of `window._paq`: the page views, site searches and events, in order), `waitForUpgrade(page, { selector?, timeout? })` (every `<site-page>`, or `selector`, defined and rendered), `strictAxe(page, { include?, exclude?, AxeBuilder? })` (axe after `waitForUpgrade`, with `LIGHTHOUSE_RULES` forced on and the WCAG 2.x A/AA and best-practice tags `STRICT_AXE_TAGS`; it needs the optional peer dependency `@axe-core/playwright`, loaded only when it runs) and `formatViolations(violations)` (one line each). See [accessibility testing](skills/uvalib-web-components/reference/accessibility-testing.md).
+- **Testing a site's analytics and accessibility.** `@uvalib/web-components/testing` (npm only, for Playwright; not on the CDN) has the helpers library sites share: `stubMatomo(page, { siteId? })` (call it before `page.goto`: `…/matomo.js` gets an empty script and `…/matomo.php` a 204, so nothing reaches Matomo, and `siteId` becomes the `matomo-id` of each `<site-page>` without one), `matomoQueue(page)` (a copy of `window._paq`: the page views, site searches and events, in order), `waitForUpgrade(page, { selector?, timeout?, frame? })` (every `<site-page>`, or `selector`, defined and rendered; with `frame`, inside that iframe), `strictAxe(page, { include?, exclude?, AxeBuilder?, frame?, upgrade? })` (axe after `waitForUpgrade`, or with `upgrade: false` without it; `frame: 'iframe'` audits an MCP App inside its test host's frame, see [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames); with `LIGHTHOUSE_RULES` forced on and the WCAG 2.x A/AA and best-practice tags `STRICT_AXE_TAGS`; it needs the optional peer dependency `@axe-core/playwright`, loaded only when it runs) and `formatViolations(violations)` (one line each). See [accessibility testing](skills/uvalib-web-components/reference/accessibility-testing.md).
 
   ```js
   import { test, expect } from '@playwright/test';
@@ -2509,7 +2509,7 @@ Static sites that search with [Pagefind](https://pagefind.app) (such as Electron
 
 ## Inside an MCP App (sandboxed frames)
 
-An MCP App is a small view an AI assistant (Claude, ChatGPT and others) shows inside the conversation: one HTML file in a sandboxed iframe, with a strict content security policy (no outside scripts, styles, fonts or requests; often no storage), 320 to 700px wide, sized by the host to its content, light or dark as the host says. The components run there when the App bundles them from npm and gives them their data. See [`examples/mcp-app/`](examples/mcp-app/) for a working App view and its one-file build.
+An MCP App is a small view an AI assistant (Claude, ChatGPT and others) shows inside the conversation: one HTML file in a sandboxed iframe, with a strict content security policy (no outside scripts, styles, fonts or requests; often no storage), 320 to 700px wide, sized by the host to its content, light or dark as the host says. The components run there when the App bundles them from npm and gives them their data. See [`examples/mcp-app/`](examples/mcp-app/) for a working App view and its one-file build. This section covers the component side only; for the server side (registering the tool and its UI resource with `registerAppTool` / `registerAppResource` and `RESOURCE_MIME_TYPE`, the `App` class, inlining the ext-apps bundle) use the official `build-mcp-app` skill (Anthropic's `mcp-server-dev` plugin).
 
 **1. One self-contained file.** Bundle the components you use, with `tokens.css` and `base.css`, into one HTML file. With Vite (no plugin to install), copy [`examples/mcp-app/vite.config.mjs`](examples/mcp-app/vite.config.mjs): its small `inlineEverything` plugin puts the module script and the CSS into the HTML, and the build fails if a lazy chunk is left over. ([vite-plugin-singlefile](https://www.npmjs.com/package/vite-plugin-singlefile) does the same job, if you would rather add a dependency.)
 
@@ -2541,14 +2541,73 @@ await app.connect();
 setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 ```
 
+**The UVA look, or the host's colours (decided, issue #75).** By default an App keeps the UVA look: the library's role tokens, accents and Franklin fallback font, whatever the host's own palette. That is intended, and it differs on purpose from the generic advice in the `build-mcp-app` skill (a transparent background and the host's tokens): it is how people recognise the library's answers, it follows the library's design rules, and UVA's text and accent colours are only known to pass contrast on UVA's own surfaces, not on whatever background an unknown host paints behind a transparent frame. So keep the opaque `base.css` body background. An App that would rather sit closer to the host can opt in with `applyHostStyles(styles)` from `@uvalib/web-components/base.js` (or the package root), which takes only the host's neutral colours from `hostContext.styles.variables`:
+
+| Host variable                  | Role tokens                                      | Used only when                                                       |
+| ------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------- |
+| `--color-background-primary`   | `--uva-color-surface`                            | every colour on it still passes (below), UVA's kept ones included    |
+| `--color-background-secondary` | `--uva-color-surface-raised`                     | the same                                                             |
+| `--color-text-primary`         | `--uva-color-text`, `--uva-color-input-text`     | 4.5:1 on the surface, raised surface, hover and table-stripe colours |
+| `--color-text-secondary`       | `--uva-color-text-muted`                         | the same                                                             |
+| `--color-border-primary`       | `--uva-color-control-border`                     | 3:1 on the surface and raised surface (WCAG 1.4.11)                  |
+| `--color-border-secondary`     | `--uva-color-border`, `--uva-color-table-border` | given for both schemes (decorative rules: no contrast minimum)       |
+
+Everything else stays UVA's: links (which must keep 4.5:1 on a host surface, or that surface is not used), the focus ring and current-item marker (3:1; on a light host surface where the brand orange falls under 3:1 they take UVA's darker orange, #B35900), the accent, button, alert, badge and brand colours, and the font (`--font-sans` is ignored). Values may be any CSS colour, `light-dark()` pairs and `var()` of the host's other variables included; the light and dark schemes are checked separately. A host colour that would fail WCAG AA keeps UVA's for that scheme, with one console warning naming the pair and its contrast; the call returns `{ applied, skipped }`. The tokens are set as inline custom properties on `<html>` (allowed under the App's CSP), as `light-dark()` pairs, so `setColorScheme` still picks the scheme. Each call replaces the last; `applyHostStyles(null)` goes back to the UVA look. Called with no argument it reads the host's variables from `<html>`, where the SDK's `applyHostStyleVariables(ctx.styles.variables)` puts them, so it also works after that helper. It does nothing where the browser has no `light-dark()`.
+
+```js
+import { applyHostStyles, setColorScheme } from '@uvalib/web-components/base.js';
+
+app.onhostcontextchanged = (ctx) => {
+  if ('theme' in ctx) setColorScheme(ctx.theme);
+  if ('styles' in ctx) applyHostStyles(ctx.styles); // opt-in: the host's neutral colours
+};
+await app.connect();
+const ctx = app.getHostContext();
+setColorScheme(ctx?.theme);
+applyHostStyles(ctx?.styles);
+```
+
 **3. Data in, no fetching.** An App reaches data only through its host, so the elements that fetch take the same JSON they would have fetched as a `data` property, and then make no request at all (no fetch, no alerts script, no retry timer). The MCP server can pass the upstream answer straight through.
 
-| Element                  | `data`                                                                                                                                                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<library-weekly-hours>` | `{ libraries, hours }`: the library website's JSON:API answer (`/jsonapi/index/default_index?filter[type]=library&page[limit]=100`, or an array of `LibraryInfo`) and LibCal's `/api/1.0/hours/{ids}?from=…&to=…` answer for the week shown |
-| `<site-hours-section>`   | the same, with today in `hours`                                                                                                                                                                                                             |
-| `<events-section>`       | LibCal's events answer (`{ events: [...] }`, from `events` or `event_search`), or its `events` array; `limit` applies and ended events are left out, `category` and `query` are not applied (filter on the server)                          |
-| `<site-alerts>`          | the alerts project's `alerts.json` (`{ alerts, regional }`), or an array of `{ uuid, title, body, severity }`; regional alerts that are not `inactive` are all shown (there is no page URL to match: pass only those that apply)            |
+| Element                  | `data`                                                                                                                                                                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<library-weekly-hours>` | `{ libraries, hours }`: the library website's JSON:API answer (`/jsonapi/index/default_index?filter[type]=library&page[limit]=100`, or an array of `LibraryInfo`) and LibCal's `/api/1.0/hours/{ids}?from=…&to=…` answer for the week shown, or the simple hours shape below |
+| `<site-hours-section>`   | the same, with today in `hours`                                                                                                                                                                                                                                              |
+| `<events-section>`       | LibCal's events answer (`{ events: [...] }`, from `events` or `event_search`), or its `events` array; `limit` applies and ended events are left out, `category` and `query` are not applied (filter on the server)                                                           |
+| `<site-alerts>`          | the alerts project's `alerts.json` (`{ alerts, regional }`), or an array of `{ uuid, title, body, severity }`; regional alerts that are not `inactive` are all shown (there is no page URL to match: pass only those that apply)                                             |
+
+**The simple hours shape.** A server that returns its own records rather than the upstream answers can give either hours element this small shape instead, part of the API (`SimpleHoursData`, `SimpleHoursLibrary` and `SimpleHoursDay` in the types). The output, the states and `uvalib-data-request` are the same as with the upstream JSON.
+
+```json
+{
+  "libraries": [
+    {
+      "id": "clemons",
+      "name": "Clemons Library",
+      "url": "https://www.library.virginia.edu/libraries/clemons",
+      "days": [
+        { "date": "2026-12-14", "status": "open", "open": "07:00", "close": "02:00", "note": "" }
+      ]
+    }
+  ]
+}
+```
+
+| Field                  | Meaning                                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                   | The library's slug (`clemons`): what `library-slug` matches, and what a space's `parent` names. Unique.                                                                                                      |
+| `name`, `shortName`    | Its name; `<site-hours-section>` shows `shortName` when given.                                                                                                                                               |
+| `url`                  | Its page: links a space's row in the weekly table, and "See site" for a library without `days` in `<site-hours-section>`. Use absolute URLs in an App (a frame has no library site to resolve `/…` against). |
+| `parent`               | The `id` of the library this is a space in: `<library-weekly-hours>` shows each space as a row under Building hours.                                                                                         |
+| `priority`, `type`     | For `<site-hours-section>`: `priority` above 0 keeps a library in `limited` (lower first), `type` (`Library`, `space`, `other-professional`) is what `place-type` matches.                                   |
+| `hoursInfo`            | HTML about the hours of a library without `days`, reduced to links, paragraphs, line breaks, bold and italic.                                                                                                |
+| `days`                 | Its days. Leave it out for a library with no hours calendar; an empty array is a calendar with no days yet (the element asks for them).                                                                      |
+| `days[].date`          | `YYYY-MM-DD`, in America/New_York.                                                                                                                                                                           |
+| `days[].status`        | `open`, `closed`, `by appointment` or `24 hours` (any case), shown as "7am - 2am", "closed", "By Appt" and "24 Hours"; other text is shown as given.                                                         |
+| `days[].open`, `close` | `HH:MM` on a 24-hour clock, New York time; a close at or before the open is after midnight. `ranges: [{ open, close }, …]` instead for several spans in a day. An open day without valid times shows "open". |
+| `days[].note`          | Accepted, not shown (as LibCal's own notes are not).                                                                                                                                                         |
+
+`data.hours` is not read with the simple shape. A library missing a day the element shows is treated as LibCal data missing it: `<library-weekly-hours>` stays loading and asks for the week (`{ reason: 'range', from, to, library }`), `<site-hours-section>` asks for today.
 
 - **`no-fetch`** (attribute): host data from the start. Put it in the App's HTML, so an element never starts a fetch before the tool result arrives; it shows its loading state until `data` is set. `data = null` means the same. Clearing both (`data = undefined`, no `no-fetch`) goes back to fetching.
 - **`error`** (attribute or property, the hours and events elements): show the element's error state. Retry then fires `uvalib-data-request` with `{ reason: 'retry' }` instead of fetching; set `error = false` and new `data` when you have it.
@@ -2569,10 +2628,24 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 
 `<bento-box>` is not for Apps: it reads and pushes the page URL and its "See all" buttons submit forms to Virgo. Show search results as a list of `<uvalib-card>`s instead.
 
-**4. Narrow frames whose height follows the content.** Put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>` in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put the dialog in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). Cards, the pager, filters, chips, metadata, citations, dialogs, badges, the results toolbar and `base.css` tables reflow at 320px edge to edge with no sideways scroll (tested). Two things to do yourself:
+**4. Narrow frames whose height follows the content.** Create the SDK's `App` with `{ autoResize: true }` so the host's frame height follows the content, pad your `<main>` by `hostContext.safeAreaInsets` (`{ top, right, bottom, left }` in px: notches, the composer overlay), and put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>` in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put the dialog in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). Cards, the pager, filters, chips, metadata, citations, dialogs, badges, the results toolbar and `base.css` tables reflow at 320px edge to edge with no sideways scroll (tested). Two things to do yourself:
 
 - `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
 - Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Cancel `uvalib-card-navigate` and `uvalib-pager-navigate` and ask the host to open the URL (`app.openLink({ url })` in the SDK). `<site-hours-section>`'s "See all hours" links are relative (`/hours`) and so do not work inside a frame.
+
+**5. Testing an App.** Test the built App the way a host shows it: in a sandboxed iframe of a small test page, under the CSP above. `strictAxe` from `@uvalib/web-components/testing` audits just the App with `frame`: it waits inside the frame until its document has loaded and every custom element in it (at least one) is defined and rendered, then runs the strict rules on the frame only (the test page's own markup is not reported; `include` and `exclude` then name elements inside the frame). A plain `strictAxe(page)` looks inside frames too, but mixes in the test page's own markup and compares landmarks across both documents (two `<main>`s fail `landmark-unique`). With `frame`, axe still runs `landmark-one-main`, `page-has-heading-one` and `region` on the App's document, but not `html-has-lang` or `document-title`, so give the App's document `lang` and a `<title>` yourself.
+
+```js
+import { strictAxe, formatViolations } from '@uvalib/web-components/testing';
+
+await page.goto(hostUrl); // a page with <iframe sandbox="allow-scripts" src="…app.html">
+const { violations } = await strictAxe(page, { frame: 'iframe' });
+expect(formatViolations(violations)).toEqual([]);
+// Narrower: strictAxe(page, { frame: 'iframe', upgrade: { selector: 'library-weekly-hours' } });
+// No wait (the test waited itself): strictAxe(page, { frame: 'iframe', upgrade: false });
+```
+
+`waitForUpgrade(page, { frame })` is the same wait alone (before a screenshot or a keyboard test); `frame` may also be a Playwright `Frame`. Wait for the App's data first if it renders its elements only after the tool result arrives.
 
 ## Analytics
 

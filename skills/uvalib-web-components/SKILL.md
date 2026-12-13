@@ -108,7 +108,7 @@ Theme only through the documented surface, never by reaching into internals:
 - Theme with role tokens, never by flipping palette tokens: `--uva-brand-blue` stays navy because it is also a background under white text. With dark mode on, set `--uva-brand-*` or `--uva-color-*` overrides on `:root`; ones scoped lower are ignored for role-token colours.
 - With `no-global-styles`, `no-style` or standalone components, link `tokens.css` (it holds the role tokens and the opt-in rules); with `no-style` the host styles everything off `data-uva-color-scheme`.
 - Check both schemes: choose Dark in the control (or emulate `prefers-color-scheme: dark` with System) and run axe again.
-- Embedded views whose host gives the theme (an MCP App): no switch; call `setColorScheme(theme)` from `@uvalib/web-components/base.js` (`'light'`, `'dark'`, else system). See [reference/mcp-apps.md](reference/mcp-apps.md).
+- Embedded views whose host gives the theme (an MCP App): no switch; call `setColorScheme(theme)` from `@uvalib/web-components/base.js` (`'light'`, `'dark'`, else system). See [reference/mcp-apps.md](reference/mcp-apps.md). They keep the UVA look; `applyHostStyles(ctx.styles)` (same module) is the opt-in for the host's neutral colours, skipped wherever WCAG AA would fail.
 
 ## 5. Snippets
 
@@ -808,7 +808,7 @@ Use these only on library.virginia.edu (or with the data endpoints repointed): t
 - /hours: keep Drupal's `<div type="library-weekly-hours" library-slug="…" no-shadow-dom no-style>` placeholders and add one `<library-hours-setup>` from `library-hours-setup.js` (it also registers `<library-weekly-hours>`). Do not hand-convert the placeholders.
 - `<library-weekly-hours>` attributes: `library-slug`, `week-count` (0 is this week), `hide-building-hours`, `heading-level` (`headinglevelstart` is an old alias), `refresh-every` (ms). Harrison is a special case: the setup element adds `hide-building-hours` for `library-slug="harrison"` because its building calendar is also one of its spaces.
 - Dates are America/New_York; today's column has `aria-current="date"`. Do not compute dates yourself.
-- Inside an MCP App (no fetching allowed), pass the data in instead: `no-fetch` in the HTML, then `data = { libraries, hours }` (the upstream JSON:API and LibCal answers); see [reference/mcp-apps.md](reference/mcp-apps.md). `<events-section>` and `<site-alerts>` take `data` the same way.
+- Inside an MCP App (no fetching allowed), pass the data in instead: `no-fetch` in the HTML, then `data = { libraries, hours }` (the upstream JSON:API and LibCal answers) or the simple shape `{ libraries: [{ id, name, url, days: [{ date, status, open, close }] }] }`; see [reference/mcp-apps.md](reference/mcp-apps.md). `<events-section>` and `<site-alerts>` take `data` the same way.
 - Off library.virginia.edu (local development, another origin), repoint the data before the define script runs with `window.uvalibHoursEndpoints = { libraries: '…', hours: '…' }`, or afterwards by assigning the class's static `endpoints`. Do not copy the hours data into the page.
 - Migrating Drupal: `…/web-components/cdn-vX.Y.Z/@uvalib/site-hours/<file>.js` becomes `https://unpkg.internal.lib.virginia.edu/web-components/v1/<file>.js` for `site-hours-section`, `library-weekly-hours` and `library-hours-setup`; the markup stays. `library-daily-hours` is not migrated.
 

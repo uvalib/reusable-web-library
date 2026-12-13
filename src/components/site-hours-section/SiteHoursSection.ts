@@ -22,6 +22,7 @@ import {
   todayInNewYork,
   type HoursByCalendar,
   type HoursData,
+  type SimpleHoursData,
   type HoursEndpoints,
   type LibraryInfo,
 } from '../library-hours/hours-data.js';
@@ -120,11 +121,13 @@ export class SiteHoursSection extends UvalibElement {
    * Host data: the libraries and hours to show, instead of fetching them. `{ libraries,
    * hours }`, the same JSON the element would fetch: `libraries` the library website's
    * JSON:API answer (or an array of `LibraryInfo`), `hours` LibCal's hours answer with today
-   * in it. Unset (the default), the element fetches. Set (even to `null`, meaning "not here
-   * yet": `loading`), it makes no request at all. Property only.
+   * in it. Or the simple shape, `{ libraries: [{ id, name, shortName, url, priority, type,
+   * days: [{ date, status, open, close }] }] }` (`SimpleHoursData`), with today in `days`.
+   * Unset (the default), the element fetches. Set (even to `null`, meaning "not here yet":
+   * `loading`), it makes no request at all. Property only.
    */
   @property({ attribute: false })
-  data?: HoursData | null;
+  data?: HoursData | SimpleHoursData | null;
 
   /**
    * Host data from the start: no request is ever made; `loading` until `data` is set. Put it

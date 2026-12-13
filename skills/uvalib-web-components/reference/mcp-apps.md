@@ -1,6 +1,6 @@
 # Inside an MCP App (sandboxed frames)
 
-An MCP App is a view an AI assistant shows in the conversation: one HTML file in a sandboxed iframe (often without `allow-same-origin`, so `localStorage` throws), under a CSP such as `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:`, 320 to 700px wide, its height set by the host to the content, light or dark as the host says. Build Library Apps with `@uvalib/web-components` from npm; do not copy its styles or write look-alike components.
+An MCP App is a view an AI assistant shows in the conversation: one HTML file in a sandboxed iframe (often without `allow-same-origin`, so `localStorage` throws), under a CSP such as `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:`, 320 to 700px wide, its height set by the host to the content, light or dark as the host says. Build Library Apps with `@uvalib/web-components` from npm; do not copy its styles or write look-alike components. This reference is the component side; for the server side (`registerAppTool` / `registerAppResource`, `RESOURCE_MIME_TYPE`, the `App` class, inlining the ext-apps bundle) use the `build-mcp-app` skill.
 
 ## Checklist
 
@@ -31,6 +31,8 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
    Your own CSS reads the `--uva-color-*` role tokens with light fallbacks, as for dark mode on a site.
 
+   **Keep the UVA look** (decided, issue #75): it is the default and the intended look (brand recognition, the library's design rules), unlike `build-mcp-app`'s generic advice of a transparent background and host tokens: UVA text and accents are only known to pass contrast on UVA's own opaque surfaces, not on an unknown host background. Do not restyle components with the host's variables yourself. If an App should sit closer to the host, opt in with `applyHostStyles(ctx.styles)` from the same module, called with `setColorScheme` on connect and on every host-context change: it maps only the host's neutral colours (`--color-background-primary`/`-secondary` → surface, raised surface; `--color-text-primary`/`-secondary` → text, muted text; `--color-border-primary` → control borders; `--color-border-secondary` → decorative borders) onto the `--uva-color-*` role tokens, keeps UVA's links, focus ring, accents, buttons, alerts and font, and skips any host colour that would fail WCAG AA in that scheme (4.5:1 text, 3:1 control borders, UVA's kept links and focus on a host surface) with a console warning. `applyHostStyles()` with no argument reads the variables the SDK's `applyHostStyleVariables` already put on `<html>`; `applyHostStyles(null)` undoes it.
+
 5. **Data in, events out.** The hours, events and alerts elements take the upstream JSON as `data` and then never fetch. Put `no-fetch` in the HTML so they wait (loading) for the tool result:
 
    | Element                  | `data`                                                                                                                |
@@ -39,11 +41,12 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
    | `<site-hours-section>`   | the same, with today in `hours`                                                                                       |
    | `<events-section>`       | LibCal's events answer `{ events }` (or the array); `limit` applies, `category`/`query` do not (filter on the server) |
    | `<site-alerts>`          | `alerts.json` `{ alerts, regional }` (or an array of alerts); every non-`inactive` regional alert shows               |
+   - The hours elements also take a simple, documented shape, for a server that returns its own records: `{ libraries: [{ id: 'clemons', name, url, parent?, shortName?, priority?, type?, hoursInfo?, days: [{ date: 'YYYY-MM-DD', status: 'open' | 'closed' | 'by appointment' | '24 hours', open: '07:00', close: '02:00', note? }] }] }` (`id` is the slug `library-slug` matches; dates in America/New_York; 24-hour times, a close at or before the open is after midnight; `ranges: [{ open, close }]` for several spans; leave `days` out for a library with no calendar). Same output and states; use absolute `url`s. See the README's MCP App section.
    - `error` (hours, events): the error state; its Retry fires `uvalib-data-request` `{ reason: 'retry' }`.
    - `uvalib-data-request` `{ reason: 'range', from, to, library? }`: another week (weekly hours) or today (site hours) is not in the data. Call the server tool and set `data` again.
    - `<bento-box>` is not for Apps (it uses the page URL and submits to Virgo): show results as `<uvalib-card>`s.
 
-6. **Narrow frames.** Everything above reflows at 320px. Wrap `<library-weekly-hours>` in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` (its week is wider than 320px), and every wide `base.css` table the same way. Give `<main>` your own inline padding.
+6. **Narrow frames.** Create the `App` with `{ autoResize: true }` (the frame's height follows the content, with `data-uva-embedded` above) and pad `<main>` by `hostContext.safeAreaInsets`. Everything above reflows at 320px. Wrap `<library-weekly-hours>` in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` (its week is wider than 320px), and every wide `base.css` table the same way. Give `<main>` your own inline padding.
 
 7. **Links and navigation.** Links stay links, but the frame may not navigate: cancel `uvalib-card-navigate` / `uvalib-pager-navigate` and call `app.openLink({ url: e.detail.href })`. Images must be `data:` URLs under the CSP.
 
@@ -51,4 +54,5 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 - Load the built file in a sandboxed 320px iframe served with the CSP above: no request beyond the document, no `securitypolicyviolation`, every element defined, `document.fonts` shows `UVA Franklin Fallback` loaded and no `franklin-gothic-urw` face (the repository's `test/mcp-app.test.mjs` does this with Playwright).
 - Body height the same in a 200px and a 4000px frame; no sideways scroll at 320px.
+- axe on the App in its frame: `strictAxe(page, { frame: 'iframe' })` from `@uvalib/web-components/testing` waits for the frame's custom elements and audits only the frame (a plain `strictAxe(page)` mixes in the test page and compares landmarks across both documents); give the App's document `lang` and a `<title>`, which axe does not check inside a frame.
 - axe in light and dark (`setColorScheme('dark')`), keyboard through every control and the dialog, as in [accessibility-testing.md](accessibility-testing.md).
