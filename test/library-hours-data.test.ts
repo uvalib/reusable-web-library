@@ -84,6 +84,9 @@ describe('library hours data', () => {
         }),
       ).to.equal('10am - 1pm, 4pm - 5:30pm');
       expect(formatDay({ status: '24hours' })).to.equal('24 Hours');
+      // LibCal's free-text days show their text, never the word "text".
+      expect(formatDay({ status: 'text', text: ' Noon - 5pm ' })).to.equal('Noon - 5pm');
+      expect(formatDay({ status: 'text' })).to.equal('');
       expect(formatDay({ status: 'closed' })).to.equal('closed');
       expect(formatDay({ status: 'ByApp' })).to.equal('By Appt');
       expect(formatDay(undefined)).to.equal('');

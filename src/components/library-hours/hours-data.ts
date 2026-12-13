@@ -10,6 +10,8 @@ export interface DayHours {
   status: string;
   /** Opening ranges, LibCal's own text (`9:00am` to `12:00am`); `to` may be past midnight. */
   hours?: { from: string; to: string }[];
+  /** LibCal's free text for a day whose status is `text` (for example "Noon - 5pm"). */
+  text?: string;
 }
 
 /** A library (or a space inside one) from the Drupal JSON:API, reduced to the fields used. */
@@ -489,6 +491,8 @@ export function formatDay(day: DayHours | undefined): string {
   if (!day) return '';
   if (Array.isArray(day.hours) && day.hours.length)
     return day.hours.map((h) => `${formatTime(h.from)} - ${formatTime(h.to)}`).join(', ');
+  // LibCal's `text` days carry their words in `text`; the status itself is only the word "text".
+  if (day.status === 'text') return typeof day.text === 'string' ? day.text.trim() : '';
   return (day.status ?? '').replace('24hours', '24 Hours').replace('ByApp', 'By Appt').trim();
 }
 
