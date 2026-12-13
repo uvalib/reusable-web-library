@@ -65,8 +65,9 @@ export interface LinkRefused {
   /**
    * `'declined'`: the host answered `isError` (the person said no, a blocked domain);
    * `'failed'`: the request threw or failed (no host, a lost connection);
-   * `'unsupported'`: the host has no such capability, or the file can't be sent (a `blob:` URL, a
-   * malformed `data:` URL, a file on the frame's own origin).
+   * `'unsupported'`: no host has answered yet (`ready` has not resolved), the host has no such
+   * capability, or the file can't be sent (a `blob:` URL, a malformed `data:` URL, a file on the
+   * frame's own origin).
    */
   reason: 'declined' | 'failed' | 'unsupported';
 }
@@ -76,7 +77,8 @@ export interface ConnectMcpAppOptions {
   root?: HTMLElement;
   /**
    * The SDK's `app.connect()` promise: when it resolves, the host's first context (theme, insets)
-   * is applied. Without it, the context is read at once (call the helper after `await
+   * is applied, and links go to the host from then on (before, they are refused: no host has
+   * answered). Without it, the context is read at once (call the helper after `await
    * app.connect()`), and only changes are followed.
    */
   ready?: PromiseLike<unknown>;
@@ -335,11 +337,17 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
       if (app.onhostcontextchanged === chained) app.onhostcontextchanged = previous;
     });
   }
+  // Until `ready` resolves no host has answered: a link is refused at once rather than sent into
+  // a handshake that may never finish (the SDK's request would wait for its timeout).
+  let hostReady = !options.ready;
   if (options.ready) {
     Promise.resolve(options.ready).then(
-      () => applyContext(app.getHostContext?.()),
       () => {
-        /* no host answered: keep following the system theme */
+        hostReady = true;
+        applyContext(app.getHostContext?.());
+      },
+      () => {
+        /* no host answered: keep following the system theme, and refuse links */
       },
     );
   } else applyContext(app.getHostContext?.());
@@ -413,7 +421,7 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
     const caps = app.getHostCapabilities?.();
     const method = route.kind === 'open' ? app.openLink : app.downloadFile;
     const capability = route.kind === 'open' ? 'openLinks' : 'downloadFile';
-    if (!method || (caps && !caps[capability])) return refuse('unsupported');
+    if (!hostReady || !method || (caps && !caps[capability])) return refuse('unsupported');
     let request: Promise<HostResult> | HostResult;
     try {
       request =

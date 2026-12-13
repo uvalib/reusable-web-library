@@ -145,6 +145,23 @@ describe('connectMcpApp', () => {
     ]);
   });
 
+  it('refuses links until ready resolves (no host yet), then sends them', async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    let connected!: () => void;
+    const ready = new Promise<void>((r) => (connected = r));
+    const refused: LinkRefused[] = [];
+    connect(app, { ready, onLinkRefused: (info) => refused.push(info) });
+    click(doc, 'virgo');
+    expect(app.links).to.deep.equal([]);
+    expect(refused.map((r) => r.reason)).to.deep.equal(['unsupported']);
+    connected();
+    await ready;
+    await settle();
+    click(doc, 'virgo');
+    expect(app.links).to.deep.equal(['https://search.lib.virginia.edu/x']);
+  });
+
   it('applies the context at once when called after connect; chains an older SDK handler', async () => {
     const { doc, connect } = await appFrame();
     const own: string[] = [];
