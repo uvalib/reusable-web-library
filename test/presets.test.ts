@@ -99,6 +99,7 @@ describe('playground presets', function () {
       'list-filter',
       'todays-hours',
       'weekly-hours',
+      'time-slots',
       'events',
       'event-qr',
       'slides',
@@ -192,7 +193,7 @@ describe('playground presets', function () {
         'uvalib-date-histogram-shadow',
         'uvalib-date-histogram-light',
       ],
-      Hours: ['todays-hours', 'weekly-hours'],
+      Hours: ['todays-hours', 'weekly-hours', 'time-slots'],
       Events: ['events', 'event-qr'],
       Slides: ['slides', 'slides-stage', 'slides-layouts'],
       Analytics: ['analytics'],
@@ -496,6 +497,46 @@ describe('playground presets', function () {
       iframe.remove();
     }
   });
+
+  for (const width of [1000, 400]) {
+    it(`time-slots: a grid at 1000px, a list at 400px; choosing a time reports it, axe passes (${width}px)`, async () => {
+      const p = presets.find((x) => x.id === 'time-slots')!;
+      const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+      iframe.style.width = `${width}px`;
+      iframe.style.height = '900px';
+      try {
+        const doc = iframe.contentDocument!;
+        await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-time-slots']);
+        type Slots = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+        const el = doc.querySelector('#rooms') as Slots;
+        await el.updateComplete;
+        await new Promise((r) => setTimeout(r, 100));
+        const cells = [...el.shadowRoot.querySelectorAll<HTMLElement>('[role="gridcell"]')];
+        expect(cells.length).to.equal(3 * 24);
+        const shown = cells.filter((c) => c.getClientRects().length > 0);
+        if (width === 400) expect(shown.length).to.be.lessThan(cells.length);
+        else expect(shown.length).to.equal(cells.length);
+        const free = shown.find(
+          (c, i) =>
+            c.getAttribute('aria-selected') === 'false' &&
+            shown[i + 1]?.getAttribute('aria-selected') === 'false' &&
+            c.dataset.row === shown[i + 1]!.dataset.row &&
+            Number(shown[i + 1]!.dataset.col) === Number(c.dataset.col) + 1,
+        )!;
+        free.click();
+        await el.updateComplete;
+        expect(doc.querySelector('#chosen')!.textContent).to.match(
+          /^change: room-31\d from \d{4}-\d\d-\d\dT\d\d:\d\d:00-0[45]:00 to .* \(60 minutes\)$/,
+        );
+        expect(doc.querySelector<HTMLButtonElement>('#book')!.disabled).to.equal(false);
+        expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+        await auditPage(doc);
+        expect(errors).to.deep.equal([]);
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
 
   for (const width of [1000, 400]) {
     it(`filter-drawer: a sidebar at 1000px, a modal panel at 400px; filters and the count work, axe passes (${width}px)`, async () => {
