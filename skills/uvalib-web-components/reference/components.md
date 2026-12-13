@@ -1892,6 +1892,72 @@ A labelled list of keywords or subjects that wraps: each tag a link (for example
 | `--uva-color-text` |  | Dark-mode role token: the label (else `--uva-grey-darkest`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
+## `<uvalib-tree>`
+
+A tree view for hierarchical records, first of all archival finding aids (collection, series, box, folder), as the WAI-ARIA APG treeview: one tab stop, arrow keys to move, open and close, type-ahead. Each node shows a label, dates, a detail (a container, an extent), badges (Digitized, Restricted) and, optionally, a link; levels open and close with the caret, in the look of `<uvalib-contents>`'s nested list. Only open branches are drawn, so a tree of thousands of nodes stays fast. Give the nodes as data (`nodes`: `{ id, label, dates?, detail?, badges?, href?, children?, hasChildren?, expanded?, checkable? }`), or as a nested `<ul>` child: each `<li>`'s first `<a href>` (or its text) is the label, `data-id`, `data-dates`, `data-detail`, `data-badges` (`Digitized; Restricted`), `data-has-children`, `data-expanded` and `data-checkable="false"` the rest, a nested list its children. Without JavaScript the list is shown as it is. Replacing `nodes` keeps what is open, checked and focused for the ids that are still there. Children on demand: a node with `hasChildren` and no `children` fires `uvalib-tree-load` when it is opened. The app calls `detail.supply(children or a promise)` (or later `setChildren(id, children)`); meanwhile the node shows a loading line and the change is announced. A rejected promise (or `setLoadError(id, message)`) closes the node, shows the error after its label and announces it; opening it again retries. Cancel the event to keep the node closed. The component never fetches. A node with `href` is an ordinary link: the tree item is the `<a>` itself (the APG navigation treeview), so Enter and a click follow it, and Ctrl/Cmd-click, the context menu and the status bar work as for any link; its description says "Link". Opening and closing stay on the arrow keys and the caret, so they never conflict. Enter on a node without a link (and a click on it) opens or closes a parent; in checkbox mode, it checks a leaf. Every activation fires `uvalib-tree-activate` first: cancel it to route in an app (an MCP App asks its host to open the link) instead of the default. `checkboxes`: each node (but those with `checkable: false`) has a checkbox, for building a reading-room request list. Space (or the box, or a click on a leaf's text) checks it; the tree is multi-selectable with `aria-checked` on its items, a polite count ("3 items selected", `noun`/`singular`) and Clear selection button sit above it, and a closed parent says how many are checked inside. Checks do not cascade: a request names containers at the level the app makes checkable, and children loaded on demand cannot be counted before they load, so a parent never claims (or shows mixed) a selection the app could not send. `selected` (ids, settable; ids not loaded yet are kept) and `selectedNodes` give it. Keys: Up/Down move, Home/End go to the first/last, Right opens a parent or moves to its first child, Left closes it or moves to the parent, `*` opens the siblings whose children are loaded, typing a letter or two moves to the next node starting with them, Enter activates, Space checks (checkbox mode) or opens/closes. `current` marks the record being viewed (`aria-current`, a bar and bold text), opens its parents and is where Tab enters the tree.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `label` | `string` | `'Collection contents'` | The tree's accessible name. |
+| `checkboxes` | `boolean` | `false` | Checkbox mode: nodes can be checked for a request list. |
+| `current` | `string \| undefined` |  | The id of the node being viewed: marked current, its parents opened, focused first. |
+| `noun` | `string` | `'items'` | The selected count's noun, plural and singular: "3 items selected". |
+| `singular` | `string` | `'item'` |  |
+| `selected-label` | `string` | `'selected'` | The word after the count ("selected"), also in a closed parent's "2 selected". |
+| `clear-label` | `string` | `'Clear selection'` |  |
+| `loading-label` | `string` | `'Loading…'` |  |
+| `loaded-label` | `string` | `'Loaded'` |  |
+| `error-label` | `string` | `'Couldn’t load the contents. Open it again to retry.'` |  |
+| `empty-label` | `string` | `'Nothing to show.'` |  |
+| `link-label` | `string` | `'Link'` | The description of a node that is a link. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `tree` | The `role="tree"` list. |
+| `row` | A tree item's row (the `<a>` or `<div>` with `role="treeitem"`). |
+| `group` | A nested list of children. |
+| `caret` | The caret that opens and closes a parent. |
+| `checkbox` | A checkbox (checkbox mode). |
+| `label` | A node's label. |
+| `badge` | A badge. |
+| `count` | The selected count (checkbox mode). |
+| `clear` | The Clear selection button (checkbox mode). |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `type` |  |
+| `uvalib-tree-toggle` | A visitor opened or closed a node: `detail` is `{ id, node, expanded }`. Bubbles and is composed. |
+| `uvalib-tree-load` | A node with `hasChildren` and no `children` is opening: `detail` is `{ id, node, supply }`; call `supply(children \| promise)` (or `setChildren()` later). Cancelable (it then stays closed). Bubbles and is composed. |
+| `uvalib-tree-activate` | Enter on a node, or a plain click on it: `detail` is `{ id, node, href }`. Cancelable: the link is not followed (nor a parent opened, nor a leaf checked). Bubbles and is composed. |
+| `uvalib-tree-selection-change` | Checkbox mode, a visitor checked, unchecked or cleared: `detail` is `{ selected, id?, checked }`. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-tree', 'expand' \| 'collapse' \| 'link-click' \| 'check' \| 'uncheck', 'level <N>', <N>]`, `['uvalib-tree', 'expand-all', 'level <N>', <N>]` (`*`), `['uvalib-tree', 'clear']`, and `['uvalib-tree', 'error', 'children-load']` once; never labels, ids or URLs, and nothing for changes made from script. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-text` |  | Dark-mode role token: text (else `--uva-grey-darkest`, #2b2b2b). |
+| `--uva-color-text-muted` |  | Dark-mode role token: dates, detail and loading text (else #4b5563, 7.5:1 on white). |
+| `--uva-color-utility-link` |  | Dark-mode role token: link labels (else `--uva-blue-alt-dark`, #005679). |
+| `--uva-color-link` |  | Dark-mode role token: the caret, the current node's bar and the Clear button (else `--uva-brand-blue`). |
+| `--uva-color-current` |  | Dark-mode role token: the nested levels' bar (else `--uva-brand-orange`). |
+| `--uva-color-border` |  | Dark-mode role token: dividers between top-level nodes (else #dadada). |
+| `--uva-color-surface-hover` |  | Dark-mode role token: a hovered row (else #f1f1f1). |
+| `--uva-color-control-border` |  | Dark-mode role token: checkbox edge (else #808080). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: checkbox background (else #fff). |
+| `--uva-color-button-bg` |  | Dark-mode role token: a checked box (else `--uva-blue-alt`, #007bac). |
+| `--uva-color-button-text` |  | Dark-mode role token: the check mark (else #fff). |
+| `--uva-color-track` |  | Dark-mode role token: a plain badge (else #e5e7eb). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
 ## `<website-section>`
 
 The library website's first pages (pages, people, libraries, news) matching `query`, from Drupal's search index, with its excerpt (the matched words marked). The index sends no CORS headers, so this section works on library.virginia.edu (or wherever `BentoBox.endpoints.website` points to a same-origin copy) only.
