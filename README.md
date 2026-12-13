@@ -2589,8 +2589,30 @@ import '@uvalib/web-components/tokens.css';
 import '@uvalib/web-components/base.css';
 import '@uvalib/web-components/uvalib-card.js';
 import '@uvalib/web-components/library-weekly-hours.js';
-import { setColorScheme } from '@uvalib/web-components/base.js';
+import { connectMcpApp } from '@uvalib/web-components/mcp-app.js';
 ```
+
+**The wiring: `connectMcpApp` (issue #77).** Every App needs the same few things around the SDK's `App`: the host's theme, its safe-area insets, every link sent to the host, a message when the host refuses one, and no `javascript:` links. `@uvalib/web-components/mcp-app.js` (npm only: an App frame cannot load the CDN) does them in one call. It takes the SDK's `App` and imports nothing from the SDK, so it works with the version you install. Contributed by the Library's MCP server team (uvalib/mcp-server), from their item-details App, with their tests.
+
+```js
+import { App } from '@modelcontextprotocol/ext-apps';
+import { connectMcpApp } from '@uvalib/web-components/mcp-app.js';
+
+const app = new App(
+  { name: 'UVA Library: Item details', version: '1.0.0' },
+  {},
+  { autoResize: true },
+);
+app.ontoolresult = (result) => render(result.structuredContent); // your handlers, before connect
+const disconnect = connectMcpApp(app, { ready: app.connect() });
+```
+
+- **Theme.** `setColorScheme('system')` at once, then the host's `theme` (below) from its first context, when `ready` (the `app.connect()` promise) resolves, and on every `hostcontextchanged`. Without `ready`, call it after `await app.connect()`: it reads `app.getHostContext()` at once.
+- **Safe area.** `hostContext.safeAreaInsets` as `--uva-safe-area-top`, `-right`, `-bottom` and `-left` (px, `0px` when not given) on `<html>`, or on the `root` option's element: pad your view by them (7, below).
+- **Links.** Adds `data-uva-embedded` to `<html>` if it is missing, and handles every `uvalib-navigate` (5, below): a file the App holds (a `download` link to a `data:` URL) goes to `app.downloadFile` as an MCP embedded resource; an http(s) URL (a page, a `target="_blank"` link, a file on a server) to `app.openLink`; anything else (`mailto:`, `tel:`, the frame's own origin, a URL with a user name or password) to neither. The frame never navigates. It listens on `window`, so a listener of yours on `document` runs first: cancel the event there to take a link over. `javascript:` links never run, however they are spelled (the event leaves them to the browser, and an App frame's CSP allows inline script).
+- **Refusals.** When the host answers `isError` (the person declined, a blocked domain), the request fails, or the host lacks the `openLinks` or `downloadFile` capability, a polite status says “The link couldn't be opened from here. Its address: …” (so the person can copy it) or “The file couldn't be saved from here.” (never the `data:` URL). It goes in your `<div data-uva-link-status role="status" aria-atomic="true">` if the page has one, else in one added at the end of `<body>` (or the `status` option's element; `status: null` for none), present and empty before it speaks; the next link clears it, and only the latest link's answer is shown. Focus stays on the link. `onLinkRefused({ kind: 'open' | 'download', url, download, reason: 'declined' | 'failed' | 'unsupported' })` replaces the message with your own.
+- **`onHostContext(ctx)`** gets the whole host context at first and on each change (for `applyHostStyles`, below, say). **`disconnect()`** removes its listeners, the variables, the status region it added and `data-uva-embedded` if it added it. A second `connectMcpApp` in the same document replaces the first.
+- Also exported, for Apps that route links themselves: `routeLink(detail, frameOrigin?)` (`{ kind: 'open', url }`, `{ kind: 'download', params }`, `{ kind: 'refuse-download' }` or `{ kind: 'ignore' }`), `downloadRequest(href, download)` (5, below), `parseDataUrl(href)` and `downloadName(download)`.
 
 A view of catalog records can import `@uvalib/web-components/catalog.js` too ([Catalog records](#catalog-records-catalogjs): each person once, tidied titles, the availability badge), so it shows a record as Virgo and other library pages do.
 
@@ -2601,7 +2623,7 @@ The result runs under `default-src 'none'; script-src 'unsafe-inline'; style-src
 - **Images.** The CSP allows only `data:` images: pass thumbnails as data URLs, or leave the image out of the card.
 - **Lazy parts.** `<uvalib-lightbox>`'s comparison view and image regions, `<uvalib-slides>`' 3D stage and `<uvalib-map>` (Leaflet tiles) load more at run time; leave them out or check that your bundler inlined them (the example's plugin fails the build otherwise).
 
-**2. The host's theme.** Call `setColorScheme(theme)` from `@uvalib/web-components/base.js` whenever the host tells the App its theme. `'light'` and `'dark'` pin the scheme; anything else (`undefined`, `'system'`) follows `prefers-color-scheme`, live. It sets `data-uva-color-scheme` on `<html>` (so the [dark-mode](#dark-mode) role tokens apply), stores nothing, returns the scheme now shown, and does nothing where the browser has no `light-dark()`. To start in the system's scheme before the host answers, put `data-uva-color-scheme="system"` on `<html>` yourself. Do not combine it with `<site-page>` or `<site-header>`, which own that attribute. With the MCP Apps SDK (`@modelcontextprotocol/ext-apps`):
+**2. The host's theme.** Call `setColorScheme(theme)` from `@uvalib/web-components/base.js` whenever the host tells the App its theme. `'light'` and `'dark'` pin the scheme; anything else (`undefined`, `'system'`) follows `prefers-color-scheme`, live. It sets `data-uva-color-scheme` on `<html>` (so the [dark-mode](#dark-mode) role tokens apply), stores nothing, returns the scheme now shown, and does nothing where the browser has no `light-dark()`. To start in the system's scheme before the host answers, put `data-uva-color-scheme="system"` on `<html>` yourself. Do not combine it with `<site-page>` or `<site-header>`, which own that attribute. `connectMcpApp` (above) does this for you; by hand, with the MCP Apps SDK (`@modelcontextprotocol/ext-apps`):
 
 ```js
 app.onhostcontextchanged = (ctx) => {
@@ -2715,39 +2737,43 @@ applyHostStyles(ctx?.styles);
 
 `<bento-box>` is not for Apps: it reads and pushes the page URL and its "See all" buttons submit forms to Virgo. Show search results as a list of `<uvalib-card>`s instead.
 
-**4. Narrow frames whose height follows the content.** Create the SDK's `App` with `{ autoResize: true }` so the host's frame height follows the content, pad your `<main>` by `hostContext.safeAreaInsets` (`{ top, right, bottom, left }` in px: notches, the composer overlay), and put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>`, `<uvalib-filter-drawer>`'s panel or `<uvalib-lightbox>`'s viewer in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put these elements in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). While a `<uvalib-combobox>`'s suggestions are open, the body gets `padding-block-end: var(--uvalib-embedded-popup-room, 19rem)` and the list is capped at 18rem rather than 60% of the (short) frame (`--uvalib-combobox-popup-max-block-size`), so the list fits under the field even at the end of the content; the frame shrinks back when it closes. All four are tested in a 320px frame that starts 120px tall. Cards (selectable too), the pager, filters, chips, metadata, citations, dialogs, `<uvalib-confirm>`, `<uvalib-tree>`, `<uvalib-time-slots>`, badges, the results toolbar, `base.css` result rows and tables reflow at 320px edge to edge with no sideways scroll, and their height does not follow the frame's (tested). Two things to do yourself:
+**4. Narrow frames whose height follows the content.** Create the SDK's `App` with `{ autoResize: true }` so the host's frame height follows the content, pad your `<main>` by `hostContext.safeAreaInsets` (`{ top, right, bottom, left }` in px: notches, the composer overlay; `connectMcpApp` gives them as `--uva-safe-area-*`), and put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>`, `<uvalib-filter-drawer>`'s panel or `<uvalib-lightbox>`'s viewer in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put these elements in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). While a `<uvalib-combobox>`'s suggestions are open, the body gets `padding-block-end: var(--uvalib-embedded-popup-room, 19rem)` and the list is capped at 18rem rather than 60% of the (short) frame (`--uvalib-combobox-popup-max-block-size`), so the list fits under the field even at the end of the content; the frame shrinks back when it closes. All four are tested in a 320px frame that starts 120px tall. Cards (selectable too), the pager, filters, chips, metadata, citations, dialogs, `<uvalib-confirm>`, `<uvalib-tree>`, `<uvalib-time-slots>`, badges, the results toolbar, `base.css` result rows and tables reflow at 320px edge to edge with no sideways scroll, and their height does not follow the frame's (tested). Two things to do yourself:
 
 - `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
-- Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Listen for `uvalib-navigate` and ask the host to open the URL (below).
+- Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. `connectMcpApp` sends them to the host; by hand, listen for `uvalib-navigate` and ask the host to open the URL (below).
 
-**5. Links: one `uvalib-navigate` event.** With `data-uva-embedded` on `<html>`, every link click in the document (a primary click, Enter on a link, a modified or a middle click) fires `uvalib-navigate` on the link before the browser follows it: cancelable, bubbling and composed, so one listener on `document` gets the links inside every component's shadow root as well as your own. `detail` is `{ href, download, source }`: `href` the absolute URL to open; `download` the link's `download` attribute (`null` when it has none, else a file name or `''`); `source` the tag of the component the link belongs to (`uvalib-metadata`, …), or `null` for a link in your own markup. Cancel it and the frame does not navigate:
+**5. Links: one `uvalib-navigate` event.** With `data-uva-embedded` on `<html>`, every link click in the document (a primary click, Enter on a link, a modified or a middle click) fires `uvalib-navigate` on the link before the browser follows it: cancelable, bubbling and composed, so one listener on `document` gets the links inside every component's shadow root as well as your own. `detail` is `{ href, download, source, relative? }`: `href` the absolute URL to open; `download` the link's `download` attribute (`null` when it has none, else a file name or `''`); `source` the tag of the component the link belongs to (`uvalib-metadata`, …), or `null` for a link in your own markup; `relative: true` when the href as written was relative (left out otherwise). Cancel it and the frame does not navigate. `connectMcpApp` (above) is that listener. Routing by hand, note that `app.downloadFile` takes MCP resources, `{ contents: [{ type: 'resource', resource: { uri: 'file:///name', mimeType, blob | text } }] }` (ext-apps' `ui/download-file`), not a name and content (issue #78): `downloadRequest(href, download)` builds it from a `data:` URL, parameters included (`data:text/csv;charset=utf-8;base64,…`), base64 as `blob` and percent-encoded text as `text`, the file name without folder parts:
 
 ```js
 import { App } from '@modelcontextprotocol/ext-apps';
+import { downloadRequest } from '@uvalib/web-components/mcp-app.js';
 
 const app = new App({ name: 'UVA Library: Item details', version: '1.0.0' });
-document.addEventListener('uvalib-navigate', (e) => {
+document.addEventListener('uvalib-navigate', async (e) => {
   e.preventDefault(); // the frame stays put
   const { href, download } = e.detail;
-  const data = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(href);
-  if (download !== null && data) {
-    // A file the App holds: the host saves it (the sandbox blocks <a download>).
-    const [, mimeType = 'application/octet-stream', b64, body] = data;
-    const content = b64 ? body : btoa(unescape(encodeURIComponent(decodeURIComponent(body))));
-    app.downloadFile({ name: download || 'download', mimeType, content });
-  } else if (/^https?:/.test(href)) {
-    // A page, a target="_blank" link or a file on a server: the host opens it in a new tab.
-    app.openLink({ url: href });
-  } else showAddress(href); // mailto:, tel:… — show it so the person can copy it
+  const file = download !== null ? downloadRequest(href, download) : null;
+  let result;
+  try {
+    if (file)
+      result = await app.downloadFile(file); // a file the App holds
+    else if (/^https?:/.test(href))
+      result = await app.openLink({ url: href }); // a page, a server file
+    else return; // mailto:, tel:…
+  } catch {
+    result = { isError: true };
+  }
+  // Refused: say so. Never show a data: URL; show a page's address so the person can copy it.
+  if (result.isError) showRefusal(file ? "The file couldn't be saved from here." : href);
 });
 ```
 
 The sandbox blocks `window.open()`, `<a target="_blank">` and `<a download>`, so those links fire the event like any other (the lightbox's "Full size", metadata's and the citation's download links); `download` tells an App which ones are files.
 
-- A component's relative links resolve against the library site, not the frame (in an `about:srcdoc` frame the browser would resolve them against the parent page): `<site-hours-section>`'s `/hours` is `https://www.library.virginia.edu/hours`, and so are the root-relative library and space links the hours elements make from the website's `internal:/…` and `entity:node/N` links. Put `data-uva-link-base="https://…/"` on `<html>` for another base (an absolute URL; anything else is ignored); `resolveLink(href)` from `@uvalib/web-components/base.js` gives the same answer. Links in your own markup, and in content you put in `<site-page>`, `<site-style>`, `<uvalib-dialog>`, `<uvalib-confirm>`, `<uvalib-tabs>`, `<uvalib-slides>`, `<uvalib-filter-drawer>` or `<uvalib-list-filter>`, are yours: their `href` is what the browser would follow. Links you give the components that draw them (breadcrumbs, contents, tags, chips, cards, metadata, map, photo grid, tree…) are the component's.
+- Relative links resolve against the library site, not the frame (in a sandboxed frame the browser would resolve them against the sandbox's own address, and in an `about:srcdoc` frame against the host's page): `<site-hours-section>`'s `/hours` is `https://www.library.virginia.edu/hours`, and so are the root-relative library and space links the hours elements make from the website's `internal:/…` and `entity:node/N` links. Your own markup's relative links too (issue #79): `<a href="/help">` arrives as `https://www.library.virginia.edu/help` with `relative: true`, so an App can open it, or tell it apart and not; write absolute URLs for pages elsewhere. Put `data-uva-link-base="https://…/"` on `<html>` for another base (an absolute URL; anything else is ignored); `resolveLink(href)` from `@uvalib/web-components/base.js` gives the same answer. Links in your own markup, and in content you put in `<site-page>`, `<site-style>`, `<uvalib-dialog>`, `<uvalib-confirm>`, `<uvalib-tabs>`, `<uvalib-slides>`, `<uvalib-filter-drawer>` or `<uvalib-list-filter>`, are yours (`source: null`); an absolute one's `href` is what the browser would follow. Links you give the components that draw them (breadcrumbs, contents, tags, chips, cards, metadata, map, photo grid, tree…) are the component's.
 - Not fired for in-page links (`#…`), empty and `javascript:` hrefs, `data-uvalib-dialog` openers (they open their dialog), or a click already canceled: a component's own event (`uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-breadcrumbs-navigate`, `uvalib-contents-navigate`, `uvalib-tag-list-navigate`, `uvalib-tree-activate`) fires first, and canceling it (to route inside the App, as for paging) means no `uvalib-navigate`. A lightbox thumbnail opens the lightbox and is not a navigation. Card and pager events fire for plain clicks only; `uvalib-navigate` also covers modified and middle clicks, which a sandbox would otherwise drop. `<uvalib-qr>`'s `download()` clicks a base64 `data:` link inside the element, so it arrives as `uvalib-navigate` with `download` set (`qr-code.svg`) and `source: 'uvalib-qr'`.
-- Not canceled, the link is followed; a component's relative link is first pointed at the link base, so even a frame that is allowed to navigate goes to the library's page, not its own origin's.
-- Listen on `document` (or lower), not in the capture phase or on `window`: one listener in the bubble phase runs after the components', which is the order above. Remove any click listener that walks `composedPath()` for links: it is no longer needed.
+- Not canceled, the link is followed; a relative link is first pointed at the link base, so even a frame that is allowed to navigate goes to the library's page, not its own origin's.
+- Listen on `document` (or lower), not in the capture phase: one listener in the bubble phase runs after the components', which is the order above. (`connectMcpApp` listens on `window`, after yours.) Remove any click listener that walks `composedPath()` for links: it is no longer needed.
 - Copy buttons (`<uvalib-copy>`, a `<uvalib-metadata>` row's `copy`, Copy citation) need the host's clipboard permission: ask for it in the App resource's `_meta.ui.permissions.clipboardWrite`, so the host adds `allow="clipboard-write"` to the frame. Not every host supports that key, and a host may refuse it, so treat a blocked clipboard as the usual case: then the value is selected and the status says how to copy it with the keyboard, and the clipboard is not called where the browser can tell (no "Permissions policy violation" in the console).
 
 **5. Superseded views: make them inert.** Each tool call mounts a new App view, and the older ones stay live in the conversation: a click in an old `<uvalib-confirm>` could still book the room, an old `<uvalib-time-slots>`, `<uvalib-tree>` or selectable card grid could still change what the model thinks is chosen. When a newer view of the same tool appears, set `inert` on the old view's root (its `<main>`) and say so outside it. Under `inert` the browser takes away clicks, keys and focus and drops the view from the accessibility tree; `<uvalib-confirm>` also ignores a scripted `click()` and announces nothing even if the app still sets its `state` (tested, with the time slots, tree and selectable cards). Guard your own outbound calls too, again after each `await`. The build-mcp-app skill detects a newer view with a `BroadcastChannel`, which reaches only views of the same origin: a frame with an opaque origin (`sandbox` without `allow-same-origin`, as some hosts serve Apps) cannot hear another one, so there let the server decide instead (it knows the latest call: have the final-action tool refuse a stale view's request).
@@ -2779,12 +2805,12 @@ The sandbox blocks `window.open()`, `<a target="_blank">` and `<a download>`, so
 
 **6. Events to App messages.** The components never talk to the host: they fire events, and the App turns each into one SDK call. Which call is which (the build-mcp-app skill's guidance on the `App` class):
 
-| The component fires                                                                                                                                             | The App calls                                                                                                                       | Because                                                                                            |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| a selection change: `uvalib-selection-change` (cards, `uvalib-card-grid`), `uvalib-tree-selection-change`, `<uvalib-time-slots>`' `change`                      | `app.updateModelContext({ content: [{ type: 'text', text }] })` with the whole current choice (each call replaces the last)         | the model should know what is chosen, without a chat message for every tick                        |
-| a final action: `uvalib-confirm`                                                                                                                                | `app.callServerTool(…)`, then set the panel's `state` (and `message`); `app.sendMessage(…)` too when the conversation should go on  | the action is the server's; the panel shows its outcome; a message makes the model answer          |
-| a data request: `uvalib-data-request`, `uvalib-time-slots-day` (`available: false`), `uvalib-tree-load`                                                         | `app.callServerTool(…)`, then set `data`, `items` or `supply(…)` (a failure: `error = true`, `loading = false`, a rejected promise) | data the view needs and the model does not (mark such helper tools `_meta.ui.visibility: ['app']`) |
-| a link: `uvalib-navigate` (see the uvalib-navigate section, where your version has it), `uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-tree-activate` | cancel it (`preventDefault()`), then `app.openLink({ url: e.detail.href })`; a tree node without `href` is not a link: leave it     | the sandbox blocks navigation, `window.open` and `target="_blank"`                                 |
+| The component fires                                                                                                                                             | The App calls                                                                                                                                             | Because                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| a selection change: `uvalib-selection-change` (cards, `uvalib-card-grid`), `uvalib-tree-selection-change`, `<uvalib-time-slots>`' `change`                      | `app.updateModelContext({ content: [{ type: 'text', text }] })` with the whole current choice (each call replaces the last)                               | the model should know what is chosen, without a chat message for every tick                        |
+| a final action: `uvalib-confirm`                                                                                                                                | `app.callServerTool(…)`, then set the panel's `state` (and `message`); `app.sendMessage(…)` too when the conversation should go on                        | the action is the server's; the panel shows its outcome; a message makes the model answer          |
+| a data request: `uvalib-data-request`, `uvalib-time-slots-day` (`available: false`), `uvalib-tree-load`                                                         | `app.callServerTool(…)`, then set `data`, `items` or `supply(…)` (a failure: `error = true`, `loading = false`, a rejected promise)                       | data the view needs and the model does not (mark such helper tools `_meta.ui.visibility: ['app']`) |
+| a link: `uvalib-navigate` (see the uvalib-navigate section, where your version has it), `uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-tree-activate` | `connectMcpApp`; by hand, cancel it (`preventDefault()`), then `app.openLink({ url: e.detail.href })`; a tree node without `href` is not a link: leave it | the sandbox blocks navigation, `window.open` and `target="_blank"`                                 |
 
 ```js
 const view = document.querySelector('main'); // made inert when superseded (5, above)
@@ -2832,20 +2858,17 @@ A plain yes or no is not a widget: ask it with MCP elicitation, which needs no U
 **7. Size, one view per tool, and payload.**
 
 - **Height.** Create the App with `new App(info, capabilities, { autoResize: true })`, so the host's frame follows the content (with `data-uva-embedded`, above). Read `app.getHostContext()?.containerDimensions` (`height` or `maxHeight`, `width` or `maxWidth`, in px) and keep the view within it; for the connector directory, an inline view is at most 500px tall with no nested scrolling areas (a wide table's sideways region is fine): page long lists with `<uvalib-pager mode="load-more">` rather than a scrolling box.
-- **Safe areas.** Pad the view's root (not `<body>`, whose padding `base.css` uses for an open combobox list) by `hostContext.safeAreaInsets` (`top`, `right`, `bottom`, `left`, in px), which keeps it clear of notches and the message composer. One `onhostcontextchanged` handler for everything (assigning it again replaces the first):
+- **Safe areas.** Pad the view's root (not `<body>`, whose padding `base.css` uses for an open combobox list) by `hostContext.safeAreaInsets` (`top`, `right`, `bottom`, `left`, in px), which keeps it clear of notches and the message composer. With `connectMcpApp` they are CSS variables on `<html>`, kept up to date:
 
-  ```js
-  const view = document.querySelector('main');
-  const apply = (ctx) => {
-    if (!ctx) return;
-    if ('theme' in ctx) setColorScheme(ctx.theme);
-    const i = ctx.safeAreaInsets;
-    if (i) view.style.padding = `${i.top}px ${i.right}px ${i.bottom}px ${i.left}px`;
-  };
-  app.onhostcontextchanged = apply;
-  await app.connect();
-  apply(app.getHostContext());
+  ```css
+  main {
+    padding: calc(0.75rem + var(--uva-safe-area-top, 0px))
+      calc(1rem + var(--uva-safe-area-right, 0px)) calc(0.75rem + var(--uva-safe-area-bottom, 0px))
+      calc(1rem + var(--uva-safe-area-left, 0px));
+  }
   ```
+
+  By hand, use one `hostcontextchanged` listener (`app.addEventListener`) for the theme and the insets, and apply `app.getHostContext()` after `connect()` as well: the first context comes with the handshake, not as an event.
 
 - **One focused view per tool.** A picker picks, a confirm panel confirms: one tool, one view, one result shape, which the model reasons about far better than a view that does everything. The server side (registering the tool and its `ui://` resource, app-only helper tools, annotations, the directory checklist) is in the build-mcp-app skill.
 - **Payload.** Hosts cap a tool result's text (about 150,000 characters in claude.ai and Claude Desktop, about 25,000 tokens in Claude Code); over the cap the host puts a file pointer in its place and `JSON.parse` in the App fails with no hint why. Pass the compact shapes, not raw upstream lists: `LibraryInfo[]` with only the libraries shown (rather than the website's full JSON:API list) and LibCal's hours for the week shown only (all calendars over a few weeks is easily 100 KB; the simple hours shape, where your version has it, is smaller still: see Library hours), events already filtered and limited on the server, and images as small `data:` thumbnails. Fetch more through `callServerTool` when the visitor asks (another week, Load more).

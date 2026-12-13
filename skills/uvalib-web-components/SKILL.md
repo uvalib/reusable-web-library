@@ -110,7 +110,7 @@ Theme only through the documented surface, never by reaching into internals:
 - With `no-global-styles`, `no-style` or standalone components, link `tokens.css` (it holds the role tokens and the opt-in rules); with `no-style` the host styles everything off `data-uva-color-scheme`.
 - Check both schemes: choose Dark in the control (or emulate `prefers-color-scheme: dark` with System) and run axe again.
 - Embedded views whose host gives the theme (an MCP App): no switch; call `setColorScheme(theme)` from `@uvalib/web-components/base.js` (`'light'`, `'dark'`, else system). See [reference/mcp-apps.md](reference/mcp-apps.md). They keep the UVA look; `applyHostStyles(ctx.styles)` (same module) is the opt-in for the host's neutral colours, skipped wherever WCAG AA would fail.
-- Links in an embedded view (`<html data-uva-embedded>`): one `document` listener for `uvalib-navigate` `{ href, download, source }`, cancel it and ask the host to open `href`; never walk `composedPath()` for anchors. See [reference/mcp-apps.md](reference/mcp-apps.md).
+- Wire an MCP App with `connectMcpApp(app, { ready: app.connect() })` from `@uvalib/web-components/mcp-app.js` (npm only; pass the SDK's `App`): host theme, `--uva-safe-area-*` insets, every `uvalib-navigate` routed (`openLink`; files to `downloadFile` as an MCP embedded resource), a status message when the host refuses, no `javascript:` links. Routing by hand: one `document` listener for `uvalib-navigate` `{ href, download, source, relative? }`, cancel it; `downloadRequest(href, download)` builds the `downloadFile` request; never walk `composedPath()` for anchors. See [reference/mcp-apps.md](reference/mcp-apps.md).
 
 ## 5. Snippets
 
