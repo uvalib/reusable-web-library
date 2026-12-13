@@ -60,7 +60,6 @@ const ALL_BACKGROUNDS = [...SURFACES, 'surface-hover', 'table-stripe'];
 const FOREGROUNDS: [string, number, string[]][] = [
   ['text', 4.5, ALL_BACKGROUNDS],
   ['text-muted', 4.5, ALL_BACKGROUNDS],
-  ['input-text', 4.5, SURFACES],
   ['link', 4.5, ALL_BACKGROUNDS],
   ['utility-link', 4.5, SURFACES],
   ['control-border', 3, SURFACES],
@@ -101,6 +100,13 @@ const num = (v: string, scale = 1) =>
  * and alpha 0–1; any other space is drawn on a 1×1 canvas.
  */
 function parse(color: string, doc: Document): Rgba | null {
+  const c = parseRaw(color, doc);
+  // Clamp wide-gamut results into sRGB; anything not a number is no colour.
+  if (!c || !c.every(Number.isFinite)) return null;
+  return c.map((v, i) => Math.min(i < 3 ? 255 : 1, Math.max(0, v))) as Rgba;
+}
+
+function parseRaw(color: string, doc: Document): Rgba | null {
   const m = /^(rgba?|color|oklab|oklch)\(\s*(.*)\)$/i.exec(color.trim());
   if (m) {
     const fn = m[1]!.toLowerCase();
@@ -129,7 +135,12 @@ function parse(color: string, doc: Document): Rgba | null {
   try {
     const ctx = doc.createElement('canvas').getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
-    ctx.fillStyle = color;
+    // A colour the canvas does not take leaves the previous fill: check against two.
+    for (const sentinel of ['#010203', '#040506']) {
+      ctx.fillStyle = sentinel;
+      ctx.fillStyle = color;
+      if (ctx.fillStyle === sentinel) return null;
+    }
     ctx.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
     return [r!, g!, b!, a! / 255];
@@ -172,14 +183,25 @@ function resolver(doc: Document, variables: Record<string, string>) {
   const SENTINEL = 'rgb(1, 2, 3)';
   const outer = doc.createElement('span');
   const probe = doc.createElement('span');
-  outer.style.cssText = `position:absolute;visibility:hidden;forced-color-adjust:none;color:${SENTINEL}`;
+  // CSSOM setProperty only (never a style attribute or cssText), for strict CSPs.
+  for (const [k, v] of [
+    ['position', 'absolute'],
+    ['visibility', 'hidden'],
+    ['forced-color-adjust', 'none'],
+    ['color', SENTINEL],
+  ])
+    outer.style.setProperty(k!, v!);
   probe.style.setProperty('forced-color-adjust', 'none');
-  for (const [k, v] of Object.entries(variables)) probe.style.setProperty(k, v);
+  // The host's own variables, for var() between them (never ours: UVA's are read from the page).
+  for (const [k, v] of Object.entries(variables))
+    if (!k.startsWith('--uva-')) probe.style.setProperty(k, v);
   outer.append(probe);
   doc.documentElement.append(outer);
   const view = doc.defaultView!;
   return {
     resolve(value: string, scheme: Scheme): Rgba | null {
+      // Removed first: a value CSSOM rejects must not leave the previous one in place.
+      probe.style.removeProperty('--uvalib-host-probe');
       probe.style.setProperty('--uvalib-host-probe', value);
       probe.style.colorScheme = scheme;
       probe.style.color = 'var(--uvalib-host-probe)';
@@ -194,7 +216,17 @@ function resolver(doc: Document, variables: Record<string, string>) {
 
 // --- the mapping ------------------------------------------------------------------------
 
-function variablesOf(styles: HostStyles | null | undefined): Record<string, string> {
+function variablesOf(styles: HostStyles | null | undefined, doc: Document): Record<string, string> {
+  // No argument: the host's variables as already on <html> (the SDK's applyHostStyleVariables).
+  if (styles === undefined) {
+    const computed = doc.defaultView?.getComputedStyle(doc.documentElement);
+    const out: Record<string, string> = {};
+    for (const k of Object.keys(MAP)) {
+      const v = computed?.getPropertyValue(k).trim();
+      if (v) out[k] = v;
+    }
+    return out;
+  }
   if (!styles || typeof styles !== 'object') return {};
   const vars =
     'variables' in styles && (styles.variables === null || typeof styles.variables === 'object')
@@ -215,9 +247,15 @@ function decide(
   host: Record<string, Rgba>,
   skipped: string[],
 ): Record<string, Rgba> {
-  const fromHost = new Set(Object.keys(host).filter((t) => !DECORATIVE.has(t)));
   const alt = parseHex(ORANGE_DARK);
+  // Host surfaces given up so far, and why; the foregrounds are decided again each round.
+  const dropped: string[] = [];
+  const surfaceNotes: string[] = [];
   for (;;) {
+    const notes: string[] = [];
+    const fromHost = new Set(
+      Object.keys(host).filter((t) => !DECORATIVE.has(t) && !dropped.includes(t)),
+    );
     const final: Record<string, Rgba> = { ...uva };
     for (const t of SURFACES) if (fromHost.has(t)) final[t] = host[t]!;
     // Backgrounds are composited over the surface below them.
@@ -231,12 +269,16 @@ function decide(
       if (passes(host[t]!, min, on)) final[t] = host[t]!;
       else {
         const bg = on.find((b) => contrast(host[t]!, final[b]!) < min - 1e-9)!;
-        skipped.push(
+        notes.push(
           `${token(t)} (${scheme}): the host's colour is ${ratio(contrast(host[t]!, final[bg]!))} on ${token(bg)}, under ${min}:1`,
         );
         fromHost.delete(t);
       }
     }
+    // Input text comes from the same host colour as text: it follows text's decision.
+    if (fromHost.has('text')) final['input-text'] = host['input-text']!;
+    else if (fromHost.has('input-text') && uva['input-text'])
+      final['input-text'] = uva['input-text'];
     // UVA's orange may give way to UVA's darker orange on a light host surface.
     if (scheme === 'light')
       for (const t of ORANGES)
@@ -249,13 +291,14 @@ function decide(
     );
     if (!failing.length) {
       for (const t of DECORATIVE) if (host[t]) final[t] = host[t];
+      skipped.push(...surfaceNotes, ...notes);
       return final;
     }
     const [t, bg, min] = failing[0]!;
-    skipped.push(
+    surfaceNotes.push(
       `${token(bg)} (${scheme}): ${token(t)} would be ${ratio(contrast(final[t]!, final[bg]!))} on the host's colour, under ${min}:1`,
     );
-    fromHost.delete(bg);
+    dropped.push(bg);
   }
 }
 
@@ -282,7 +325,8 @@ function parseHex(hex: string): Rgba | null {
  * Sets the tokens as inline custom properties on `<html>` (allowed under a strict CSP), each
  * a `light-dark()` pair, so `setColorScheme` still picks the scheme. Call it with the host's
  * styles on connect and whenever the host context changes; each call replaces the last, and
- * `applyHostStyles(null)` goes back to the UVA look. Does nothing where the browser has no
+ * `applyHostStyles(null)` goes back to the UVA look. With no argument it reads the host's
+ * variables from `<html>`, where the MCP Apps SDK's `applyHostStyleVariables` puts them. Does nothing where the browser has no
  * `light-dark()`.
  */
 export function applyHostStyles(
@@ -297,9 +341,10 @@ export function applyHostStyles(
   prev.set = [];
   state.set(doc, prev);
 
-  const variables = variablesOf(styles);
+  const variables = variablesOf(styles, doc);
   const mapped = Object.keys(MAP).filter((k) => variables[k]);
   if (!mapped.length) {
+    prev.warned = '';
     if (!root.getAttribute('style')) root.removeAttribute('style');
     return result;
   }
@@ -313,13 +358,22 @@ export function applyHostStyles(
       const uva: Record<string, Rgba> = {};
       for (const [name, pair] of Object.entries(UVA)) {
         const fallback = parseHex(pair[i]!)!;
-        uva[name] = probe.resolve(`var(${token(name)}, ${pair[i]})`, scheme) ?? fallback;
+        // The decorative border is set in dark only: in light its readers keep their own.
+        uva[name] =
+          name === 'border' && scheme === 'light'
+            ? fallback
+            : (probe.resolve(`var(${token(name)}, ${pair[i]})`, scheme) ?? fallback);
       }
       const host: Record<string, Rgba> = {};
       for (const key of mapped) {
         const color = probe.resolve(variables[key]!, scheme);
         if (!color) {
           result.skipped.push(`${key} (${scheme}): not a colour`);
+          continue;
+        }
+        // A see-through surface could only be judged on a backdrop the frame cannot see.
+        if (key.startsWith('--color-background-') && color[3] < 1) {
+          result.skipped.push(`${key} (${scheme}): not opaque`);
           continue;
         }
         for (const t of MAP[key]!) host[t] = color;

@@ -122,6 +122,38 @@ describe('applyHostStyles', () => {
     expect(tokenIn('text', 'dark')).to.equal('rgb(255, 255, 255)');
   });
 
+  it("host text that failed only on a surface given up is used on UVA's surface", () => {
+    // #3a3a3a would hide UVA's navy link in light, so light keeps UVA's white surface, on
+    // which the host's #111111 text passes.
+    const { applied } = applyHostStyles({
+      '--color-background-primary': '#3a3a3a',
+      '--color-text-primary': '#111111',
+    });
+    expect(applied).to.include('--uva-color-text');
+    expect(tokenIn('surface', 'light')).to.equal('rgb(255, 255, 255)');
+    expect(tokenIn('text', 'light')).to.equal('rgb(17, 17, 17)');
+  });
+
+  it('no argument: reads the variables the SDK already put on <html>', () => {
+    // What ext-apps' applyHostStyleVariables(ctx.styles.variables) does.
+    for (const [k, v] of Object.entries(CHAT)) html.style.setProperty(k, v);
+    try {
+      const { applied } = applyHostStyles();
+      expect(applied).to.include('--uva-color-surface');
+      expect(tokenIn('surface', 'dark')).to.equal('rgb(33, 33, 33)');
+    } finally {
+      for (const k of Object.keys(CHAT)) html.style.removeProperty(k);
+    }
+  });
+
+  it('a see-through surface is not used', () => {
+    const { applied, skipped } = applyHostStyles({
+      '--color-background-primary': 'rgba(0, 0, 0, 0.05)',
+    });
+    expect(applied).to.deep.equal([]);
+    expect(skipped).to.include('--color-background-primary (light): not opaque');
+  });
+
   it('a cream surface: the focus ring and current marker take UVA’s darker orange', () => {
     const { applied } = applyHostStyles({
       '--color-background-primary': 'light-dark(#faf9f5, #262624)',
