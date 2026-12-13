@@ -1,0 +1,386 @@
+// connectMcpApp (issues #77, #78, #79): an App view wired to a fake SDK `App` in a frame that links
+// only the built stylesheets, as a bundled App would. Theme and safe-area insets from the host
+// context, every uvalib-navigate routed (pages opened, files saved with the MCP Apps request),
+// refusals said in a status region, javascript: links never followed, and disconnect() undoing it.
+// Modelled on the UVA Library MCP server team's item-details tests (uvalib/mcp-server,
+// apps/test/item-details.test.mjs).
+import { expect, waitUntil } from '@open-wc/testing';
+import { expectNoAxeViolations } from './helpers/axe.js';
+import type {
+  ConnectMcpAppOptions,
+  LinkRefused,
+  McpAppLike,
+  McpDownloadRequest,
+  McpHostContext,
+} from '../src/mcp-app.js';
+
+type Answer = 'ok' | 'declined' | 'error' | 'throw' | Promise<unknown>;
+
+/** A stand-in for the SDK's App: records requests, answers as told. */
+class FakeApp implements McpAppLike {
+  links: string[] = [];
+  downloads: McpDownloadRequest[] = [];
+  context: McpHostContext | undefined;
+  caps: { openLinks?: object; downloadFile?: object } | undefined = {
+    openLinks: {},
+    downloadFile: {},
+  };
+  answer: Answer = 'ok';
+  handlers = new Set<(ctx: McpHostContext) => void>();
+  private reply(): Promise<{ isError?: boolean }> {
+    const a = this.answer;
+    if (a === 'throw') throw new Error('no transport');
+    if (a === 'declined') return Promise.resolve({ isError: true });
+    if (a === 'error') return Promise.reject(new Error('refused'));
+    if (a === 'ok') return Promise.resolve({});
+    return a as Promise<{ isError?: boolean }>;
+  }
+  openLink({ url }: { url: string }) {
+    this.links.push(url);
+    return this.reply();
+  }
+  downloadFile(params: McpDownloadRequest) {
+    this.downloads.push(params);
+    return this.reply();
+  }
+  getHostContext() {
+    return this.context;
+  }
+  getHostCapabilities() {
+    return this.caps;
+  }
+  addEventListener(_: 'hostcontextchanged', h: (ctx: McpHostContext) => void) {
+    this.handlers.add(h);
+  }
+  removeEventListener(_: 'hostcontextchanged', h: (ctx: McpHostContext) => void) {
+    this.handlers.delete(h);
+  }
+  /** The host changes its context (merged first, as the SDK does). */
+  change(params: McpHostContext) {
+    this.context = { ...this.context, ...params };
+    for (const h of this.handlers) h(params);
+  }
+}
+
+type Connect = (app: McpAppLike, options?: ConnectMcpAppOptions) => () => void;
+interface AppWindow extends Window {
+  connectMcpApp?: Connect;
+}
+
+const o = location.origin;
+const frames: HTMLIFrameElement[] = [];
+
+/** A bundled App's page: tokens.css and base.css, a card, the App's own links. */
+async function appFrame({ embedded = true } = {}) {
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'width: 320px; height: 600px; border: 0';
+  iframe.srcdoc = `<!doctype html><html lang="en" ${embedded ? 'data-uva-embedded' : ''}>
+    <head><title>UVA Library App</title>
+    <link rel="stylesheet" href="${o}/dist-cdn/tokens.css" />
+    <link rel="stylesheet" href="${o}/dist-cdn/base.css" /></head>
+    <body><main class="app"><h1>Item</h1>
+      <uvalib-card href="https://search.lib.virginia.edu/sources/uva_library/items/u1"><span slot="heading">A record</span>Book</uvalib-card>
+      <p><a id="virgo" href="https://search.lib.virginia.edu/x">Virgo</a>
+      <a id="help" href="/help">Help</a>
+      <a id="mail" href="mailto:lib@virginia.edu">Email</a>
+      <a id="ris" download="../citation.ris" href="data:text/plain;charset=utf-8,TY%20-%20BOOK">RIS</a>
+      <a id="png" download="qr.png" href="data:image/png;base64,iVBO">QR</a>
+      <a id="blob" download="x.txt" href="blob:${o}/1">Blob</a>
+      <a id="js" href="javascript:document.title='ran'">Script</a>
+      <a id="js2" href="java&#9;script:document.title='ran'">Script 2</a>
+      <a id="in-page" href="#virgo">Top</a></p></main>
+    <script type="module">
+      import { connectMcpApp } from '${o}/src/mcp-app.ts';
+      import '${o}/src/components/uvalib-card/uvalib-card.ts';
+      window.connectMcpApp = connectMcpApp;
+    </script></body></html>`;
+  document.body.append(iframe);
+  frames.push(iframe);
+  await waitUntil(() => (iframe.contentWindow as AppWindow | null)?.connectMcpApp, 'no module', {
+    timeout: 10000,
+  });
+  const win = iframe.contentWindow as AppWindow;
+  const doc = iframe.contentDocument!;
+  // The test page never navigates: the last thing a click meets cancels it (after recording).
+  const clicks: boolean[] = [];
+  win.addEventListener('click', (e) => {
+    clicks.push(e.defaultPrevented);
+    e.preventDefault();
+  });
+  const card = doc.querySelector('uvalib-card') as HTMLElement & {
+    updateComplete: Promise<unknown>;
+  };
+  await card.updateComplete;
+  return { win, doc, connect: win.connectMcpApp!, clicks, card };
+}
+
+const click = (doc: Document, id: string) => doc.getElementById(id)!.click();
+const statusText = (doc: Document) =>
+  (doc.querySelector('[data-uva-link-status]')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const settle = () => new Promise((r) => setTimeout(r, 120));
+
+describe('connectMcpApp', () => {
+  afterEach(() => {
+    for (const f of frames.splice(0)) f.remove();
+  });
+
+  it('follows the host theme: the system first, then the context once ready, then changes', async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    let connected!: () => void;
+    const ready = new Promise<void>((r) => (connected = r));
+    const seen: McpHostContext[] = [];
+    connect(app, { ready, onHostContext: (ctx) => seen.push(ctx) });
+    const root = doc.documentElement;
+    expect(root.getAttribute('data-uva-color-scheme')).to.equal('system');
+    app.context = { theme: 'dark', locale: 'en-US' };
+    connected();
+    await waitUntil(() => root.getAttribute('data-uva-color-scheme') === 'dark', 'not dark');
+    app.change({ theme: 'light' });
+    expect(root.getAttribute('data-uva-color-scheme')).to.equal('light');
+    // the whole context, not only what changed
+    expect(seen.map((c) => [c.theme, c.locale])).to.deep.equal([
+      ['dark', 'en-US'],
+      ['light', 'en-US'],
+    ]);
+  });
+
+  it('applies the context at once when called after connect; chains an older SDK handler', async () => {
+    const { doc, connect } = await appFrame();
+    const own: string[] = [];
+    const old = {
+      context: { theme: 'dark' } as McpHostContext,
+      getHostContext() {
+        return this.context;
+      },
+      onhostcontextchanged: (ctx: McpHostContext) => own.push(String(ctx.theme)),
+    };
+    const disconnect = connect(old);
+    const root = doc.documentElement;
+    expect(root.getAttribute('data-uva-color-scheme')).to.equal('dark');
+    (old.onhostcontextchanged as (c: McpHostContext) => void)({ theme: 'light' });
+    expect(own).to.deep.equal(['light'], "the App's own handler still runs");
+    expect(root.getAttribute('data-uva-color-scheme')).to.equal('light');
+    disconnect();
+    expect(typeof old.onhostcontextchanged).to.equal('function');
+    old.onhostcontextchanged({ theme: 'dark' });
+    expect(root.getAttribute('data-uva-color-scheme')).to.equal('light', 'no longer followed');
+    expect(own).to.deep.equal(['light', 'dark'], 'its own handler is back');
+  });
+
+  it("puts the host's safe-area insets on <html> as CSS variables, and follows changes", async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    app.context = { safeAreaInsets: { top: 40, right: 12, bottom: 24, left: 8 } };
+    const disconnect = connect(app);
+    const vars = () => {
+      const s = getComputedStyle(doc.documentElement);
+      return ['top', 'right', 'bottom', 'left'].map((k) =>
+        s.getPropertyValue(`--uva-safe-area-${k}`).trim(),
+      );
+    };
+    expect(vars()).to.deep.equal(['40px', '12px', '24px', '8px']);
+    app.change({ safeAreaInsets: { top: 0, right: -3, bottom: Number.NaN, left: 2 } });
+    expect(vars()).to.deep.equal(['0px', '0px', '0px', '2px']);
+    disconnect();
+    expect(vars()).to.deep.equal(['', '', '', '']);
+  });
+
+  it("opens pages through the host: components' links, the App's own, relative ones on the link base (#79)", async () => {
+    const { doc, connect, clicks, card } = await appFrame();
+    const app = new FakeApp();
+    connect(app);
+    (card.shadowRoot!.querySelector('a[href]') as HTMLAnchorElement).click();
+    for (const id of ['virgo', 'help', 'mail', 'in-page']) click(doc, id);
+    expect(app.links).to.deep.equal([
+      'https://search.lib.virginia.edu/sources/uva_library/items/u1',
+      'https://search.lib.virginia.edu/x',
+      'https://www.library.virginia.edu/help',
+    ]);
+    // every link but the in-page one is canceled: the frame stays put
+    expect(clicks).to.deep.equal([true, true, true, true, false]);
+    expect(doc.getElementById('help')!.getAttribute('href')).to.equal('/help');
+    doc.documentElement.setAttribute('data-uva-link-base', 'https://staging.example.edu/');
+    click(doc, 'help');
+    expect(app.links.at(-1)).to.equal('https://staging.example.edu/help');
+  });
+
+  it('saves files the App holds with the MCP Apps request (an embedded resource)', async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    connect(app);
+    click(doc, 'ris');
+    click(doc, 'png');
+    expect(app.downloads).to.deep.equal([
+      {
+        contents: [
+          {
+            type: 'resource',
+            resource: { uri: 'file:///citation.ris', mimeType: 'text/plain', text: 'TY - BOOK' },
+          },
+        ],
+      },
+      {
+        contents: [
+          {
+            type: 'resource',
+            resource: { uri: 'file:///qr.png', mimeType: 'image/png', blob: 'iVBO' },
+          },
+        ],
+      },
+    ]);
+    expect(app.links).to.deep.equal([]);
+    await settle();
+    expect(statusText(doc)).to.equal('');
+  });
+
+  for (const answer of ['declined', 'error', 'throw'] as const) {
+    it(`a page the host won't open (${answer}) shows its address in a status region`, async () => {
+      const { doc, connect } = await appFrame();
+      const app = new FakeApp();
+      app.answer = answer;
+      connect(app);
+      const region = doc.querySelector('[data-uva-link-status]')!;
+      expect([region.getAttribute('role'), region.getAttribute('aria-atomic')]).to.deep.equal([
+        'status',
+        'true',
+      ]);
+      expect(region.textContent).to.equal('', 'there before it speaks');
+      click(doc, 'virgo');
+      await waitUntil(() => statusText(doc) !== '', 'no message');
+      expect(statusText(doc)).to.equal(
+        "The link couldn't be opened from here. Its address: https://search.lib.virginia.edu/x",
+      );
+      expect(
+        doc.activeElement === doc.getElementById('virgo') || doc.activeElement === doc.body,
+      ).to.equal(true, 'focus is not moved');
+      // the next link clears it
+      app.answer = 'ok';
+      click(doc, 'help');
+      expect(statusText(doc)).to.equal('');
+    });
+  }
+
+  it("a file the host won't save, or that can't be sent, says so (never the data: URL)", async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    app.answer = 'declined';
+    connect(app);
+    click(doc, 'ris');
+    await waitUntil(() => statusText(doc) !== '', 'no message');
+    expect(statusText(doc)).to.equal("The file couldn't be saved from here.");
+    // a blob: URL can't be sent: no request, the same message
+    app.answer = 'ok';
+    click(doc, 'blob');
+    await waitUntil(() => statusText(doc) !== '', 'no message');
+    expect(statusText(doc)).to.equal("The file couldn't be saved from here.");
+    expect(app.downloads).to.have.length(1);
+    expect(doc.querySelector('[data-uva-link-status]')!.innerHTML).not.to.contain('data:');
+  });
+
+  it('a host without the capability is not asked; onLinkRefused replaces the message', async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    app.caps = {};
+    const refused: LinkRefused[] = [];
+    connect(app, { onLinkRefused: (info) => refused.push(info) });
+    click(doc, 'virgo');
+    click(doc, 'png');
+    await settle();
+    expect(app.links.length + app.downloads.length).to.equal(0);
+    expect(refused).to.deep.equal([
+      {
+        kind: 'open',
+        url: 'https://search.lib.virginia.edu/x',
+        download: null,
+        reason: 'unsupported',
+      },
+      { kind: 'download', url: null, download: 'qr.png', reason: 'unsupported' },
+    ]);
+    expect(doc.querySelector('[data-uva-link-status]')).to.equal(null, 'no built-in region');
+  });
+
+  it("only the latest link's refusal is shown; the App's own listener can take over", async () => {
+    const { doc, win, connect } = await appFrame();
+    const app = new FakeApp();
+    let late!: (v: unknown) => void;
+    app.answer = new Promise((r) => (late = r));
+    connect(app);
+    click(doc, 'virgo'); // waits
+    app.answer = 'ok';
+    click(doc, 'help'); // opened
+    late({ isError: true }); // the first link's answer arrives late
+    await settle();
+    expect(statusText(doc)).to.equal('');
+    // An App listener on document runs first; canceling the event takes the link over.
+    const mine = (e: Event) => e.preventDefault();
+    doc.addEventListener('uvalib-navigate', mine);
+    click(doc, 'virgo');
+    doc.removeEventListener('uvalib-navigate', mine);
+    expect(app.links).to.deep.equal([
+      'https://search.lib.virginia.edu/x',
+      'https://www.library.virginia.edu/help',
+    ]);
+    expect(win.location.href).to.equal('about:srcdoc');
+  });
+
+  it('javascript: links never run, however they are spelled', async () => {
+    const { doc, connect, clicks } = await appFrame();
+    connect(new FakeApp());
+    const title = doc.title;
+    click(doc, 'js');
+    click(doc, 'js2');
+    doc
+      .getElementById('js')!
+      .dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
+    await settle();
+    expect(clicks).to.deep.equal([true, true]);
+    expect(doc.title).to.equal(title);
+  });
+
+  it('adds data-uva-embedded when missing; disconnect() removes what it added and stops routing', async () => {
+    const { doc, connect, clicks } = await appFrame({ embedded: false });
+    const app = new FakeApp();
+    const disconnect = connect(app);
+    const root = doc.documentElement;
+    expect(root.hasAttribute('data-uva-embedded')).to.equal(true);
+    click(doc, 'virgo');
+    disconnect();
+    expect(root.hasAttribute('data-uva-embedded')).to.equal(false);
+    expect(doc.querySelector('[data-uva-link-status]')).to.equal(null);
+    expect(app.handlers.size).to.equal(0);
+    click(doc, 'virgo');
+    click(doc, 'js');
+    expect(app.links).to.deep.equal(['https://search.lib.virginia.edu/x']);
+    expect(clicks).to.deep.equal([true, false, false]);
+  });
+
+  it('a second call on the same document replaces the first', async () => {
+    const { doc, connect } = await appFrame();
+    const first = new FakeApp();
+    const second = new FakeApp();
+    connect(first);
+    connect(second);
+    click(doc, 'virgo');
+    expect([first.links.length, second.links.length]).to.deep.equal([0, 1]);
+    expect(first.handlers.size).to.equal(0);
+    expect(doc.querySelectorAll('[data-uva-link-status]')).to.have.length(1);
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    it(`${theme}: the refusal message passes axe at 320px, with no sideways scroll`, async () => {
+      const { doc, connect } = await appFrame();
+      const app = new FakeApp();
+      app.context = { theme };
+      app.answer = 'declined';
+      connect(app);
+      // a long address wraps
+      const a = doc.getElementById('virgo')!;
+      a.setAttribute('href', `https://search.lib.virginia.edu/${'x'.repeat(120)}`);
+      a.click();
+      await waitUntil(() => statusText(doc) !== '', 'no message');
+      expect(doc.documentElement.scrollWidth - doc.documentElement.clientWidth).to.equal(0);
+      await expectNoAxeViolations(doc.documentElement);
+    });
+  }
+});

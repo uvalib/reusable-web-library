@@ -3,7 +3,7 @@
 // at run time: the frame's CSP allows no outside scripts, styles, fonts or requests.
 import '@uvalib/web-components/tokens.css';
 import '@uvalib/web-components/base.css';
-import { setColorScheme } from '@uvalib/web-components/base.js';
+import { connectMcpApp } from '@uvalib/web-components/mcp-app.js';
 import '@uvalib/web-components/site-alerts.js';
 import '@uvalib/web-components/library-weekly-hours.js';
 import '@uvalib/web-components/events-section.js';
@@ -43,14 +43,13 @@ export function render({ alerts, hours, events, citations, record }) {
   if (citations !== undefined) $('uvalib-citation').citations = citations;
 }
 
-// Until the host says otherwise, follow the visitor's system setting.
-setColorScheme('system');
-
 // With the MCP Apps SDK (@modelcontextprotocol/ext-apps on npm) the wiring is:
 //
-//   const app = new App({ name: 'UVA Library', version: '1.0.0' });
-//   app.onhostcontextchanged = (ctx) => { if ('theme' in ctx) setColorScheme(ctx.theme); };
+//   const app = new App({ name: 'UVA Library', version: '1.0.0' }, {}, { autoResize: true });
 //   app.ontoolresult = (result) => render(result.structuredContent);
+//   // The host's theme and safe-area insets, every link (pages opened by the host, files the
+//   // App holds saved by it, a message when it refuses), no javascript: links (issue #77).
+//   connectMcpApp(app, { ready: app.connect() });
 //   // An element needs data it was not given (another week, Retry): ask the server. If the
 //   // call fails (it throws, or the result has isError), show the element's error state:
 //   // its Retry asks again. Without that, the week would wait 30 seconds before giving up.
@@ -72,14 +71,14 @@ setColorScheme('system');
 //       render(result.structuredContent);
 //     }
 //   });
-//   // Links: let the host open them (a sandboxed frame may not navigate). With
-//   // <html data-uva-embedded>, every link fires uvalib-navigate, its href absolute.
-//   document.addEventListener('uvalib-navigate', (e) => {
-//     e.preventDefault();
-//     app.openLink({ url: e.detail.href });
-//   });
-//   await app.connect();
-//   setColorScheme(app.getHostContext()?.theme); // 'light' | 'dark' | undefined (system)
 //
-// This example has no host, so it shows demo data in the same shapes.
+// This example has no host, so it shows demo data in the same shapes, and connects to a stand-in
+// that can open and save nothing: a link shows its address, a file says it couldn't be saved,
+// as when a host refuses.
+const offline = {
+  openLink: async () => ({ isError: true }),
+  downloadFile: async () => ({ isError: true }),
+  getHostContext: () => undefined,
+};
+connectMcpApp(offline);
 render(demoData());
