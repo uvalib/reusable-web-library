@@ -1,0 +1,343 @@
+// Issue #76: examples/mcp-app in a host. fakeMcpHost (@uvalib/web-components/testing) serves the
+// built App in a sandboxed 320px frame under an MCP App's strict CSP and speaks the MCP Apps
+// protocol to it, as Claude or ChatGPT would: the handshake, the tool result, the host's theme and
+// safe-area insets, links opened by the host, files saved by the host. Needs `pnpm build` first
+// (the example and the helper come from dist).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const { fakeMcpHost, strictAxe, formatViolations } = await import('../dist/testing/index.js');
+const { demoData } = await import('../examples/mcp-app/demo-data.js');
+
+let html;
+let browser;
+before(async () => {
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-app-host-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    html = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  // UVALIB_BROWSERS, as in mcp-app.test.mjs: this suite runs in the first engine available
+  const pw = await import('playwright');
+  const wanted = (process.env.UVALIB_BROWSERS || 'chromium').toLowerCase();
+  const engines = wanted.includes('all') ? ['chromium', 'firefox', 'webkit'] : wanted.split(',');
+  for (const name of engines) {
+    browser = await pw[name]
+      .launch()
+      .catch(() => (name === 'chromium' ? pw.chromium.launch({ channel: 'chrome' }) : null))
+      .catch(() => null);
+    if (browser) break;
+  }
+});
+after(() => browser?.close());
+const skip = (t) => !browser && t.skip('no browser available (UVALIB_BROWSERS)');
+
+/** The example's demo data as a tool result, the way an MCP server would send it. */
+// One value only the host sends, so a test can tell the host's data from the demo data.
+const HOST_ALERT = 'From the host: Clemons Library closes at 6pm today';
+const toolResult = () => {
+  const data = demoData();
+  const alerts = Array.isArray(data.alerts) ? data.alerts : data.alerts.alerts;
+  alerts[0].title = HOST_ALERT;
+  return {
+    content: [{ type: 'text', text: 'Clemons Library: hours, events and alerts.' }],
+    structuredContent: data,
+  };
+};
+const alertTitles = (frame) =>
+  frame.evaluate(
+    () =>
+      [
+        ...document
+          .querySelector('site-alerts')
+          .shadowRoot.querySelectorAll('.list > .alert .title'),
+      ].map((el) => el.textContent.replace(/\s+/g, ' ').trim()),
+    null,
+  );
+
+async function open(options) {
+  const context = await browser.newContext({ viewport: { width: 800, height: 1000 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const host = await fakeMcpHost(page, { html, toolResult: toolResult(), ...options });
+  return { context, page, host, errors: () => errors.filter((e) => !/Lit is in dev mode/.test(e)) };
+}
+
+const background = (frame) =>
+  frame.evaluate(() => getComputedStyle(document.body).backgroundColor, null);
+
+for (const theme of ['light', 'dark']) {
+  test(`${theme}: the example connects, renders the tool result and passes strict axe`, async (t) => {
+    if (skip(t)) return;
+    const { context, page, host, errors } = await open({ theme });
+    try {
+      await host.ready();
+      const state = await host.state();
+      assert.ok(state.initialized, 'the App finished the handshake');
+      assert.deepEqual(state.app.appInfo, { name: 'UVA Library', version: '1.0.0' });
+      await host.frame.waitForFunction(
+        () => document.querySelector('library-weekly-hours')?.state === 'ready',
+        null,
+        { timeout: 10_000 },
+      );
+      assert.equal(
+        await background(host.frame),
+        theme === 'dark' ? 'rgb(16, 23, 43)' : 'rgb(255, 255, 255)',
+        "the host's theme",
+      );
+      await host.frame.waitForFunction(
+        () => document.querySelector('site-alerts')?.data !== undefined,
+        null,
+      );
+      assert.ok(
+        (await alertTitles(host.frame)).some((t) => t.includes(HOST_ALERT)),
+        "the host's data, not the demo data",
+      );
+      const { violations } = await strictAxe(page, { frame: 'iframe' });
+      assert.deepEqual(formatViolations(violations), []);
+      assert.ok((await host.state()).sizes.length >= 1, 'autoResize told the host its size');
+      assert.deepEqual(host.requests, [], 'no request beyond the App document');
+      assert.deepEqual(await host.violations(), [], 'no CSP violation (zod runs jitless)');
+      assert.deepEqual(errors(), [], 'no console error');
+      assert.deepEqual((await host.state()).protocolErrors, [], 'nothing a real host would reject');
+      assert.equal(
+        await host.frame.evaluate(
+          () => document.getElementById('app-status').textContent.trim(),
+          null,
+        ),
+        '',
+        'no sample-data note',
+      );
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test("follows the host's theme and safe-area insets when they change", async (t) => {
+  if (skip(t)) return;
+  const { context, host } = await open({
+    theme: 'light',
+    hostContext: { safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  });
+  try {
+    await host.ready();
+    await host.frame.waitForFunction(
+      () => getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)',
+      null,
+    );
+    const top = () =>
+      host.frame.evaluate(
+        () => parseFloat(getComputedStyle(document.querySelector('main')).paddingTop),
+        null,
+      );
+    const base = await top();
+    await host.notify('ui/notifications/host-context-changed', {
+      theme: 'dark',
+      safeAreaInsets: { top: 40, right: 0, bottom: 0, left: 0 },
+    });
+    await host.frame.waitForFunction(
+      () => getComputedStyle(document.body).backgroundColor === 'rgb(16, 23, 43)',
+      null,
+      { timeout: 5000 },
+    );
+    await host.frame.waitForFunction(
+      (b) => parseFloat(getComputedStyle(document.querySelector('main')).paddingTop) > b,
+      base,
+    );
+    assert.equal((await top()) - base, 40);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a card link goes to the host as ui/open-link, and the frame stays put', async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({});
+  try {
+    await host.ready();
+    await host.frame.waitForFunction(() => customElements.get('uvalib-card'), null);
+    await host.frame.evaluate(() => {
+      const link = document.querySelector('uvalib-card').shadowRoot.querySelector('a[href]');
+      link.click();
+    }, null);
+    await page.waitForFunction(() => window.__fakeMcpHost.links.length > 0, null, {
+      timeout: 5000,
+    });
+    const { links } = await host.state();
+    assert.match(
+      links[0],
+      /^https:\/\/search\.lib\.virginia\.edu\/sources\/uva_library\/items\/u1$/,
+    );
+    assert.equal(await host.frame.evaluate(() => location.href, null), 'https://app.test/');
+  } finally {
+    await context.close();
+  }
+});
+
+test('a file the App holds goes to the host as an MCP embedded resource', async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({});
+  try {
+    await host.ready();
+    await host.frame.evaluate(() => {
+      const a = document.createElement('a');
+      a.id = 'file';
+      a.download = 'notes.txt';
+      a.href = 'data:text/plain;charset=utf-8;base64,aGk=';
+      a.textContent = 'Notes';
+      document.querySelector('main').append(a);
+      a.click();
+    }, null);
+    await page.waitForFunction(
+      () => window.__fakeMcpHost.downloads.length + window.__fakeMcpHost.badDownloads.length > 0,
+      null,
+      { timeout: 5000 },
+    );
+    const state = await host.state();
+    assert.deepEqual(state.badDownloads, []);
+    assert.deepEqual(state.downloads, [
+      {
+        contents: [
+          {
+            type: 'resource',
+            resource: { uri: 'file:///notes.txt', mimeType: 'text/plain', blob: 'aGk=' },
+          },
+        ],
+      },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the fake host rejects a ui/download-file without the MCP Apps shape', async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({});
+  try {
+    await host.ready();
+    // what the pre-#78 docs example sent: { name, mimeType, content }
+    await host.frame.evaluate(() => {
+      window.parent.postMessage(
+        {
+          jsonrpc: '2.0',
+          id: 'bad-1',
+          method: 'ui/download-file',
+          params: { name: 'x.png', mimeType: 'image/png', content: 'AA==' },
+        },
+        '*',
+      );
+    }, null);
+    await page.waitForFunction(() => window.__fakeMcpHost.badDownloads.length > 0, null, {
+      timeout: 5000,
+    });
+    const state = await host.state();
+    assert.deepEqual(state.downloads, []);
+    assert.equal(state.badDownloads.length, 1);
+  } finally {
+    await context.close();
+  }
+});
+
+test('without a host the example still shows its demo data', async (t) => {
+  if (skip(t)) return;
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.route('**/*', (route) =>
+      route.request().url() === 'https://app.test/'
+        ? route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html })
+        : route.abort(),
+    );
+    await page.goto('https://app.test/');
+    await page.waitForFunction(
+      () => document.querySelector('library-weekly-hours')?.state === 'ready',
+      null,
+      { timeout: 10_000 },
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("a slow host still connects: the sample data shows meanwhile, then the host's data replaces it", async (t) => {
+  if (skip(t)) return;
+  const { context, host } = await open({ initializeDelay: 3000 });
+  try {
+    await host.frame.waitForFunction(
+      () => /Sample data/.test(document.getElementById('app-status').textContent),
+      null,
+      { timeout: 5000 },
+    );
+    await host.ready({ timeout: 10_000 });
+    await host.frame.waitForFunction(
+      () => document.getElementById('app-status').textContent.trim() === '',
+      null,
+      { timeout: 5000 },
+    );
+    assert.ok((await alertTitles(host.frame)).some((title) => title.includes(HOST_ALERT)));
+    assert.deepEqual((await host.state()).protocolErrors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a link the host declines is said in the status, with its address', async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({ refuse: 'declined' });
+  try {
+    await host.ready();
+    await host.frame.waitForFunction(() => customElements.get('uvalib-card'), null);
+    await host.frame.evaluate(() => {
+      document.querySelector('uvalib-card').shadowRoot.querySelector('a[href]').click();
+    }, null);
+    await page.waitForFunction(() => window.__fakeMcpHost.links.length > 0, null, {
+      timeout: 5000,
+    });
+    await host.frame.waitForFunction(
+      () => /couldn't be opened/.test(document.getElementById('app-status').textContent),
+      null,
+      { timeout: 5000 },
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test('the fake host flags what a real host would reject', async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({});
+  try {
+    await host.ready();
+    await host.frame.evaluate(() => {
+      window.parent.postMessage(
+        { jsonrpc: '2.0', id: 'x-1', method: 'ui/opne-link', params: {} },
+        '*',
+      );
+      window.parent.postMessage({ id: 'x-2', method: 'ping' }, '*');
+    }, null);
+    await page.waitForFunction(() => window.__fakeMcpHost.protocolErrors.length >= 2, null, {
+      timeout: 5000,
+    });
+    assert.deepEqual((await host.state()).protocolErrors, [
+      'unknown request: ui/opne-link',
+      'not JSON-RPC 2.0',
+    ]);
+  } finally {
+    await context.close();
+  }
+});

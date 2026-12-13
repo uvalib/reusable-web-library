@@ -272,25 +272,24 @@ for (const engine of await launchers()) {
     await page.emulateMedia({ colorScheme: 'light' });
     await settlesTo('rgb(255, 255, 255)');
 
-    // Links through connectMcpApp (issue #77), here with a stand-in host that refuses: a card's
-    // link shows its address, a file the App holds says it couldn't be saved, a javascript: link
-    // does nothing, and the frame never navigates.
+    // Links through connectMcpApp (issue #77), here with no host answering: a card's link shows
+    // its address, a file the App holds says it couldn't be saved, a javascript: link does
+    // nothing, and the frame never navigates. (test/mcp-app-host.test.mjs has a host.)
     const linkStatus = () =>
       frame.evaluate(() =>
         (document.querySelector('[data-uva-link-status]')?.textContent ?? '')
           .replace(/\s+/g, ' ')
           .trim(),
       );
-    assert.deepEqual(
-      await frame.evaluate(() => {
-        const s = document.querySelector('[data-uva-link-status]');
-        return [s.getAttribute('role'), s.textContent];
-      }),
-      ['status', ''],
+    assert.equal(
+      await frame.evaluate(() =>
+        document.querySelector('[data-uva-link-status]').getAttribute('role'),
+      ),
+      'status',
     );
     await frame.locator('uvalib-card a[href]').first().click();
-    await frame.waitForFunction(
-      () => document.querySelector('[data-uva-link-status]').textContent.trim() !== '',
+    await frame.waitForFunction(() =>
+      document.querySelector('[data-uva-link-status]').textContent.includes('Its address'),
     );
     assert.equal(
       await linkStatus(),
@@ -622,6 +621,15 @@ for (const engine of await launchers()) {
           [...document.querySelectorAll('*')].every(
             (el) => !el.localName.includes('-') || customElements.get(el.localName),
           ),
+        null,
+        { timeout: 10_000 },
+      );
+      // Without a host, the example shows its demo data once the MCP Apps handshake times out:
+      // wait for the data, not only the elements.
+      await frame.waitForFunction(
+        () =>
+          [...document.querySelectorAll('site-alerts')].every((el) => el.data !== undefined) &&
+          [...document.querySelectorAll('uvalib-citation')].every((el) => el.citations?.length > 0),
         null,
         { timeout: 10_000 },
       );

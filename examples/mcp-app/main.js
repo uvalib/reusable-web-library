@@ -16,6 +16,8 @@ import '@uvalib/web-components/uvalib-citation.js';
 import '@uvalib/web-components/uvalib-dialog.js';
 import { availabilityStatus, uniqueAuthors } from '@uvalib/web-components/catalog.js';
 import '@uvalib/web-components/uvalib-copy.js';
+import { JITLESS } from './zod-jitless.js'; // before the SDK (see that file)
+import { App } from '@modelcontextprotocol/ext-apps';
 import { demoData } from './demo-data.js';
 
 /**
@@ -43,42 +45,85 @@ export function render({ alerts, hours, events, citations, record }) {
   if (citations !== undefined) $('uvalib-citation').citations = citations;
 }
 
-// With the MCP Apps SDK (@modelcontextprotocol/ext-apps on npm) the wiring is:
-//
-//   const app = new App({ name: 'UVA Library', version: '1.0.0' }, {}, { autoResize: true });
-//   app.ontoolresult = (result) => render(result.structuredContent);
-//   // The host's theme and safe-area insets, every link (pages opened by the host, files the
-//   // App holds saved by it, a message when it refuses), no javascript: links (issue #77).
-//   connectMcpApp(app, { ready: app.connect() });
-//   // An element needs data it was not given (another week, Retry): ask the server. If the
-//   // call fails (it throws, or the result has isError), show the element's error state:
-//   // its Retry asks again. Without that, the week would wait 30 seconds before giving up.
-//   // An answer to an older request (the visitor paged on meanwhile) is dropped.
-//   const latest = new WeakMap();
-//   document.addEventListener('uvalib-data-request', async (e) => {
-//     const el = e.target;
-//     latest.set(el, e.detail);
-//     let result;
-//     try {
-//       result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
-//     } catch {
-//       result = { isError: true };
-//     }
-//     if (latest.get(el) !== e.detail) return;
-//     if (result.isError || !result.structuredContent) el.error = true;
-//     else {
-//       el.error = false;
-//       render(result.structuredContent);
-//     }
-//   });
-//
-// This example has no host, so it shows demo data in the same shapes, and connects to a stand-in
-// that can open and save nothing: a link shows its address, a file says it couldn't be saved,
-// as when a host refuses.
-const offline = {
-  openLink: async () => ({ isError: true }),
-  downloadFile: async () => ({ isError: true }),
-  getHostContext: () => undefined,
+/** Say something in the App's status (a polite live region): `''` clears it. */
+function say(text, variant = 'info') {
+  const status = document.getElementById('app-status');
+  status.replaceChildren();
+  if (!text) return;
+  const p = document.createElement('p');
+  p.className = `uvalib-message uvalib-message--${variant}`;
+  p.textContent = text;
+  status.append(p);
+}
+
+// Opened on its own (not in a frame): show the demo data, and links work as on any page.
+const standalone = window.parent === window;
+if (standalone) render(demoData());
+
+// The MCP Apps SDK (@modelcontextprotocol/ext-apps on npm). test/mcp-app-host.test.mjs runs this
+// App in the fake host from @uvalib/web-components/testing (fakeMcpHost).
+if (!JITLESS) console.warn('zod is not jitless: the strict CSP will report an eval probe');
+const app = new App({ name: 'UVA Library', version: '1.0.0' }, {}, { autoResize: true });
+let connected = false;
+let fromHost = false;
+app.ontoolresult = (result) => {
+  fromHost = true;
+  if (result?.structuredContent && !result.isError) {
+    say('');
+    render(result.structuredContent);
+  } else {
+    say(
+      'This view has nothing to show for that answer. The conversation has what the library found.',
+    );
+  }
 };
-connectMcpApp(offline);
-render(demoData());
+
+// An element needs data it was not given (another week, Retry): ask the server. If the call fails
+// (it throws, or the result has isError), show the element's error state: its Retry asks again.
+// Without that, the week would wait 30 seconds before giving up. An answer to an older request
+// (the visitor paged on meanwhile) is dropped.
+const latest = new WeakMap();
+document.addEventListener('uvalib-data-request', async (e) => {
+  const el = e.target;
+  latest.set(el, e.detail);
+  let result;
+  try {
+    result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
+  } catch {
+    result = { isError: true };
+  }
+  if (latest.get(el) !== e.detail) return;
+  if (result.isError || !result.structuredContent) el.error = true;
+  else {
+    el.error = false;
+    render(result.structuredContent);
+  }
+});
+
+// The host's theme (the system's until it answers) and safe-area insets (--uva-safe-area-*,
+// which index.html pads <main> by); every link: pages to app.openLink, files the App holds (a data:
+// link with download, such as <uvalib-qr>'s download()) to app.downloadFile as an MCP embedded
+// resource; a refusal said in #app-status (it has data-uva-link-status); javascript: links never
+// run (issue #77). Opened on its own (not in a frame), the page's links work as usual.
+const ready = app.connect();
+if (!standalone) connectMcpApp(app, { ready });
+
+// Connect. A slow host still connects (no timeout): until it answers, after a moment, the demo data
+// shows, marked as sample data, and the host's result replaces it.
+const sample = standalone
+  ? null
+  : setTimeout(() => {
+      if (connected || fromHost) return;
+      render(demoData());
+      say('Sample data: no MCP host has answered yet.');
+    }, 1500);
+ready.then(
+  () => {
+    connected = true;
+  },
+  () => {
+    // No host (opened on its own, or the handshake failed): the demo data stays.
+    clearTimeout(sample);
+    if (!fromHost && !standalone) render(demoData());
+  },
+);

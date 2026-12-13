@@ -146,7 +146,8 @@ Notes:
   System choice covers it. Contrast is checked per scheme.
 - `waitForUpgrade(page, { selector })` waits for other elements too (say `'uvalib-card'`) before a
   screenshot or a keyboard test.
-- MCP Apps: serve the built App in a sandboxed `<iframe>` of a small test page and call
+- MCP Apps: serve the built App in a sandboxed `<iframe>` of a small test page (`fakeMcpHost` is one
+  that also speaks the MCP Apps protocol) and call
   `strictAxe(page, { frame: 'iframe' })`. It waits inside the frame (its document loaded, every custom
   element in it, at least one, defined and rendered; narrow it with `upgrade: { selector }`, or
   `upgrade: false` for no wait) and audits the frame only, with `include` / `exclude` naming elements

@@ -333,3 +333,14 @@ export async function matomoQueue(page: TestPage): Promise<MatomoCommand[]> {
     '[function]',
   );
 }
+
+export { fakeMcpHost, MCP_APP_CSP } from './mcp-host.js';
+export type {
+  FakeMcpHost,
+  FakeMcpHostOptions,
+  FakeMcpHostState,
+  FakeToolAnswer,
+  HostFrame,
+  HostPage,
+  HostRoute,
+} from './mcp-host.js';
