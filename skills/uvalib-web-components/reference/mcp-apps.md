@@ -99,6 +99,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 ## Verify
 
+- Run the built App in a host: `fakeMcpHost(page, { html, theme, toolResult })` from `@uvalib/web-components/testing` serves it in a sandboxed 320px iframe under an App's strict CSP and speaks the MCP Apps protocol (handshake, tool input and result, `notify('ui/notifications/host-context-changed', { theme })`), and `state()` records the App's `ui/open-link`, `ui/download-file` (rejecting a request without the spec's `contents`), `ui/update-model-context`, `tools/call` and size changes. `test/mcp-app-host.test.mjs` runs `examples/mcp-app` this way.
 - Load the built file in a sandboxed 320px iframe served with the CSP above: no request beyond the document, no `securitypolicyviolation`, every element defined, `document.fonts` shows `UVA Franklin Fallback` loaded and no `franklin-gothic-urw` face (the repository's `test/mcp-app.test.mjs` does this with Playwright).
 - Body height the same in a 200px and a 4000px frame; no sideways scroll at 320px.
 - axe on the App in its frame: `strictAxe(page, { frame: 'iframe' })` from `@uvalib/web-components/testing` waits for the frame's custom elements and audits only the frame (a plain `strictAxe(page)` mixes in the test page and compares landmarks across both documents); give the App's document `lang` and a `<title>`, which axe does not check inside a frame.

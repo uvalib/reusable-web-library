@@ -575,6 +575,15 @@ for (const engine of await launchers()) {
         null,
         { timeout: 10_000 },
       );
+      // Without a host, the example shows its demo data once the MCP Apps handshake times out:
+      // wait for the data, not only the elements.
+      await frame.waitForFunction(
+        () =>
+          [...document.querySelectorAll('site-alerts')].every((el) => el.data !== undefined) &&
+          [...document.querySelectorAll('uvalib-citation')].every((el) => el.citations?.length > 0),
+        null,
+        { timeout: 10_000 },
+      );
       await frame.waitForTimeout(300);
       const result = await frame.evaluate(async () => {
         const r = (el) => el.shadowRoot ?? el;
