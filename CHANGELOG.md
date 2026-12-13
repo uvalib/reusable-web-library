@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.18.0 — 2026-12-13
+
+### Features
+
+- hostStyles option for applyHostStyles and transparent mode (issue #77, with #80)
+- refuse links until the host has answered; test connectMcpApp in fakeMcpHost (issues #77, #78, #79)
+- connectMcpApp, one call that wires an MCP App (issues #77, #78)
+- the App's own relative links resolve on the link base, with relative: true (issue #79)
+- transparent embedded mode, checked against the host's backgrounds (issue #80)
+- short-label, shorter visible text with label as the name (issue #83)
+- strictAxe backdrop for a transparent App in its frame (issue #81)
+- fakeMcpHost, and examples/mcp-app wired to the MCP Apps SDK (issue #76)
+- add <uvalib-floorplan> component, call-number indexing, routing, playground presets and tests
+
+### Fixes
+
+- review fixes for issues #82 and #83
+- review fixes from codex (issues #77, #78, #79)
+- review fixes for transparent Apps and the strictAxe backdrop (issues #80, #81)
+- an online record stays online whatever its location says (issue #82)
+
+### Other
+
+- Merge branch 'integrate/mcp-round3': connectMcpApp (issue #77), downloadFile request (issue #78), App's own relative links (issue #79), transparent Apps (issue #80), strictAxe backdrop (issue #81), Online wins over location (issue #82), short-label on uvalib-copy (issue #83)
+- catalog.js budget after the #82 review fixes
+- Merge branch 'fix/catalog-copy': review fixes for issues #82 and #83
+- Merge branch 'fix/catalog-copy': an online record stays online (issue #82), short-label on uvalib-copy (issue #83)
+- Merge branch 'feat/mcp-app-helper': connectMcpApp (issue #77), downloadFile request (issue #78), App's own relative links (issue #79), transparent Apps (issue #80), strictAxe backdrop (issue #81)
+- Merge pull request #84: fakeMcpHost, and examples/mcp-app wired to the MCP Apps SDK (issue #76)
+- Merge branch 'feat/transparent-apps' into feat/mcp-app-helper
+- Merge branch 'pr-84' (fakeMcpHost, the example on the MCP Apps SDK) into feat/mcp-app-helper
+- Revert "feat(floorplan): add <uvalib-floorplan> component, call-number indexing, routing, playground presets and tests"
+
 ## v1.17.0 — 2026-12-13
 
 ### Features
