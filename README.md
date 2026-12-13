@@ -205,7 +205,7 @@ The page is built with the library itself. Its header's main navigation is the e
 
 - `https://unpkg.internal.lib.virginia.edu/web-components/v1/<tag>.js` is the major alias. It follows releases within major 1 and is cached for about 5 minutes.
 - `https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/<tag>.js` is an exact, immutable version. Use it to pin.
-- `tokens.css` and `base.css` live at the same prefix (`.../v1/tokens.css`), and so does `analytics.js`, the analytics helpers for a page's own scripts (`trackEvent`, `trackSearch`, `createSearchTracker`; no element, no Lit; see [Analytics](#analytics)).
+- `tokens.css` and `base.css` live at the same prefix (`.../v1/tokens.css`), and so does `analytics.js`, the analytics helpers for a page's own scripts (`trackEvent`, `trackSearch`, `createSearchTracker`; no element, no Lit; see [Analytics](#analytics)), and `catalog.js`, the catalog display helpers (see [Catalog records](#catalog-records-catalogjs)).
 - Never use the legacy `/web-components/latest/` or `/web-components/cdn-v*` paths; they belong to the old components. See [migration](docs/migration.md).
 - `site-page.js` also loads the header and footer. For Matomo, give `<site-page>` a `matomo-id` (it then loads the analytics code itself), or add `site-analytics.js` and a `<site-analytics>` element; see [Analytics](#analytics).
 - Link `base.css` in `<head>` too. `<site-page>` installs the same page-level base styles itself, but only after the first paint, so without the link the page jumps once: the browser's default body margin goes away, and a heading's top margin stops collapsing through the not-yet-upgraded `<site-page>` (layout shifts Lighthouse counts on every page). With the link, `<site-page>` also stays invisible until its script has run, so its content never paints above where the header goes; if the script fails to load, the content appears anyway after two seconds. Sites with `no-global-styles` skip `base.css`, as that attribute turns those styles off.
@@ -269,7 +269,7 @@ npm i @uvalib/web-components
 import '@uvalib/web-components/site-page.js'; // registers site-page, site-header, site-main-nav and site-footer
 ```
 
-The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css` and `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too). Do not load the same component from both the CDN and npm on one page.
+The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css` and `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too), and `@uvalib/web-components/catalog.js` the catalog display helpers (only there; see [Catalog records](#catalog-records-catalogjs)). Do not load the same component from both the CDN and npm on one page.
 
 ## Quick start
 
@@ -2103,6 +2103,42 @@ For search pages, Virgo-like result lists and digital collections: badges and la
 - **`--category`** is the `<uvalib-card>` chip exactly (`--uva-blue-alt-300` with `--uva-blue-alt-dark` text, 6.13:1, in both schemes). **`--count`** is for media: near-black at 82% with white text, at least 11:1 over any picture (AAA). **`--status`** with `--success`, `--warning`, `--danger` or `--info` reads the alert role tokens (and `--uva-color-status-success-*`): text 7:1 or more in light and dark. **`--new`** is the accent (brand blue, AAA). The plain badge is neutral grey (AAA).
 - **Never colour alone:** a status badge always says its state in words; an icon is decorative (`aria-hidden="true"`). In forced colors every badge keeps an outline.
 - **On cards and links:** a badge inside a link is part of its name, so keep it short and meaningful (“13 photos”), or put it outside the link. Inside `<uvalib-card>`, use `slot="badge"` and `slot="chip"` instead.
+- **Availability:** `--on-shelf` and `--online` (the success colours), `--reading-room` (info: on the shelf in Special Collections, for the reading room) and `--unavailable` (warning: checked out, missing, or to request) are the status badge under the item's state; `availabilityStatus()` in `catalog.js` picks one from a record (see [Catalog records](#catalog-records-catalogjs)). The words say the state: “On shelf” and “Available online” share a colour.
+
+### Catalog records (`catalog.js`)
+
+Pure helpers for showing library catalog records (Virgo, and catalog views in MCP Apps) the same way everywhere: each person once, MARC title punctuation tidied, and availability as a badge. No element, no Lit, no requests, no imports; about 1.5 kB gzipped. Their own entry, not in the package root: `catalog.js` on the CDN (`https://unpkg.internal.lib.virginia.edu/web-components/v1/catalog.js`), `@uvalib/web-components/catalog.js` on npm. Contributed by the Library's MCP server team (uvalib/mcp-server), from their item-details App, with their tests.
+
+```js
+import {
+  availabilityStatus,
+  extraCredits,
+  tidyTitle,
+  uniqueAuthors,
+} from '@uvalib/web-components/catalog.js';
+
+const record = {
+  title: 'George Orwell : 1984 /',
+  authors: ['Lange, Bernd-Peter'],
+  author: 'Lange, Bernd-Peter; Bernd-Peter Lange.',
+  responsibility: 'Bernd-Peter Lange.',
+  availability: 'On shelf',
+  library: 'Clemons',
+};
+title.textContent = tidyTitle(record.title); // "George Orwell: 1984"
+uniqueAuthors(record); // ["Lange, Bernd-Peter"]
+extraCredits(record); // "": the statement only repeats the author
+const { label, className } = availabilityStatus(record);
+badge.className = className; // "uvalib-badge uvalib-badge--status uvalib-badge--on-shelf"
+badge.textContent = label; // "On shelf"
+badge.hidden = !label;
+```
+
+- **`tidyTitle(title)`**: single spaces, no space before `:` `;` `,`, and no trailing separator after a space (`" /"`, `" :"`, `" ;"`, `" ,"`, `" ="`); a slash inside a title or a URL is kept. For display only: cite and search with the record's own form.
+- **`uniqueAuthors({ authors, author, responsibility })`**: each person once, in order, as display names: the named list (`authors`) first, then other names in the joined field (`author`, `"A; B"`). Inverted and direct order, life dates and trailing punctuation are the same person (“Jefferson, Thomas, 1743-1826” and “Thomas Jefferson”); a period after an initial or abbreviation stays (“Rowling, J. K.”, “King, Martin Luther, Jr.”); two inverted forms with the same words (“Li, Wei”, “Wei, Li”) stay two people. The same name with different dates is two people (Dumas, 1802-1870 and 1824-1895), and a form without dates is then left out, as it cannot say which. The statement of responsibility is a phrase, not a name: it is taken out of the joined field where it stands as a whole part. The first form of each person is returned.
+- **`extraCredits(record)`**: the statement of responsibility when it adds a name (“Ann Smith ; translated by Jane Doe.”), else `''`. Show it as, for example, “Credits”.
+- **`availabilityStatus({ availability, status?, library?, location? })`**: `{ state, tone, label, className }`. `state` is `on-shelf`, `online`, `reading-room`, `unavailable` or `unknown`; checked out, missing, lost, “not currently” and Virgo's `Request` win, then Special Collections (in the status, or the library or location of an item on the shelf), then on the shelf, then online. `label` is the record's own words (`status`, else `availability`), `''` when it says nothing (show no badge). `tone` (`success`, `info`, `warning` or `''`) also fits a `{ label, tone }` badge of `<uvalib-tree>`. Always set the words: the colour only repeats them.
+- Values are read as text and never parsed as HTML; set them with `textContent`. Missing fields, `null` and other types are ignored (a number is its digits).
 
 ### Results toolbar
 
@@ -2485,6 +2521,8 @@ import '@uvalib/web-components/uvalib-card.js';
 import '@uvalib/web-components/library-weekly-hours.js';
 import { setColorScheme } from '@uvalib/web-components/base.js';
 ```
+
+A view of catalog records can import `@uvalib/web-components/catalog.js` too ([Catalog records](#catalog-records-catalogjs): each person once, tidied titles, the availability badge), so it shows a record as Virgo and other library pages do.
 
 The result runs under `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:` with no request and no CSP violation (the example is tested that way, in a sandboxed 320px frame). What to leave out, because it loads from outside:
 

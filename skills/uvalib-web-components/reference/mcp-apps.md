@@ -15,7 +15,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
    Never load the CDN (`unpkg.internal.lib.virginia.edu`) at run time, and never add the Adobe Fonts kit: text is set in `UVA Franklin Fallback` (a `local()` face in `tokens.css` and `base.css`), which is what must render.
 
-2. **No page chrome.** Do not use `<site-page>`, `<site-header>`, `<site-footer>` or `<site-analytics>` in an App: they load Adobe Fonts, the alerts script, Matomo and the dark-mode logo from other hosts. Use the content components (cards, pager, chips, filter, metadata, citation, dialog, tags, results count) and the `base.css` classes (buttons, badges, messages, tables, toolbar).
+2. **No page chrome.** Do not use `<site-page>`, `<site-header>`, `<site-footer>` or `<site-analytics>` in an App: they load Adobe Fonts, the alerts script, Matomo and the dark-mode logo from other hosts. Use the content components (cards, pager, chips, filter, metadata, citation, dialog, tags, results count) and the `base.css` classes (buttons, badges, messages, tables, toolbar). A catalog record's view uses `@uvalib/web-components/catalog.js` (`uniqueAuthors`, `extraCredits`, `tidyTitle`, `availabilityStatus` for the availability badge): pure functions, bundled like the rest.
 
 3. **Root attributes.** `<html lang="en" data-uva-embedded data-uva-color-scheme="system">`. `data-uva-embedded` drops `body { min-height: 100vh }` (a content-sized frame could otherwise never shrink) and holds `--uvalib-embedded-dialog-min-height` (default 32rem) on the body while a `<uvalib-dialog>` in the document is open, so the host grows the frame to show the modal.
 
