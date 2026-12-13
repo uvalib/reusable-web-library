@@ -122,7 +122,59 @@ export const resultList = css`
       margin-block-start: 0.5rem;
     }
   }
+  /* Selectable rows (issue #69): a row with a .uvalib-result__select child (a label round a
+     real checkbox) gets a checkbox column at the start; the text is the second column and the
+     actions the third, or below the text when the list is narrow. The label is the 44px hit
+     area; the row itself is not a click target. A selected row (its box ticked, or
+     .uvalib-result--selected) has a 4px accent bar at the start as well as the tick. */
+  .uvalib-result:has(> .uvalib-result__select) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .uvalib-result:has(> .uvalib-result__select) > * {
+    grid-column: 2;
+  }
+  .uvalib-result > .uvalib-result__select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: start;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    margin-block: -0.5rem 0;
+    cursor: pointer;
+  }
+  .uvalib-result__select > input {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin: 0;
+    accent-color: var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+    cursor: pointer;
+  }
+  .uvalib-result__select > input:focus-visible {
+    outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+    outline-offset: 2px;
+  }
+  .uvalib-result:has(> .uvalib-result__select) > .uvalib-result__actions {
+    grid-column: 3;
+  }
+  .uvalib-result:is(.uvalib-result--selected, :has(> .uvalib-result__select :checked)) {
+    box-shadow: inset 4px 0 0 var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+  }
+  .uvalib-result:is(.uvalib-result--selected, :has(> .uvalib-result__select :checked)):dir(rtl) {
+    box-shadow: inset -4px 0 0 var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+  }
+  @container uvalib-result-list (width <= 40em) {
+    .uvalib-result:has(> .uvalib-result__select) > .uvalib-result__actions {
+      grid-column: 2;
+    }
+  }
   @media (forced-colors: active) {
+    .uvalib-result:is(.uvalib-result--selected, :has(> .uvalib-result__select :checked)) {
+      box-shadow: none;
+      border-inline-start: 4px solid Highlight;
+    }
     .uvalib-result__snippet mark {
       forced-color-adjust: none;
       background: Highlight;

@@ -93,6 +93,10 @@ For a sidebar beside the content (a reading page's contents, sub-navigation, rel
 
 It goes side by side at 913px of its own width (library.virginia.edu's 993px breakpoint less `<site-page>`'s 40px gutters) and stacks below that, in source order: put the contents first so they come first on phones, or the sidebar after the main content for a right-hand sidebar. `--sticky` keeps the sidebar in view only when side by side; `--print-hide-sidebar` leaves it out of print. The sidebar is a `<nav>` (or `<uvalib-contents>`) or an `<aside>`; do not wrap a `<nav>` in `role="navigation"`. Details in the README's "Sidebar layout" section. For a very long contents (hundreds of sections, each its own page), write only the entries near the current one and set `full-href` and `total` on `<uvalib-contents>`: it draws a "Full contents (243 sections)" link after the list and tells screen readers the list is partial (README, "Contents and record metadata").
 
+### Choosing several results
+
+For a results page where visitors pick items (to cite, ask about or request), set `selectable` on `<uvalib-card-grid>` and an `item-id` on each card: every card gets a real labelled checkbox, its title becomes an ordinary link (never the whole card), and the grid shows “N selected” with Clear selection and fires `uvalib-selection-change` with the selected ids. For base.css's `.uvalib-result` rows, put `<label class="uvalib-result__select">` round a checkbox first in each row and show the count in `.uvalib-selection-bar`. See the README's "Cards" and "Results list".
+
 ## Shadow DOM and light DOM
 
 - Default: shadow DOM, styled by the library.

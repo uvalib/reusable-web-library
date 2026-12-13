@@ -284,6 +284,39 @@ describe('analytics catalogue', () => {
           /Early American|Rotunda|must not be sent|example\.test|#early|#only/,
         );
       });
+
+      it('selectable: select, unselect and Clear by place, never the id or title', async () => {
+        const grid = await fixture<HTMLElement & { updateComplete: Promise<unknown> }>(
+          `<uvalib-card-grid ${attr(mode)} selectable>
+            <uvalib-card item-id="secret-a" href="#a"><span slot="heading">Private title A</span></uvalib-card>
+            <uvalib-card item-id="secret-b" href="#b"><span slot="heading">Private title B</span></uvalib-card>
+          </uvalib-card-grid>`,
+        );
+        await grid.updateComplete;
+        const cards = [...grid.querySelectorAll('uvalib-card')];
+        await Promise.all(
+          cards.map(
+            (c) => (c as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete,
+          ),
+        );
+        await nextFrame();
+        expect(rec.events, 'reported on render').to.deep.equal([]);
+        const box = (c: Element) =>
+          (c.shadowRoot ?? c).querySelector<HTMLInputElement>('input.select-input')!;
+        box(cards[1]!).click();
+        box(cards[1]!).click();
+        box(cards[0]!).click();
+        await Promise.resolve();
+        await grid.updateComplete;
+        (grid.shadowRoot ?? grid).querySelector<HTMLButtonElement>('.selection-clear')!.click();
+        expect(events()).to.deep.equal([
+          ['uvalib-card', 'card-select', '2', 2],
+          ['uvalib-card', 'card-unselect', '2', 2],
+          ['uvalib-card', 'card-select', '1', 1],
+          ['uvalib-card-grid', 'selection-clear'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret|Private/);
+      });
     });
 
     describe(`uvalib-pager (${mode})`, () => {

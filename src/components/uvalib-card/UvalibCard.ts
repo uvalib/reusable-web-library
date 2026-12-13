@@ -1,6 +1,7 @@
 import { css, html, nothing, unsafeCSS } from 'lit';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import { property } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { precedingHeadingLevel } from '../../base/heading-level.js';
 import { trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
@@ -8,6 +9,7 @@ import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
 
 const DEFAULT_LEVEL = 3;
+let cards = 0;
 
 /** Schemes a card may link to; anything else (`javascript:`, `data:`, …) is not a link. */
 const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
@@ -49,6 +51,18 @@ const structuralRules = (host: string) => `
     text-decoration: none;
   }
   ${host} .title-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+  ${host} .card.selectable .title-link { display: inline; width: auto; }
+  ${host} .card.selectable .title-link::after { content: none; }
+  ${host} .select {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.5rem;
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  ${host} .select-input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; cursor: pointer; }
   ${host} .title-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   ${host} .arrow { flex: none; }
   ${hostFn(host, ':dir(rtl)')} .arrow,
@@ -180,6 +194,14 @@ const arrow = html`<svg
  * belongs in `<time>` in the meta slot. One element per chip. `actions` is a row of links
  * or buttons on a static card (“Read the story”, “Photos (132)”).
  *
+ * `selectable` is for choosing several results (to cite, ask about or request): a real,
+ * labelled checkbox goes before the title (its name is `select-label` and the title, “Select
+ * Rotunda”), and with `href` the title is an ordinary link rather than the whole card, so the
+ * card may also hold other links and buttons. The card itself is never the click target. A
+ * selected card shows the ticked box and a thicker accent edge, so the state is not colour
+ * alone. `selected` is the state; `item-id` (or the element's `id`) is what events report.
+ * In `<uvalib-card-grid selectable>` the grid sets `selectable` and reports the selection.
+ *
  * The heading level defaults like `<events-section>`: one below the nearest heading before
  * the card, or 3 when there is none. `heading-level` (1–6) wins. An invalid value is
  * ignored.
@@ -192,7 +214,8 @@ const arrow = html`<svg
  * @slot chip - Category. One element per chip.
  * @slot actions - Links or buttons on a static card. A clickable card must not contain them; the card link covers them.
  * @slot - Excerpt. A static card may put links here; a clickable card must not contain other controls.
- * @fires uvalib-analytics-event - For `<site-analytics>`: a primary-button click on the card link that was not already canceled, including a modified click, `['uvalib-card', 'card-click', 'single']` or, inside `<uvalib-card-grid>`, `['uvalib-card', 'card-click', '<n>', <n>]` (n from 1, the card’s place in that grid). Never the title or URL. Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`: a primary-button click on the card link that was not already canceled, including a modified click, `['uvalib-card', 'card-click', 'single']` or, inside `<uvalib-card-grid>`, `['uvalib-card', 'card-click', '<n>', <n>]` (n from 1, the card’s place in that grid); in selectable mode also `['uvalib-card', 'card-select' | 'card-unselect', <position>]` when a visitor ticks or clears the box. Never the title, id or URL. Bubbles and is composed.
+ * @fires uvalib-card-select - A visitor ticked or cleared a selectable card's checkbox: `detail` is `{ id, selected }` (`id` from `item-id`, else the element's `id`). `selected` is already updated; cancel it (`preventDefault()`) to undo the change, for example at a selection limit. Not fired when `selected` is set from script. Bubbles and is composed.
  * @fires uvalib-card-navigate - A plain click on the card link: `detail` is `{ href, position }` (`position` is `'single'` or `'1'`, `'2'`, …). Cancel it (`preventDefault()`) to route in the app; the click’s default is then prevented. Bubbles and is composed.
  * @cssprop [--uva-brand-blue=#232d4b] - Title link when `--uva-color-link` is unset, and the badge background when `--uva-color-accent-bg` is unset.
  * @cssprop [--uva-blue-alt-300=#BFE7F7] - Chip background. With `--uva-blue-alt-dark` this pair is 6.13:1 (WCAG AA for normal text, short of AAA’s 7:1).
@@ -204,6 +227,7 @@ const arrow = html`<svg
  * @cssprop --uva-color-text-muted - Dark-mode role token: meta line (else #4f4f4f).
  * @cssprop --uva-color-link - Dark-mode role token: title link (else `--uva-brand-blue`).
  * @cssprop --uva-color-focus - Dark-mode role token: focus ring on the card (else `--uva-brand-orange`).
+ * @cssprop --uva-color-button-bg - Dark-mode role token: a selectable card's checkbox and the selected card's edge (else `--uva-blue-alt`, #007bac).
  * @cssprop --uva-color-accent-bg - Dark-mode role token: badge background (else `--uva-brand-blue`).
  * @cssprop --uva-color-on-accent - Text on the badge (else #fff).
  * @cssprop --uva-color-shadow - Dark-mode role token: hover shadow colour (else `--uva-grey-100`).
@@ -235,6 +259,43 @@ export class UvalibCard extends UvalibElement {
       }
       .title-link:focus-visible {
         outline: none;
+      }
+      /* Selectable: the title is an ordinary link (its own ring, no whole-card hover), and the
+         selected card has a thicker accent edge as well as the ticked box: not colour alone. */
+      :host([selectable]) .card,
+      :host([selectable]:hover) .card,
+      :host([selectable]:focus-within) .card {
+        box-shadow: none;
+      }
+      :host([selectable]) .card:has(.title-link:focus-visible) {
+        outline: none;
+      }
+      :host([selectable]) .title-link:focus-visible,
+      .select-input:focus-visible {
+        outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        outline-offset: 2px;
+      }
+      :host([selectable]) .title-link {
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.15em;
+      }
+      :host([selectable]) .title-link:hover {
+        text-decoration-thickness: 3px;
+      }
+      :host([selectable]) .title-link:hover .title-text {
+        text-decoration: none;
+      }
+      .select-input {
+        accent-color: var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+      }
+      .select-text {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      :host([selectable][selected]) .card {
+        border-color: var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+        box-shadow: 0 0 0 2px var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
       }
       .body {
         padding: 1rem 1.25rem;
@@ -297,8 +358,14 @@ export class UvalibCard extends UvalibElement {
         :host(:focus-within) .card {
           box-shadow: none;
         }
-        .card:has(.title-link:focus-visible) {
+        .card:has(.title-link:focus-visible),
+        :host([selectable]) .title-link:focus-visible,
+        .select-input:focus-visible {
           outline-color: Highlight;
+        }
+        :host([selectable][selected]) .card {
+          border: 3px solid Highlight;
+          box-shadow: none;
         }
         .badge {
           background: CanvasText;
@@ -361,6 +428,29 @@ export class UvalibCard extends UvalibElement {
    * this card, or 3 when there is none. Any other value is ignored.
    */
   @property({ type: Number, attribute: 'heading-level' }) headingLevel?: number;
+
+  /**
+   * Selectable mode: a labelled checkbox before the title, and the title link (with `href`) an
+   * ordinary link instead of the whole card. Off, the card is unchanged. Reflected.
+   */
+  @property({ type: Boolean, reflect: true }) selectable = false;
+
+  /** Whether a selectable card is selected (its checkbox ticked). Reflected. Setting it fires no event. */
+  @property({ type: Boolean, reflect: true }) selected = false;
+
+  /** The id reported in selection events and by `<uvalib-card-grid>`'s `selectedIds`. Falls back to the element's `id`. */
+  @property({ type: String, attribute: 'item-id' }) itemId = '';
+
+  /** The checkbox's visible text; its accessible name is this followed by the title. */
+  @property({ type: String, attribute: 'select-label' }) selectLabel = 'Select';
+
+  /** The id selection events report: `item-id`, else the element's `id`, else empty. */
+  get selectionId(): string {
+    return this.itemId.trim() || this.id;
+  }
+
+  private readonly uid = `uvalib-card-${++cards}`;
+  private warnedId = false;
 
   /** One below the nearest preceding heading. A field, so the first render can use it. */
   private inferred = DEFAULT_LEVEL;
@@ -658,12 +748,12 @@ export class UvalibCard extends UvalibElement {
   }
 
   private warnNested(): void {
-    if (!this.linkHref || this.warnedNested) return;
+    if (!this.linkHref || this.selectable || this.warnedNested) return;
     const nested = [
       ...this.querySelectorAll(
         'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"])',
       ),
-    ].filter((n) => !n.classList.contains('title-link'));
+    ].filter((n) => !n.classList.contains('title-link') && !n.classList.contains('select-input'));
     if (!nested.length) return;
     this.warnedNested = true;
     console.warn(
@@ -701,6 +791,7 @@ export class UvalibCard extends UvalibElement {
   protected override willUpdate(): void {
     this.infer();
     this.warnShape();
+    this.warnId();
     if (this.lightDom && this.hasUpdated && !this.placing) {
       this.observer?.disconnect();
       this.reclaim();
@@ -738,26 +829,75 @@ export class UvalibCard extends UvalibElement {
     }
   }
 
+  /** A real checkbox, named by its visible text and the title (“Select Rotunda”). */
+  private renderSelect() {
+    const textId = `${this.uid}-select`;
+    return html`<label class="select"
+      ><input
+        type="checkbox"
+        class="select-input"
+        .checked=${live(this.selected)}
+        aria-labelledby=${`${textId} ${this.uid}-title`}
+        @change=${this.onToggle}
+      /><span class="select-text" id=${textId}>${this.selectLabel.trim() || 'Select'}</span></label
+    >`;
+  }
+
+  /** The visitor ticked or cleared the box: update, then tell the page (it may cancel). */
+  private onToggle(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const next = input.checked;
+    const was = this.selected;
+    this.selected = next;
+    const ok = this.dispatchEvent(
+      new CustomEvent('uvalib-card-select', {
+        detail: { id: this.selectionId, selected: next },
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    );
+    if (!ok) {
+      this.selected = was;
+      input.checked = was;
+      return;
+    }
+    const pos = this.position();
+    const verb = next ? 'card-select' : 'card-unselect';
+    trackEvent(
+      this,
+      pos.value === undefined
+        ? ['uvalib-card', verb, pos.name]
+        : ['uvalib-card', verb, pos.name, pos.value],
+    );
+  }
+
+  private warnId(): void {
+    if (!this.selectable || this.warnedId || this.selectionId) return;
+    this.warnedId = true;
+    console.warn(`${this.localName}: a selectable card needs an item-id (or an id) to report.`);
+  }
+
   private headingEl(inner: unknown) {
     const tag = unsafeStatic(`h${this.level}`);
     const href = this.linkHref;
     if (href)
-      return staticHtml`<${tag} class="title"><a class="title-link" href=${href}>${inner}${arrow}</a></${tag}>`;
+      return staticHtml`<${tag} class="title"><a class="title-link" href=${href}>${inner}${this.selectable ? nothing : arrow}</a></${tag}>`;
     return staticHtml`<${tag} class="title">${inner}</${tag}>`;
   }
 
   protected override render() {
-    const heading = html`<span class="title-text" data-region="heading"
+    const heading = html`<span class="title-text" id=${`${this.uid}-title`} data-region="heading"
       >${this.renderSlot('heading')}</span
     >`;
     return html`${this.lightDom ? html`<div class="card-source" hidden></div>` : nothing}
-      <div class="card" @click=${this.onClick}>
+      <div class=${this.selectable ? 'card selectable' : 'card'} @click=${this.onClick}>
         <div class="media">
           <div data-region="media">${this.renderSlot('media')}</div>
           <div class="badge" data-region="badge">${this.renderSlot('badge')}</div>
         </div>
         <div class="body">
-          ${this.headingEl(heading)}
+          ${this.selectable ? this.renderSelect() : nothing} ${this.headingEl(heading)}
           <div class="meta" data-region="meta">${this.renderSlot('meta')}</div>
           <div class="chips" data-region="chip">${this.renderSlot('chip')}</div>
           <div class="excerpt" data-region="excerpt">${this.renderSlot()}</div>

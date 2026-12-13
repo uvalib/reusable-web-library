@@ -1,5 +1,7 @@
-import { html, unsafeCSS } from 'lit';
-import { property } from 'lit/decorators.js';
+import { css, html, unsafeCSS } from 'lit';
+import { property, state } from 'lit/decorators.js';
+import { trackEvent } from '../../base/analytics.js';
+import { selectionBarRules } from '../../styles/selection-bar.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 
@@ -57,6 +59,70 @@ const structuralRules = (host: string) => `
 `;
 const shadowStructure = unsafeCSS(structuralRules(':host'));
 
+/** The selection bar's look (base.css's .uvalib-selection-bar) and its Clear button (base.css's outline button). */
+const barLook = css`
+  ${unsafeCSS(selectionBarRules('.selection-bar'))}
+  .selection-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-block-size: 44px;
+    margin: 0;
+    padding: 0.5rem 1.25rem;
+    border: 2px solid var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+    border-radius: 5px;
+    background: transparent;
+    color: var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+    font: inherit;
+    font-size: 1rem;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .selection-clear:not([aria-disabled='true']):hover {
+    border-color: var(--uva-color-button-hover-bg, var(--uva-blue-alt-A, #005679));
+    color: var(--uva-color-button-hover-bg, var(--uva-blue-alt-A, #005679));
+  }
+  .selection-clear[aria-disabled='true'] {
+    border-color: var(--uva-color-track, var(--uva-grey-100, #dadada));
+    color: var(--uva-color-text-muted, var(--uva-grey-A, #4f4f4f));
+    cursor: not-allowed;
+  }
+  .selection-clear:focus-visible {
+    outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    .selection-bar {
+      border-color: CanvasText;
+    }
+    .selection-clear {
+      border-color: ButtonText;
+      color: ButtonText;
+    }
+    .selection-clear[aria-disabled='true'] {
+      border-color: GrayText;
+      color: GrayText;
+    }
+    .selection-clear:focus-visible {
+      outline-color: Highlight;
+    }
+  }
+`;
+
+/** What a grid needs of a card in selectable mode (the card element's public API). */
+type SelectableCard = HTMLElement & { selectable: boolean; selected: boolean; selectionId: string };
+
+/** `detail` of `uvalib-selection-change`. */
+export interface SelectionChangeDetail {
+  /** The selected cards' ids, in grid order. */
+  selected: string[];
+  /** `toggle` (a card's checkbox) or `clear` (the bar's Clear). */
+  reason: 'toggle' | 'clear';
+  /** With `toggle`: the id of the card that changed. */
+  id?: string;
+}
+
 /**
  * A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces how many
  * cards there are. Safari drops that list when markers are removed, so the list role is
@@ -74,18 +140,133 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
  * light DOM) and warned about once. The grid gives each card a `slot` while it is inside;
  * that attribute is removed when the card leaves, so it is not hidden by another shadow root.
  *
+ * `selectable` makes every card in the grid selectable (a labelled checkbox on each; see
+ * `<uvalib-card>`) and draws a selection bar above the list: “N selected” (“None selected”),
+ * a polite status, with a Clear selection button. The bar is always there while the grid is
+ * selectable, so the list does not move when the count changes; `no-selection-bar` leaves
+ * it out for an app that shows the count elsewhere. `selectedIds` reads or sets the
+ * selection; `uvalib-selection-change` reports a visitor's change.
+ *
  * @tagname uvalib-card-grid
  * @slot - `<uvalib-card>` elements, one per cell.
+ * @fires uvalib-selection-change - A visitor changed the selection (a card's checkbox, or Clear selection): `detail` is `{ selected, reason, id? }`, `selected` the selected cards' ids in grid order, `reason` `toggle` or `clear`, `id` the card that changed (toggle). Not fired when `selectedIds`, `clearSelection()` or a card's `selected` is set from script. Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-card-grid', 'selection-clear']` when a visitor clears the selection. Never ids or titles. Bubbles and is composed.
+ * @csspart selection-bar - The selection bar.
+ * @csspart selection-count - The “N selected” status.
+ * @csspart selection-clear - The Clear selection button.
+ * @cssprop --uva-color-button-bg - Dark-mode role token: the Clear button's border and text (else `--uva-blue-alt`).
  * @cssprop [--uvalib-card-min] - Set from `min-card-width` when that value is a length. The grid uses it as the `auto-fill` minimum.
  */
 export class UvalibCardGrid extends UvalibElement {
-  static styles = [shadowStructure];
+  static styles = [shadowStructure, barLook];
 
   /**
    * When a length (`16rem`, `240px`, `20ch`, `40%`), the grid fills by that minimum
    * instead of the fixed 4/2/1 columns. Any other value is ignored.
    */
   @property({ type: String, attribute: 'min-card-width' }) minCardWidth?: string;
+
+  /** Every card is selectable, and a selection bar shows the count with Clear. Reflected. */
+  @property({ type: Boolean, reflect: true }) selectable = false;
+
+  /** With `selectable`: no selection bar (the app shows the count and Clear itself). */
+  @property({ type: Boolean, attribute: 'no-selection-bar' }) noSelectionBar = false;
+
+  /** The Clear button's text. */
+  @property({ type: String, attribute: 'clear-label' }) clearLabel = 'Clear selection';
+
+  /** How many cards are selected, for the bar. */
+  @state() private count = 0;
+  /** Cards this grid made selectable, so turning `selectable` off undoes only those. */
+  private madeSelectable = new WeakSet<Element>();
+  private selectionObserver?: MutationObserver;
+
+  /** The selected cards' ids, in grid order. Set it to select exactly those cards (no event). */
+  get selectedIds(): string[] {
+    return this.cards()
+      .filter((c) => c.selected)
+      .map((c) => c.selectionId);
+  }
+  set selectedIds(ids: string[]) {
+    const want = new Set(ids);
+    for (const c of this.cards()) c.selected = want.has(c.selectionId);
+    this.recount();
+  }
+
+  /** Clear every card's selection (no event). */
+  clearSelection(): void {
+    for (const c of this.cards()) c.selected = false;
+    this.recount();
+  }
+
+  /** This grid's cards in order: its direct children, or (light DOM, laid out) in its list. */
+  private cards(): SelectableCard[] {
+    const direct = [...this.querySelectorAll(':scope > uvalib-card')];
+    const list = direct.length
+      ? direct
+      : [...this.querySelectorAll(':scope > ul > li > uvalib-card')];
+    return list as SelectableCard[];
+  }
+
+  private recount(): void {
+    const n = this.cards().filter((c) => c.selected).length;
+    if (n !== this.count) this.count = n;
+  }
+
+  /** Make the cards selectable (or undo it) to match the grid. */
+  private syncSelectable(): void {
+    for (const c of this.cards()) {
+      if (this.selectable && !c.selectable) {
+        c.selectable = true;
+        this.madeSelectable.add(c);
+      } else if (!this.selectable && this.madeSelectable.has(c)) {
+        c.selectable = false;
+        this.madeSelectable.delete(c);
+      }
+    }
+    this.recount();
+  }
+
+  /** A card's checkbox changed. Report it once the event has finished, unless it was canceled. */
+  private readonly onCardSelect = (e: Event): void => {
+    if (!this.selectable) return;
+    const card = e.target as SelectableCard;
+    queueMicrotask(() => {
+      this.recount();
+      if (e.defaultPrevented) return;
+      this.report({ selected: this.selectedIds, reason: 'toggle', id: card.selectionId });
+    });
+  };
+
+  private readonly onClear = (): void => {
+    if (this.count === 0) return;
+    this.clearSelection();
+    trackEvent(this, ['uvalib-card-grid', 'selection-clear']);
+    this.report({ selected: [], reason: 'clear' });
+  };
+
+  private report(detail: SelectionChangeDetail): void {
+    this.dispatchEvent(
+      new CustomEvent<SelectionChangeDetail>('uvalib-selection-change', {
+        detail,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  /** Cards selected or cleared from script, added or removed: keep the count right. */
+  private watchSelection(): void {
+    this.selectionObserver ??= new MutationObserver(() => {
+      if (this.selectable) this.syncSelectable();
+    });
+    this.selectionObserver.observe(this, {
+      attributes: true,
+      attributeFilter: ['selected'],
+      childList: true,
+      subtree: true,
+    });
+  }
 
   /** Shadow DOM: one named slot per card, so each card is its own grid cell. */
   private names: string[] = [];
@@ -132,11 +313,15 @@ export class UvalibCardGrid extends UvalibElement {
       );
     }
     if (!this.lightDom) this.assignSlots(true);
+    this.addEventListener('uvalib-card-select', this.onCardSelect);
+    this.watchSelection();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.observer?.disconnect();
+    this.selectionObserver?.disconnect();
+    this.removeEventListener('uvalib-card-select', this.onCardSelect);
   }
 
   /** A valid `min-card-width` wins over the breakpoint columns, via `--uvalib-card-min`. */
@@ -275,6 +460,7 @@ export class UvalibCardGrid extends UvalibElement {
   protected override willUpdate(): void {
     this.applyMinWidth();
     if (!this.lightDom) this.assignSlots(true);
+    this.syncSelectable();
   }
 
   protected override firstUpdated(): void {
@@ -290,12 +476,38 @@ export class UvalibCardGrid extends UvalibElement {
     this.layoutLight();
   }
 
+  /** Always rendered (hidden when unused), so light DOM never sees it as new author content. */
+  private renderBar() {
+    const n = this.count;
+    const off = n === 0;
+    return html`<div
+      class="selection-bar"
+      part="selection-bar"
+      ?hidden=${!this.selectable || this.noSelectionBar}
+    >
+      <p class="selection-bar__count" part="selection-count" role="status">
+        ${off ? 'None selected' : `${n} selected`}
+      </p>
+      <button
+        type="button"
+        class="selection-clear"
+        part="selection-clear"
+        aria-disabled=${off ? 'true' : 'false'}
+        @click=${this.onClear}
+      >
+        ${this.clearLabel.trim() || 'Clear selection'}
+      </button>
+    </div>`;
+  }
+
   protected override render() {
     if (this.lightDom)
       return html`<div class="grid-rest" hidden></div>
+        ${this.renderBar()}
         <ul role="list"></ul>`;
-    return html`<ul role="list">
-      ${this.names.map((name) => html`<li role="listitem"><slot name=${name}></slot></li>`)}
-    </ul>`;
+    return html`${this.renderBar()}
+      <ul role="list">
+        ${this.names.map((name) => html`<li role="listitem"><slot name=${name}></slot></li>`)}
+      </ul>`;
   }
 }
