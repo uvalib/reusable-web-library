@@ -410,13 +410,20 @@ for (const engine of await launchers()) {
       panel.state = 'idle';
       window.__supersede();
     });
-    await inShadow('uvalib-confirm', '.btn.primary')
-      .click({ force: true })
-      .catch(() => {});
-    await inShadow('uvalib-card', 'input[type="checkbox"]')
-      .click({ force: true })
-      .catch(() => {});
+    // Real clicks where the controls are (force: an inert control never becomes "clickable"):
+    // an inert element is not a target, so they land on what is behind it.
+    assert.equal(await inShadow('uvalib-confirm', '.btn.primary').count(), 1);
+    await inShadow('uvalib-confirm', '.btn.primary').click({ force: true });
+    // The tree's tab is the one showing: a box in it.
+    await inShadow('uvalib-tree', '[role="treeitem"]:has-text("Box 1") .box').click({
+      force: true,
+    });
     await frame.waitForTimeout(100);
+    assert.equal(
+      await frame.evaluate(() => document.querySelector('#superseded').hidden),
+      false,
+      'the note outside the inert view shows',
+    );
     const after = await host();
     assert.deepEqual(after.callServerTool, calls.callServerTool, 'no call from a superseded view');
     assert.equal(after.modelContext.length, calls.modelContext.length);
@@ -431,9 +438,9 @@ for (const engine of await launchers()) {
     assert.deepEqual(errors(), [], 'no console error');
   });
 
-  for (const [name, dir] of [
-    ['the example', 'examples/mcp-app'],
-    ['the fixture', 'test/fixtures/mcp-app'],
+  for (const [name, dir, pressed] of [
+    ['the example', 'examples/mcp-app', ['chips', 'citation', 'alerts', 'hours']],
+    ['the fixture', 'test/fixtures/mcp-app', ['tabs', 'chips', 'citation', 'alerts']],
   ])
     test(`${engine.name}: ${name} loaded with srcdoc (opaque origin): storage and history fail quietly, nothing navigates`, async (t) => {
       const html = await buildApp(dir);
@@ -458,32 +465,41 @@ for (const engine of await launchers()) {
         } catch {
           out.storage = 'blocked';
         }
-        const tryIt = (what, fn) => {
+        out.pressed = [];
+        /** Press `control` (it must be there), noting any throw. */
+        const tryIt = (what, control) => {
+          if (!control) return;
+          out.pressed.push(what);
           try {
-            fn();
+            control.click();
           } catch (e) {
             out.threw.push(`${what}: ${e}`);
           }
         };
+        const alerts = () =>
+          [...document.querySelectorAll('site-alerts')].map(
+            (el) => r(el).querySelectorAll('.list > .alert').length,
+          );
+        out.alertsBefore = alerts();
         // Each path that writes the address or storage: a tab and a chip with url-param, a
         // citation format with remember, an alert's dismissal.
         for (const el of document.querySelectorAll('uvalib-tabs'))
-          tryIt('tabs', () => r(el).querySelectorAll('[role="tab"]')[1]?.click());
+          tryIt('tabs', r(el).querySelectorAll('[role="tab"]')[1]);
         for (const el of document.querySelectorAll('uvalib-chip-group'))
-          tryIt('chips', () => r(el).querySelectorAll('input[type="radio"]')[1]?.click());
+          tryIt('chips', r(el).querySelectorAll('input[type="radio"]')[1]);
         for (const el of document.querySelectorAll('uvalib-citation'))
-          tryIt('citation', () => r(el).querySelectorAll('input[type="radio"]')[1]?.click());
+          tryIt('citation', r(el).querySelectorAll('input[type="radio"]')[1]);
         for (const el of document.querySelectorAll('site-alerts'))
-          tryIt('alerts', () =>
-            [...r(el).querySelectorAll('button')]
-              .find((b) => /close|dismiss/i.test(b.textContent + b.getAttribute('aria-label')))
-              ?.click(),
+          tryIt(
+            'alerts',
+            [...r(el).querySelectorAll('button')].find((b) =>
+              /close|dismiss/i.test(`${b.textContent} ${b.getAttribute('aria-label')}`),
+            ),
           );
         for (const el of document.querySelectorAll('library-weekly-hours'))
-          tryIt('hours', () =>
-            [...r(el).querySelectorAll('button')]
-              .find((b) => /Next week/.test(b.textContent))
-              ?.click(),
+          tryIt(
+            'hours',
+            [...r(el).querySelectorAll('button')].find((b) => /Next week/.test(b.textContent)),
           );
         await new Promise((res) => setTimeout(res, 300));
         out.urlAfter = location.href;
@@ -493,17 +509,21 @@ for (const engine of await launchers()) {
             ].findIndex((t) => t.getAttribute('aria-selected') === 'true')
           : null;
         out.chip = document.querySelector('uvalib-chip-group')?.value;
-        out.alerts = document.querySelector('site-alerts')
-          ? r(document.querySelector('site-alerts')).querySelectorAll('.list > .alert').length
-          : null;
+        out.alerts = alerts();
+        out.citation = document.querySelector('uvalib-citation')?.format;
         return out;
       });
       assert.equal(result.storage, 'blocked', 'an opaque origin has no storage');
       assert.equal(result.url, 'about:srcdoc');
       assert.equal(result.urlAfter, 'about:srcdoc', 'the address never changed');
       assert.deepEqual(result.threw, [], 'nothing threw out of a component');
-      // The components still did what was asked, only without the address or storage.
+      // Every control was there and pressed; each still did its job, only without the address
+      // or storage.
+      assert.deepEqual(result.pressed, pressed);
       assert.equal(result.chip, 'date');
+      assert.equal(result.citation, 'APA');
+      assert.deepEqual(result.alertsBefore, [1]);
+      assert.deepEqual(result.alerts, [0], 'the alert was dismissed (remembered in memory)');
       if (result.tab !== null) assert.equal(result.tab, 1);
       assert.deepEqual(requests, [], 'no request');
       assert.deepEqual(await frame.evaluate(() => window.__violations), [], 'no CSP violation');
