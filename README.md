@@ -2515,6 +2515,7 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 - **`no-fetch`** (attribute): host data from the start. Put it in the App's HTML, so an element never starts a fetch before the tool result arrives; it shows its loading state until `data` is set. `data = null` means the same. Clearing both (`data = undefined`, no `no-fetch`) goes back to fetching.
 - **`error`** (attribute or property, the hours and events elements): show the element's error state. Retry then fires `uvalib-data-request` with `{ reason: 'retry' }` instead of fetching; set `error = false` and new `data` when you have it.
 - **`uvalib-data-request`** (bubbles, composed): the element needs data it was not given. `<library-weekly-hours>` sends `{ reason: 'range', from, to, library }` when the visitor pages to a week `data.hours` does not cover (it stays loading, the previous week's rows kept, until data covering it is set), and `<site-hours-section>` when the data has no hours for today. Dates are `YYYY-MM-DD` in America/New_York. Call your server tool and set `data` again (merge the weeks if you like: the element reads the week it shows).
+- **When the call fails** (`callServerTool` throws, or its result has `isError: true`), set `error = true` on the element that asked (`e.target`): it shows its error state, and its Retry fires `uvalib-data-request` again; set `error = false` with the new `data`. `<library-weekly-hours>` does not wait for ever in any case: if no data covering the week it asked for is set within 30 seconds, it shows its error state by itself (a late answer still shows), so a failure you did not catch, or a host with nothing listening, never leaves it loading and `aria-busy`. `<site-hours-section>` stays ready meanwhile (a library without today's hours says “Hours unavailable”), and `<events-section>` only asks on Retry, from its error state.
 - States stay as on the web: `state` is `loading` until data arrives, then `ready`, `empty` (events) or `error`. Alert bodies are reduced to the alerts allowlist (by `setHTML()`, or an inert parse where the browser has none), so a body cannot add a script, handler or image. Dismissed alerts are remembered in `localStorage` when the frame has it, else for the page's life.
 
 ```html
@@ -2523,8 +2524,14 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
   const hours = document.querySelector('library-weekly-hours');
   app.ontoolresult = (result) => (hours.data = result.structuredContent.hours);
   hours.addEventListener('uvalib-data-request', async (e) => {
-    const result = await app.callServerTool({ name: 'library_hours', arguments: e.detail });
-    hours.data = result.structuredContent.hours;
+    try {
+      const result = await app.callServerTool({ name: 'library_hours', arguments: e.detail });
+      if (result.isError) throw new Error('library_hours failed');
+      hours.error = false;
+      hours.data = result.structuredContent.hours;
+    } catch {
+      hours.error = true; // the error state; its Retry asks again
+    }
   });
 </script>
 ```

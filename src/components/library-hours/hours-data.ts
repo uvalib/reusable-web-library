@@ -57,10 +57,18 @@ export const hoursEndpoints: HoursEndpoints = {
 };
 
 /**
- * Fetch attempts, the delay between them (ms), each attempt's timeout (ms), and how often
- * elements check the date (ms).
+ * Fetch attempts, the delay between them (ms), each attempt's timeout (ms), how often
+ * elements check the date (ms), and how long `<library-weekly-hours>` waits for host data it
+ * asked for (`uvalib-data-request` `range`) before it shows its error state (ms): about as
+ * long as a fetch's attempts take before they give up.
  */
-export const hoursTiming = { retries: 3, retryDelay: 1000, timeout: 10_000, tick: 60_000 };
+export const hoursTiming = {
+  retries: 3,
+  retryDelay: 1000,
+  timeout: 10_000,
+  tick: 60_000,
+  hostWait: 30_000,
+};
 
 declare global {
   interface Window {

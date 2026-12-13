@@ -37,10 +37,19 @@ setColorScheme('system');
 //   const app = new App({ name: 'UVA Library', version: '1.0.0' });
 //   app.onhostcontextchanged = (ctx) => { if ('theme' in ctx) setColorScheme(ctx.theme); };
 //   app.ontoolresult = (result) => render(result.structuredContent);
-//   // An element needs data it was not given (another week, Retry): ask the server.
+//   // An element needs data it was not given (another week, Retry): ask the server. If the
+//   // call fails (it throws, or the result has isError), show the element's error state:
+//   // its Retry asks again. Without that, the week would wait 30 seconds before giving up.
 //   document.addEventListener('uvalib-data-request', async (e) => {
-//     const result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
-//     render(result.structuredContent);
+//     const el = e.target;
+//     try {
+//       const result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
+//       if (result.isError) throw new Error('get_library_hours failed');
+//       el.error = false;
+//       render(result.structuredContent);
+//     } catch {
+//       el.error = true;
+//     }
 //   });
 //   // Links: let the host open them (a sandboxed frame may not navigate).
 //   document.addEventListener('uvalib-card-navigate', (e) => {

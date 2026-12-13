@@ -40,7 +40,22 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
    | `<events-section>`       | LibCal's events answer `{ events }` (or the array); `limit` applies, `category`/`query` do not (filter on the server) |
    | `<site-alerts>`          | `alerts.json` `{ alerts, regional }` (or an array of alerts); every non-`inactive` regional alert shows               |
    - `error` (hours, events): the error state; its Retry fires `uvalib-data-request` `{ reason: 'retry' }`.
-   - `uvalib-data-request` `{ reason: 'range', from, to, library? }`: another week (weekly hours) or today (site hours) is not in the data. Call the server tool and set `data` again.
+   - `uvalib-data-request` `{ reason: 'range', from, to, library? }`: another week (weekly hours) or today (site hours) is not in the data. Call the server tool and set `data` again. Always catch a failure (a throw, or a result with `isError`) and set `error = true` on `e.target`, or the week stays loading until `<library-weekly-hours>` gives up by itself after 30 seconds:
+
+     ```js
+     document.addEventListener('uvalib-data-request', async (e) => {
+       const el = e.target;
+       try {
+         const result = await app.callServerTool({ name: 'library_hours', arguments: e.detail });
+         if (result.isError) throw new Error('library_hours failed');
+         el.error = false;
+         el.data = result.structuredContent.hours;
+       } catch {
+         el.error = true; // its Retry fires uvalib-data-request again
+       }
+     });
+     ```
+
    - `<bento-box>` is not for Apps (it uses the page URL and submits to Virgo): show results as `<uvalib-card>`s.
 
 6. **Narrow frames.** Everything above reflows at 320px. Wrap `<library-weekly-hours>` in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` (its week is wider than 320px), and every wide `base.css` table the same way. Give `<main>` your own inline padding.

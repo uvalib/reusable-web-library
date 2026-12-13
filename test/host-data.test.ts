@@ -15,6 +15,7 @@ import { setBody } from '../src/components/site-alerts/body.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 import { resetHours, setClock } from './helpers/hours.js';
+import { hoursTiming } from '../src/components/library-hours/hours-data.js';
 import { resetEvents } from './helpers/events.js';
 
 // Saturday 14 November 2026, noon in Charlottesville (the hours fixtures' week).
@@ -238,6 +239,84 @@ describe('host data: library-weekly-hours', () => {
     expect(el.state).to.equal('ready');
     const active = el.shadowRoot!.activeElement;
     expect(active?.textContent?.trim()).to.equal('Previous week');
+  });
+
+  describe('a week asked for that never comes', () => {
+    const nextWeek = async () => {
+      const el = await fixture<LibraryWeeklyHours>(
+        `<library-weekly-hours library-slug="clemons" no-fetch></library-weekly-hours>`,
+      );
+      el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+      await el.updateComplete;
+      const asked = requests(el);
+      [...root(el).querySelectorAll('button')].find((b) => text(b) === 'Next week')!.click();
+      await el.updateComplete;
+      expect(el.state).to.equal('loading');
+      expect(asked).to.have.length(1);
+      return { el, asked };
+    };
+
+    it("the App's call failed: it sets error, and Retry asks again", async () => {
+      const { el, asked } = await nextWeek();
+      el.error = true; // the documented catch branch
+      await el.updateComplete;
+      expect(el.state).to.equal('error');
+      expect(root(el).querySelector('table')?.getAttribute('aria-busy') ?? 'false').to.equal(
+        'false',
+      );
+      [...root(el).querySelectorAll('button')].find((b) => text(b) === 'Retry')!.click();
+      expect(asked[1]).to.deep.equal({
+        reason: 'retry',
+        from: '2026-11-15',
+        to: '2026-11-21',
+        library: 'clemons',
+      });
+      el.error = false;
+      el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+      await el.updateComplete;
+      expect(el.state).to.equal('ready');
+    });
+
+    it('nobody answers: after hoursTiming.hostWait it gives up (error, Retry), not loading forever', async () => {
+      hoursTiming.hostWait = 60;
+      const { el, asked } = await nextWeek();
+      await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
+      await el.updateComplete;
+      expect(el.hasAttribute('loading')).to.equal(false);
+      expect(text(root(el).querySelector('[role=status]'))).to.contain(
+        'Hours are unavailable right now.',
+      );
+      // No second request on its own: Retry asks.
+      expect(asked).to.have.length(1);
+      [...root(el).querySelectorAll('button')].find((b) => text(b) === 'Retry')!.click();
+      expect(asked.map((d) => d.reason)).to.deep.equal(['range', 'retry']);
+      // A late answer still shows.
+      el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+      await el.updateComplete;
+      expect(el.state).to.equal('ready');
+      expect(text(root(el).querySelector('[role=heading]'))).to.equal(
+        'Nov 15. 2026 - Nov 21. 2026',
+      );
+    });
+
+    it('data that still lacks the week waits again rather than staying in error', async () => {
+      hoursTiming.hostWait = 60;
+      const { el } = await nextWeek();
+      await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
+      el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+      await el.updateComplete;
+      expect(el.state).to.equal('loading');
+      await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
+    });
+
+    it('an answer in time cancels the wait', async () => {
+      hoursTiming.hostWait = 80;
+      const { el } = await nextWeek();
+      el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 150));
+      expect(el.state).to.equal('ready');
+    });
   });
 
   it('a library missing from the data is the error state', async () => {
