@@ -1892,6 +1892,55 @@ A labelled list of keywords or subjects that wraps: each tag a link (for example
 | `--uva-color-text` |  | Dark-mode role token: the label (else `--uva-grey-darkest`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
+## `<uvalib-time-slots>`
+
+A booking availability grid: rows are spaces, equipment or appointment types, columns the day's time slots, each slot free, taken or not available (outside opening hours, over the person's limits), in words as well as by look. The visitor chooses a run of consecutive free slots on one row, from the rules' minimum to their maximum length; the element reports it in `change` (item id, start, end) and the app confirms the booking. Data comes in as properties (`items`, `rules`); the element makes no requests. Times are shown in America/New_York. Choosing: activate (click, Enter or Space) a free slot to start there (at the minimum length), then a later slot on the same row to set the end; any other slot starts again. Shift with Left or Right (or Shift+click) moves the end; Escape or the Clear button clears. The status line under the grid says what is selected, and why a slot cannot be. Keyboard: the grid is one tab stop (an ARIA data grid with a roving tabindex). Arrow keys move between slots and rows, Home and End to the row's first and last slot, Ctrl+Home and Ctrl+End to the grid's, Page Up and Page Down to the previous and next day. Days: slots are grouped by their New York date and one day is shown (`date`, by default the first). With more than one day, or `request-days`, Previous day and Next day buttons appear. With `request-days`, moving to a day the data does not have fires `uvalib-time-slots-day` with `available: false`: set `loading`, then `items` with that day's slots. Narrow (the element under 36rem wide, a container query, or `view="list"`): a compact list, each row's name above its free times as 44px buttons, with each run of unavailable slots as one line in words (`9am to 11am: taken`). `view="grid"` keeps the grid at any width.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `date` | `string` | `''` | The day shown, `YYYY-MM-DD` in New York. Default: the first day in the data. |
+| `label` | `string` | `'Availability'` | The grid's name, before the day (default `Availability`). |
+| `item-label` | `string` | `'Space'` | The header of the row-name column (default `Space`). |
+| `view` | `'auto' \| 'grid' \| 'list'` | `'auto'` | `auto` (default: list under 36rem of the element's width), `grid` or `list`. |
+| `request-days` | `boolean` | `false` | Previous day and Next day are always on; a day without data fires `uvalib-time-slots-day`. |
+| `loading` | `boolean` | `false` | The app is loading slots: the grid is busy and says “Loading times…”. |
+| `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the day heading. Default: one below the heading before the element, or 2. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `grid` | The table (`role="grid"`). |
+| `slot` | Each slot cell. |
+| `status` | The status line under the grid. |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `change` | The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed. |
+| `uvalib-time-slots-day` | The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' \| 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' \| 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-time-slots-item-width` | `9rem` | The item column's width in the grid view. |
+| `--uvalib-time-slots-min-height` | `0` | Height held before the element upgrades (base.css). |
+| `--uva-color-table-border` |  | Dark-mode role token: cell borders (else `--uva-color-border`, #dadada). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: free slots and buttons (else #fff). |
+| `--uva-color-track` |  | Dark-mode role token: taken slots (else #e5e7eb). |
+| `--uva-color-accent-bg` |  | Dark-mode role token: selected slots (else `--uva-brand-blue`). |
+| `--uva-color-on-accent` |  | Dark-mode role token: the selected slots' mark (else #fff). |
+| `--uva-color-text-muted` |  | Dark-mode role token: marks, notes and the unavailable runs (else #4b5563). |
+| `--uva-color-link` |  | Dark-mode role token: heading and day buttons (else `--uva-brand-blue`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
 ## `<website-section>`
 
 The library website's first pages (pages, people, libraries, news) matching `query`, from Drupal's search index, with its excerpt (the matched words marked). The index sends no CORS headers, so this section works on library.virginia.edu (or wherever `BentoBox.endpoints.website` points to a same-origin copy) only.

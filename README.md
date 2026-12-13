@@ -16,6 +16,7 @@ Reusable web components for UVA Library sites, built with Lit and TypeScript:
 - **Reading texts:** `edition.css` (reading styles for TEI texts converted to class-annotated HTML), and `edition-epub.css` / `edition-print.css` for the same texts as EPUB and PDF downloads.
 - **Audio:** `<uvalib-audio>` (a long recording played by chapter: an audiobook, an oral history).
 - **QR codes:** `<uvalib-qr>` (a QR code in the library's colours, for an event's page on a slide or a poster).
+- **Booking:** `<uvalib-time-slots>` (a time-slot availability grid for rooms, equipment and appointments, with a compact list view for narrow frames).
 - **Slides:** `<uvalib-slides>` with `slides.css` (a talk in the Library look, with a presenter view and a reader view; its own import, not in the package index).
 - **Library hours:** `<site-hours-section>`, `<library-weekly-hours>` and `<library-hours-setup>`.
 - **Library events:** `<events-section>`.
@@ -2210,6 +2211,49 @@ Three elements show opening hours from the library's own data, for library.virgi
 
 - **Drupal switch.** Replace the old `…/web-components/cdn-vX.Y.Z/@uvalib/site-hours/<file>.js` script URLs with `https://unpkg.internal.lib.virginia.edu/web-components/v1/<tag>.js` (`site-hours-section.js` on the home page, `library-hours-setup.js` on /hours). The markup stays the same. `library-daily-hours` is not migrated.
 
+## Time slots (booking)
+
+`<uvalib-time-slots>` is a booking availability grid: rows are spaces, equipment or appointment types, columns the day's time slots, and each slot is free, taken or not available (outside opening hours, over the person's limits). The visitor chooses a run of consecutive free slots on one row, between the rules' minimum and maximum length; the element reports the choice and the app books it. It makes no requests: data comes in as properties. Made for LibCal-style space and equipment booking, including MCP Apps (a sandboxed frame 320–700px wide). Entry: `uvalib-time-slots.js` on the CDN, `@uvalib/web-components/uvalib-time-slots.js` on npm. See the [Time slots](https://uvalib.github.io/reusable-web-library/#time-slots) example.
+
+```html
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/v1/uvalib-time-slots.js"
+></script>
+
+<uvalib-time-slots id="rooms" label="Study room availability" item-label="Room"></uvalib-time-slots>
+<script type="module">
+  const rooms = document.querySelector('#rooms');
+  rooms.rules = { slotMinutes: 30, minMinutes: 60, maxMinutes: 180 };
+  rooms.items = [
+    {
+      id: 'room-314',
+      name: 'Room 314',
+      details: 'Seats 6, screen',
+      slots: [
+        { start: '2026-12-14T09:00:00-05:00', status: 'taken' },
+        { start: '2026-12-14T09:30:00-05:00', status: 'free' },
+        { start: '2026-12-14T10:00', status: 'free' }, // no offset: New York time
+        { start: '2026-12-14T21:00', status: 'not-allowed', reason: 'outside opening hours' },
+      ],
+    },
+  ];
+  rooms.addEventListener('change', (e) => {
+    // { itemId, start, end, minutes }, start and end with New York's offset; or null.
+    console.log(e.detail.selection);
+  });
+</script>
+```
+
+- **Data.** `items`: `[{ id, name, details?, slots: [{ start, end?, status, reason? }] }]`; `status` is `free`, `taken` or `not-allowed` (anything else is read as not allowed); `reason` is shown in words, so never put a person's name in it. `start` and `end` are ISO 8601: with `Z` or an offset they are that instant, without one a New York time (a time skipped when clocks go forward is read as the hour after; a repeated one as its first occurrence). `end` defaults to `start` plus `rules.slotMinutes`. `rules`: `{ slotMinutes = 30, minMinutes = slotMinutes, maxMinutes = no limit }`. Columns are every start time on the day; a row with no slot at a column shows it as not available, “not offered”. Times are shown in America/New_York, with a “Times are Eastern Time (EST)” note (EDT in summer).
+- **Choosing.** Activate a free slot (click, Enter or Space) to start a booking there of the minimum length; activate a later slot on the same row to set the end, if every slot between is free and the total is within the maximum. Any other slot starts again. Shift with Left or Right (or Shift+click) moves the end; Escape or the Clear selection button clears. A taken or unavailable slot, or a start with too little free time after it, changes nothing and the status line says why. `change` (`detail: { selection }`) fires for each change the visitor makes; set `selection` (`{ itemId, start, end }`) or call `clearSelection()` from script without an event. New `items` that make the selection impossible drop it, also without an event.
+- **Days.** Slots are grouped by their New York date and one day shows: `date` (`YYYY-MM-DD`), by default the first. With more than one day, or `request-days`, Previous day and Next day buttons appear (Page Up and Page Down do the same from the grid), and `uvalib-time-slots-day` (`detail: { date, direction, available }`) fires. With `request-days`, `available: false` asks the app for that day: set `loading` (the grid is busy and says “Loading times…”), then `items` with the new day's slots.
+- **Keyboard and screen readers.** The grid is a WAI-ARIA [data grid](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) (`<table role="grid">`, explicit roles throughout) with one tab stop: arrow keys move between slots and rows, Home and End to the row's first and last, Ctrl+Home and Ctrl+End to the grid's. It is named by `label` and the day heading and described by a short line of key instructions. Each slot says its time and state (“10am to 10:30am, free”, “4pm to 4:30pm, not available, outside opening hours”); free slots carry `aria-selected`, unavailable ones `aria-disabled` and stay focusable so the reason can be read. A visible summary says what is selected; a polite live region repeats it, and any refusal, only after the visitor acts (never on render, nor when the app sets data or `selection`).
+- **Look.** The weekly hours table's look (1px borders, centred times, bold item names, the day heading between the day buttons); the item column stays in view while the times scroll sideways inside the element. Free slots are plain, taken ones hatched with a cross, unavailable ones filled with a dash, selected ones navy with a check (Highlight in forced colors): a mark per state, never colour alone, with a key above the grid. Slots are at least 44px square. Dark mode follows the role tokens.
+- **Narrow.** Under 36rem of its own width (a container query, so it follows the frame or column it sits in, not the window) the same grid is laid out as a list: each row's name, its free times as 44px buttons, and each run of unavailable slots as one line in words (“9am to 11am: taken”); the arrow keys skip what the list hides. `view="list"` or `view="grid"` forces one layout (`auto` is the default). At 320px nothing scrolls sideways.
+- **Before it upgrades**, `base.css` holds `--uvalib-time-slots-min-height` (default 0); the element keeps it while it has `loading` and nothing to show, so an app that knows the size of its data can reserve it. A hidden element stays hidden.
+- **Analytics.** `select` with the view (`grid` or `list`) and the booking's minutes, a second after the visitor's last change; `clear`; `day-change` (`next` or `previous`). Never an item's name or id, a reason or a time: items can be people (consultations).
+
 ## Library events
 
 `<events-section>` shows upcoming library events from LibCal as a grid of cards, as on the library.virginia.edu home page. Each card is one link to the event's LibCal page: its title, a date column (month, day, weekday) and its time. Entry: `events-section.js` on the CDN, `@uvalib/web-components/events-section.js` on npm.
@@ -2418,6 +2462,9 @@ Static sites that search with [Pagefind](https://pagefind.app) (such as Electron
   | `uvalib-audio`                               | `resume` (the Resume button)                                                                                                      | `chapter <N>`                                                                                                                             | N                                  |
   | `uvalib-audio`                               | `download`                                                                                                                        | `recording`, or `chapter <N>`                                                                                                             |                                    |
   | `uvalib-qr`                                  | `link-click` (the visible link under the code; the code itself reports nothing)                                                   |                                                                                                                                           |                                    |
+  | `uvalib-time-slots`                          | `select` (1 s after the visitor's last change to a booking)                                                                       | `grid` or `list`, the view (never an item, reason or time)                                                                                | the booking's minutes              |
+  | `uvalib-time-slots`                          | `clear` (Escape or Clear selection)                                                                                               |                                                                                                                                           |                                    |
+  | `uvalib-time-slots`                          | `day-change` (the day buttons, Page Up or Page Down)                                                                              | `next` or `previous`                                                                                                                      |                                    |
   | `uvalib-filter-drawer`                       | `open`, `close` (by the visitor: the button, Close, Escape or the backdrop; not a resize or a script)                             | the drawer's `label`                                                                                                                      |                                    |
   | `uvalib-back-to-top`                         | `click`                                                                                                                           |                                                                                                                                           |                                    |
   | `uvalib-dialog`                              | `open` (a visitor's button), `close` (by the visitor: Close, a close button, Escape, the backdrop or a dialog form; not a script) | the dialog's `label` (never its content)                                                                                                  |
@@ -4337,6 +4384,55 @@ A labelled list of keywords or subjects that wraps: each tag a link (for example
 | `--uva-color-link` |  | Dark-mode role token: link tag text (else `--uva-brand-blue`). |
 | `--uva-color-control-border` |  | Dark-mode role token: link tag outline (else `--uva-grey`). |
 | `--uva-color-text` |  | Dark-mode role token: the label (else `--uva-grey-darkest`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
+### `<uvalib-time-slots>`
+
+A booking availability grid: rows are spaces, equipment or appointment types, columns the day's time slots, each slot free, taken or not available (outside opening hours, over the person's limits), in words as well as by look. The visitor chooses a run of consecutive free slots on one row, from the rules' minimum to their maximum length; the element reports it in `change` (item id, start, end) and the app confirms the booking. Data comes in as properties (`items`, `rules`); the element makes no requests. Times are shown in America/New_York. Choosing: activate (click, Enter or Space) a free slot to start there (at the minimum length), then a later slot on the same row to set the end; any other slot starts again. Shift with Left or Right (or Shift+click) moves the end; Escape or the Clear button clears. The status line under the grid says what is selected, and why a slot cannot be. Keyboard: the grid is one tab stop (an ARIA data grid with a roving tabindex). Arrow keys move between slots and rows, Home and End to the row's first and last slot, Ctrl+Home and Ctrl+End to the grid's, Page Up and Page Down to the previous and next day. Days: slots are grouped by their New York date and one day is shown (`date`, by default the first). With more than one day, or `request-days`, Previous day and Next day buttons appear. With `request-days`, moving to a day the data does not have fires `uvalib-time-slots-day` with `available: false`: set `loading`, then `items` with that day's slots. Narrow (the element under 36rem wide, a container query, or `view="list"`): a compact list, each row's name above its free times as 44px buttons, with each run of unavailable slots as one line in words (`9am to 11am: taken`). `view="grid"` keeps the grid at any width.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `date` | `string` | `''` | The day shown, `YYYY-MM-DD` in New York. Default: the first day in the data. |
+| `label` | `string` | `'Availability'` | The grid's name, before the day (default `Availability`). |
+| `item-label` | `string` | `'Space'` | The header of the row-name column (default `Space`). |
+| `view` | `'auto' \| 'grid' \| 'list'` | `'auto'` | `auto` (default: list under 36rem of the element's width), `grid` or `list`. |
+| `request-days` | `boolean` | `false` | Previous day and Next day are always on; a day without data fires `uvalib-time-slots-day`. |
+| `loading` | `boolean` | `false` | The app is loading slots: the grid is busy and says “Loading times…”. |
+| `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the day heading. Default: one below the heading before the element, or 2. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `grid` | The table (`role="grid"`). |
+| `slot` | Each slot cell. |
+| `status` | The status line under the grid. |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `change` | The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed. |
+| `uvalib-time-slots-day` | The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' \| 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' \| 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-time-slots-item-width` | `9rem` | The item column's width in the grid view. |
+| `--uvalib-time-slots-min-height` | `0` | Height held before the element upgrades (base.css). |
+| `--uva-color-table-border` |  | Dark-mode role token: cell borders (else `--uva-color-border`, #dadada). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: free slots and buttons (else #fff). |
+| `--uva-color-track` |  | Dark-mode role token: taken slots (else #e5e7eb). |
+| `--uva-color-accent-bg` |  | Dark-mode role token: selected slots (else `--uva-brand-blue`). |
+| `--uva-color-on-accent` |  | Dark-mode role token: the selected slots' mark (else #fff). |
+| `--uva-color-text-muted` |  | Dark-mode role token: marks, notes and the unavailable runs (else #4b5563). |
+| `--uva-color-link` |  | Dark-mode role token: heading and day buttons (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
 ### `<website-section>`
