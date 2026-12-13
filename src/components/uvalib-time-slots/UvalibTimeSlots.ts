@@ -1192,7 +1192,9 @@ export class UvalibTimeSlots extends UvalibElement {
           : 'No times to show.';
       return html`<p class="ts-empty">${text}</p>`;
     }
-    return html`<div class="ts-scroll">
+    // tabindex -1: Firefox makes a scrolling box a tab stop of its own, an extra, unnamed stop
+    // before the grid; the grid's arrow keys scroll the focused slot into view instead.
+    return html`<div class="ts-scroll" tabindex="-1">
       <table
         role="grid"
         part="grid"
