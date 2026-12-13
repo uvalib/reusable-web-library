@@ -421,7 +421,7 @@ test('strictAxe backdrop (issue #81): needs a frame; painted for the run, then p
     async evaluate(fn, arg) {
       order.push([fn.name, arg]);
       if (fn.name !== 'paintBackdrop') return undefined;
-      return arg === 'banana' ? null : arg === 'white' ? false : ['', ''];
+      return arg === 'banana' || arg === '' ? null : arg === 'white' ? false : ['', ''];
     },
   };
   const page = fakePage();
@@ -457,6 +457,10 @@ test('strictAxe backdrop (issue #81): needs a frame; painted for the run, then p
     strictAxe(page, { AxeBuilder: Builder, frame: 'iframe', backdrop: 'banana', upgrade: false }),
     /"banana" is not a CSS colour/,
   );
+  await assert.rejects(
+    strictAxe(page, { AxeBuilder: Builder, frame: 'iframe', backdrop: '', upgrade: false }),
+    /"" is not a CSS colour/,
+  );
   // An opaque root: nothing painted, nothing to take off.
   order.length = 0;
   await strictAxe(page, {
@@ -483,13 +487,13 @@ test('in Chromium: strictAxe checks a transparent App on its host’s backdrop (
     opaque,
   ) => `<!doctype html><html lang="en" style="color-scheme: light dark"><head><title>App</title>
     <style>html, body { background: transparent; } p { color: #666; }
-    ${opaque ? 'html { background: #fff; }' : ''}</style></head>
+    ${opaque === 'root' ? 'html { background: #fff; }' : opaque === 'body' ? 'body { background: #fff; }' : ''}</style></head>
     <body><main><p>Open until 2am</p></main></body></html>`;
   // The dark host paints its card (the iframe's parent), not its body; `/iframe` paints the
   // <iframe> element itself.
   const host = (path) => `<!doctype html><html lang="en"><head><title>Host</title></head><body>
     <h1>Fake host</h1><div style="background: ${path.startsWith('/dark') ? '#212121' : 'transparent'}; padding: 8px">
-    <iframe title="App" sandbox="allow-scripts" src="https://app.test${path.endsWith('opaque') ? '/opaque' : '/'}"
+    <iframe title="App" sandbox="allow-scripts" src="https://app.test${path.endsWith('opaque') ? '/opaque' : path.endsWith('body') ? '/body' : '/'}"
       ${path === '/iframe' ? 'style="background: #303030"' : ''}></iframe></div></body></html>`;
   const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
   await page.route('**/*', (route) => {
@@ -497,7 +501,10 @@ test('in Chromium: strictAxe checks a transparent App on its host’s backdrop (
     if (url.host === 'host.test')
       return route.fulfill({ contentType: 'text/html', body: host(url.pathname) });
     if (url.host === 'app.test')
-      return route.fulfill({ contentType: 'text/html', body: app(url.pathname === '/opaque') });
+      return route.fulfill({
+        contentType: 'text/html',
+        body: app(url.pathname.slice(1).replace('opaque', 'root')),
+      });
     return route.abort();
   });
   const opts = { frame: 'iframe', upgrade: false };
@@ -531,6 +538,10 @@ test('in Chromium: strictAxe checks a transparent App on its host’s backdrop (
   ]);
   // An App painting its own opaque root: the host does not show through, nothing is painted.
   await page.goto('https://host.test/dark-opaque');
+  assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: 'host' })), []);
+  assert.deepEqual(await rootStyle(), ['', 'light dark']);
+  // Nor one whose opaque body paints the canvas (a transparent root passes it on).
+  await page.goto('https://host.test/dark-body');
   assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: 'host' })), []);
   assert.deepEqual(await rootStyle(), ['', 'light dark']);
 });

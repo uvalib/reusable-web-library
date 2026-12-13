@@ -251,6 +251,8 @@ describe('applyHostStyles with data-uva-transparent', () => {
     sheets = document.adoptedStyleSheets;
     document.adoptedStyleSheets = [...sheets, base.styleSheet!];
     html.setAttribute('data-uva-transparent', '');
+    // As an App does: the scheme the host gives (here the system's) turns on the role tokens.
+    setColorScheme('system');
   });
   afterEach(() => {
     html.removeAttribute('data-uva-transparent');
@@ -331,6 +333,38 @@ describe('applyHostStyles with data-uva-transparent', () => {
     expect(warnings).to.deep.equal([]);
   });
 
+  it('a see-through host background: that scheme stays opaque, never judged on the canvas', () => {
+    const r = applyHostStyles(
+      { variables: { '--color-background-primary': 'light-dark(#ffffff, rgba(0, 0, 0, 0.3))' } },
+      { colors: false },
+    );
+    expect(r.transparent).to.deep.equal({ light: true, dark: false });
+    expect(r.opaque[0]).to.match(
+      /^--uvalib-page-background \(dark\): the host's --color-background-primary is not opaque/,
+    );
+  });
+
+  it('without data-uva-color-scheme the page shows UVA light colours: a dark host keeps it opaque', () => {
+    html.removeAttribute('data-uva-color-scheme');
+    html.style.colorScheme = 'dark';
+    try {
+      const r = applyHostStyles(
+        { variables: { '--color-background-primary': 'light-dark(#ffffff, #212121)' } },
+        { colors: false },
+      );
+      expect(r.transparent).to.deep.equal({ light: true, dark: false });
+      expect(r.opaque[0]).to.match(/\(dark\): --uva-color-text is [\d.]+:1/);
+      // The opaque fallback is UVA's light surface: the text on it is UVA's light text.
+      expect(page()).to.equal('light-dark(transparent, rgb(255 255 255))');
+    } finally {
+      html.style.removeProperty('color-scheme');
+    }
+  });
+
+  it('a null second argument is the default', () => {
+    expect(() => applyHostStyles(null, null as unknown as Document)).not.to.throw();
+  });
+
   it('no host background in a top-level page: the browser canvas in each scheme', () => {
     const r = applyHostStyles(null);
     expect(r.transparent).to.deep.equal({ light: true, dark: true });
@@ -347,6 +381,7 @@ describe('applyHostStyles with data-uva-transparent', () => {
     try {
       const doc = frame.contentDocument!;
       doc.documentElement.setAttribute('data-uva-transparent', '');
+      doc.documentElement.setAttribute('data-uva-color-scheme', 'dark');
       doc.documentElement.style.colorScheme = 'dark';
       const r = applyHostStyles(null, { document: doc });
       expect(r.transparent).to.deep.equal({ light: false, dark: true });

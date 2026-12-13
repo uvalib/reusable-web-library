@@ -272,6 +272,8 @@ function hostBackdrop(sel: string): string | null {
     const probe = document.createElement('span');
     probe.style.setProperty('background-color', 'Canvas');
     probe.style.setProperty('position', 'absolute');
+    probe.style.setProperty('visibility', 'hidden');
+    probe.style.setProperty('forced-color-adjust', 'none');
     document.documentElement.append(probe);
     layers.push([...rgba(getComputedStyle(probe).backgroundColor).slice(0, 3), 1]);
     probe.remove();
@@ -289,18 +291,38 @@ function hostBackdrop(sel: string): string | null {
  * nothing shows through and nothing is painted). Runs in the frame.
  */
 function paintBackdrop(color: string): [string, string] | null | false {
-  if (!CSS.supports('background-color', color)) return null;
   const root = document.documentElement;
+  // The colour as the browser computes it (light-dark(), var(), system colours …) on a probe.
+  const probe = document.createElement('span');
+  probe.style.setProperty('position', 'absolute');
+  probe.style.setProperty('visibility', 'hidden');
+  probe.style.setProperty('forced-color-adjust', 'none');
+  probe.style.setProperty('background-color', color);
+  if (!color.trim() || !probe.style.getPropertyValue('background-color')) return null;
+  root.append(probe);
+  const resolved = getComputedStyle(probe).backgroundColor;
+  probe.remove();
   const own = getComputedStyle(root).backgroundColor;
   // Both colours through a 1×1 canvas: the backdrop, then the root's own over it.
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  let paint = color;
+  let paint = resolved;
   if (ctx) {
-    ctx.fillStyle = own;
-    ctx.fillRect(0, 0, 1, 1);
-    if (ctx.getImageData(0, 0, 1, 1).data[3] === 255) return false;
+    const opaque = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data[3] === 255;
+    };
+    if (opaque(own)) return false;
+    // A transparent root passes the body's background to the canvas: an opaque body covers it.
+    const root0 = own === 'rgba(0, 0, 0, 0)' || own === 'transparent';
+    const rootImage = getComputedStyle(root).backgroundImage;
+    if (root0 && rootImage === 'none' && document.body) {
+      if (opaque(getComputedStyle(document.body).backgroundColor)) return false;
+    }
     ctx.clearRect(0, 0, 1, 1);
-    ctx.fillStyle = color;
+    ctx.fillStyle = resolved;
     ctx.fillRect(0, 0, 1, 1);
     ctx.fillStyle = own;
     ctx.fillRect(0, 0, 1, 1);
@@ -349,7 +371,8 @@ export async function strictAxe(
   if (backdrop === undefined || !frame)
     return runAxe(page, { include, exclude, AxeBuilder, frame });
   const color = backdrop === 'host' ? await page.evaluate(hostBackdrop, frame) : backdrop;
-  if (!color) throw new Error(`strictAxe: no "${frame}" in the page to take the backdrop from`);
+  if (color === null)
+    throw new Error(`strictAxe: no "${frame}" in the page to take the backdrop from`);
   const target = await frameOf(page, frame);
   const prev = await target.evaluate(paintBackdrop, color);
   if (prev === null) throw new Error(`strictAxe: backdrop "${color}" is not a CSS colour`);
