@@ -14,6 +14,7 @@ import '@uvalib/web-components/uvalib-pager.js';
 import '@uvalib/web-components/uvalib-metadata.js';
 import '@uvalib/web-components/uvalib-citation.js';
 import '@uvalib/web-components/uvalib-dialog.js';
+import '@uvalib/web-components/uvalib-copy.js';
 import { demoData } from './demo-data.js';
 
 /**

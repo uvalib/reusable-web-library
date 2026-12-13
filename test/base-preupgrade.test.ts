@@ -1327,3 +1327,51 @@ describe('base.css before <uvalib-time-slots> is defined', function () {
     }
   });
 });
+
+/**
+ * base.css before <uvalib-copy> is defined (issue #71): the value on the 44px row its button
+ * will share, and a <uvalib-metadata> data-copy value with the button's row held under it, so
+ * nothing moves when they upgrade.
+ */
+describe('base.css before <uvalib-copy> is defined', function () {
+  this.timeout(15000);
+  it('holds the Copy button rows, so nothing moves when they upgrade', async () => {
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'width: 600px; height: 900px; border: 0';
+    iframe.srcdoc = `<!doctype html><html lang="en"><head>
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/tokens.css" />
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+      <style>body { margin: 0 16px }</style></head><body>
+      <uvalib-copy id="a" label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>
+      <uvalib-copy id="b" no-shadow-dom label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>
+      <uvalib-copy id="h" hidden>X</uvalib-copy>
+      <p id="mid">Middle</p>
+      <uvalib-metadata><dl><dt>Title</dt><dd>Nineteen eighty-four</dd>
+        <dt>Call number</dt><dd data-copy>PR6029.R8 N63 1982</dd></dl></uvalib-metadata>
+      <p id="after">After</p></body></html>`;
+    document.body.append(iframe);
+    await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    try {
+      const doc = iframe.contentDocument!;
+      const win = iframe.contentWindow!;
+      const top = (id: string) => Math.round(doc.getElementById(id)!.getBoundingClientRect().top);
+      expect(win.getComputedStyle(doc.getElementById('h')!).display).to.equal('none');
+      const before = [top('mid'), top('after')];
+      for (const m of ['uvalib-copy', 'uvalib-metadata']) {
+        const s = doc.createElement('script');
+        s.type = 'module';
+        s.src = `${location.origin}/dist-cdn/${m}.js`;
+        doc.head.append(s);
+        await new Promise((r) => s.addEventListener('load', r, { once: true }));
+      }
+      type Lit = HTMLElement & { updateComplete: Promise<unknown> };
+      for (const el of doc.querySelectorAll('uvalib-copy, uvalib-metadata'))
+        await (el as Lit).updateComplete;
+      await new Promise((r) => setTimeout(r, 50));
+      expect([top('mid'), top('after')]).to.deep.equal(before);
+      expect(win.getComputedStyle(doc.getElementById('h')!).display).to.equal('none');
+    } finally {
+      iframe.remove();
+    }
+  });
+});

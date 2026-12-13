@@ -253,7 +253,8 @@ export const base = css`
       uvalib-audio,
       uvalib-qr,
       uvalib-tree,
-      uvalib-time-slots
+      uvalib-time-slots,
+      uvalib-copy
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -454,6 +455,22 @@ export const base = css`
   uvalib-confirm[modal]:not(:defined),
   uvalib-confirm:not(:defined) > :is([slot='done'], [slot='failed'], [slot='unknown']) {
     display: none;
+  }
+  /* A copyable value (<uvalib-copy>, issue #71): the value on the 44px row its Copy button
+     will share, so nothing moves when it upgrades. A copy row in <uvalib-metadata> (data-copy
+     on a single value) holds the 44px button and its 0.25rem margin under the value. */
+  uvalib-copy:not(:defined) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-block-size: 44px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  uvalib-metadata:not(:defined) > dl > dd[data-copy]:not(:has(> :is(ul, ol)))::after {
+    content: '';
+    display: block;
+    block-size: calc(44px + 0.25rem);
   }
   /* Time slots (<uvalib-time-slots>): its data comes from script, so the page (or app)
      says how much room to hold with --uvalib-time-slots-min-height; the element keeps it

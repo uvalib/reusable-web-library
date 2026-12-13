@@ -1111,6 +1111,34 @@ Sub-navigation or a table of contents, as library.virginia.edu's sub-navigation:
 | `--uva-color-surface-raised` |  | Dark-mode role token: the button's background (else #fff). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
+## `<uvalib-copy>`
+
+A short value (a call number, a record ID, an ISBN, a permalink) with a button that copies it, for record pages and MCP App views. The value is the element's text, `<uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>` (readable before the script loads; inline elements such as `<code>` are kept, others reduced to their text), or `value`. With both, the children are what is shown and `value` what is copied ("Permalink" shown, its URL copied). `label` is the button's text and name; "Copy call number" makes the status say "Call number copied". The status is a polite `role="status"` region next to the button, always in the page, in the text colour; no toast. When the clipboard cannot be used (refused, missing, or blocked by the frame's permissions policy, which is checked first so that Chromium logs no violation in an MCP App frame without `allow="clipboard-write"`), the value is written in the status and selected there, and the status says how to copy it: "Could not copy. The call number, PR6029.R8 N63 1982, is selected: press Ctrl+C (Command+C on a Mac) to copy it."
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `value` | `string` | `''` | What is copied. Default: the element's text, whitespace collapsed. |
+| `label` | `string` | `'Copy'` | The button's text and accessible name: "Copy call number" (default "Copy"). |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-analytics-event` | For `<site-analytics>`, on a press of the button: `['uvalib-copy', 'copy']`. Never the value or the label. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-text` |  | Dark-mode role token: value and status colour (else `--uva-grey-darkest`). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: the button's background (else #fff). |
+| `--uva-color-link` |  | Dark-mode role token: the button's text and border (else `--uva-brand-blue`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
 ## `<uvalib-date-histogram>`
 
 Monthly, yearly or per-decade counts as bars: a date distribution for a search page, an archive timeline or a card. Give `items` (`{ date, count }`, `date` a `YYYY` or `YYYY-MM`) or a child `<table>` (the no-JS fallback). `granularity="month"` draws twelve bars for every year from the first date to the last, including months with a count of zero. A year-only count in a month chart, a day, or any other date is a chip beside the chart. `granularity="decade"` is for a long span (two centuries of minutes): one bar per decade ("1810s: 22 meetings"), an empty decade a gap, five decades to a row labelled with its first year (1800, 1850, …), the decades lined up in columns. Choosing a decade selects its first to last year (`selected="1810/1819"`, `select` `{ from: '1810-01-01', to: '1819-12-31' }`); up and down arrows move 50 years. `granularity="auto"` draws months when every count is a month within 3 years (at most 36 bars), years up to 30 years, and decades beyond. A year row that scrolls sideways is not offered: 200 years at the 24px minimum bar is over 5,000px, so a sidebar would show ten years at a time and lose the shape that decades show whole. Each bar is a button named like "October 2015: 5,311 photos". Arrow keys move between bars; Enter or Space selects. `selected` is one bucket (`2015-10`, `2015`) or a range (`2015-03/2016-01`, also `..` or an en dash). The selection is `aria-pressed`, an inset ring and a stripe, not colour alone. Choosing a bar fires `select` with `{ from, to }` as ISO dates (a month runs from its first day to its last). Choosing the selected bar again clears it (`from` and `to` are empty strings). `range-for` is the id of a `<uvalib-date-range>`. A bar click sets that element's `value`. Whenever the range's value changes, from its controls or set in script (a Clear button, Back/Forward, a restored URL), this element highlights the buckets that overlap it (it listens for `uvalib-date-range-value`). A value that is exactly the range's own `min` and `max` is no selection. On connect or reconnect, or when the range is added later, the range's value wins when it holds a selection or changed while this element was away; otherwise `selected` is written to it. A range value is never rounded to whole buckets and written back. Setting `selected` here updates the date range. `variant="strip"` is the small per-year row for a card: not interactive, `role="img"`, one bar per year, or per decade with `decade` (or `auto` over more than 30 years). The chart reserves its height before the counts arrive: one bar track, or one track per year (per half-century for decades) when those years are already known from the data, a linked date range or the table (`--uvalib-date-histogram-bar-size`, 8rem, plus the row gap). Filling the bars in does not move the page. On a narrow screen a month row scrolls inside the component; "Scroll sideways to see more." shows while it overflows. Years wrap; a decade row fits 320px.

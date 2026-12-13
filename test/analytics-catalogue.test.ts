@@ -29,6 +29,7 @@ import '../src/components/uvalib-back-to-top/uvalib-back-to-top.js';
 import '../src/components/uvalib-dialog/uvalib-dialog.js';
 import '../src/components/uvalib-confirm/uvalib-confirm.js';
 import '../src/components/uvalib-citation/uvalib-citation.js';
+import '../src/components/uvalib-copy/uvalib-copy.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
@@ -452,6 +453,48 @@ describe('analytics catalogue', () => {
           ['uvalib-metadata', 'show-fewer', 'row 2'],
         ]);
         expect(JSON.stringify(rec.events)).to.not.match(/Secret|Jane|John|people/);
+      });
+
+      it('copy with the row’s place, never its label or value (issue #71)', async () => {
+        const restore = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: () => Promise.resolve() },
+          configurable: true,
+        });
+        try {
+          const el = await fixture<HTMLElement & { updateComplete: Promise<unknown> }>(
+            `<uvalib-metadata ${attr(mode)}><dl><dt>Date</dt><dd>1836</dd><dt>Secret number</dt><dd data-copy>PS2863 .A3 1836</dd></dl></uvalib-metadata>`,
+          );
+          await quietRender(el);
+          root(el).querySelector<HTMLButtonElement>('dl .copy button')!.click();
+          expect(events()).to.deep.equal([['uvalib-metadata', 'copy', 'row 2']]);
+          expect(JSON.stringify(rec.events)).to.not.match(/Secret|number|PS2863/);
+        } finally {
+          if (restore) Object.defineProperty(navigator, 'clipboard', restore);
+          else delete (navigator as { clipboard?: unknown }).clipboard;
+        }
+      });
+    });
+
+    describe(`uvalib-copy (${mode})`, () => {
+      it('copy, never the value or the label (issue #71)', async () => {
+        const restore = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: () => Promise.resolve() },
+          configurable: true,
+        });
+        try {
+          const el = await fixture<HTMLElement & { updateComplete: Promise<unknown> }>(
+            `<uvalib-copy ${attr(mode)} label="Copy secret number">PS2863 .A3 1836</uvalib-copy>`,
+          );
+          await quietRender(el);
+          root(el).querySelector<HTMLButtonElement>('button')!.click();
+          expect(events()).to.deep.equal([['uvalib-copy', 'copy']]);
+          expect(JSON.stringify(rec.events)).to.not.match(/secret|PS2863/i);
+        } finally {
+          if (restore) Object.defineProperty(navigator, 'clipboard', restore);
+          else delete (navigator as { clipboard?: unknown }).clipboard;
+        }
       });
     });
 

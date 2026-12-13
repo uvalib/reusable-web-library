@@ -736,12 +736,39 @@ Both follow dark mode through the role tokens and reflow at 320px; `no-style` ke
 - **Choosing a format.** A segmented radio group, "Citation format" (native radios: one tab stop, the arrow keys move and select, Space selects), inside a group named by `label` (default "Cite this item", shown in bold above it; `hide-label` keeps it for screen readers only, for a dialog whose heading already says it). The selected format is filled and ticked, never told by colour alone, and in forced colors it is `Highlight`. `format` names the selected one (case-insensitive; default the first) and reflects the visitor's choice; the element fires `uvalib-citation-format` (`detail: { format }`) when the visitor changes it. Why radios and not tabs: choosing a format is a single choice that changes one value (like the header's Light / Dark / System), not a set of panels to browse, so a radio group is the right pattern; tabs would also add a second tab stop and panel semantics for one region of text.
 - **Remembering.** `remember` keeps the visitor's last format in `localStorage` (`uvalib-citation-format`; storage is per origin, so per site) and uses it on the next record that has that format, over `format`. Off by default, so a page shows what its author chose; where storage is blocked it simply is not remembered.
 - **The citation.** Selectable text in a bordered box, a region named "MLA citation" (the selected format's name).
-- **Copy citation.** A 44px `.uvalib-button`. It copies the citation as `text/plain` and, when it has inline markup, also as `text/html` (one `ClipboardItem`), so the italic title stays italic when pasted into a word processor; where HTML is not supported or refused it copies plain text. It then says "MLA citation copied" in a polite `role="status"` next to the button, in the text colour (AAA in light and dark), for five seconds: not a floating toast. If the clipboard is unavailable (permission denied, an insecure page), it selects the citation and says "Could not copy: the MLA citation is selected, copy it with your keyboard".
+- **Copy citation.** A 44px `.uvalib-button`. It copies the citation as `text/plain` and, when it has inline markup, also as `text/html` (one `ClipboardItem`), so the italic title stays italic when pasted into a word processor; where HTML is not supported or refused it copies plain text. It then says "MLA citation copied" in a polite `role="status"` next to the button, in the text colour (AAA in light and dark), for five seconds: not a floating toast. If the clipboard is unavailable (permission denied, an insecure page, or a frame whose permissions policy blocks it, which is checked first so that Chromium logs no violation; see [Copying a value](#copying-a-value)), it selects the citation and says "Could not copy. The MLA citation is selected: press Ctrl+C (Command+C on a Mac) to copy it."
 - **Exports.** `ris-href` adds a "Download RIS" link (`ris-label` changes its text) with a `download` attribute, styled like the button. Other export links go in the `actions` slot after it: `<a slot="actions" class="uvalib-button" href="…/u2297137.enw" download>EndNote</a>` (give them `.uvalib-button` and keep them 44px tall).
 - **In a dialog.** It assumes nothing about where it sits: put it inline on a record page, or inside a dialog (with `hide-label` when the dialog's heading is "Cite this item").
 - **No jump on upgrade.** With `base.css`, only the first citation shows before the script runs, boxed as it will be, and the label, the format bar and the Copy citation row are held, so nothing moves when it upgrades. The `citations` property cannot be held that way.
 - **Colours and modes.** Dark mode follows the role tokens; it reflows at 320px (the format bar scrolls sideways if the names do not fit); `no-style` keeps only the structure (the 44px radios, the hidden label); light DOM styles are scoped to the tag in `@layer uvalib`.
 - **Analytics.** `['uvalib-citation', 'format', '<format>']` once the visitor settles on a format (a second after the last change, nothing when they end where they started), `['uvalib-citation', 'copy', '<format>']` and `['uvalib-citation', 'download', 'ris']`. Never the citation.
+
+## Copying a value
+
+`<uvalib-copy>` shows a short value (a call number, a record ID, an ISBN, a permalink) with one button that copies it. Entry: `uvalib-copy.js` on the CDN, `@uvalib/web-components/uvalib-copy.js` on npm. In a record's details, give the row `copy` instead (below). See the [Copy](https://uvalib.github.io/reusable-web-library/#copy) example.
+
+```html
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/v1/uvalib-copy.js"
+></script>
+
+<uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>
+<!-- Shown: "Link to this record"; copied: the URL. -->
+<uvalib-copy
+  label="Copy link"
+  value="https://search.lib.virginia.edu/sources/uva_library/items/u4325362"
+  >Link to this record</uvalib-copy
+>
+```
+
+- **The value.** The element's text (readable before the script loads; inline elements such as `<code>` are kept, others reduced to their text), or `value`. With both, the children are shown and `value` is copied. Without children, `value` is shown too. A relative URL is copied as written: give the full one.
+- **The button.** A 44px `.uvalib-button` with a visible focus ring, after the value (it wraps under a long value at 320px). `label` is its text and accessible name; name what it copies ("Copy call number", "Copy ISBN"), since several bare "Copy" buttons are hard to tell apart (a bare "Copy" is described by its value).
+- **The status.** A polite `role="status"` (`aria-atomic`) next to the button, always in the page (never `hidden` or `display: none`, so it is announced), in the text colour: "Call number copied" (the label's words after "Copy"), cleared after five seconds; a second press says it again. No toast.
+- **When it cannot copy.** If the clipboard is refused, missing, or blocked by the frame (an MCP App frame without `allow="clipboard-write"`), the value is written in the status and selected there, and the status says how to copy it, keys spelt out (screen readers skip or misread "⌘"): "Could not copy. The call number, PR6029.R8 N63 1982, is selected: press Ctrl+C (Command+C on a Mac) to copy it." That message stays until the next press. The selection is the value itself, also when what is shown is different (a link's text). Where the browser exposes the frame's permissions policy (Chromium: `document.permissionsPolicy` or `featurePolicy`), a blocked clipboard is never called, because Chromium logs "Permissions policy violation" even for a call that is caught. Firefox and Safari have no such check; their clipboard answers for itself, and they allow a write only during the click, so the write starts in the click handler.
+- **Rows of `<uvalib-metadata>`.** `copy: true` on an `items` row (`{ label: 'Call number', value: 'PR6029.R8 N63 1982', copy: true }`) or `data-copy` on its `<dd>` adds a "Copy call number" button (the label with a lowercase first letter; an acronym, "ISBN", is kept) and its status under the value, with the same messages. A string (`copy: 'Copy link to this record'`, `data-copy="…"`) is the button's text. A value that is one link copies its URL (made absolute). Lists (an array, a `<ul>` or `<ol>`) have no Copy button: one console warning. With `base.css` the button's 44px row is held under a `data-copy` value before the script runs. Analytics: `['uvalib-metadata', 'copy', 'row N']`.
+- **Colours and modes.** Dark mode follows the role tokens; `ButtonText` borders in forced colors; light DOM with `no-shadow-dom`; `no-style` keeps the 44px button and the wrapping row. With `base.css`, the element holds its 44px row before it upgrades, so nothing moves.
+- **Analytics.** `['uvalib-copy', 'copy']` on a press. Never the value or the label.
 
 ## Images
 
@@ -2535,6 +2562,7 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 
 - `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
 - Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Cancel `uvalib-card-navigate` and `uvalib-pager-navigate` and ask the host to open the URL (`app.openLink({ url })` in the SDK). `<site-hours-section>`'s "See all hours" links are relative (`/hours`) and so do not work inside a frame.
+- Copy buttons (`<uvalib-copy>`, a `<uvalib-metadata>` row's `copy`, Copy citation) need the host's clipboard permission: ask for it in the App resource's `_meta.ui.permissions.clipboardWrite`, so the host adds `allow="clipboard-write"` to the frame. Not every host supports that key, and a host may refuse it, so treat a blocked clipboard as the usual case: then the value is selected and the status says how to copy it with the keyboard, and the clipboard is not called where the browser can tell (no "Permissions policy violation" in the console).
 
 ## Analytics
 
@@ -2621,6 +2649,8 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
   | `uvalib-contents`                            | `toggle` (the narrow-screen disclosure)                                                                                           | `open` or `close`                                                                                                                         |                                    |
   | `uvalib-metadata`                            | `copy-citation` (downloads are left to Matomo's, or to `downloads="event"`)                                                       |                                                                                                                                           |                                    |
   | `uvalib-metadata`                            | `show-all`, `show-fewer` (a long list's toggle)                                                                                   | `row N` (the row's place in the list; never its label or values)                                                                          |                                    |
+  | `uvalib-metadata`                            | `copy` (a row's Copy button)                                                                                                      | `row N` (the row's place in the list; never its label or value)                                                                           |                                    |
+  | `uvalib-copy`                                | `copy`                                                                                                                            | (empty); never the value or the label                                                                                                     |                                    |
   | `uvalib-citation`                            | `format` (once the visitor settles on one), `copy`, `download` (the RIS link)                                                     | the format's name (`MLA`, `APA`…), or `ris` for `download`; never the citation                                                            |                                    |
   | `uvalib-lightbox`                            | `open`, `next`, `previous`, `full-size`                                                                                           | `image N` (never the URL or the caption)                                                                                                  | N, from 1                          |
   | `uvalib-lightbox` (versions)                 | `compare`                                                                                                                         | `switch`, `wipe` or `fade` (never a version's label or URL)                                                                               | the version's place, from 1        |
@@ -3795,6 +3825,34 @@ Sub-navigation or a table of contents, as library.virginia.edu's sub-navigation:
 | `--uva-color-border` |  | Dark-mode role token: dividers (else #dadada). |
 | `--uva-color-control-border` |  | Dark-mode role token: the button's border (else #808080). |
 | `--uva-color-surface-raised` |  | Dark-mode role token: the button's background (else #fff). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
+### `<uvalib-copy>`
+
+A short value (a call number, a record ID, an ISBN, a permalink) with a button that copies it, for record pages and MCP App views. The value is the element's text, `<uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>` (readable before the script loads; inline elements such as `<code>` are kept, others reduced to their text), or `value`. With both, the children are what is shown and `value` what is copied ("Permalink" shown, its URL copied). `label` is the button's text and name; "Copy call number" makes the status say "Call number copied". The status is a polite `role="status"` region next to the button, always in the page, in the text colour; no toast. When the clipboard cannot be used (refused, missing, or blocked by the frame's permissions policy, which is checked first so that Chromium logs no violation in an MCP App frame without `allow="clipboard-write"`), the value is written in the status and selected there, and the status says how to copy it: "Could not copy. The call number, PR6029.R8 N63 1982, is selected: press Ctrl+C (Command+C on a Mac) to copy it."
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `value` | `string` | `''` | What is copied. Default: the element's text, whitespace collapsed. |
+| `label` | `string` | `'Copy'` | The button's text and accessible name: "Copy call number" (default "Copy"). |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-analytics-event` | For `<site-analytics>`, on a press of the button: `['uvalib-copy', 'copy']`. Never the value or the label. Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-text` |  | Dark-mode role token: value and status colour (else `--uva-grey-darkest`). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: the button's background (else #fff). |
+| `--uva-color-link` |  | Dark-mode role token: the button's text and border (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
 ### `<uvalib-date-histogram>`

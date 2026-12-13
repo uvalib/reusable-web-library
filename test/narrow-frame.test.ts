@@ -16,6 +16,7 @@ const MODULES = [
   'uvalib-dialog',
   'uvalib-results-count',
   'uvalib-tag-list',
+  'uvalib-copy',
 ];
 
 const LONG = 'Proceedings of the Board of Visitors of the University of Virginia, 1817–1828';
@@ -43,6 +44,11 @@ const CASES: Record<string, string> = {
   metadata: `<uvalib-metadata creator="${LONG}" rights="http://rightsstatements.org/vocab/NoC-US/1.0/" citation-title="${LONG}">
       <dl><dt>Identifier</dt><dd>https://search.lib.virginia.edu/sources/uva_library/items/u0000000000000000000000000001</dd>
       <dt>Subjects</dt><dd><ul><li>Universities and colleges -- Virginia -- Charlottesville -- History</li></ul></dd></dl>
+    </uvalib-metadata>`,
+  copy: `<uvalib-copy label="Copy link to this record">https://search.lib.virginia.edu/sources/uva_library/items/u0000000000000000000000000001</uvalib-copy>
+    <uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>
+    <uvalib-metadata><dl><dt>Call number</dt><dd data-copy>PR6029.R8 N63 1982</dd>
+      <dt>Permalink</dt><dd data-copy="Copy link"><a href="https://search.lib.virginia.edu/sources/uva_library/items/u0000000000000000000000000001">https://search.lib.virginia.edu/sources/uva_library/items/u0000000000000000000000000001</a></dd></dl>
     </uvalib-metadata>`,
   citation: `<uvalib-citation>
       <p data-format="MLA">${LONG}. https://search.lib.virginia.edu/sources/uva_library/items/u0000000000000000000000000001</p>
