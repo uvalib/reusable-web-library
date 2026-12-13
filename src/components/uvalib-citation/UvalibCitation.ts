@@ -168,9 +168,13 @@ export class UvalibCitation extends UvalibElement {
         font-weight: 700;
       }
       /* The padding keeps the focus ring inside the scroll box; the bar itself is 44px. */
+      /* Room for the focus ring inside the scroller, the chips still aligned with the text;
+         the end margin stays 0 so the bar never pokes past an edge-to-edge container (an
+         embedded frame at 320px). */
       .formats {
         padding: 0.375rem;
-        margin: -0.375rem -0.375rem 0.375rem;
+        margin-block: -0.375rem 0.375rem;
+        margin-inline: -0.375rem 0;
       }
       .face {
         padding: 0.25rem 0.75rem;

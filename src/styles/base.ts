@@ -177,6 +177,16 @@ export const base = css`
     color: var(--uva-color-text, var(--uva-grey-darkest, #2b2b2b));
     background-color: var(--uva-color-surface);
   }
+  /* An embedded view (an MCP App frame) whose host sizes the frame to its content: a body at
+     least as tall as the frame would keep the frame from ever shrinking. While a dialog is open
+     (in the top layer, out of the flow) the body holds room for it, so the host grows the frame
+     enough to show it. */
+  :root[data-uva-embedded] body {
+    min-height: 0;
+  }
+  :root[data-uva-embedded]:has(uvalib-dialog[open]) body {
+    min-height: var(--uvalib-embedded-dialog-min-height, 32rem);
+  }
   site-page:not(:defined) {
     display: flow-root;
     visibility: hidden;

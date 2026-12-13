@@ -8,6 +8,7 @@ import { trackContent, trackEvent } from '../../base/analytics.js';
 import { accessible } from '../../styles/accessible.js';
 import { ALERTS_PRODUCTION_SRC, alertsBase, isAlertsEnv } from './alerts.js';
 import {
+  hostSnapshot,
   subscribeAlerts,
   type AlertsSnapshot,
   type AlertsSubscription,
@@ -83,6 +84,10 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
  * have a dismiss button; after a dismissal focus moves to the next alert's button (or the
  * alert), else to the page's `<main>`, never to `<body>`. Alert bodies are server-sanitized
  * HTML, re-sanitized with the browser's `setHTML()` where it exists.
+ *
+ * With host data (`data`, or `no-fetch` until it is set) no alerts script is loaded and
+ * nothing is fetched: for an embedded view such as an MCP App, which reaches data only
+ * through its host.
  *
  * `<site-page>` places three of these itself (banner, list band, regional); use this element
  * directly only on pages without `<site-page>`.
@@ -263,8 +268,30 @@ export class SiteAlerts extends UvalibElement {
    */
   @property({ type: String, attribute: 'storage-key' }) storageKey?: string;
 
+  /**
+   * Host data: the alerts to show, instead of loading the alerts project's element. The
+   * alerts project's `alerts.json` document (`{ alerts, regional }`), the same JSON that
+   * element reads, or a bare array of sitewide alerts (`{ uuid, title, body, severity }`).
+   * `alert4` alerts are the banner; `regional` entries that are not `inactive` are all shown
+   * (filter them on the server: there is no page URL to match). Unset (the default), the
+   * element loads the alerts project's element from its CDN. Set (even to `null`: nothing yet),
+   * nothing is loaded or fetched. Dismissals are remembered as usual (in memory when storage
+   * is unavailable). Property only.
+   */
+  @property({ attribute: false }) data?: unknown;
+  /**
+   * Host data from the start: the alerts script is never loaded; nothing shows until `data`
+   * is set. Put it in the HTML of an embedded view.
+   */
+  @property({ type: Boolean, attribute: 'no-fetch' }) noFetch = false;
+
+  /** Whether the host gives the data (nothing is loaded). */
+  private get hostData(): boolean {
+    return this.noFetch || this.data !== undefined;
+  }
+
   /** The headless element's last state. */
-  @state() private data: AlertsSnapshot = EMPTY;
+  @state() private view: AlertsSnapshot = EMPTY;
   private sub?: AlertsSubscription;
   /** What the reader closed here (Information alerts included), and its unsubscribe. */
   private closed?: { key: string; store: DismissedStore; off: () => void };
@@ -290,7 +317,7 @@ export class SiteAlerts extends UvalibElement {
 
   /** Every alert this element shows, with its analytics label, `<severity>: <title>`. */
   private shown(): { alert: SiteAlert; piece: string }[] {
-    const d = this.data;
+    const d = this.view;
     const label = (a: SiteAlert, part: Part) =>
       part === 'header'
         ? 'Header'
@@ -377,9 +404,9 @@ export class SiteAlerts extends UvalibElement {
     // As library.virginia.edu: every sitewide alert but the header ones, until the reader
     // closes it here. Information alerts are always "seen" by the headless element (Virgo's
     // rule), so its seen list hides only Warnings (dismissed on another page using it).
-    const seen = new Set(this.data.seenAlerts);
+    const seen = new Set(this.view.seenAlerts);
     const closed = this.closed?.store;
-    return this.data.alerts
+    return this.view.alerts
       .filter(
         (a) =>
           a.severity !== 'alert4' &&
@@ -390,7 +417,7 @@ export class SiteAlerts extends UvalibElement {
   }
 
   private get count(): number {
-    const d = this.data;
+    const d = this.view;
     return (
       (this.has('header') ? d.headerAlerts.length : 0) +
       this.list.length +
@@ -405,6 +432,16 @@ export class SiteAlerts extends UvalibElement {
       this.closed?.off();
       const store = dismissedStore(this.ownerDocument.defaultView, closedKey);
       this.closed = { key: closedKey, store, off: store.subscribe(() => this.requestUpdate()) };
+    }
+    if (changed.has('data') || changed.has('noFetch')) {
+      if (this.hostData) {
+        this.sub?.release();
+        this.sub = undefined;
+        // Closed alerts are not pruned against host data, which may be a subset.
+        this.view = hostSnapshot(this.data);
+      } else if (changed.get('data') !== undefined || changed.get('noFetch')) {
+        this.view = EMPTY; // host data turned off: the shared element's data comes next
+      }
     }
     if (changed.has('alertsEnv') && this.alertsEnv && !isAlertsEnv(this.alertsEnv)) {
       console.warn(
@@ -424,13 +461,13 @@ export class SiteAlerts extends UvalibElement {
 
   protected override updated(changed: PropertyValues<this>): void {
     super.updated(changed);
-    if (this.isConnected) {
+    if (this.isConnected && !this.hostData) {
       const base = this.base || ALERTS_PRODUCTION_SRC;
       const key = `${base}\n${this.storageKey?.trim() ?? ''}`;
       if (this.sub?.key !== key) {
         this.sub?.release();
         this.sub = subscribeAlerts(this.ownerDocument, base, this.storageKey, (s) => {
-          this.data = s;
+          this.view = s;
           // Forget closed alerts that are gone, once there is data to compare with.
           // An empty list is never trusted (data still loading, or a transient blip).
           if ((s.status === 'live' || s.status === 'polling') && s.alerts.length)
@@ -512,7 +549,7 @@ export class SiteAlerts extends UvalibElement {
 
   /** Insert each shown alert's body HTML into its (keyed, so stable) body element. */
   private fillBodies(): void {
-    const d = this.data;
+    const d = this.view;
     const html = new Map([...d.alerts, ...d.regionalAlerts].map((a) => [a.uuid, a.body]));
     for (const el of this.renderRoot.querySelectorAll<HTMLElement>('.body[data-uuid]')) {
       const body = html.get(el.dataset.uuid!);
@@ -569,7 +606,7 @@ export class SiteAlerts extends UvalibElement {
   }
 
   protected override render() {
-    const d = this.data;
+    const d = this.view;
     const header = this.has('header') ? d.headerAlerts : [];
     const list = this.list;
     const regional = this.has('regional') ? d.regionalAlerts : [];

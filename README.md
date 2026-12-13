@@ -2309,6 +2309,71 @@ Static sites that search with [Pagefind](https://pagefind.app) (such as Electron
 - **Still open** (in Pagefind's markup, not fixable from outside without rewriting it): filter checkbox ids are built from the filter and value (`author-Jefferson, Thomas`), so they can contain spaces and repeat if a page has two search UIs.
 - The element loads `<bundle-path>pagefind-ui.js` unless `window.PagefindUI` already exists; Pagefind itself stays the site's. `el.ready` resolves with the `PagefindUI` instance, for `triggerFilters` (filters from your own script; for filters from the URL use `filter-params`). Attributes are read when it connects; removing the element destroys the Pagefind UI, and inserting it again starts a new one (`bundle-path` and each `merge-index` path get their trailing `/` if missing, and `options` cannot move the UI out of the element). Without the element, the theme still styles `new PagefindUI({ element })`, but then the field needs a label and the results a live region from your own script. See the [Pagefind example](https://uvalib.github.io/reusable-web-library/#pagefind-search) in the playground and the reference below.
 
+## Inside an MCP App (sandboxed frames)
+
+An MCP App is a small view an AI assistant (Claude, ChatGPT and others) shows inside the conversation: one HTML file in a sandboxed iframe, with a strict content security policy (no outside scripts, styles, fonts or requests; often no storage), 320 to 700px wide, sized by the host to its content, light or dark as the host says. The components run there when the App bundles them from npm and gives them their data. See [`examples/mcp-app/`](examples/mcp-app/) for a working App view and its one-file build.
+
+**1. One self-contained file.** Bundle the components you use, with `tokens.css` and `base.css`, into one HTML file. With Vite (no plugin to install), copy [`examples/mcp-app/vite.config.mjs`](examples/mcp-app/vite.config.mjs): its small `inlineEverything` plugin puts the module script and the CSS into the HTML, and the build fails if a lazy chunk is left over. ([vite-plugin-singlefile](https://www.npmjs.com/package/vite-plugin-singlefile) does the same job, if you would rather add a dependency.)
+
+```js
+// main.js
+import '@uvalib/web-components/tokens.css';
+import '@uvalib/web-components/base.css';
+import '@uvalib/web-components/uvalib-card.js';
+import '@uvalib/web-components/library-weekly-hours.js';
+import { setColorScheme } from '@uvalib/web-components/base.js';
+```
+
+The result runs under `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:` with no request and no CSP violation (the example is tested that way, in a sandboxed 320px frame). What to leave out, because it loads from outside:
+
+- **Page chrome.** `<site-page>` adds the Adobe Fonts (Typekit) stylesheet, the alerts script and, with `matomo-id`, Matomo; `<site-header>` shows the reversed logo from `static.lib.virginia.edu` in dark mode. An App has no site chrome: use the content components only.
+- **Fonts.** Text is set in the `UVA Franklin Fallback` face (the system's Arial, or Liberation Sans, matched to Franklin Gothic's metrics with `local()`, so nothing is downloaded), which `tokens.css` and `base.css` carry. Do not add the Adobe Fonts kit.
+- **Images.** The CSP allows only `data:` images: pass thumbnails as data URLs, or leave the image out of the card.
+- **Lazy parts.** `<uvalib-lightbox>`'s comparison view and image regions, `<uvalib-slides>`' 3D stage and `<uvalib-map>` (Leaflet tiles) load more at run time; leave them out or check that your bundler inlined them (the example's plugin fails the build otherwise).
+
+**2. The host's theme.** Call `setColorScheme(theme)` from `@uvalib/web-components/base.js` whenever the host tells the App its theme. `'light'` and `'dark'` pin the scheme; anything else (`undefined`, `'system'`) follows `prefers-color-scheme`, live. It sets `data-uva-color-scheme` on `<html>` (so the [dark-mode](#dark-mode) role tokens apply), stores nothing, returns the scheme now shown, and does nothing where the browser has no `light-dark()`. To start in the system's scheme before the host answers, put `data-uva-color-scheme="system"` on `<html>` yourself. Do not combine it with `<site-page>` or `<site-header>`, which own that attribute. With the MCP Apps SDK (`@modelcontextprotocol/ext-apps`):
+
+```js
+app.onhostcontextchanged = (ctx) => {
+  if ('theme' in ctx) setColorScheme(ctx.theme); // 'light' | 'dark'
+};
+await app.connect();
+setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
+```
+
+**3. Data in, no fetching.** An App reaches data only through its host, so the elements that fetch take the same JSON they would have fetched as a `data` property, and then make no request at all (no fetch, no alerts script, no retry timer). The MCP server can pass the upstream answer straight through.
+
+| Element                  | `data`                                                                                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<library-weekly-hours>` | `{ libraries, hours }`: the library website's JSON:API answer (`/jsonapi/index/default_index?filter[type]=library&page[limit]=100`, or an array of `LibraryInfo`) and LibCal's `/api/1.0/hours/{ids}?from=…&to=…` answer for the week shown |
+| `<site-hours-section>`   | the same, with today in `hours`                                                                                                                                                                                                             |
+| `<events-section>`       | LibCal's events answer (`{ events: [...] }`, from `events` or `event_search`), or its `events` array; `limit` applies and ended events are left out, `category` and `query` are not applied (filter on the server)                          |
+| `<site-alerts>`          | the alerts project's `alerts.json` (`{ alerts, regional }`), or an array of `{ uuid, title, body, severity }`; regional alerts that are not `inactive` are all shown (there is no page URL to match: pass only those that apply)            |
+
+- **`no-fetch`** (attribute): host data from the start. Put it in the App's HTML, so an element never starts a fetch before the tool result arrives; it shows its loading state until `data` is set. `data = null` means the same. Clearing both (`data = undefined`, no `no-fetch`) goes back to fetching.
+- **`error`** (attribute or property, the hours and events elements): show the element's error state. Retry then fires `uvalib-data-request` with `{ reason: 'retry' }` instead of fetching; set `error = false` and new `data` when you have it.
+- **`uvalib-data-request`** (bubbles, composed): the element needs data it was not given. `<library-weekly-hours>` sends `{ reason: 'range', from, to, library }` when the visitor pages to a week `data.hours` does not cover (it stays loading, the previous week's rows kept, until data covering it is set), and `<site-hours-section>` when the data has no hours for today. Dates are `YYYY-MM-DD` in America/New_York. Call your server tool and set `data` again (merge the weeks if you like: the element reads the week it shows).
+- States stay as on the web: `state` is `loading` until data arrives, then `ready`, `empty` (events) or `error`. Alert bodies are reduced to the alerts allowlist (by `setHTML()`, or an inert parse where the browser has none), so a body cannot add a script, handler or image. Dismissed alerts are remembered in `localStorage` when the frame has it, else for the page's life.
+
+```html
+<library-weekly-hours library-slug="clemons" no-fetch></library-weekly-hours>
+<script type="module">
+  const hours = document.querySelector('library-weekly-hours');
+  app.ontoolresult = (result) => (hours.data = result.structuredContent.hours);
+  hours.addEventListener('uvalib-data-request', async (e) => {
+    const result = await app.callServerTool({ name: 'library_hours', arguments: e.detail });
+    hours.data = result.structuredContent.hours;
+  });
+</script>
+```
+
+`<bento-box>` is not for Apps: it reads and pushes the page URL and its "See all" buttons submit forms to Virgo. Show search results as a list of `<uvalib-card>`s instead.
+
+**4. Narrow frames whose height follows the content.** Put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>` in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put the dialog in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). Cards, the pager, filters, chips, metadata, citations, dialogs, badges, the results toolbar and `base.css` tables reflow at 320px edge to edge with no sideways scroll (tested). Two things to do yourself:
+
+- `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
+- Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Cancel `uvalib-card-navigate` and `uvalib-pager-navigate` and ask the host to open the URL (`app.openLink({ url })` in the SDK). `<site-hours-section>`'s "See all hours" links are relative (`/hours`) and so do not work inside a frame.
+
 ## Analytics
 
 `<site-analytics>` and `<uvalib-analytics>` are one element under two names (`site-analytics.js`, `uvalib-analytics.js`; npm `@uvalib/web-components/site-analytics.js`, `…/uvalib-analytics.js`). It has no visual output: it loads Matomo (`https://analytics.lib.virginia.edu/matomo.js`), records the page view and forwards the events below to Matomo.
@@ -2560,6 +2625,8 @@ Upcoming UVA Library events from LibCal, as on the library.virginia.edu home pag
 | `query` | `string \| undefined` |  | Only events matching this search text (LibCal's event search). |
 | `max-title-length` | `number \| undefined` |  | Cut titles longer than this many characters, with "…", for sighted users; assistive technology still gets the whole title. Titles are clamped to three lines anyway, so this is only kept for old pages. |
 | `heading-level` | `number \| undefined` |  | The level of each event's title heading, 1 to 6. Unset (the default), it is one below the nearest heading before the element in the page (an `<h2>` above gives `<h3>` titles), or 3 when there is none. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Events are unavailable right now." and Retry, which fires `uvalib-data-request` instead of fetching). Ignored while the element fetches. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -2567,6 +2634,7 @@ Upcoming UVA Library events from LibCal, as on the library.virginia.edu home pag
 
 | Event | Description |
 |---|---|
+| `uvalib-data-request` | With host data only: `{ reason: 'retry' }` when Retry is pressed in the error state (set with `error`). Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: a click on an event, `['events-section', 'event-click', <category id, or all>, <position, from 1>]` (never its title or URL), and `['events-section', 'error', 'events-load']` once when the events cannot be loaded. Bubbles and is composed. |
 
 #### CSS custom properties
@@ -2634,6 +2702,8 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | `hide-building-hours` | `boolean` | `false` | Hide the "Building hours" row (for a library whose building calendar is one of its spaces). |
 | `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the week heading, also its `heading-h<n>` class. Unset (the default), the level is one below the nearest heading before the element in the page (`aria-level` 3 under a library's `<h2>` on /hours), or 2 when there is none, and the class stays `heading-h2`, the one the library website's CSS styles. |
 | `headinglevelstart` | `number \| undefined` |  | Old name of `heading-level`, still accepted; `heading-level` wins. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Hours are unavailable right now." and Retry, which fires `uvalib-data-request` instead of fetching). Ignored while the element fetches. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -2648,6 +2718,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
 
 #### CSS custom properties
 
@@ -2664,7 +2735,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 
 ### `<site-alerts>`
 
-Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts project (github.com/uvalib/uvalib-alerts) keeps the data: a headless `<uvalib-alerts>` loaded at runtime from the alerts CDN (`alerts-env`, or `alerts-src`), one per document, shared by every `<site-alerts>` and created hidden at the end of `<body>`. It keeps the live connection, the dismissals (per site, synced across tabs) and the regional matching (the page URL, followed through single-page-app navigation). If its script fails to load, one console warning is logged and nothing is shown. `show` picks the alerts: `header` (the banner: a polite `role="status"` row on teal), `list` (critical, warning and information alerts, most severe first; only critical ones are an assertive `role="alert"`), `regional` (alerts targeted at this page), `sitewide` (header and list) or `all` (the default). Each list alert has a decorative icon and a visually hidden "Critical:", "Warning:" or "Information:" before its title, a heading (`heading-level`, default 2, as on library.virginia.edu). Warning and information alerts have a dismiss button; after a dismissal focus moves to the next alert's button (or the alert), else to the page's `<main>`, never to `<body>`. Alert bodies are server-sanitized HTML, re-sanitized with the browser's `setHTML()` where it exists. `<site-page>` places three of these itself (banner, list band, regional); use this element directly only on pages without `<site-page>`.
+Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts project (github.com/uvalib/uvalib-alerts) keeps the data: a headless `<uvalib-alerts>` loaded at runtime from the alerts CDN (`alerts-env`, or `alerts-src`), one per document, shared by every `<site-alerts>` and created hidden at the end of `<body>`. It keeps the live connection, the dismissals (per site, synced across tabs) and the regional matching (the page URL, followed through single-page-app navigation). If its script fails to load, one console warning is logged and nothing is shown. `show` picks the alerts: `header` (the banner: a polite `role="status"` row on teal), `list` (critical, warning and information alerts, most severe first; only critical ones are an assertive `role="alert"`), `regional` (alerts targeted at this page), `sitewide` (header and list) or `all` (the default). Each list alert has a decorative icon and a visually hidden "Critical:", "Warning:" or "Information:" before its title, a heading (`heading-level`, default 2, as on library.virginia.edu). Warning and information alerts have a dismiss button; after a dismissal focus moves to the next alert's button (or the alert), else to the page's `<main>`, never to `<body>`. Alert bodies are server-sanitized HTML, re-sanitized with the browser's `setHTML()` where it exists. With host data (`data`, or `no-fetch` until it is set) no alerts script is loaded and nothing is fetched: for an embedded view such as an MCP App, which reaches data only through its host. `<site-page>` places three of these itself (banner, list band, regional); use this element directly only on pages without `<site-page>`.
 
 #### Attributes
 
@@ -2675,6 +2746,7 @@ Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts pr
 | `alerts-src` | `string \| undefined` |  | Alerts base URL (holding `config.json`, `alerts.json` and `v1/uvalib-alerts.js`); overrides `alerts-env`. For a custom domain, local development and tests. |
 | `heading-level` |  | `DEFAULT_LEVEL` | The level of each list alert's title heading, 1 to 6 (default 2). |
 | `storage-key` | `string \| undefined` |  | The localStorage key for dismissed alerts, passed to the headless element (default: the alerts project's, `uvalib-alerts-seen`). Elements with different keys use different headless elements. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: the alerts script is never loaded; nothing shows until `data` is set. Put it in the HTML of an embedded view. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -2842,6 +2914,8 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 | `limited` | `boolean` | `false` | Only libraries with a priority placement (the home page's short list). |
 | `heading-level` | `number` | `3` | The level of the "Today's hours" heading, 2 to 6. The default, 3, fits the home page, where the section sits under an h2; use 2 when it sits directly under the page's h1. |
 | `place-type` | `string \| null` | `null` | Only libraries of this type (`Library`, `space` or `other-professional`). |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Hours are unavailable right now."). |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -2851,7 +2925,8 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 |---|---|
 | `got-library-hours` | The hours were loaded. `detail` is `{ message }`. Bubbles and is composed. |
 | `got-libraries` | The libraries were loaded (fired after `got-library-hours`). `detail` is `{ message }`. Bubbles and is composed. |
-| `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an embedded view such as an MCP App, which reaches data only through its host. |
+| `uvalib-data-request` | With host data only: `{ reason: 'range', from, to }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). Bubbles and is composed. |
 
 #### CSS custom properties
 

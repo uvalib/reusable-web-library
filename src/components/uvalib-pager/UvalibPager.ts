@@ -42,6 +42,9 @@ const structuralRules = (host: string) => `
     min-width: 0;
     min-height: 2.75rem;
     overflow: hidden;
+    /* Contains the visually hidden ": ", which would otherwise poke 1px past the edge of an
+       edge-to-edge container (an embedded frame at 320px). */
+    position: relative;
     text-decoration: none;
   }
   ${host} a.pager-next { margin-inline-start: auto; text-align: end; align-items: flex-end; }
