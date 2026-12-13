@@ -19,6 +19,9 @@ const MODULES = [
   'uvalib-combobox',
   'uvalib-filter-drawer',
   'uvalib-lightbox',
+  'uvalib-confirm',
+  'uvalib-tree',
+  'uvalib-time-slots',
 ];
 
 /** A 2×1 PNG, as an App would pass an image (the CSP allows only data: URLs). */
@@ -61,6 +64,39 @@ const CASES: Record<string, string> = {
       <fieldset><legend>Format</legend>${Array.from({ length: 12 }, (_, i) => `<label><input type="checkbox" /> Format ${i}</label>`).join('')}</fieldset>
     </uvalib-filter-drawer>`,
   lightbox: `<uvalib-lightbox id="lb"><a href="${PIXEL}" data-caption="${LONG}"><img alt="${LONG}" src="${PIXEL}" width="80" height="48" /></a></uvalib-lightbox>`,
+  results: `<ul class="uvalib-result-list" role="list">${Array.from(
+    { length: 12 },
+    (_, i) => `<li class="uvalib-result">
+        <label class="uvalib-result__select"><input type="checkbox" aria-label="Select record ${i}" ${i === 1 ? 'checked' : ''} /></label>
+        <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">Book</span><span>1785</span></p>
+        <h2 class="uvalib-result__title"><a href="https://example.edu/${i}">${LONG}</a></h2>
+        <p class="uvalib-result__snippet">A snippet that runs on for a while so that it wraps at a narrow width.</p>
+        <div class="uvalib-result__actions"><a class="uvalib-button uvalib-button--secondary uvalib-button--small" href="https://example.edu/${i}.pdf">PDF</a></div>
+      </li>`,
+  ).join('')}</ul>`,
+  selectable: `<uvalib-card-grid selectable>
+      <uvalib-card item-id="a" href="https://example.edu/a"><span slot="heading">${LONG}</span>128 texts</uvalib-card>
+      <uvalib-card item-id="b" href="https://example.edu/b" selected><span slot="heading">Early American Fiction</span>12 texts</uvalib-card>
+    </uvalib-card-grid>`,
+  confirm: `<uvalib-confirm heading="${LONG}">
+      <span slot="item">Group study room 301, with a screen and seats for six</span>
+      <span slot="place">Clemons Library, third floor</span>
+      <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+      <ul slot="rules"><li>Cancel by noon if you cannot come.</li></ul>
+    </uvalib-confirm>`,
+  tree: `<uvalib-tree checkboxes label="Finding aid"><ul>
+      <li data-id="s1" data-expanded data-dates="1780–1860" data-detail="3 boxes">${LONG}
+        <ul><li data-id="b1" data-expanded data-badges="Digitized; Restricted">Box 1<ul>
+          <li data-id="f1" data-detail="Folders 1–4">${LONG}</li></ul></li></ul>
+      </li></ul></uvalib-tree>`,
+  slots: `<uvalib-time-slots id="ts" label="Study rooms" item-label="Room"></uvalib-time-slots>
+    <script type="module">
+      const ts = document.querySelector('#ts');
+      ts.rules = { slotMinutes: 30, minMinutes: 60, maxMinutes: 120 };
+      const slots = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30'].map((t, i) => ({
+        start: '2026-12-14T' + t, status: i === 2 ? 'taken' : 'free' }));
+      ts.items = [{ id: 'r1', name: 'Room 314, seats six', slots }, { id: 'r2', name: 'Room 316', slots }];
+    </script>`,
   dialog: `<button type="button" class="uvalib-button" data-uvalib-dialog="d">Open</button>
     <uvalib-dialog id="d" label="${LONG}"><p>${LONG}</p></uvalib-dialog>`,
   badges: `<p><span class="uvalib-badge uvalib-badge--category">${LONG}</span>
