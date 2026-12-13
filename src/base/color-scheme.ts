@@ -94,6 +94,29 @@ export function installColorSchemeStyles(doc: Document): void {
   installLightDomStyles('uvalib-color-scheme', [colorScheme], { root: doc, scope: false });
 }
 
+/**
+ * Show the scheme a host gives, at run time, without storing it: for an embedded view (an MCP
+ * App in an AI assistant, a widget in another site's frame) whose host tells it its theme.
+ * `'light'` and `'dark'` pin the scheme; anything else (`'system'`, `undefined`, `null`, a
+ * value the host invents) follows the visitor's `prefers-color-scheme`, live. Sets
+ * `data-uva-color-scheme` on the root element and installs the opt-in rules into the document
+ * (layered, so they are harmless next to a linked tokens.css). Nothing is written to
+ * localStorage: the host's theme is not the visitor's choice on this site. Call it again
+ * whenever the host's theme changes. Returns what is shown now, `'light'` or `'dark'`; where
+ * the browser has no `light-dark()` it changes nothing and returns `'light'`.
+ *
+ * Do not combine it with `<site-page>` or `<site-header>` on the same page: they own the
+ * attribute (see the README's Dark mode section).
+ */
+export function setColorScheme(scheme?: unknown, doc: Document = document): ResolvedColorScheme {
+  if (!colorSchemeSupported(doc)) return 'light';
+  const pref = asPreference(scheme);
+  installColorSchemeStyles(doc);
+  applyPreference(doc, pref);
+  doc.dispatchEvent(new CustomEvent(CHANGE));
+  return resolvePreference(pref, doc);
+}
+
 /** Per document, the controllers that currently own `data-uva-color-scheme`. */
 const owners = new WeakMap<Document, Set<ColorSchemeController>>();
 const ownersOf = (doc: Document): Set<ColorSchemeController> => {

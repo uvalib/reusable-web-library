@@ -16,6 +16,7 @@ const NEW_YORK_TZ_FILES = [
   'test/library-hours-tz.test.ts',
   'test/events-section-tz.test.ts',
   'test/bento-box-tz.test.ts',
+  'test/uvalib-time-slots-tz.test.ts',
 ];
 
 /**

@@ -5,8 +5,12 @@ import { repeat } from 'lit/directives/repeat.js';
 import { trackError, trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { accessible } from '../../styles/accessible.js';
+import { requestData, type DataRequestDetail } from '../../data/host-data.js';
 import {
+  coversDates,
   formatDay,
+  hostHours,
+  hostLibraries,
   fullDate,
   hoursEndpoints,
   hoursTiming,
@@ -17,6 +21,7 @@ import {
   sortLibraries,
   todayInNewYork,
   type HoursByCalendar,
+  type HoursData,
   type HoursEndpoints,
   type LibraryInfo,
 } from '../library-hours/hours-data.js';
@@ -31,6 +36,10 @@ import type { HoursState } from '../library-weekly-hours/LibraryWeeklyHours.js';
  *
  * @tagname site-hours-section
  * @fires uvalib-analytics-event - For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed.
+ * With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an
+ * embedded view such as an MCP App, which reaches data only through its host.
+ *
+ * @fires uvalib-data-request - With host data only: `{ reason: 'range', from, to }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). Bubbles and is composed.
  * @fires got-library-hours - The hours were loaded. `detail` is `{ message }`. Bubbles and is composed.
  * @fires got-libraries - The libraries were loaded (fired after `got-library-hours`). `detail` is `{ message }`. Bubbles and is composed.
  * @cssprop [--uva-brand-blue=#232d4b] - Heading and link colour.
@@ -107,6 +116,36 @@ export class SiteHoursSection extends UvalibElement {
   @property({ type: String, attribute: 'place-type' })
   placeType: string | null = null;
 
+  /**
+   * Host data: the libraries and hours to show, instead of fetching them. `{ libraries,
+   * hours }`, the same JSON the element would fetch: `libraries` the library website's
+   * JSON:API answer (or an array of `LibraryInfo`), `hours` LibCal's hours answer with today
+   * in it. Unset (the default), the element fetches. Set (even to `null`, meaning "not here
+   * yet": `loading`), it makes no request at all. Property only.
+   */
+  @property({ attribute: false })
+  data?: HoursData | null;
+
+  /**
+   * Host data from the start: no request is ever made; `loading` until `data` is set. Put it
+   * in the HTML of an embedded view, so the element does not fetch before the data arrives.
+   */
+  @property({ type: Boolean, attribute: 'no-fetch' })
+  noFetch = false;
+
+  /** With host data: show the error state ("Hours are unavailable right now."). */
+  @property({ type: Boolean })
+  error = false;
+
+  /** Whether the host gives the data (the element never fetches). */
+  private get hostData(): boolean {
+    return this.noFetch || this.data !== undefined;
+  }
+
+  /** A data request to fire once the update is done, and the last day asked for. */
+  private dataRequest?: DataRequestDetail;
+  private requestedDay = '';
+
   /** `loading` (the default, until data arrives), `ready` or `error`. Read-only. */
   get state(): HoursState {
     return this._state;
@@ -127,11 +166,14 @@ export class SiteHoursSection extends UvalibElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.today = todayInNewYork();
+    // Host data set while detached was not shown (updates skip a detached element).
+    if (this.hasUpdated && this.hostData) this.showHostData();
     clearInterval(this.tickTimer);
     this.tickTimer = setInterval(() => {
       const today = todayInNewYork();
       if (today !== this.today) this.today = today;
       // Retry quietly while the list or the hours could not be loaded.
+      else if (this.hostData) return;
       else if (this._state === 'error' || (this._state === 'ready' && !this.hours))
         void this.load();
     }, hoursTiming.tick);
@@ -145,7 +187,49 @@ export class SiteHoursSection extends UvalibElement {
 
   // A plain map: `today` is private, which PropertyValues<this> does not cover.
   protected override willUpdate(changed: Map<PropertyKey, unknown>) {
-    if (this.isConnected && this.today && changed.has('today')) void this.load();
+    if (!this.isConnected || !this.today) return;
+    const host = ['data', 'noFetch', 'error'].some((k) => changed.has(k));
+    if (this.hostData) {
+      if (host || changed.has('today')) this.showHostData();
+    } else if (changed.has('data') || changed.has('noFetch') || changed.has('today')) {
+      void this.load();
+    }
+  }
+
+  protected override updated() {
+    const request = this.dataRequest;
+    this.dataRequest = undefined;
+    if (request) requestData(this, request);
+  }
+
+  /** Show host data: never a fetch. Without hours for today, ask the host for them once. */
+  private showHostData() {
+    this.loadId++; // a fetch still running (host data set while it ran) must not land
+    if (this.error) {
+      this._state = 'error';
+      return;
+    }
+    if (!this.data) {
+      // Not here (yet, or again): nothing stale is shown.
+      this.libraries = [];
+      this.hours = undefined;
+      this._state = 'loading';
+      return;
+    }
+    const today = this.today;
+    const hours = hostHours(this.data);
+    this.libraries = sortLibraries(hostLibraries(this.data));
+    this.hours = hours;
+    this.hoursDate = today;
+    this._state = 'ready';
+    // Every library shown with a calendar needs today's hours.
+    const missing = this.shown.some(
+      (l) => l.calId !== undefined && !coversDates(hours, [l.calId], today, today),
+    );
+    if (missing && this.requestedDay !== today) {
+      this.requestedDay = today;
+      this.dataRequest = { reason: 'range', from: today, to: today };
+    }
   }
 
   private async load() {
@@ -156,6 +240,7 @@ export class SiteHoursSection extends UvalibElement {
     let libraries: LibraryInfo[];
     try {
       libraries = sortLibraries(await loadLibraries());
+      if (id !== this.loadId) return; // host data set, or a newer load: no hours fetch
     } catch {
       if (id !== this.loadId) return;
       this._state = 'error';

@@ -1217,6 +1217,47 @@ ${[
     },
   },
   {
+    id: 'selectable-cards',
+    group: 'Cards',
+    title: 'Choosing cards',
+    description:
+      'uvalib-card-grid selectable, for picking several results to cite, ask about or request: each card has a real checkbox labelled “Select” and its title (the label is the 44px target, the card is not), and the title is an ordinary link instead of the whole card. A selected card shows the tick and a thicker edge, not colour alone. The bar above says “N selected” politely, with Clear selection; the grid fires uvalib-selection-change with the selected ids (logged below the grid).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Choose items',
+          components: ['uvalib-card', 'uvalib-card-grid'],
+          body: `    <site-page>
+      <h1>Choose items to cite</h1>
+      <uvalib-card-grid selectable min-card-width="15rem">
+        <uvalib-card item-id="u4183262" href="#notes-on-virginia">
+          <span slot="heading">Notes on the State of Virginia</span>
+          <span slot="meta">Thomas Jefferson, 1785</span>
+          Book. Special Collections.
+        </uvalib-card>
+        <uvalib-card item-id="u2398611" href="#rotunda-plans">
+          <span slot="heading">Plans of the Rotunda</span>
+          <span slot="meta">1822</span>
+          Drawings. Special Collections.
+        </uvalib-card>
+        <uvalib-card item-id="u1187204" href="#board-minutes" selected>
+          <span slot="heading">Minutes of the Board of Visitors</span>
+          <span slot="meta">1819–1828</span>
+          Manuscript. Online.
+        </uvalib-card>
+      </uvalib-card-grid>
+      <p>Selected ids: <output id="ids">u1187204</output></p>
+    </site-page>
+    <script type="module">
+      document.querySelector('uvalib-card-grid').addEventListener('uvalib-selection-change', (e) => {
+        document.querySelector('#ids').value = e.detail.selected.join(', ') || 'none';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'section-pager',
     group: 'Cards',
     title: 'Previous and next',
@@ -1695,6 +1736,93 @@ ${Array.from({ length: 10 }, (_, i) => {
       'styles.css': {
         content: `article p {
   min-height: 10rem;
+}
+`,
+      },
+    },
+  },
+  {
+    id: 'finding-aid-tree',
+    group: 'Contents',
+    title: 'Finding aid tree with a request list',
+    description:
+      'uvalib-tree shows a finding aid as the WAI-ARIA treeview: one tab stop, Up and Down to move, Right to open (then to enter), Left to close (then to go up), Home, End, and type a letter to jump. The series come from a nested list in the page (shown as a list without JavaScript); the boxes load on demand: opening one fires uvalib-tree-load, the page supplies its folders after a short wait (made up here, as an app would fetch them), and the loading and loaded states are announced. Box 3 fails the first time, to show the error; open it again to retry. With checkboxes, folders (the only checkable nodes) are checked with Space or the box, a polite count says how many, and the request list below follows uvalib-tree-selection-change. Checks do not cascade: a request names folders. Enter on a node with a link follows it (cancel uvalib-tree-activate to route in an app).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Papers of the Carr family',
+          styles: true,
+          components: ['uvalib-tree'],
+          body: `    <site-page>
+      <h1>Papers of the Carr family, 1780–1920</h1>
+      <p>Choose folders to request in the reading room.</p>
+      <uvalib-tree id="aid" label="Papers of the Carr family" checkboxes noun="folders" singular="folder">
+        <ul>
+          <li data-id="s1" data-expanded data-dates="1780–1860" data-detail="3 boxes" data-checkable="false">Series I: Correspondence
+            <ul>
+              <li data-id="b1" data-has-children data-detail="Folders 1–4" data-checkable="false">Box 1</li>
+              <li data-id="b2" data-has-children data-detail="Folders 5–8" data-checkable="false" data-badges="Digitized">Box 2</li>
+              <li data-id="b3" data-has-children data-detail="Folders 9–12" data-checkable="false">Box 3</li>
+            </ul>
+          </li>
+          <li data-id="s2" data-dates="1801–1840" data-detail="1 box" data-checkable="false" data-badges="Restricted">Series II: Account books
+            <ul><li data-id="b4" data-has-children data-checkable="false">Box 4</li></ul>
+          </li>
+          <li data-id="s3" data-dates="1880–1920" data-checkable="false"><a href="#photographs">Series III: Photographs</a></li>
+        </ul>
+      </uvalib-tree>
+      <h2 id="request-heading">Request list</h2>
+      <ul id="request" aria-labelledby="request-heading"></ul>
+      <p id="empty">No folders chosen yet.</p>
+      <h2 id="photographs">Series III: Photographs</h2>
+      <p>Photographs of the family's houses and land, described as one series.</p>
+    </site-page>
+    <script type="module">
+      const aid = document.querySelector('#aid');
+      const failed = new Set();
+      // Made-up folders for the example, after a short wait (as an app would fetch them).
+      aid.addEventListener('uvalib-tree-load', (e) => {
+        const { id, supply } = e.detail;
+        const n = Number(id.slice(1));
+        supply(
+          new Promise((resolve, reject) =>
+            setTimeout(() => {
+              if (id === 'b3' && !failed.has(id)) {
+                failed.add(id);
+                reject(new Error('The finding aid service did not answer.'));
+                return;
+              }
+              resolve(
+                Array.from({ length: 4 }, (_, i) => ({
+                  id: id + '-f' + (i + 1),
+                  label: 'Folder ' + ((n - 1) * 4 + i + 1) + ': Letters',
+                  dates: String(1780 + n * 10 + i),
+                  badges: id === 'b2' ? ['Digitized'] : [],
+                })),
+              );
+            }, 600),
+          ),
+        );
+      });
+      const list = document.querySelector('#request');
+      const empty = document.querySelector('#empty');
+      aid.addEventListener('uvalib-tree-selection-change', () => {
+        list.replaceChildren(
+          ...aid.selectedNodes.map((node) => {
+            const li = document.createElement('li');
+            li.textContent = node.label + ' (' + node.dates + ')';
+            return li;
+          }),
+        );
+        empty.hidden = aid.selected.length > 0;
+      });
+    </script>`,
+        }),
+      },
+      'styles.css': {
+        content: `uvalib-tree {
+  max-inline-size: 40rem;
+  margin-block: 1rem 2rem;
 }
 `,
       },
@@ -2658,6 +2786,65 @@ ${REPORT_YEARS}
     },
   },
   {
+    id: 'selectable-results',
+    group: 'Search',
+    title: 'Choosing result rows',
+    description:
+      'base.css result rows with a checkbox each: a <label class="uvalib-result__select"> round a real checkbox, named “Select” and the row\'s title, first in the row. A ticked row has an accent bar at its start as well as the tick. .uvalib-selection-bar shows the count as a polite status with Clear selection; the page keeps the count (a few lines of script).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Choose results',
+          body: `    <site-page>
+      <h1>Choose results</h1>
+      <span id="sel" hidden>Select</span>
+      <div class="uvalib-selection-bar">
+        <p class="uvalib-selection-bar__count" role="status">None selected</p>
+        <button class="uvalib-button uvalib-button--secondary" type="button" id="clear" aria-disabled="true">Clear selection</button>
+      </div>
+      <ul class="uvalib-result-list" role="list" id="rows">
+        <li class="uvalib-result">
+          <label class="uvalib-result__select"><input type="checkbox" value="u4183262" aria-labelledby="sel t1" /></label>
+          <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">Book</span><span>1785</span></p>
+          <h2 class="uvalib-result__title"><a id="t1" href="#notes-on-virginia">Notes on the State of Virginia</a></h2>
+          <p class="uvalib-result__snippet">Jefferson's account of the state's geography, laws and people.</p>
+        </li>
+        <li class="uvalib-result">
+          <label class="uvalib-result__select"><input type="checkbox" value="u2398611" aria-labelledby="sel t2" /></label>
+          <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">Drawings</span><span>1822</span></p>
+          <h2 class="uvalib-result__title"><a id="t2" href="#rotunda-plans">Plans of the Rotunda</a></h2>
+          <p class="uvalib-result__snippet">Elevations and sections for the library at the head of the Lawn.</p>
+        </li>
+        <li class="uvalib-result">
+          <label class="uvalib-result__select"><input type="checkbox" value="u1187204" aria-labelledby="sel t3" /></label>
+          <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">Manuscript</span><span>1819–1828</span></p>
+          <h2 class="uvalib-result__title"><a id="t3" href="#board-minutes">Minutes of the Board of Visitors</a></h2>
+          <p class="uvalib-result__snippet">The board's first decade, from the founding to the first classes.</p>
+        </li>
+      </ul>
+    </site-page>
+    <script type="module">
+      const rows = document.querySelector('#rows');
+      const count = document.querySelector('.uvalib-selection-bar__count');
+      const clear = document.querySelector('#clear');
+      const boxes = () => [...rows.querySelectorAll('input[type="checkbox"]')];
+      const update = () => {
+        const n = boxes().filter((b) => b.checked).length;
+        count.textContent = n ? n + ' selected' : 'None selected';
+        clear.setAttribute('aria-disabled', String(n === 0));
+      };
+      rows.addEventListener('change', update);
+      clear.addEventListener('click', () => {
+        if (clear.getAttribute('aria-disabled') === 'true') return;
+        for (const b of boxes()) b.checked = false;
+        update();
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'date-histogram',
     group: 'Search',
     title: 'Date histogram',
@@ -3144,6 +3331,117 @@ uvalib-filter-drawer uvalib-filter {
     },
   },
   {
+    id: 'confirm',
+    group: 'Search',
+    title: 'Confirm',
+    description:
+      'uvalib-confirm, a review-and-confirm panel for a booking: what, where, when and for whom as a list of terms, the rules, then Confirm and Cancel. Confirm goes busy at once (a second press does nothing; “Working…” is announced) and fires uvalib-confirm; this page answers after 1.5s with done, then failed (with the reason), then “may have gone through” (with what to check). The outcome is a base.css message box in AAA contrast that says what happened in words; focus moves to it, or stays on Try again after a failure.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a room',
+          components: ['uvalib-confirm'],
+          body: `    <site-page>
+      <h1>Book a room</h1>
+      <uvalib-confirm heading="Book this room" confirm-label="Book">
+        <span slot="item">Group study room 301 (seats 6, screen)</span>
+        <span slot="place">Clemons Library, third floor</span>
+        <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+        <span slot="for">Jane Doe</span>
+        <ul slot="rules">
+          <li>Cancel by noon if you cannot come; the room is released after 15 minutes.</li>
+          <li>Groups of two or more only.</li>
+        </ul>
+        <p slot="done"><a href="#my-bookings">See your bookings</a></p>
+        <p slot="unknown"><a href="#my-bookings">Check your bookings</a> before you book again.</p>
+      </uvalib-confirm>
+      <p id="log" role="status"></p>
+    </site-page>
+    <script type="module">
+      // A stand-in for the app's own request: done, failed, then "may have gone through".
+      const panel = document.querySelector('uvalib-confirm');
+      const outcomes = [
+        ['done', 'Booking reference 4417.'],
+        ['failed', 'Someone else booked the room a moment ago.'],
+        ['unknown', ''],
+      ];
+      let n = 0;
+      panel.addEventListener('uvalib-confirm', () => {
+        const [state, message] = outcomes[n++ % outcomes.length];
+        setTimeout(() => {
+          panel.message = message;
+          panel.state = state;
+        }, 1500);
+      });
+      panel.addEventListener('uvalib-confirm-cancel', () => (document.querySelector('#log').textContent = 'Cancelled.'));
+      panel.addEventListener('uvalib-confirm-close', () => {
+        panel.state = 'idle';
+        panel.message = '';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
+    id: 'confirm-modal',
+    group: 'Search',
+    title: 'Confirm in a dialog',
+    description:
+      'The same uvalib-confirm with modal: shown in a uvalib-dialog named by its heading (the page is inert behind it). The button opens it with show(opener); Cancel, Close, Escape and the backdrop close it and focus returns to the button. While busy the backdrop does nothing and Escape only hides it; the outcome is still announced.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a room (dialog)',
+          components: ['uvalib-confirm'],
+          body: `    <site-page>
+      <h1>Book a room</h1>
+      <p><button type="button" class="uvalib-button" id="open">Book group study room 301</button></p>
+      <uvalib-confirm modal heading="Book this room" confirm-label="Book">
+        <span slot="item">Group study room 301 (seats 6, screen)</span>
+        <span slot="place">Clemons Library, third floor</span>
+        <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+        <span slot="for">Jane Doe</span>
+        <ul slot="rules">
+          <li>Cancel by noon if you cannot come; the room is released after 15 minutes.</li>
+          <li>Groups of two or more only.</li>
+        </ul>
+        <p slot="done"><a href="#my-bookings">See your bookings</a></p>
+        <p slot="unknown"><a href="#my-bookings">Check your bookings</a> before you book again.</p>
+      </uvalib-confirm>
+      <p id="log" role="status"></p>
+    </site-page>
+    <script type="module">
+      // A stand-in for the app's own request: done, failed, then "may have gone through".
+      const panel = document.querySelector('uvalib-confirm');
+      const outcomes = [
+        ['done', 'Booking reference 4417.'],
+        ['failed', 'Someone else booked the room a moment ago.'],
+        ['unknown', ''],
+      ];
+      let n = 0;
+      panel.addEventListener('uvalib-confirm', () => {
+        const [state, message] = outcomes[n++ % outcomes.length];
+        setTimeout(() => {
+          panel.message = message;
+          panel.state = state;
+        }, 1500);
+      });
+      panel.addEventListener('uvalib-confirm-cancel', () => (document.querySelector('#log').textContent = 'Cancelled.'));
+      panel.addEventListener('uvalib-confirm-close', () => {
+        panel.state = 'idle';
+        panel.message = '';
+      });
+    </script>
+    <script type="module">
+      const open = document.querySelector('#open');
+      open.addEventListener('click', () => document.querySelector('uvalib-confirm').show(open));
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'list-filter',
     group: 'Search',
     title: 'List filter: a collection’s texts',
@@ -3343,6 +3641,73 @@ uvalib-list-filter {
       <h1>Clemons Library hours</h1>
       <library-weekly-hours library-slug="clemons"></library-weekly-hours>
     </site-page>`,
+        }),
+      },
+    },
+  },
+  {
+    id: 'time-slots',
+    group: 'Hours',
+    title: 'Time slots: book a study room',
+    description:
+      'uvalib-time-slots is a booking availability grid: rows are rooms, columns the day’s half hours, each free, taken or not available, in words and with a mark, not colour alone. Choose a start time (Enter, Space or a click; the minimum is 1 hour), then a later time on the same row for the end (at most 3 hours); Shift with the arrow keys moves the end, Escape clears. Arrow keys, Home and End move, Page Up and Page Down change the day. Under 36rem of its own width it becomes a list of free times. Data comes in as properties (made up here, for today and tomorrow in New York); the element reports the choice in a change event and the app books it.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a study room',
+          components: ['uvalib-time-slots'],
+          body: `    <site-page>
+      <h1>Book a study room</h1>
+      <h2>Clemons Library, third floor</h2>
+      <uvalib-time-slots id="rooms" label="Study room availability" item-label="Room"></uvalib-time-slots>
+      <p><button class="uvalib-button" type="button" id="book" disabled>Book this time</button></p>
+      <p id="chosen" role="status"></p>
+    </site-page>
+    <script type="module">
+      // Made-up availability for today and tomorrow (New York dates), 9am to 9pm.
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+      const next = new Date(today + 'T12:00:00Z');
+      next.setUTCDate(next.getUTCDate() + 1);
+      const days = [today, next.toISOString().slice(0, 10)];
+      const rooms = [
+        ['room-314', 'Room 314', 'Seats 6, screen'],
+        ['room-316', 'Room 316', 'Seats 4'],
+        ['room-318', 'Room 318', 'Seats 8, whiteboard'],
+      ];
+      const pad = (n) => String(n).padStart(2, '0');
+      const slots = (r, d) => {
+        const out = [];
+        for (let m = 9 * 60; m < 21 * 60; m += 30) {
+          const start = days[d] + 'T' + pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+          const n = (m / 30 + r * 7 + d * 3) % 11;
+          const slot = { start, status: n < 3 ? 'taken' : 'free' };
+          if (m >= 18 * 60 && r === 2) {
+            slot.status = 'not-allowed';
+            slot.reason = 'staff use';
+          }
+          out.push(slot);
+        }
+        return out;
+      };
+      const el = document.querySelector('#rooms');
+      el.rules = { slotMinutes: 30, minMinutes: 60, maxMinutes: 180 };
+      el.items = rooms.map(([id, name, details], r) => ({
+        id,
+        name,
+        details,
+        slots: [...slots(r, 0), ...slots(r, 1)],
+      }));
+      el.addEventListener('change', (e) => {
+        const s = e.detail.selection;
+        document.querySelector('#book').disabled = !s;
+        document.querySelector('#chosen').textContent = s
+          ? 'change: ' + s.itemId + ' from ' + s.start + ' to ' + s.end + ' (' + s.minutes + ' minutes)'
+          : 'change: nothing selected';
+      });
+      document.querySelector('#book').addEventListener('click', () => {
+        document.querySelector('#chosen').textContent += '. The app would confirm and book it now.';
+      });
+    </script>`,
         }),
       },
     },

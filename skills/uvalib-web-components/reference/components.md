@@ -113,6 +113,8 @@ Upcoming UVA Library events from LibCal, as on the library.virginia.edu home pag
 | `query` | `string \| undefined` |  | Only events matching this search text (LibCal's event search). |
 | `max-title-length` | `number \| undefined` |  | Cut titles longer than this many characters, with "…", for sighted users; assistive technology still gets the whole title. Titles are clamped to three lines anyway, so this is only kept for old pages. |
 | `heading-level` | `number \| undefined` |  | The level of each event's title heading, 1 to 6. Unset (the default), it is one below the nearest heading before the element in the page (an `<h2>` above gives `<h3>` titles), or 3 when there is none. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Events are unavailable right now." and Retry, which fires `uvalib-data-request` instead of fetching). Ignored while the element fetches. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -120,6 +122,7 @@ Upcoming UVA Library events from LibCal, as on the library.virginia.edu home pag
 
 | Event | Description |
 |---|---|
+| `uvalib-data-request` | With host data only: `{ reason: 'retry' }` when Retry is pressed in the error state (set with `error`). Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: a click on an event, `['events-section', 'event-click', <category id, or all>, <position, from 1>]` (never its title or URL), and `['events-section', 'error', 'events-load']` once when the events cannot be loaded. Bubbles and is composed. |
 
 ### CSS custom properties
@@ -187,6 +190,8 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | `hide-building-hours` | `boolean` | `false` | Hide the "Building hours" row (for a library whose building calendar is one of its spaces). |
 | `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the week heading, also its `heading-h<n>` class. Unset (the default), the level is one below the nearest heading before the element in the page (`aria-level` 3 under a library's `<h2>` on /hours), or 2 when there is none, and the class stays `heading-h2`, the one the library website's CSS styles. |
 | `headinglevelstart` | `number \| undefined` |  | Old name of `heading-level`, still accepted; `heading-level` wins. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Hours are unavailable right now." and Retry, which fires `uvalib-data-request` instead of fetching). Ignored while the element fetches. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -201,6 +206,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
 
 ### CSS custom properties
 
@@ -217,7 +223,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 
 ## `<site-alerts>`
 
-Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts project (github.com/uvalib/uvalib-alerts) keeps the data: a headless `<uvalib-alerts>` loaded at runtime from the alerts CDN (`alerts-env`, or `alerts-src`), one per document, shared by every `<site-alerts>` and created hidden at the end of `<body>`. It keeps the live connection, the dismissals (per site, synced across tabs) and the regional matching (the page URL, followed through single-page-app navigation). If its script fails to load, one console warning is logged and nothing is shown. `show` picks the alerts: `header` (the banner: a polite `role="status"` row on teal), `list` (critical, warning and information alerts, most severe first; only critical ones are an assertive `role="alert"`), `regional` (alerts targeted at this page), `sitewide` (header and list) or `all` (the default). Each list alert has a decorative icon and a visually hidden "Critical:", "Warning:" or "Information:" before its title, a heading (`heading-level`, default 2, as on library.virginia.edu). Warning and information alerts have a dismiss button; after a dismissal focus moves to the next alert's button (or the alert), else to the page's `<main>`, never to `<body>`. Alert bodies are server-sanitized HTML, re-sanitized with the browser's `setHTML()` where it exists. `<site-page>` places three of these itself (banner, list band, regional); use this element directly only on pages without `<site-page>`.
+Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts project (github.com/uvalib/uvalib-alerts) keeps the data: a headless `<uvalib-alerts>` loaded at runtime from the alerts CDN (`alerts-env`, or `alerts-src`), one per document, shared by every `<site-alerts>` and created hidden at the end of `<body>`. It keeps the live connection, the dismissals (per site, synced across tabs) and the regional matching (the page URL, followed through single-page-app navigation). If its script fails to load, one console warning is logged and nothing is shown. `show` picks the alerts: `header` (the banner: a polite `role="status"` row on teal), `list` (critical, warning and information alerts, most severe first; only critical ones are an assertive `role="alert"`), `regional` (alerts targeted at this page), `sitewide` (header and list) or `all` (the default). Each list alert has a decorative icon and a visually hidden "Critical:", "Warning:" or "Information:" before its title, a heading (`heading-level`, default 2, as on library.virginia.edu). Warning and information alerts have a dismiss button; after a dismissal focus moves to the next alert's button (or the alert), else to the page's `<main>`, never to `<body>`. Alert bodies are server-sanitized HTML, re-sanitized with the browser's `setHTML()` where it exists. With host data (`data`, or `no-fetch` until it is set) no alerts script is loaded and nothing is fetched: for an embedded view such as an MCP App, which reaches data only through its host. `<site-page>` places three of these itself (banner, list band, regional); use this element directly only on pages without `<site-page>`.
 
 ### Attributes
 
@@ -228,6 +234,7 @@ Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts pr
 | `alerts-src` | `string \| undefined` |  | Alerts base URL (holding `config.json`, `alerts.json` and `v1/uvalib-alerts.js`); overrides `alerts-env`. For a custom domain, local development and tests. |
 | `heading-level` |  | `DEFAULT_LEVEL` | The level of each list alert's title heading, 1 to 6 (default 2). |
 | `storage-key` | `string \| undefined` |  | The localStorage key for dismissed alerts, passed to the headless element (default: the alerts project's, `uvalib-alerts-seen`). Elements with different keys use different headless elements. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: the alerts script is never loaded; nothing shows until `data` is set. Put it in the HTML of an embedded view. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -395,6 +402,8 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 | `limited` | `boolean` | `false` | Only libraries with a priority placement (the home page's short list). |
 | `heading-level` | `number` | `3` | The level of the "Today's hours" heading, 2 to 6. The default, 3, fits the home page, where the section sits under an h2; use 2 when it sits directly under the page's h1. |
 | `place-type` | `string \| null` | `null` | Only libraries of this type (`Library`, `space` or `other-professional`). |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Hours are unavailable right now."). |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -404,7 +413,8 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 |---|---|
 | `got-library-hours` | The hours were loaded. `detail` is `{ message }`. Bubbles and is composed. |
 | `got-libraries` | The libraries were loaded (fired after `got-library-hours`). `detail` is `{ message }`. Bubbles and is composed. |
-| `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an embedded view such as an MCP App, which reaches data only through its host. |
+| `uvalib-data-request` | With host data only: `{ reason: 'range', from, to }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). Bubbles and is composed. |
 
 ### CSS custom properties
 
@@ -705,7 +715,7 @@ A breadcrumb trail, as on library.virginia.edu: links separated by slashes, endi
 
 ## `<uvalib-card>`
 
-One card: a collection (title and “N texts”), a photo (image, count, date, category, title, excerpt) or any other raised summary. With `href`, the heading is the link and a pseudo-element stretches that link over the card, so the whole card is one click. The arrow is only a visual aid. The card is never wrapped in an `<a>`. A clickable card must not contain another link, button or other control: the stretched link covers it. A static card (no `href`, or an empty or unsafe one) has no stretch, so its excerpt and `actions` slot may contain links. With `href`, the heading needs an accessible name (text, or an image `alt` or `aria-label`); otherwise the link is hidden. `media-shape="circle"` draws the media as a centered circle, for a person or avatar. The image keeps its alt, and the count badge still sits on it. Any other shape is ignored. Regions are light-DOM children. Give `slot="media"`, `slot="badge"`, `slot="heading"`, `slot="meta"`, `slot="chip"` or `slot="actions"`; anything else (including text) is the excerpt. An image needs a real alt, or `alt=""` when the heading already names it. A date belongs in `<time>` in the meta slot. One element per chip. `actions` is a row of links or buttons on a static card (“Read the story”, “Photos (132)”). The heading level defaults like `<events-section>`: one below the nearest heading before the card, or 3 when there is none. `heading-level` (1–6) wins. An invalid value is ignored.
+One card: a collection (title and “N texts”), a photo (image, count, date, category, title, excerpt) or any other raised summary. With `href`, the heading is the link and a pseudo-element stretches that link over the card, so the whole card is one click. The arrow is only a visual aid. The card is never wrapped in an `<a>`. A clickable card must not contain another link, button or other control: the stretched link covers it. A static card (no `href`, or an empty or unsafe one) has no stretch, so its excerpt and `actions` slot may contain links. With `href`, the heading needs an accessible name (text, or an image `alt` or `aria-label`); otherwise the link is hidden. `media-shape="circle"` draws the media as a centered circle, for a person or avatar. The image keeps its alt, and the count badge still sits on it. Any other shape is ignored. Regions are light-DOM children. Give `slot="media"`, `slot="badge"`, `slot="heading"`, `slot="meta"`, `slot="chip"` or `slot="actions"`; anything else (including text) is the excerpt. An image needs a real alt, or `alt=""` when the heading already names it. A date belongs in `<time>` in the meta slot. One element per chip. `actions` is a row of links or buttons on a static card (“Read the story”, “Photos (132)”). `selectable` is for choosing several results (to cite, ask about or request): a real, labelled checkbox goes before the title (its name is `select-label` and the title, “Select Rotunda”), and with `href` the title is an ordinary link rather than the whole card, so the card may also hold other links and buttons. The card itself is never the click target. A selected card shows the ticked box and a thicker accent edge, so the state is not colour alone. `selected` is the state; `item-id` (or the element's `id`) is what events report. In `<uvalib-card-grid selectable>` the grid sets `selectable` and reports the selection. The heading level defaults like `<events-section>`: one below the nearest heading before the card, or 3 when there is none. `heading-level` (1–6) wins. An invalid value is ignored.
 
 ### Attributes
 
@@ -714,6 +724,10 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 | `href` | `string \| undefined` |  | Makes the card one link: the heading stretches over the card. Empty is not a link. |
 | `media-shape` | `string` | `''` | `circle` crops the media to a centered circle and keeps the image alt. Anything else is ignored, with one console warning. |
 | `heading-level` | `number \| undefined` |  | Heading level of the title, 1–6. Unset, it is one below the nearest heading before this card, or 3 when there is none. Any other value is ignored. |
+| `selectable` | `boolean` | `false` | Selectable mode: a labelled checkbox before the title, and the title link (with `href`) an ordinary link instead of the whole card. Off, the card is unchanged. Reflected. |
+| `selected` | `boolean` | `false` | Whether a selectable card is selected (its checkbox ticked). Reflected. Setting it fires no event. |
+| `item-id` | `string` | `''` | The id reported in selection events and by `<uvalib-card-grid>`'s `selectedIds`. Falls back to the element's `id`. |
+| `select-label` | `string` | `'Select'` | The checkbox's visible text; its accessible name is this followed by the title. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -733,7 +747,8 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 
 | Event | Description |
 |---|---|
-| `uvalib-analytics-event` | For `<site-analytics>`: a primary-button click on the card link that was not already canceled, including a modified click, `['uvalib-card', 'card-click', 'single']` or, inside `<uvalib-card-grid>`, `['uvalib-card', 'card-click', '<n>', <n>]` (n from 1, the card’s place in that grid). Never the title or URL. Bubbles and is composed. |
+| `uvalib-card-select` | A visitor ticked or cleared a selectable card's checkbox: `detail` is `{ id, selected }` (`id` from `item-id`, else the element's `id`). `selected` is already updated; cancel it (`preventDefault()`) to undo the change, for example at a selection limit. Not fired when `selected` is set from script. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: a primary-button click on the card link that was not already canceled, including a modified click, `['uvalib-card', 'card-click', 'single']` or, inside `<uvalib-card-grid>`, `['uvalib-card', 'card-click', '<n>', <n>]` (n from 1, the card’s place in that grid); in selectable mode also `['uvalib-card', 'card-select' \| 'card-unselect', <position>]` when a visitor ticks or clears the box. Never the title, id or URL. Bubbles and is composed. |
 | `uvalib-card-navigate` | A plain click on the card link: `detail` is `{ href, position }` (`position` is `'single'` or `'1'`, `'2'`, …). Cancel it (`preventDefault()`) to route in the app; the click’s default is then prevented. Bubbles and is composed. |
 
 ### CSS custom properties
@@ -750,19 +765,23 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 | `--uva-color-text-muted` |  | Dark-mode role token: meta line (else #4f4f4f). |
 | `--uva-color-link` |  | Dark-mode role token: title link (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring on the card (else `--uva-brand-orange`). |
+| `--uva-color-button-bg` |  | Dark-mode role token: a selectable card's checkbox and the selected card's edge (else `--uva-blue-alt`, #007bac). |
 | `--uva-color-accent-bg` |  | Dark-mode role token: badge background (else `--uva-brand-blue`). |
 | `--uva-color-on-accent` |  | Text on the badge (else #fff). |
 | `--uva-color-shadow` |  | Dark-mode role token: hover shadow colour (else `--uva-grey-100`). |
 
 ## `<uvalib-card-grid>`
 
-A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces how many cards there are. Safari drops that list when markers are removed, so the list role is set as well as the `<ul>`. Columns follow the theme’s breakpoints on the grid’s own width (a container query, so a sidebar collapses the grid too): four above 992px, two through 767px, then one. Cards in a row match the height of the tallest. Set `min-card-width` (a length: `16rem`, `240px`, …) to use `repeat(auto-fill, minmax(min(100%, <width>), 1fr))` instead. An invalid value is ignored, with one console warning, and the 4/2/1 columns stay. Only `<uvalib-card>` children are listed. Anything else is left in the tree (hidden in light DOM) and warned about once. The grid gives each card a `slot` while it is inside; that attribute is removed when the card leaves, so it is not hidden by another shadow root.
+A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces how many cards there are. Safari drops that list when markers are removed, so the list role is set as well as the `<ul>`. Columns follow the theme’s breakpoints on the grid’s own width (a container query, so a sidebar collapses the grid too): four above 992px, two through 767px, then one. Cards in a row match the height of the tallest. Set `min-card-width` (a length: `16rem`, `240px`, …) to use `repeat(auto-fill, minmax(min(100%, <width>), 1fr))` instead. An invalid value is ignored, with one console warning, and the 4/2/1 columns stay. Only `<uvalib-card>` children are listed. Anything else is left in the tree (hidden in light DOM) and warned about once. The grid gives each card a `slot` while it is inside; that attribute is removed when the card leaves, so it is not hidden by another shadow root. `selectable` makes every card in the grid selectable (a labelled checkbox on each; see `<uvalib-card>`) and draws a selection bar above the list: “N selected” (“None selected”), a polite status, with a Clear selection button. The bar is always there while the grid is selectable, so the list does not move when the count changes; `no-selection-bar` leaves it out for an app that shows the count elsewhere. `selectedIds` reads or sets the selection; `uvalib-selection-change` reports a visitor's change.
 
 ### Attributes
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `min-card-width` | `string \| undefined` |  | When a length (`16rem`, `240px`, `20ch`, `40%`), the grid fills by that minimum instead of the fixed 4/2/1 columns. Any other value is ignored. |
+| `selectable` | `boolean` | `false` | Every card is selectable, and a selection bar shows the count with Clear. Reflected. |
+| `no-selection-bar` | `boolean` | `false` | With `selectable`: no selection bar (the app shows the count and Clear itself). |
+| `clear-label` | `string` | `'Clear selection'` | The Clear button's text. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -772,10 +791,26 @@ A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces h
 |---|---|
 | (default) | `<uvalib-card>` elements, one per cell. |
 
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `selection-bar` | The selection bar. |
+| `selection-count` | The “N selected” status. |
+| `selection-clear` | The Clear selection button. |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-selection-change` | A visitor changed the selection (a card's checkbox, or Clear selection): `detail` is `{ selected, reason, id? }`, `selected` the selected cards' ids in grid order, `reason` `toggle` or `clear`, `id` the card that changed (toggle). Not fired when `selectedIds`, `clearSelection()` or a card's `selected` is set from script. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-card-grid', 'selection-clear']` when a visitor clears the selection. Never ids or titles. Bubbles and is composed. |
+
 ### CSS custom properties
 
 | Property | Default | Description |
 |---|---|---|
+| `--uva-color-button-bg` |  | Dark-mode role token: the Clear button's border and text (else `--uva-blue-alt`). |
 | `--uvalib-card-min` |  | Set from `min-card-width` when that value is a length. The grid uses it as the `auto-fill` minimum. |
 
 ## `<uvalib-chip-group>`
@@ -931,6 +966,97 @@ An editable text field that suggests values as you type, from a local list or a 
 | `--uva-color-accent-bg` |  | Dark-mode role token: the active suggestion's bar and outline (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 | `--uva-color-shadow` |  | Dark-mode role token: popup shadow. |
+
+## `<uvalib-confirm>`
+
+A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. The app must not set `failed` after `done`: Close would become Try again and could repeat an action that succeeded. A value that is not a state is ignored (one warning). Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too, even when the content has an `[autofocus]` control: a review starts at its title); Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `heading` | `string` | `'Review and confirm'` | The panel's heading (and, modal, the dialog's name). |
+| `heading-level` | `number` | `2` | The heading's level, 1 to 6 (default 2). |
+| `state` | `ConfirmState` | `'idle'` | `idle`, `busy`, `done`, `failed` or `unknown`. Reflected. The app sets the outcome. |
+| `message` | `string` | `''` | The outcome's detail: why it failed, what to check, or what was done (a confirmation number). Plain text. |
+| `modal` | `boolean` | `false` | Show the panel in a modal `<uvalib-dialog>`. Read once, at the first render. |
+| `open` | `boolean` | `false` | Modal: whether the dialog is open (as `show()` and `hide()`). Reflected. |
+| `return-focus` | `string \| HTMLElement \| null` | `null` | Where focus goes when the panel hides and the opener is gone: a selector or an element. |
+| `confirm-label` | `string` | `'Confirm'` |  |
+| `cancel-label` | `string` | `'Cancel'` |  |
+| `retry-label` | `string` | `'Try again'` |  |
+| `close-label` | `string` | `'Close'` |  |
+| `busy-label` | `string` | `'Working…'` | Shown and announced while busy. |
+| `item-label` | `string` | `'What'` |  |
+| `place-label` | `string` | `'Where'` |  |
+| `time-label` | `string` | `'When'` |  |
+| `for-label` | `string` | `'For'` |  |
+| `done-label` | `string` | `'Done.'` | The done outcome's first line. |
+| `failed-label` | `string` | `'That did not go through.'` | The failed outcome's first line. |
+| `unknown-label` | `string` | `'We could not tell whether that went through.'` | The unknown outcome's first line. |
+| `unknown-hint` | `string` | `'Check before you try again, so it is not done twice.'` | The unknown outcome's second line when there is no `message`. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### Slots
+
+| Slot | Description |
+|---|---|
+| `item` | What it is: the room, the item, the event. |
+| `place` | Where: a library, a branch, a pickup location. |
+| `time` | When: a date and time range (in `<time>`). |
+| `for` | For whom: the person's name, or a group. |
+| `rules` | Rules or obligations that apply (a list, or a short paragraph), shown before the buttons. |
+| `done` | More for the done outcome, after its line (a link to My Account, say). |
+| `failed` | More for the failed outcome, after its line. |
+| `unknown` | More for the unknown outcome: where to check. |
+| (default) | Any other summary markup, under the list of terms. |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `panel` | The panel. |
+| `heading` | The heading (inline only; modal, the dialog's heading). |
+| `summary` | The list of terms. |
+| `rules` | The rules box. |
+| `outcome` | Each outcome box. |
+| `actions` | The button row. |
+| `confirm` | The primary button (Confirm, Try again, Close). |
+| `cancel` | Cancel. |
+
+### CSS states
+
+| State | Description |
+|---|---|
+| `:state(busy)` | The action is running. |
+| `:state(done)` | The outcome is done. |
+| `:state(failed)` | The outcome is failed. |
+| `:state(unknown)` | The outcome is unknown. |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `type` |  |
+| `uvalib-confirm` | The visitor pressed Confirm (or Try again): `detail` is `{ attempt, retry }`. `state` is already `busy`. Do the action, then set `state`. Cancel it (`preventDefault()`) to go back to the state before. Bubbles, is composed and cancelable. |
+| `uvalib-confirm-cancel` | Cancel (or, modal, Escape or the backdrop) before the action ran or after it failed: `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it (a modal already closed by Escape stays closed). Bubbles and is composed. |
+| `uvalib-confirm-close` | Close after done or unknown (or, modal, Escape or the backdrop then): `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-confirm', 'confirm']`, `['uvalib-confirm', 'retry']` or `['uvalib-confirm', 'cancel']` when a visitor does that (not when the page cancels the event). Never the heading, summary or message. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-surface-raised` |  | Dark-mode role token: panel background (else #fff). |
+| `--uva-color-border` |  | Dark-mode role token: panel edge (else #dadada). |
+| `--uva-color-text` |  | Dark-mode role token: text (else `--uva-grey-darkest`). |
+| `--uva-color-text-muted` |  | Dark-mode role token: the terms and the busy line (else #4b5563, 7.5:1 on white). |
+| `--uva-color-button-bg` |  | Dark-mode role token: the primary button and Cancel's outline (else `--uva-blue-alt`). |
+| `--uva-color-button-text` |  | Dark-mode role token: the primary button's text (else #fff). |
+| `--uva-color-button-hover-bg` |  | Dark-mode role token: hovered buttons (else `--uva-blue-alt-A`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+| `--uva-color-alert-text` |  | Dark-mode role token: outcome text (else `--uva-grey-darkest`; 7:1 or more on each outcome background). |
 
 ## `<uvalib-contents>`
 
@@ -1890,6 +2016,121 @@ A labelled list of keywords or subjects that wraps: each tag a link (for example
 | `--uva-color-link` |  | Dark-mode role token: link tag text (else `--uva-brand-blue`). |
 | `--uva-color-control-border` |  | Dark-mode role token: link tag outline (else `--uva-grey`). |
 | `--uva-color-text` |  | Dark-mode role token: the label (else `--uva-grey-darkest`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
+## `<uvalib-time-slots>`
+
+A booking availability grid: rows are spaces, equipment or appointment types, columns the day's time slots, each slot free, taken or not available (outside opening hours, over the person's limits), in words as well as by look. The visitor chooses a run of consecutive free slots on one row, from the rules' minimum to their maximum length; the element reports it in `change` (item id, start, end) and the app confirms the booking. Data comes in as properties (`items`, `rules`); the element makes no requests. Times are shown in America/New_York. Choosing: activate (click, Enter or Space) a free slot to start there (at the minimum length), then a later slot on the same row to set the end; any other slot starts again. Shift with Left or Right (or Shift+click) moves the end; Escape or the Clear button clears. The status line under the grid says what is selected, and why a slot cannot be. Keyboard: the grid is one tab stop (an ARIA data grid with a roving tabindex). Arrow keys move between slots and rows, Home and End to the row's first and last slot, Ctrl+Home and Ctrl+End to the grid's, Page Up and Page Down to the previous and next day. Days: slots are grouped by their New York date and one day is shown (`date`, by default the first). With more than one day, or `request-days`, Previous day and Next day buttons appear. With `request-days`, moving to a day the data does not have fires `uvalib-time-slots-day` with `available: false`: set `loading`, then `items` with that day's slots. Narrow (the element under 36rem wide, a container query, or `view="list"`): a compact list, each row's name above its free times as 44px buttons, with each run of unavailable slots as one line in words (`9am to 11am: taken`). `view="grid"` keeps the grid at any width.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `date` | `string` | `''` | The day shown, `YYYY-MM-DD` in New York. Default: the first day in the data. |
+| `label` | `string` | `'Availability'` | The grid's name, before the day (default `Availability`). |
+| `item-label` | `string` | `'Space'` | The header of the row-name column (default `Space`). |
+| `view` | `'auto' \| 'grid' \| 'list'` | `'auto'` | `auto` (default: list under 36rem of the element's width), `grid` or `list`. |
+| `request-days` | `boolean` | `false` | Previous day and Next day are always on; a day without data fires `uvalib-time-slots-day`. |
+| `loading` | `boolean` | `false` | The app is loading slots: the grid is busy and says “Loading times…”. |
+| `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the day heading. Default: one below the heading before the element, or 2. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `grid` | The table (`role="grid"`). |
+| `slot` | Each slot cell. |
+| `status` | The status line under the grid. |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `change` | The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed. |
+| `uvalib-time-slots-day` | The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' \| 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' \| 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-time-slots-item-width` | `9rem` | The item column's width in the grid view. |
+| `--uvalib-time-slots-min-height` | `0` | Height held before the element upgrades (base.css). |
+| `--uva-color-table-border` |  | Dark-mode role token: cell borders (else `--uva-color-border`, #dadada). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: free slots and buttons (else #fff). |
+| `--uva-color-track` |  | Dark-mode role token: taken slots (else #e5e7eb). |
+| `--uva-color-accent-bg` |  | Dark-mode role token: selected slots (else `--uva-brand-blue`). |
+| `--uva-color-on-accent` |  | Dark-mode role token: the selected slots' mark (else #fff). |
+| `--uva-color-text-muted` |  | Dark-mode role token: marks, notes and the unavailable runs (else #4b5563). |
+| `--uva-color-link` |  | Dark-mode role token: heading and day buttons (else `--uva-brand-blue`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
+## `<uvalib-tree>`
+
+A tree view for hierarchical records, first of all archival finding aids (collection, series, box, folder), as the WAI-ARIA APG treeview: one tab stop, arrow keys to move, open and close, type-ahead. Each node shows a label, dates, a detail (a container, an extent), badges (Digitized, Restricted) and, optionally, a link; levels open and close with the caret, in the look of `<uvalib-contents>`'s nested list. Only open branches are drawn, so a tree of thousands of nodes stays fast. Give the nodes as data (`nodes`: `{ id, label, dates?, detail?, badges?, href?, children?, hasChildren?, expanded?, checkable? }`), or as a nested `<ul>` child: each `<li>`'s first `<a href>` (or its text) is the label, `data-id`, `data-dates`, `data-detail`, `data-badges` (`Digitized; Restricted`), `data-has-children`, `data-expanded` and `data-checkable="false"` the rest, a nested list its children. Without JavaScript the list is shown as it is. Replacing `nodes` keeps what is open, checked and focused for the ids that are still there. Children on demand: a node with `hasChildren` and no `children` fires `uvalib-tree-load` when it is opened. The app calls `detail.supply(children or a promise)` (or later `setChildren(id, children)`); meanwhile the node shows a loading line and the change is announced. A rejected promise (or `setLoadError(id, message)`) closes the node, shows the error after its label and announces it; opening it again retries. Cancel the event to keep the node closed. The component never fetches. A node with `href` is an ordinary link: the tree item is the `<a>` itself (the APG navigation treeview), so Enter and a click follow it, and Ctrl/Cmd-click, the context menu and the status bar work as for any link; its description says "Link". Opening and closing stay on the arrow keys and the caret, so they never conflict. Enter on a node without a link (and a click on it) opens or closes a parent; in checkbox mode, it checks a leaf. Every activation fires `uvalib-tree-activate` first: cancel it to route in an app (an MCP App asks its host to open the link) instead of the default. `checkboxes`: each node (but those with `checkable: false`) has a checkbox, for building a reading-room request list. Space (or the box, or a click on a leaf's text) checks it; the tree is multi-selectable with `aria-checked` on its items, a polite count ("3 items selected", `noun`/`singular`) and Clear selection button sit above it, and a closed parent says how many are checked inside. Checks do not cascade: a request names containers at the level the app makes checkable, and children loaded on demand cannot be counted before they load, so a parent never claims (or shows mixed) a selection the app could not send. `selected` (ids, settable; ids not loaded yet are kept) and `selectedNodes` give it. Keys: Up/Down move, Home/End go to the first/last, Right opens a parent or moves to its first child, Left closes it or moves to the parent, `*` opens the siblings whose children are loaded, typing a letter or two moves to the next node starting with them, Enter activates, Space checks (checkbox mode) or opens/closes. `current` marks the record being viewed (`aria-current`, a bar and bold text), opens its parents and is where Tab enters the tree.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `label` | `string` | `'Collection contents'` | The tree's accessible name. |
+| `checkboxes` | `boolean` | `false` | Checkbox mode: nodes can be checked for a request list. |
+| `current` | `string \| undefined` |  | The id of the node being viewed: marked current, its parents opened, focused first. |
+| `noun` | `string` | `'items'` | The selected count's noun, plural and singular: "3 items selected". |
+| `singular` | `string` | `'item'` |  |
+| `selected-label` | `string` | `'selected'` | The word after the count ("selected"), also in a closed parent's "2 selected". |
+| `clear-label` | `string` | `'Clear selection'` |  |
+| `loading-label` | `string` | `'Loading…'` |  |
+| `loaded-label` | `string` | `'Loaded'` |  |
+| `error-label` | `string` | `'Couldn’t load the contents. Open it again to retry.'` |  |
+| `empty-label` | `string` | `'Nothing to show.'` |  |
+| `link-label` | `string` | `'Link'` | The description of a node that is a link. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `tree` | The `role="tree"` list. |
+| `row` | A tree item's row (the `<a>` or `<div>` with `role="treeitem"`). |
+| `group` | A nested list of children. |
+| `caret` | The caret that opens and closes a parent. |
+| `checkbox` | A checkbox (checkbox mode). |
+| `label` | A node's label. |
+| `badge` | A badge. |
+| `count` | The selected count (checkbox mode). |
+| `clear` | The Clear selection button (checkbox mode). |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `type` |  |
+| `uvalib-tree-toggle` | A visitor opened or closed a node: `detail` is `{ id, node, expanded }`. Bubbles and is composed. |
+| `uvalib-tree-load` | A node with `hasChildren` and no `children` is opening: `detail` is `{ id, node, supply }`; call `supply(children \| promise)` (or `setChildren()` later). Cancelable (it then stays closed). Bubbles and is composed. |
+| `uvalib-tree-activate` | Enter on a node, or a plain click on it: `detail` is `{ id, node, href }`. Cancelable: the link is not followed (nor a parent opened, nor a leaf checked). Bubbles and is composed. |
+| `uvalib-tree-selection-change` | Checkbox mode, a visitor checked, unchecked or cleared: `detail` is `{ selected, id?, checked }`. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-tree', 'expand' \| 'collapse' \| 'link-click' \| 'check' \| 'uncheck', 'level <N>', <N>]`, `['uvalib-tree', 'expand-all', 'level <N>', <N>]` (`*`), `['uvalib-tree', 'clear']`, and `['uvalib-tree', 'error', 'children-load']` once; never labels, ids or URLs, and nothing for changes made from script. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-text` |  | Dark-mode role token: text (else `--uva-grey-darkest`, #2b2b2b). |
+| `--uva-color-text-muted` |  | Dark-mode role token: dates, detail and loading text (else #4b5563, 7.5:1 on white). |
+| `--uva-color-utility-link` |  | Dark-mode role token: link labels (else `--uva-blue-alt-dark`, #005679). |
+| `--uva-color-link` |  | Dark-mode role token: the caret, the current node's bar and the Clear button (else `--uva-brand-blue`). |
+| `--uva-color-current` |  | Dark-mode role token: the nested levels' bar (else `--uva-brand-orange`). |
+| `--uva-color-border` |  | Dark-mode role token: dividers between top-level nodes (else #dadada). |
+| `--uva-color-surface-hover` |  | Dark-mode role token: a hovered row (else #f1f1f1). |
+| `--uva-color-control-border` |  | Dark-mode role token: checkbox edge (else #808080). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: checkbox background (else #fff). |
+| `--uva-color-button-bg` |  | Dark-mode role token: a checked box (else `--uva-blue-alt`, #007bac). |
+| `--uva-color-button-text` |  | Dark-mode role token: the check mark (else #fff). |
+| `--uva-color-track` |  | Dark-mode role token: a plain badge (else #e5e7eb). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
 ## `<website-section>`

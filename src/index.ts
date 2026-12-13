@@ -29,6 +29,7 @@ export { UvalibBreadcrumbs } from './components/uvalib-breadcrumbs/UvalibBreadcr
 export type { BreadcrumbItem } from './components/uvalib-breadcrumbs/UvalibBreadcrumbs.js';
 export { UvalibCard } from './components/uvalib-card/UvalibCard.js';
 export { UvalibCardGrid } from './components/uvalib-card-grid/UvalibCardGrid.js';
+export type { SelectionChangeDetail } from './components/uvalib-card-grid/UvalibCardGrid.js';
 export { UvalibPager } from './components/uvalib-pager/UvalibPager.js';
 export { UvalibContents } from './components/uvalib-contents/UvalibContents.js';
 export type { ContentsItem } from './components/uvalib-contents/UvalibContents.js';
@@ -54,7 +55,8 @@ export { SiteHoursSection } from './components/site-hours-section/SiteHoursSecti
 export { LibraryWeeklyHours } from './components/library-weekly-hours/LibraryWeeklyHours.js';
 export type { HoursState } from './components/library-weekly-hours/LibraryWeeklyHours.js';
 export { LibraryHoursSetup } from './components/library-hours-setup/LibraryHoursSetup.js';
-export type { LibraryInfo, DayHours } from './components/library-hours/hours-data.js';
+export type { LibraryInfo, DayHours, HoursData } from './components/library-hours/hours-data.js';
+export type { DataRequestDetail } from './data/host-data.js';
 export { EventsSection } from './components/events-section/EventsSection.js';
 export type { EventsState } from './components/events-section/EventsSection.js';
 export type { EventItem } from './components/events-section/events-data.js';
@@ -97,3 +99,29 @@ export type { ListFilterChangeDetail } from './components/uvalib-list-filter/Uva
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';
 export type { QrCode, QrErrorCorrection } from './components/uvalib-qr/UvalibQr.js';
+export { UvalibTree } from './components/uvalib-tree/UvalibTree.js';
+export type {
+  TreeActivateDetail,
+  TreeBadge,
+  TreeBadgeTone,
+  TreeLoadDetail,
+  TreeNode,
+  TreeSelectionDetail,
+  TreeToggleDetail,
+} from './components/uvalib-tree/UvalibTree.js';
+export { UvalibConfirm } from './components/uvalib-confirm/UvalibConfirm.js';
+export type {
+  ConfirmDetail,
+  ConfirmDismissDetail,
+  ConfirmState,
+} from './components/uvalib-confirm/UvalibConfirm.js';
+export { UvalibTimeSlots } from './components/uvalib-time-slots/UvalibTimeSlots.js';
+export type {
+  TimeSlot,
+  TimeSlotItem,
+  TimeSlotRules,
+  TimeSlotSelection,
+  TimeSlotStatus,
+  TimeSlotsChangeDetail,
+  TimeSlotsDayDetail,
+} from './components/uvalib-time-slots/UvalibTimeSlots.js';

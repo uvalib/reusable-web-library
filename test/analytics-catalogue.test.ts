@@ -27,10 +27,13 @@ import '../src/components/uvalib-map/uvalib-map.js';
 import '../src/components/uvalib-filter-drawer/uvalib-filter-drawer.js';
 import '../src/components/uvalib-back-to-top/uvalib-back-to-top.js';
 import '../src/components/uvalib-dialog/uvalib-dialog.js';
+import '../src/components/uvalib-confirm/uvalib-confirm.js';
 import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
+import '../src/components/uvalib-time-slots/uvalib-time-slots.js';
+import '../src/components/uvalib-tree/uvalib-tree.js';
 import * as Leaflet from 'leaflet/dist/leaflet-src.esm.js';
 import '../src/components/bento-box/bento-box.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
@@ -62,6 +65,11 @@ import {
 } from '../src/components/uvalib-list-filter/UvalibListFilter.js';
 import type { UvalibAudio } from '../src/components/uvalib-audio/UvalibAudio.js';
 import type { UvalibQr } from '../src/components/uvalib-qr/UvalibQr.js';
+import {
+  timeSlotsTiming,
+  type UvalibTimeSlots,
+} from '../src/components/uvalib-time-slots/UvalibTimeSlots.js';
+import type { UvalibTree } from '../src/components/uvalib-tree/UvalibTree.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -283,6 +291,39 @@ describe('analytics catalogue', () => {
         expect(JSON.stringify(rec.events)).to.not.match(
           /Early American|Rotunda|must not be sent|example\.test|#early|#only/,
         );
+      });
+
+      it('selectable: select, unselect and Clear by place, never the id or title', async () => {
+        const grid = await fixture<HTMLElement & { updateComplete: Promise<unknown> }>(
+          `<uvalib-card-grid ${attr(mode)} selectable>
+            <uvalib-card item-id="secret-a" href="#a"><span slot="heading">Private title A</span></uvalib-card>
+            <uvalib-card item-id="secret-b" href="#b"><span slot="heading">Private title B</span></uvalib-card>
+          </uvalib-card-grid>`,
+        );
+        await grid.updateComplete;
+        const cards = [...grid.querySelectorAll('uvalib-card')];
+        await Promise.all(
+          cards.map(
+            (c) => (c as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete,
+          ),
+        );
+        await nextFrame();
+        expect(rec.events, 'reported on render').to.deep.equal([]);
+        const box = (c: Element) =>
+          (c.shadowRoot ?? c).querySelector<HTMLInputElement>('input.card-select-input')!;
+        box(cards[1]!).click();
+        box(cards[1]!).click();
+        box(cards[0]!).click();
+        await Promise.resolve();
+        await grid.updateComplete;
+        (grid.shadowRoot ?? grid).querySelector<HTMLButtonElement>('.selection-clear')!.click();
+        expect(events()).to.deep.equal([
+          ['uvalib-card', 'card-select', '2', 2],
+          ['uvalib-card', 'card-unselect', '2', 2],
+          ['uvalib-card', 'card-select', '1', 1],
+          ['uvalib-card-grid', 'selection-clear'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret|Private/);
       });
     });
 
@@ -800,6 +841,32 @@ describe('analytics catalogue', () => {
       });
     });
 
+    describe(`uvalib-confirm (${mode})`, () => {
+      it('confirm, retry and cancel; never the heading, summary or message', async () => {
+        const el = await fixture<HTMLElement & { updateComplete: Promise<unknown>; state: string }>(
+          `<uvalib-confirm ${attr(mode)} heading="Book Room 301 for Ada" message="Ada's card"><span slot="item">Room 301</span></uvalib-confirm>`,
+        );
+        await quietRender(el);
+        const btn = (sel: string) => root(el).querySelector<HTMLButtonElement>(sel)!;
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.state = 'failed'; // set by the app: not reported
+        await el.updateComplete;
+        await new Promise((r) => setTimeout(r, 550)); // past the guard on Try again
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.state = 'failed';
+        await el.updateComplete;
+        btn('.btn.secondary').click();
+        expect(events()).to.deep.equal([
+          ['uvalib-confirm', 'confirm'],
+          ['uvalib-confirm', 'retry'],
+          ['uvalib-confirm', 'cancel'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/Ada|Room 301/);
+      });
+    });
+
     describe(`uvalib-back-to-top (${mode})`, () => {
       it('a click reports the fixed verb only', async () => {
         const wrap = await fixture<HTMLDivElement>(
@@ -918,6 +985,99 @@ describe('analytics catalogue', () => {
         root(el).querySelector<HTMLAnchorElement>('.qr-link a')!.click();
         expect(events()).to.deep.equal([['uvalib-qr', 'link-click']]);
         expect(JSON.stringify(rec.events)).to.not.match(/secret|example/);
+      });
+    });
+
+    describe(`uvalib-tree (${mode})`, () => {
+      it('open, close, check, a link and a failed load report the level only, never labels or URLs', async () => {
+        const el = await fixture<UvalibTree>(
+          `<uvalib-tree ${attr(mode)} checkboxes></uvalib-tree>`,
+        );
+        el.nodes = [
+          {
+            id: 'secret-1',
+            label: 'Secret papers',
+            children: [{ id: 'secret-2', label: 'Secret folder', href: '/secret/' }],
+          },
+          { id: 'secret-3', label: 'Secret box', hasChildren: true },
+        ];
+        el.addEventListener('uvalib-tree-load', (e) =>
+          (e as CustomEvent<{ supply: (p: Promise<never>) => void }>).detail.supply(
+            Promise.reject(new Error('secret error')),
+          ),
+        );
+        await quietRender(el);
+        const row = (label: string) =>
+          [...root(el).querySelectorAll<HTMLElement>('[role="treeitem"]')].find((r) =>
+            r.textContent!.includes(label),
+          )!;
+        row('Secret papers').querySelector<HTMLElement>('.caret')!.click();
+        await el.updateComplete;
+        row('Secret folder').querySelector<HTMLElement>('.box')!.click();
+        row('Secret folder').querySelector<HTMLElement>('.name')!.click();
+        row('Secret papers').querySelector<HTMLElement>('.caret')!.click();
+        row('Secret box').querySelector<HTMLElement>('.caret')!.click();
+        await new Promise((r) => setTimeout(r));
+        expect(events()).to.deep.equal([
+          ['uvalib-tree', 'expand', 'level 1', 1],
+          ['uvalib-tree', 'check', 'level 2', 2],
+          ['uvalib-tree', 'link-click', 'level 2', 2],
+          ['uvalib-tree', 'collapse', 'level 1', 1],
+          ['uvalib-tree', 'expand', 'level 1', 1],
+          ['uvalib-tree', 'error', 'children-load'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
+      });
+    });
+
+    describe(`uvalib-time-slots (${mode})`, () => {
+      it('select (the view and minutes, debounced), clear and day-change; never a name, id, reason or time', async () => {
+        const saved = timeSlotsTiming.analytics;
+        timeSlotsTiming.analytics = 20;
+        try {
+          const el = await fixture<UvalibTimeSlots>(
+            `<uvalib-time-slots ${attr(mode)} view="grid" request-days></uvalib-time-slots>`,
+          );
+          el.rules = { minMinutes: 60 };
+          el.items = [
+            {
+              id: 'secret-id',
+              name: 'Dr. Secret Person',
+              slots: ['09:00', '09:30', '10:00', '10:30'].map((t) => ({
+                start: `2026-12-14T${t}`,
+                status: 'free' as const,
+              })),
+            },
+          ];
+          el.selection = {
+            itemId: 'secret-id',
+            start: '2026-12-14T09:00',
+            end: '2026-12-14T10:00',
+          };
+          await quietRender(el);
+          const cells = () => [...root(el).querySelectorAll<HTMLElement>('[role="gridcell"]')];
+          cells()[1]!.click(); // 9:30 to 10:30
+          await el.updateComplete;
+          cells()[3]!.click(); // the end: 11am
+          await el.updateComplete;
+          await waitUntil(() => events().length === 1, 'no select');
+          cells()[3]!.focus();
+          cells()[3]!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }),
+          );
+          await el.updateComplete;
+          [...root(el).querySelectorAll('button')]
+            .find((b) => b.textContent!.trim() === 'Next day')!
+            .click();
+          expect(events()).to.deep.equal([
+            ['uvalib-time-slots', 'select', 'grid', 90],
+            ['uvalib-time-slots', 'clear'],
+            ['uvalib-time-slots', 'day-change', 'next'],
+          ]);
+          expect(JSON.stringify(rec.events)).to.not.match(/secret|Secret|2026|9:30|T09/);
+        } finally {
+          timeSlotsTiming.analytics = saved;
+        }
       });
     });
 

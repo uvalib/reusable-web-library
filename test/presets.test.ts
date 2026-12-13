@@ -64,6 +64,7 @@ describe('playground presets', function () {
       'breadcrumbs-search',
       'collection-cards',
       'photo-card',
+      'selectable-cards',
       'section-pager',
       'numbered-pager',
       'chip-groups',
@@ -75,6 +76,7 @@ describe('playground presets', function () {
       'contents-sidebar',
       'contents-headings',
       'contents-window',
+      'finding-aid-tree',
       'record-metadata',
       'citation',
       'tables',
@@ -91,14 +93,18 @@ describe('playground presets', function () {
       'pagefind-search',
       'results-toolbar',
       'results-list',
+      'selectable-results',
       'date-histogram',
       'date-histogram-decades',
       'combobox',
       'filter-drawer',
       'dialog',
+      'confirm',
+      'confirm-modal',
       'list-filter',
       'todays-hours',
       'weekly-hours',
+      'time-slots',
       'events',
       'event-qr',
       'slides',
@@ -158,6 +164,7 @@ describe('playground presets', function () {
       Cards: [
         'collection-cards',
         'photo-card',
+        'selectable-cards',
         'section-pager',
         'numbered-pager',
         'tabs',
@@ -167,7 +174,7 @@ describe('playground presets', function () {
         'load-more-unknown-total',
       ],
       Chips: ['chip-groups'],
-      Contents: ['contents-sidebar', 'contents-headings', 'contents-window'],
+      Contents: ['contents-sidebar', 'contents-headings', 'contents-window', 'finding-aid-tree'],
       Metadata: ['record-metadata', 'citation'],
       Tables: ['tables'],
       Texts: ['edition', 'audiobook'],
@@ -179,11 +186,14 @@ describe('playground presets', function () {
         'pagefind-search',
         'results-toolbar',
         'results-list',
+        'selectable-results',
         'date-histogram',
         'date-histogram-decades',
         'combobox',
         'filter-drawer',
         'dialog',
+        'confirm',
+        'confirm-modal',
         'list-filter',
         'uvalib-filter-shadow',
         'uvalib-filter-light',
@@ -192,7 +202,7 @@ describe('playground presets', function () {
         'uvalib-date-histogram-shadow',
         'uvalib-date-histogram-light',
       ],
-      Hours: ['todays-hours', 'weekly-hours'],
+      Hours: ['todays-hours', 'weekly-hours', 'time-slots'],
       Events: ['events', 'event-qr'],
       Slides: ['slides', 'slides-stage', 'slides-layouts'],
       Analytics: ['analytics'],
@@ -496,6 +506,46 @@ describe('playground presets', function () {
       iframe.remove();
     }
   });
+
+  for (const width of [1000, 400]) {
+    it(`time-slots: a grid at 1000px, a list at 400px; choosing a time reports it, axe passes (${width}px)`, async () => {
+      const p = presets.find((x) => x.id === 'time-slots')!;
+      const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+      iframe.style.width = `${width}px`;
+      iframe.style.height = '900px';
+      try {
+        const doc = iframe.contentDocument!;
+        await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-time-slots']);
+        type Slots = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+        const el = doc.querySelector('#rooms') as Slots;
+        await el.updateComplete;
+        await new Promise((r) => setTimeout(r, 100));
+        const cells = [...el.shadowRoot.querySelectorAll<HTMLElement>('[role="gridcell"]')];
+        expect(cells.length).to.equal(3 * 24);
+        const shown = cells.filter((c) => c.getClientRects().length > 0);
+        if (width === 400) expect(shown.length).to.be.lessThan(cells.length);
+        else expect(shown.length).to.equal(cells.length);
+        const free = shown.find(
+          (c, i) =>
+            c.getAttribute('aria-selected') === 'false' &&
+            shown[i + 1]?.getAttribute('aria-selected') === 'false' &&
+            c.dataset.row === shown[i + 1]!.dataset.row &&
+            Number(shown[i + 1]!.dataset.col) === Number(c.dataset.col) + 1,
+        )!;
+        free.click();
+        await el.updateComplete;
+        expect(doc.querySelector('#chosen')!.textContent).to.match(
+          /^change: room-31\d from \d{4}-\d\d-\d\dT\d\d:\d\d:00-0[45]:00 to .* \(60 minutes\)$/,
+        );
+        expect(doc.querySelector<HTMLButtonElement>('#book')!.disabled).to.equal(false);
+        expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+        await auditPage(doc);
+        expect(errors).to.deep.equal([]);
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
 
   for (const width of [1000, 400]) {
     it(`filter-drawer: a sidebar at 1000px, a modal panel at 400px; filters and the count work, axe passes (${width}px)`, async () => {
@@ -1085,6 +1135,53 @@ describe('playground presets', function () {
       expect(el.shadowRoot!.querySelector('.visually-hidden')!.textContent).to.equal(
         'Showing 8 of 243 sections.',
       );
+      expect(countMain(doc)).to.equal(1);
+      await auditPage(doc);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('finding-aid-tree: boxes load on demand, a failure retries, checked folders fill the request list; axe passes', async function () {
+    this.timeout(15000);
+    const p = presets.find((x) => x.id === 'finding-aid-tree')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    iframe.style.height = '900px';
+    try {
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(win, ['site-page', 'uvalib-tree']);
+      type Tree = HTMLElement & { updateComplete: Promise<unknown>; selected: string[] };
+      const el = doc.querySelector('uvalib-tree') as Tree;
+      await el.updateComplete;
+      const row = (label: string) =>
+        [...el.shadowRoot!.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+          (r) => r.querySelector('.name')!.textContent!.trim() === label,
+        )!;
+      expect(row('Series I: Correspondence').getAttribute('aria-expanded')).to.equal('true');
+      expect(row('Box 1').getAttribute('aria-expanded')).to.equal('false');
+      await auditPage(doc);
+      row('Box 2').querySelector<HTMLElement>('.caret')!.click();
+      await waitUntil(() => row('Folder 5: Letters'), 'Box 2 did not load', { timeout: 4000 });
+      row('Box 3').querySelector<HTMLElement>('.caret')!.click();
+      await waitUntil(() => el.shadowRoot!.querySelector('.error'), 'no error', { timeout: 4000 });
+      row('Box 3').querySelector<HTMLElement>('.caret')!.click();
+      await waitUntil(() => row('Folder 9: Letters'), 'Box 3 did not retry', { timeout: 4000 });
+      row('Folder 6: Letters').querySelector<HTMLElement>('.box')!.click();
+      row('Folder 9: Letters').querySelector<HTMLElement>('.box')!.click();
+      await el.updateComplete;
+      expect(el.selected).to.deep.equal(['b2-f2', 'b3-f1']);
+      expect([...doc.querySelectorAll('#request li')].map((li) => li.textContent)).to.deep.equal([
+        'Folder 6: Letters (1801)',
+        'Folder 9: Letters (1810)',
+      ]);
+      expect(doc.querySelector<HTMLElement>('#empty')!.hidden).to.equal(true);
+      expect(el.shadowRoot!.querySelector('[part="count"]')!.textContent!.trim()).to.equal(
+        '2 folders selected',
+      );
+      expect(doc.documentElement.scrollWidth).to.be.at.most(400);
       expect(countMain(doc)).to.equal(1);
       await auditPage(doc);
       expect(errors).to.deep.equal([]);

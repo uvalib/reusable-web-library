@@ -142,10 +142,86 @@ export function parseLibraries(json: unknown): LibraryInfo[] {
  */
 function siteLink(uri: string | undefined): string | undefined {
   if (!uri) return undefined;
-  if (uri.startsWith('internal:')) return uri.slice('internal:'.length) || undefined;
+  if (uri.startsWith('internal:')) return safeLink(uri.slice('internal:'.length));
   const node = /^entity:node\/(\d+)$/.exec(uri);
   if (node) return `/node/${node[1]}`;
-  return uri.startsWith('entity:') ? undefined : uri;
+  return uri.startsWith('entity:') ? undefined : safeLink(uri);
+}
+
+/** `href` if it is relative or http(s), mailto or tel (never `javascript:` and the like). */
+function safeLink(href: string | undefined): string | undefined {
+  if (!href) return undefined;
+  try {
+    const { protocol } = new URL(href, 'https://library.virginia.edu/');
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(protocol) ? href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** LibCal's hours answer (`[{ lid, dates }]`) as hours per calendar id. */
+export function parseHours(json: unknown): HoursByCalendar {
+  const out: HoursByCalendar = new Map();
+  if (Array.isArray(json)) {
+    for (const c of json as { lid?: unknown; dates?: unknown }[]) {
+      const lid = Number(c?.lid);
+      if (Number.isFinite(lid) && c?.dates && typeof c.dates === 'object')
+        out.set(lid, c.dates as Record<string, DayHours>);
+    }
+  }
+  return out;
+}
+
+/**
+ * Data a host gives the hours elements instead of their fetching it (an MCP App): the same
+ * JSON they would have fetched, so a server can pass the upstream answers straight through.
+ */
+export interface HoursData {
+  /**
+   * The library website's JSON:API answer (`{ data: [...] }`, from
+   * `/jsonapi/index/default_index?filter[type]=library&page[limit]=100`), or `LibraryInfo[]`.
+   */
+  libraries?: unknown;
+  /** LibCal's `/api/1.0/hours/{ids}?from=…&to=…` answer: `[{ lid, dates: { 'YYYY-MM-DD': … } }]`. */
+  hours?: unknown;
+}
+
+const isLibraryInfo = (v: unknown): v is LibraryInfo =>
+  !!v &&
+  typeof v === 'object' &&
+  typeof (v as LibraryInfo).id === 'string' &&
+  typeof (v as LibraryInfo).title === 'string';
+
+/** Host data's libraries: a JSON:API answer, or an array of LibraryInfo (invalid entries dropped). */
+export function hostLibraries(data: HoursData | null | undefined): LibraryInfo[] {
+  const libs = data?.libraries;
+  if (Array.isArray(libs))
+    return libs.filter(isLibraryInfo).map((l) => ({ ...l, siteLink: safeLink(l.siteLink) }));
+  return parseLibraries(libs);
+}
+
+/** Host data's hours, per calendar id. */
+export const hostHours = (data: HoursData | null | undefined): HoursByCalendar =>
+  parseHours(data?.hours);
+
+/**
+ * Whether `hours` has, for any of the calendars `ids`, an entry for every day from `from` to
+ * `to` (inclusive): LibCal answers every day of the range asked for, closed days included.
+ */
+export function coversDates(
+  hours: HoursByCalendar,
+  ids: readonly (number | undefined)[],
+  from: string,
+  to: string,
+): boolean {
+  // Nothing to cover (no calendar at all): the hours cannot be asked for.
+  if (!ids.some((id) => id !== undefined)) return true;
+  return ids.some((id) => {
+    const dates = id === undefined ? undefined : hours.get(id);
+    if (!dates) return false;
+    for (let day = from; day <= to; day = addDays(day, 1)) if (!dates[day]) return false;
+    return true;
+  });
 }
 
 const librariesCache = new Map<string, Promise<LibraryInfo[]>>();
@@ -190,17 +266,7 @@ export function loadHours(
   const key = url;
   const hit = hoursCache.get(key);
   if (hit && performance.now() - hit.at <= maxAge) return hit.promise;
-  const promise = fetchJson(url).then((json) => {
-    const out: HoursByCalendar = new Map();
-    if (Array.isArray(json)) {
-      for (const c of json as { lid?: unknown; dates?: unknown }[]) {
-        const lid = Number(c?.lid);
-        if (Number.isFinite(lid) && c.dates && typeof c.dates === 'object')
-          out.set(lid, c.dates as Record<string, DayHours>);
-      }
-    }
-    return out;
-  });
+  const promise = fetchJson(url).then(parseHours);
   const entry = { at: performance.now(), promise };
   hoursCache.delete(key);
   hoursCache.set(key, entry);
