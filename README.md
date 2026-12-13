@@ -2534,7 +2534,23 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 **4. Narrow frames whose height follows the content.** Put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>` in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put the dialog in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). Cards, the pager, filters, chips, metadata, citations, dialogs, badges, the results toolbar and `base.css` tables reflow at 320px edge to edge with no sideways scroll (tested). Two things to do yourself:
 
 - `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
-- Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Cancel `uvalib-card-navigate` and `uvalib-pager-navigate` and ask the host to open the URL (`app.openLink({ url })` in the SDK). `<site-hours-section>`'s "See all hours" links are relative (`/hours`) and so do not work inside a frame.
+- Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Listen for `uvalib-navigate` and ask the host to open the URL (below).
+
+**5. Links: one `uvalib-navigate` event.** With `data-uva-embedded` on `<html>`, every link click in the document (a primary click, Enter on a link, a modified or a middle click) fires `uvalib-navigate` on the link before the browser follows it: cancelable, bubbling and composed, so one listener on `document` gets the links inside every component's shadow root as well as your own. `detail` is `{ href, download, source }`: `href` the absolute URL to open; `download` the link's `download` attribute (`null` when it has none, else a file name or `''`); `source` the tag of the component the link belongs to (`uvalib-metadata`, …), or `null` for a link in your own markup. Cancel it and the frame does not navigate:
+
+```js
+document.addEventListener('uvalib-navigate', (e) => {
+  e.preventDefault();
+  const { href } = e.detail;
+  if (/^https?:/.test(href)) app.openLink({ url: href });
+  else showAddress(href); // mailto:, tel:, data:… — show it so the person can copy it
+});
+```
+
+- A component's relative links resolve against the library site, not the frame: `<site-hours-section>`'s `/hours` is `https://www.library.virginia.edu/hours`. Put `data-uva-link-base="https://…/"` on `<html>` for another base (an absolute URL; anything else is ignored); `resolveLink(href)` from `@uvalib/web-components/base.js` gives the same answer. Links in your own markup, and in content you put in `<site-page>`, `<site-style>`, `<uvalib-dialog>`, `<uvalib-confirm>`, `<uvalib-tabs>`, `<uvalib-slides>`, `<uvalib-filter-drawer>` or `<uvalib-list-filter>`, are yours: their `href` is what the browser would follow. Links you give the components that draw them (breadcrumbs, contents, tags, chips, cards, metadata, map, photo grid, tree…) are the component's.
+- Not fired for in-page links (`#…`), empty and `javascript:` hrefs, `data-uvalib-dialog` openers (they open their dialog), or a click already canceled: a component's own event (`uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-breadcrumbs-navigate`, `uvalib-contents-navigate`, `uvalib-tag-list-navigate`, `uvalib-tree-activate`) fires first, and canceling it (to route inside the App, as for paging) means no `uvalib-navigate`. A lightbox thumbnail opens the lightbox and is not a navigation.
+- Not canceled, the link is followed; a component's relative link is first pointed at the link base, so even a frame that is allowed to navigate goes to the library's page, not its own origin's.
+- Listen on `document` (or lower), not in the capture phase or on `window`: one listener in the bubble phase runs after the components', which is the order above. Remove any click listener that walks `composedPath()` for links: it is no longer needed.
 
 ## Analytics
 

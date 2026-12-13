@@ -45,7 +45,16 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 6. **Narrow frames.** Everything above reflows at 320px. Wrap `<library-weekly-hours>` in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` (its week is wider than 320px), and every wide `base.css` table the same way. Give `<main>` your own inline padding.
 
-7. **Links and navigation.** Links stay links, but the frame may not navigate: cancel `uvalib-card-navigate` / `uvalib-pager-navigate` and call `app.openLink({ url: e.detail.href })`. Images must be `data:` URLs under the CSP.
+7. **Links and navigation.** Links stay links, but the frame may not navigate. With `data-uva-embedded`, every link click fires one cancelable, bubbling, composed `uvalib-navigate` `{ href, download, source }` (`href` absolute; `download` the attribute or `null`; `source` the component's tag, or `null` for your own markup). One listener routes them all; no `composedPath()` walking:
+
+   ```js
+   document.addEventListener('uvalib-navigate', (e) => {
+     e.preventDefault(); // the frame stays put
+     if (/^https?:/.test(e.detail.href)) app.openLink({ url: e.detail.href });
+   });
+   ```
+
+   A component's relative links resolve against https://www.library.virginia.edu/ (`/hours` included), or `<html data-uva-link-base="https://…/">`. Cancel `uvalib-pager-navigate` (or a card's, breadcrumbs', contents' or tag list's event) only to route inside the App: then no `uvalib-navigate` fires for that click. In-page `#…` links, `javascript:` and `data-uvalib-dialog` openers fire nothing. Images must be `data:` URLs under the CSP.
 
 ## Verify
 

@@ -23,6 +23,8 @@ import { base } from '../../styles/base.js';
 export class SiteStyle extends UvalibElement {
   /** The wrapped content keeps the page's own colour scheme. */
   protected static override hostColorScheme = false;
+  // It wraps the page: links in the page content are the page's, not this element's.
+  protected static override childLinks = false;
   static styles = [tokens, base];
 
   /** Map of tag name to a module URL whose default export is a stylesheet; ported as is. */

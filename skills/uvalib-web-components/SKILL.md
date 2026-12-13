@@ -109,6 +109,7 @@ Theme only through the documented surface, never by reaching into internals:
 - With `no-global-styles`, `no-style` or standalone components, link `tokens.css` (it holds the role tokens and the opt-in rules); with `no-style` the host styles everything off `data-uva-color-scheme`.
 - Check both schemes: choose Dark in the control (or emulate `prefers-color-scheme: dark` with System) and run axe again.
 - Embedded views whose host gives the theme (an MCP App): no switch; call `setColorScheme(theme)` from `@uvalib/web-components/base.js` (`'light'`, `'dark'`, else system). See [reference/mcp-apps.md](reference/mcp-apps.md).
+- Links in an embedded view (`<html data-uva-embedded>`): one `document` listener for `uvalib-navigate` `{ href, download, source }`, cancel it and ask the host to open `href`; never walk `composedPath()` for anchors. See [reference/mcp-apps.md](reference/mcp-apps.md).
 
 ## 5. Snippets
 

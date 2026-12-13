@@ -7,3 +7,5 @@ export { createSearchTracker } from './base/search-tracker.js';
 export type { SearchTracker, SearchTrackerOptions, TrackedSearch } from './base/search-tracker.js';
 export { setColorScheme } from './base/color-scheme.js';
 export type { ColorSchemePreference, ResolvedColorScheme } from './base/color-scheme.js';
+export { LINK_BASE, isEmbedded, registerLinkOwner, resolveLink } from './base/navigate.js';
+export type { NavigateDetail } from './base/navigate.js';
