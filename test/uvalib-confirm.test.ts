@@ -11,7 +11,6 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { SHIFT_TAB, TAB } from './helpers/engine.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
-import { SHIFT_TAB, TAB } from './helpers/engine.js';
 
 /** Longer than the panel's guard on Try again after a failure. */
 const pastGuard = () => new Promise((r) => setTimeout(r, 550));
