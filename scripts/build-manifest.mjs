@@ -68,8 +68,8 @@ const manifest = {
     'edition-print.css',
     'slides.css',
   ],
-  // Plain modules for a page's own scripts (no element): the analytics helpers.
-  modules: ['analytics.js'],
+  // Plain modules for a page's own scripts (no element): the analytics and catalog helpers.
+  modules: ['analytics.js', 'catalog.js'],
 };
 
 const cdn = join(root, 'dist-cdn');

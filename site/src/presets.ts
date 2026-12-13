@@ -2567,7 +2567,7 @@ pre {
     group: 'Search',
     title: 'Results toolbar & badges',
     description:
-      "A results page from base.css's classes and two small elements: .uvalib-toolbar (a filter box, a category select and a decade chip group), <uvalib-results-count> (“Showing 3 of 6 shoots”, announced politely once it settles, never on load), count badges over images (.uvalib-media, .uvalib-badge--count), category and status badges (never colour alone), <uvalib-tag-list> with Show all, .uvalib-empty-state when nothing matches, and .uvalib-skeleton placeholders while loading (no shimmer with reduced motion). Type snow, pick a category or a decade, or Reload.",
+      "A results page from base.css's classes and two small elements: .uvalib-toolbar (a filter box, a category select and a decade chip group), <uvalib-results-count> (“Showing 3 of 6 shoots”, announced politely once it settles, never on load), count badges over images (.uvalib-media, .uvalib-badge--count), category, status and availability badges (never colour alone; catalog.js's availabilityStatus picks the availability one), <uvalib-tag-list> with Show all, .uvalib-empty-state when nothing matches, and .uvalib-skeleton placeholders while loading (no shimmer with reduced motion). Type snow, pick a category or a decade, or Reload.",
     files: {
       'index.html': {
         content: page({
@@ -2632,6 +2632,13 @@ ${SKELETONS}
         <span class="uvalib-badge uvalib-badge--status uvalib-badge--info">Largest</span>
         <span class="uvalib-badge uvalib-badge--new">New</span>
         <span class="uvalib-badge uvalib-badge--body">Body size</span>
+      </p>
+      <h2>Availability</h2>
+      <p class="badges">
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--on-shelf">On shelf</span>
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--online">Available online</span>
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--reading-room">Special Collections reading room</span>
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--unavailable">Checked out</span>
       </p>
       <script type="module">
         const filter = document.querySelector('#filter');

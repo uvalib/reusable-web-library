@@ -156,6 +156,12 @@ for (const engine of await launchers()) {
           r('uvalib-citation').querySelector('.citation, [part~=citation]') ?? r('uvalib-citation'),
         ),
         chips: r('uvalib-chip-group').querySelectorAll('input[type=radio]').length,
+        authors: text(document.querySelector('#record-authors')),
+        availability: [
+          document.querySelector('#record-availability').hidden,
+          document.querySelector('#record-availability > .uvalib-badge').className,
+          text(document.querySelector('#record-availability')),
+        ],
         violations: window.__violations,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         bodyFont: getComputedStyle(document.body).fontFamily,
@@ -173,6 +179,13 @@ for (const engine of await launchers()) {
     assert.match(state.pager, /Showing 2 of 40/);
     assert.match(state.citation, /Actress of Padua/);
     assert.equal(state.chips, 2);
+    // catalog.js (issue #74): each person once, and the availability badge
+    assert.equal(state.authors, 'Smith, Richard Penn, 1799-1854');
+    assert.deepEqual(state.availability, [
+      false,
+      'uvalib-badge uvalib-badge--status uvalib-badge--on-shelf',
+      'On shelf',
+    ]);
     assert.equal(state.overflow, 0, 'nothing scrolls sideways at 320px');
     // Franklin Gothic is never loaded: the metric-matched fallback is what renders.
     assert.match(state.bodyFont, /^franklin-gothic-urw, "?UVA Franklin Fallback"?/);
