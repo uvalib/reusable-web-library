@@ -1,5 +1,6 @@
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { trackError, trackEvent } from '../../base/analytics.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { normalize, safeHref, SourceChildren } from '../../base/source-children.js';
@@ -93,6 +94,14 @@ const structuralRules = (host: string) => `
   ${host}[hidden], ${host} [hidden] { display: none !important; }
 `;
 const shadowStructure = unsafeCSS(structuralRules(':host'));
+
+/**
+ * Whether `href` may be a link: http(s), mailto, tel or relative. In a frame whose base is not
+ * hierarchical (an MCP App's `about:srcdoc`) a relative href cannot be resolved; it is kept,
+ * as the host's own link handling (or `uvalib-tree-activate`) decides what it opens.
+ */
+const linkable = (href: string): boolean =>
+  safeHref(href, document.baseURI) || !/^\s*([a-z][\w+.-]*:|\/\/)/i.test(href);
 
 const isElement = (n: Node, ...names: string[]): n is HTMLElement =>
   n.nodeType === Node.ELEMENT_NODE && names.includes((n as Element).localName);
@@ -309,7 +318,8 @@ export class UvalibTree extends UvalibElement {
       .body {
         flex: 1 1 auto;
         min-inline-size: 0;
-        padding: 0.625rem 0.75rem 0.625rem 0;
+        padding-block: 0.625rem;
+        padding-inline: 0 0.75rem;
       }
       .row > .body:first-child {
         padding-inline-start: 0.75rem;
@@ -375,7 +385,8 @@ export class UvalibTree extends UvalibElement {
       }
       .error {
         display: block;
-        padding: 0 0.75rem 0.625rem 44px;
+        padding-block: 0 0.625rem;
+        padding-inline: 44px 0.75rem;
         font-weight: 700;
       }
       [aria-current]::before {
@@ -497,6 +508,8 @@ export class UvalibTree extends UvalibElement {
   /** Children read from a nested list child, and their JSON to compare reads. */
   private source?: TreeNode[];
   private sourceKey = '';
+  /** The `current` record whose parents were last opened (it may arrive later, loaded). */
+  private shownCurrent?: string;
   /** Focus the active row after the next render (it was focused, or focus was inside what closed). */
   private refocus = false;
 
@@ -522,7 +535,7 @@ export class UvalibTree extends UvalibElement {
     super.connectedCallback();
     if (this.lightDom && this.noStyle) {
       const node = this.getRootNode();
-      installLightDomStyles(`${TAG}::structure`, shadowStructure, {
+      installLightDomStyles(`${TAG}::structure`, unsafeCSS(structuralRules(TAG)), {
         root: node instanceof ShadowRoot || node instanceof Document ? node : undefined,
         scope: false,
       });
@@ -566,6 +579,7 @@ export class UvalibTree extends UvalibElement {
   collapse(id: string): void {
     const r = this.index.get(id);
     if (r) this.closeRec(r, false);
+    else this.open.delete(id);
   }
 
   /** Give a lazy node its children (after `uvalib-tree-load`). `[]` makes it a leaf. */
@@ -578,6 +592,7 @@ export class UvalibTree extends UvalibElement {
     if (!r) return;
     this.unindex(r.kids);
     r.kids = this.recs(kids, r);
+    if (!kids.length) this.open.delete(id);
     if (wasLoading) this.say(`${r.label}: ${normalize(this.loadedLabel)}`);
     this.requestUpdate();
   }
@@ -632,12 +647,17 @@ export class UvalibTree extends UvalibElement {
     this.index = new Map();
     this.byKey = new Map();
     this.roots = this.recs(this.list, undefined);
-    for (const id of this.loading.keys()) if (!this.index.has(id)) this.loading.delete(id);
+    // A load or error is only kept for a node still waiting for its children.
+    for (const map of [this.loading, this.errors])
+      for (const id of map.keys()) if (this.index.get(id)?.kids) map.delete(id);
   }
 
   private recs(list: TreeNode[], parent: Rec | undefined): Rec[] {
+    const ids = new Set<string>();
     const ok = (Array.isArray(list) ? list : []).filter((n) => {
-      const good = n && n.id != null && normalize(n.label) && !this.index.has(String(n.id));
+      const id = String(n?.id);
+      const good = n && n.id != null && normalize(n.label) && !this.index.has(id) && !ids.has(id);
+      ids.add(id);
       if (!good && n)
         console.warn(`${TAG}: a node without an id or label, or a repeated id, is left out.`, n);
       return good;
@@ -646,7 +666,7 @@ export class UvalibTree extends UvalibElement {
       const id = String(node.id);
       let key = this.keys.get(id);
       if (!key) this.keys.set(id, (key = `${this.uid}-${++this.keyCount}`));
-      const href = node.href && safeHref(node.href, document.baseURI) ? node.href : undefined;
+      const href = node.href && linkable(node.href) ? node.href : undefined;
       const r: Rec = {
         node,
         id,
@@ -889,6 +909,11 @@ export class UvalibTree extends UvalibElement {
     }
   };
 
+  /** A middle click on the caret or a checkbox of a link row opens nothing. */
+  private readonly onAuxClick = (e: MouseEvent): void => {
+    if ((e.target as Element).closest('.caret, .box')) e.preventDefault();
+  };
+
   private readonly onKeydown = (e: KeyboardEvent): void => {
     const r = this.recOf(e.target);
     if (!r || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -979,9 +1004,14 @@ export class UvalibTree extends UvalibElement {
   // ------------------------------------------------------------------ render
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (this.builtFrom !== this.list) this.build();
+    if (this.builtFrom !== this.list) {
+      this.build();
+      // Rows are reused by position: the focused one may now draw another node.
+      this.refocus ||= this.hasFocus();
+    }
     const cur = this.current ? this.index.get(this.current) : undefined;
-    if (cur && (changed.has('current') || !this.active)) {
+    if (cur && (changed.has('current') || !this.active || this.shownCurrent !== cur.id)) {
+      this.shownCurrent = cur.id;
       for (let p = cur.parent; p; p = p.parent) this.openRec(p, false);
       if (!this.hasFocus()) this.active = cur.id;
     }
@@ -993,7 +1023,7 @@ export class UvalibTree extends UvalibElement {
     const a = this.active ? this.index.get(this.active) : undefined;
     const next = a ? this.shown(a) : this.roots[0];
     if (next?.id !== this.active) {
-      this.refocus ||= !!a && this.hasFocus();
+      this.refocus ||= !!this.active && this.hasFocus();
       this.active = next?.id;
     }
   }
@@ -1038,6 +1068,7 @@ export class UvalibTree extends UvalibElement {
               aria-multiselectable=${this.checkboxes ? 'true' : nothing}
               @keydown=${this.onKeydown}
               @click=${this.onClick}
+              @auxclick=${this.onAuxClick}
               @focusin=${this.onFocusIn}
             >
               ${this.items(this.roots, counts)}
@@ -1113,7 +1144,7 @@ export class UvalibTree extends UvalibElement {
           role="treeitem"
           id=${k}
           href=${r.href}
-          tabindex=${common.tabindex}
+          tabindex=${live(common.tabindex)}
           aria-level=${r.level}
           aria-setsize=${r.size}
           aria-posinset=${r.pos}
@@ -1131,7 +1162,7 @@ export class UvalibTree extends UvalibElement {
           part="row"
           role="treeitem"
           id=${k}
-          tabindex=${common.tabindex}
+          tabindex=${live(common.tabindex)}
           aria-level=${r.level}
           aria-setsize=${r.size}
           aria-posinset=${r.pos}

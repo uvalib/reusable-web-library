@@ -509,6 +509,54 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(item(el, 'Box 1').tabIndex).to.equal(0);
     });
 
+    it('edge cases: repeated ids left out, the tab stop after new nodes, a late current, a removed focus', async () => {
+      const warn = console.warn;
+      const warned: unknown[] = [];
+      console.warn = (...a: unknown[]) => warned.push(a[0]);
+      try {
+        const el = await make('', [
+          { id: 'a', label: 'Alpha' },
+          { id: 'a', label: 'Alpha again' },
+          { id: 'b', label: 'Beta', hasChildren: true },
+        ]);
+        expect(labels(el)).to.deep.equal(['Alpha', 'Beta']);
+        expect(item(el, 'Beta').getAttribute('aria-setsize')).to.equal('2');
+        expect(warned.length).to.equal(1);
+        // The tab stop moved without a render; new nodes put it first: still one tab stop.
+        item(el, 'Alpha').focus();
+        await sendKeys({ press: 'ArrowDown' });
+        el.nodes = [
+          { id: 'b', label: 'Beta', hasChildren: true },
+          { id: 'c', label: 'Gamma' },
+        ];
+        await el.updateComplete;
+        expect(items(el).map((r) => r.tabIndex)).to.deep.equal([0, -1]);
+        expect(focusedLabel()).to.equal('Beta');
+        // The focused node goes: focus stays in the tree, on the first node.
+        await sendKeys({ press: 'ArrowDown' });
+        el.nodes = [{ id: 'b', label: 'Beta', hasChildren: true }];
+        await el.updateComplete;
+        expect(focusedLabel()).to.equal('Beta');
+        // current inside children supplied later: its parents open once it arrives.
+        el.current = 'x';
+        await el.updateComplete;
+        el.setChildren('b', [{ id: 'x', label: 'Xi' }]);
+        await el.updateComplete;
+        expect(item(el, 'Beta').getAttribute('aria-expanded')).to.equal('true');
+        expect(item(el, 'Xi').getAttribute('aria-current')).to.equal('true');
+        // An empty list of children: a leaf, no longer listed as open.
+        el.setChildren('b', []);
+        await el.updateComplete;
+        expect(el.expanded).to.not.include('b');
+        // collapse() before the node is known undoes expand().
+        el.expand('later');
+        el.collapse('later');
+        expect(el.expanded).to.not.include('later');
+      } finally {
+        console.warn = warn;
+      }
+    });
+
     it('reports visitor actions with the level only, never on render or from script; honours no-analytics', async () => {
       const rec = recordAnalytics();
       try {
@@ -703,6 +751,33 @@ describe('uvalib-tree from a nested list', () => {
     await el.updateComplete;
     expect(root(el).querySelector('[role="tree"]')).to.equal(null);
     expect(root(el).querySelector('.empty')!.textContent).to.equal('Nothing to show.');
+  });
+
+  it('no-shadow-dom no-style: the structure rules apply (announcements stay visually hidden)', async () => {
+    const el = await fixture<UvalibTree>('<uvalib-tree no-shadow-dom no-style></uvalib-tree>');
+    el.nodes = data();
+    await el.updateComplete;
+    const status = el.querySelector<HTMLElement>('.visually-hidden[role="status"]')!;
+    expect(status.getBoundingClientRect().width).to.be.at.most(1);
+    expect(getComputedStyle(el.querySelector('.tree')!).listStyleType).to.equal('none');
+  });
+
+  it('a relative link stays a link where the base cannot resolve it (about:srcdoc)', async () => {
+    Object.defineProperty(document, 'baseURI', { configurable: true, get: () => 'about:srcdoc' });
+    const el = document.createElement('uvalib-tree') as UvalibTree;
+    try {
+      el.nodes = [
+        { id: 'a', label: 'Relative', href: 'records/a' },
+        { id: 'b', label: 'Script', href: 'javascript:alert(1)' },
+      ];
+      document.body.append(el);
+      await el.updateComplete;
+      expect(item(el, 'Relative').getAttribute('href')).to.equal('records/a');
+      expect(item(el, 'Script').localName).to.equal('div');
+    } finally {
+      delete (document as unknown as Record<string, unknown>).baseURI;
+      el.remove();
+    }
   });
 
   it('no-style: only the structure (unmarked lists, nested indent)', async () => {
