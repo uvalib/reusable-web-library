@@ -56,14 +56,16 @@ function links(node: ParentNode): HTMLAnchorElement[] {
   const out: HTMLAnchorElement[] = [];
   const walk = (n: ParentNode) => {
     for (const el of n.querySelectorAll('*')) {
-      if (el instanceof HTMLAnchorElement && el.hasAttribute('href')) {
-        if (!el.getAttribute('href')!.trim().startsWith('#')) out.push(el);
+      // By name, not instanceof: a frame's anchors are another realm's.
+      if (el.localName === 'a' && el.hasAttribute('href')) {
+        if (!el.getAttribute('href')!.trim().startsWith('#')) out.push(el as HTMLAnchorElement);
       }
       if (el.shadowRoot) walk(el.shadowRoot);
     }
   };
   walk(node);
-  if (node instanceof Element && node.shadowRoot) walk(node.shadowRoot);
+  const own = (node as Element).shadowRoot;
+  if (own) walk(own);
   return [...new Set(out)];
 }
 
@@ -571,6 +573,87 @@ describe('uvalib-navigate (embedded mode)', () => {
     } finally {
       a.stop();
       g.stop();
+    }
+  });
+
+  it("uvalib-qr's download() is a data: link with download set, from uvalib-qr", async () => {
+    const qr = await fixture<
+      HTMLElement & { download(name?: string): void; updateComplete: Promise<unknown> }
+    >('<uvalib-qr value="https://www.library.virginia.edu/"></uvalib-qr>');
+    await qr.updateComplete;
+    const a = app();
+    const g = guard();
+    try {
+      qr.download();
+      expect(a.seen).to.have.length(1);
+      const { href, download, source } = a.seen[0].detail;
+      expect([download, source]).to.deep.equal(['qr-code.svg', 'uvalib-qr']);
+      expect(href.startsWith('data:image/svg+xml;base64,')).to.equal(true);
+      expect(atob(href.split(',')[1])).to.contain('<svg');
+      expect(g.clicks).to.deep.equal([true]);
+    } finally {
+      a.stop();
+      g.stop();
+    }
+  });
+
+  it("in a srcdoc frame, the hours elements' relative links are the library's, not the parent's", async function () {
+    this.timeout(20000);
+    const o = location.origin;
+    const iframe = document.createElement('iframe');
+    iframe.srcdoc = `<!doctype html><html lang="en" data-uva-embedded><body>
+      <site-hours-section no-fetch></site-hours-section>
+      <script type="module" src="${o}/src/components/site-hours-section/site-hours-section.ts"></script></body></html>`;
+    document.body.append(iframe);
+    try {
+      await waitUntil(
+        () => iframe.contentDocument?.querySelector('site-hours-section')?.shadowRoot,
+        'no element',
+        {
+          timeout: 5000,
+        },
+      );
+      const doc = iframe.contentDocument!;
+      const el = doc.querySelector('site-hours-section') as HTMLElement & {
+        data: unknown;
+        error: boolean;
+      };
+      // Host data (an MCP App): the website's internal: links as relative site links, no hours.
+      el.data = {
+        libraries: [
+          {
+            id: 'a',
+            title: 'Clemons',
+            calId: 1,
+            priorityPlacement: 1,
+            siteLink: '/libraries/clemons',
+          },
+          {
+            id: 'b',
+            title: 'Brown Science',
+            priorityPlacement: 2,
+            placeType: 'Library',
+            siteLink: '/node/12',
+          },
+        ],
+        hours: [],
+      };
+      await waitUntil(() => links(el).length > 0, 'no links', { timeout: 10000 });
+      const seen: string[] = [];
+      doc.addEventListener('uvalib-navigate', (e) => {
+        e.preventDefault();
+        seen.push(e.detail.href);
+      });
+      const found = links(el);
+      // The browser would resolve them against the parent page.
+      expect(found.some((l) => l.href.startsWith(o))).to.equal(true);
+      for (const l of found) l.click();
+      expect(seen).to.have.length(found.length);
+      for (const href of seen) expect(href.startsWith(o)).to.equal(false);
+      expect(seen).to.include('https://www.library.virginia.edu/hours');
+      expect(seen).to.include('https://www.library.virginia.edu/node/12');
+    } finally {
+      iframe.remove();
     }
   });
 });

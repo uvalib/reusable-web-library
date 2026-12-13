@@ -60,7 +60,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
    The sandbox blocks `window.open()`, `<a target="_blank">` and `<a download>`: those links fire the event too (`download` is the attribute, `null` when absent), so route files the App holds to `app.downloadFile` and everything on a server to `app.openLink`.
 
-   A component's relative links resolve against https://www.library.virginia.edu/ (`/hours` included), or `<html data-uva-link-base="https://…/">`. Cancel `uvalib-pager-navigate` (or a card's, breadcrumbs', contents' or tag list's event) only to route inside the App: then no `uvalib-navigate` fires for that click. In-page `#…` links, `javascript:` and `data-uvalib-dialog` openers fire nothing. Images must be `data:` URLs under the CSP.
+   A component's relative links resolve against https://www.library.virginia.edu/ (`/hours` and the hours elements' library and space links included; a `srcdoc` frame would otherwise resolve them against the parent page), or `<html data-uva-link-base="https://…/">`. Cancel `uvalib-pager-navigate` (or a card's, breadcrumbs', contents' or tag list's event) only to route inside the App: then no `uvalib-navigate` fires for that click. In-page `#…` links, `javascript:` and `data-uvalib-dialog` openers fire nothing. Modified and middle clicks fire it too; `<uvalib-qr>`'s `download()` arrives as a `data:` link with `download` set. Images must be `data:` URLs under the CSP.
 
 ## Verify
 

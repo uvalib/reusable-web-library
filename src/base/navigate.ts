@@ -99,6 +99,9 @@ export function listenForLinks(doc: Document | null | undefined): void {
   doc.addEventListener('auxclick', onClick);
 }
 
+/** An element, from any realm (a component adopted into a frame's document keeps its own). */
+const isElement = (t: EventTarget): t is Element => (t as Node).nodeType === 1;
+
 /**
  * The library component a link belongs to: the nearest one above it in the composed path, or
  * none for a link in the page's own markup.
@@ -106,7 +109,7 @@ export function listenForLinks(doc: Document | null | undefined): void {
 function ownerOf(path: EventTarget[], from: number, a: HTMLAnchorElement): Element | undefined {
   for (let i = from + 1; i < path.length; i++) {
     const el = path[i];
-    if (!(el instanceof Element)) continue;
+    if (!isElement(el)) continue;
     const owner = owners.get(el);
     if (!owner) continue;
     // A wrapper's own links are in its shadow root; a link in the content it wraps belongs to
@@ -119,16 +122,17 @@ function ownerOf(path: EventTarget[], from: number, a: HTMLAnchorElement): Eleme
 
 /** A link click: the primary button (a click, Enter on a link) or the middle one (auxclick). */
 function onClick(e: Event): void {
-  if (!(e instanceof MouseEvent) || e.defaultPrevented) return;
+  // Duck-typed, not instanceof: a listener from one realm may serve another's document.
+  if (!('button' in e) || e.defaultPrevented) return;
   if (e.type === 'click' ? e.button !== 0 : e.button !== 1) return;
   const doc = e.currentTarget as Document;
   if (!isEmbedded(doc)) return;
   const path = e.composedPath();
   // A dialog opener is a control: <uvalib-dialog> opens the dialog (and keeps the link put).
-  if (path.some((t) => t instanceof Element && t.hasAttribute('data-uvalib-dialog'))) return;
-  const at = path.findIndex((t) => t instanceof Element && t.localName === 'a');
-  const a = path[at];
-  if (!(a instanceof HTMLAnchorElement) || !a.hasAttribute('href')) return;
+  if (path.some((t) => isElement(t) && t.hasAttribute('data-uvalib-dialog'))) return;
+  const at = path.findIndex((t) => isElement(t) && t.localName === 'a');
+  const a = path[at] as HTMLAnchorElement | undefined;
+  if (!a || a.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !a.hasAttribute('href')) return;
   const raw = a.getAttribute('href')!.trim();
   // An in-page link moves within the frame, as it should; an empty or a script link goes
   // nowhere.
