@@ -100,6 +100,41 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       }
     });
 
+    it('slotted into an inert part of another shadow root, it does nothing either', async () => {
+      if (!customElements.get('test-inert-wrapper'))
+        customElements.define(
+          'test-inert-wrapper',
+          class extends HTMLElement {
+            constructor() {
+              super();
+              this.attachShadow({ mode: 'open' }).innerHTML = '<div inert><slot></slot></div>';
+            }
+          },
+        );
+      const wrap = await fixture<HTMLElement>(
+        `<test-inert-wrapper><uvalib-confirm ${attr} heading="Book"><span slot="item">Room 314</span></uvalib-confirm></test-inert-wrapper>`,
+      );
+      const el = wrap.querySelector<UvalibConfirm>('uvalib-confirm')!;
+      await el.updateComplete;
+      const events = record(['uvalib-confirm']);
+      try {
+        root(el).querySelector<HTMLButtonElement>('.btn.primary')!.click();
+        await el.updateComplete;
+        expect(events.got).to.deep.equal([]);
+        expect(el.state).to.equal('idle');
+      } finally {
+        events.stop();
+      }
+    });
+
+    it('made inert just after the app set an outcome: the pending announcement is dropped', async () => {
+      const { view, el } = await make();
+      el.state = 'done';
+      await el.updateComplete;
+      view.inert = true; // before the panel's short clear-then-write delay
+      expect(await live(el)).to.equal('');
+    });
+
     it('works again once the view is no longer inert', async () => {
       const { view, el, primary } = await make();
       view.inert = true;

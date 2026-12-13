@@ -70,9 +70,10 @@ function within(host: Element, node: Node | null): boolean {
  * stops a scripted `click()` and the panel's announcements.
  */
 function isInert(el: Element): boolean {
+  // The flat tree: a slotted element is inert when its slot's ancestors are.
   for (let n: Node | null = el; n;) {
     if (n instanceof HTMLElement && n.inert) return true;
-    const parent: Node | null = n.parentNode;
+    const parent: Node | null = (n as Element).assignedSlot ?? n.parentNode;
     n = parent instanceof ShadowRoot ? parent.host : parent;
   }
   return false;
@@ -564,7 +565,7 @@ export class UvalibConfirm extends UvalibElement {
   private readonly onDialogClose = (e: Event): void => {
     const reason = (e as CustomEvent<{ reason: string }>).detail?.reason;
     this.open = false;
-    if (reason === 'api' || reason === 'removed') return;
+    if (reason === 'api' || reason === 'removed' || isInert(this)) return;
     const now = this.current;
     if (now === 'busy') return; // hidden only: the action goes on, and its outcome is announced
     const type =
