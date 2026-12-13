@@ -186,6 +186,8 @@ let seq = 0;
  * @cssprop [--uva-brand-orange=#E57200] - Focus outline when `--uva-color-focus` is unset.
  */
 export class UvalibTabs extends UvalibElement {
+  // Embedded mode: links in the content it holds are the page's (`source: null`), not its own.
+  protected static override childLinks = false;
   static styles = [accessible, shadowStructure, look];
 
   /**

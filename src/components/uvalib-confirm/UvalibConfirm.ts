@@ -140,6 +140,8 @@ function within(host: Element, node: Node | null): boolean {
  * @cssprop --uva-color-alert-text - Dark-mode role token: outcome text (else `--uva-grey-darkest`; 7:1 or more on each outcome background).
  */
 export class UvalibConfirm extends UvalibElement {
+  // Embedded mode: links in the content it holds are the page's (`source: null`), not its own.
+  protected static override childLinks = false;
   static styles = [
     message,
     visuallyHidden,

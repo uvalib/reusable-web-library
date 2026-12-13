@@ -56,8 +56,9 @@ setColorScheme('system');
 //     const result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
 //     render(result.structuredContent);
 //   });
-//   // Links: let the host open them (a sandboxed frame may not navigate).
-//   document.addEventListener('uvalib-card-navigate', (e) => {
+//   // Links: let the host open them (a sandboxed frame may not navigate). With
+//   // <html data-uva-embedded>, every link fires uvalib-navigate, its href absolute.
+//   document.addEventListener('uvalib-navigate', (e) => {
 //     e.preventDefault();
 //     app.openLink({ url: e.detail.href });
 //   });

@@ -1,6 +1,7 @@
 import { LitElement, css, type CSSResultGroup, type CSSResultOrNative } from 'lit';
 import { property } from 'lit/decorators.js';
 import { installHiddenRule, installLightDomStyles } from './light-dom-styles.js';
+import { listenForLinks, registerLinkOwner } from './navigate.js';
 
 /**
  * Each component's own `color-scheme`: `light` unless the page opted in to dark mode (then
@@ -20,6 +21,19 @@ export class UvalibElement extends LitElement {
    * content (`<site-page>`, `<site-style>`), which must keep inheriting the page's scheme.
    */
   protected static hostColorScheme = true;
+
+  /**
+   * Embedded mode (`<html data-uva-embedded>`): whether links in content given to the element
+   * (slotted or light-DOM children) fire `uvalib-navigate` as its own links do. Off for elements
+   * that wrap the page's own content (`<site-page>`, a dialog's body…): only their shadow root's
+   * links count. See navigate.ts.
+   */
+  protected static childLinks = true;
+
+  constructor() {
+    super();
+    registerLinkOwner(this, { childLinks: (this.constructor as typeof UvalibElement).childLinks });
+  }
 
   /** Every component's styles start with the host colour-scheme rule (unless opted out). */
   protected static override finalizeStyles(styles?: CSSResultGroup): CSSResultOrNative[] {
@@ -48,6 +62,7 @@ export class UvalibElement extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback(); // creates the render root
+    listenForLinks(this.ownerDocument); // adopted into another document
     const node = this.getRootNode();
     const root = node instanceof ShadowRoot || node instanceof Document ? node : undefined;
     // `hidden` hides the host in every mode, `no-style` included (see installHiddenRule).

@@ -48,7 +48,22 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 6. **Narrow frames.** Create the `App` with `{ autoResize: true }` (the frame's height follows the content, with `data-uva-embedded` above) and pad `<main>` by `hostContext.safeAreaInsets`. Everything above reflows at 320px. Wrap `<library-weekly-hours>` in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` (its week is wider than 320px), and every wide `base.css` table the same way. Give `<main>` your own inline padding.
 
-7. **Links and navigation.** Links stay links, but the frame may not navigate: cancel `uvalib-card-navigate` / `uvalib-pager-navigate` and call `app.openLink({ url: e.detail.href })`. Images must be `data:` URLs under the CSP.
+7. **Links and navigation.** Links stay links, but the frame may not navigate. With `data-uva-embedded`, every link click fires one cancelable, bubbling, composed `uvalib-navigate` `{ href, download, source }` (`href` absolute; `download` the attribute or `null`; `source` the component's tag, or `null` for your own markup). One listener routes them all; no `composedPath()` walking:
+
+   ```js
+   document.addEventListener('uvalib-navigate', (e) => {
+     e.preventDefault(); // the frame stays put
+     const { href, download } = e.detail;
+     const data = /^data:([^;,]*);base64,(.*)$/s.exec(href);
+     if (download !== null && data)
+       app.downloadFile({ name: download || 'download', mimeType: data[1], content: data[2] });
+     else if (/^https?:/.test(href)) app.openLink({ url: href }); // pages, target="_blank", server files
+   });
+   ```
+
+   The sandbox blocks `window.open()`, `<a target="_blank">` and `<a download>`: those links fire the event too (`download` is the attribute, `null` when absent), so route files the App holds to `app.downloadFile` and everything on a server to `app.openLink`.
+
+   A component's relative links resolve against https://www.library.virginia.edu/ (`/hours` and the hours elements' library and space links included; a `srcdoc` frame would otherwise resolve them against the parent page), or `<html data-uva-link-base="https://…/">`. Cancel `uvalib-pager-navigate` (or a card's, breadcrumbs', contents' or tag list's event) only to route inside the App: then no `uvalib-navigate` fires for that click. In-page `#…` links, `javascript:` and `data-uvalib-dialog` openers fire nothing. Modified and middle clicks fire it too; `<uvalib-qr>`'s `download()` arrives as a `data:` link with `download` set. Images must be `data:` URLs under the CSP.
 
 8. **Copying.** Use `<uvalib-copy>` or a `<uvalib-metadata>` row's `copy` (and `<uvalib-citation>`'s Copy citation), never a hand-written clipboard script. Ask the host for `_meta.ui.permissions.clipboardWrite` in the App resource; not every host supports it and a host may refuse it, so expect the fallback. The components check the frame's permissions policy first (no "Permissions policy violation" in Chromium's console), and when they cannot copy they select the value and say how to copy it with the keyboard, in a status that is always in the page.
 

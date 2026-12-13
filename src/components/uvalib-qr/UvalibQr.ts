@@ -5,6 +5,7 @@ import { toSvgPath } from 'lean-qr/extras/svg';
 import { trackEvent } from '../../base/analytics.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
+import { isEmbedded } from '../../base/navigate.js';
 
 const TAG = 'uvalib-qr';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -499,19 +500,30 @@ export class UvalibQr extends UvalibElement {
     return source ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}` : '';
   }
 
-  /** Save `toSvgString()` as a file (default `qr-code.svg`). Call it from a visitor's click. */
+  /**
+   * Save `toSvgString()` as a file (default `qr-code.svg`). Call it from a visitor's click. In
+   * an embedded view (`<html data-uva-embedded>`, whose sandbox blocks downloads) the link it
+   * clicks is a base64 `data:` URL inside the element, so it fires `uvalib-navigate` with
+   * `download` set and `source: 'uvalib-qr'`: the App passes it to its host's `downloadFile`.
+   */
   download(filename = 'qr-code.svg'): void {
     const source = this.toSvgString();
     if (!source) return;
-    const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
-    const a = this.ownerDocument.createElement('a');
+    const doc = this.ownerDocument;
+    const embedded = isEmbedded(doc);
+    let bytes = '';
+    if (embedded) for (const b of new TextEncoder().encode(source)) bytes += String.fromCharCode(b);
+    const url = embedded
+      ? `data:image/svg+xml;base64,${btoa(bytes)}`
+      : URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
+    const a = doc.createElement('a');
     a.href = url;
     a.download = filename;
     a.hidden = true;
-    this.ownerDocument.body.append(a);
+    (embedded ? this.renderRoot : doc.body).append(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (!embedded) setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   private logoBox(): { x: number; y: number; size: number } | null {

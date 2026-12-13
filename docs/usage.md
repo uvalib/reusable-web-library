@@ -99,7 +99,7 @@ An MCP App (a view an AI assistant shows in the conversation, in a sandboxed ifr
 
 - **Theme:** `import { setColorScheme } from '@uvalib/web-components/base.js'` and call `setColorScheme(hostContext.theme)` (`'light'`, `'dark'`, or anything else to follow `prefers-color-scheme`) whenever the host gives its theme. Nothing is stored. Apps keep the UVA look by default; `applyHostStyles(hostContext.styles)` opts in to the host's neutral surface, text and border colours where they meet WCAG AA (accents and font stay UVA's).
 - **Data:** `<library-weekly-hours>`, `<site-hours-section>`, `<events-section>` and `<site-alerts>` take the JSON they would have fetched as `data` (the hours elements also a simple `{ libraries: [{ id, name, url, days }] }` shape), with `no-fetch` in the HTML so they never fetch before it arrives; `error` shows the error state and `uvalib-data-request` asks for more (another week, Retry).
-- **Frames:** put `data-uva-embedded` on `<html>` when the host sizes the frame to the content (base.css drops `body`'s 100vh minimum and holds room for an open `<uvalib-dialog>`); wrap `<library-weekly-hours>` in a `.uvalib-table-scroll` region at 320px.
+- **Frames:** put `data-uva-embedded` on `<html>` when the host sizes the frame to the content (base.css drops `body`'s 100vh minimum and holds room for an open `<uvalib-dialog>`); wrap `<library-weekly-hours>` in a `.uvalib-table-scroll` region at 320px. Every link click there fires one cancelable, composed `uvalib-navigate` `{ href, download, source }` (relative component links resolved against the library site, or `data-uva-link-base`): cancel it and ask the host to open `href`.
 
 See the README's "Inside an MCP App (sandboxed frames)" section and the skill's `reference/mcp-apps.md`.
 
