@@ -1971,7 +1971,7 @@ ${Array.from({ length: 10 }, (_, i) => {
     group: 'Metadata',
     title: 'Copy',
     description:
-      'uvalib-copy shows a short value with one button that copies it: a call number, and "Link to this record" whose full URL is copied (value). The status next to the button, always in the page, says "Call number copied" politely (no toast). When the clipboard is refused, missing, or blocked by a frame (an MCP App without clipboard permission, checked before calling it so Chromium logs nothing), the value is written in the status and selected, with "press Ctrl+C (Command+C on a Mac) to copy it". The record\'s details below put a Copy button on single rows instead: copy on an items row, or data-copy on a <dd> (a link copies its URL).',
+      'uvalib-copy shows a short value with one button that copies it: a call number, and "Link to this record" whose full URL is copied (value). The status next to the button, always in the page, says "Call number copied" politely (no toast). When the clipboard is refused, missing, or blocked by a frame (an MCP App without clipboard permission, checked before calling it so Chromium logs nothing), the value is written in the status and selected, with "press Ctrl+C (Command+C on a Mac) to copy it". The last one uses short-label="Copy" for narrow frames: the button shows "Copy" while its accessible name and status still say "Copy Special Collections call number". The record\'s details below put a Copy button on single rows instead: copy on an items row, or data-copy on a <dd> (a link copies its URL).',
     files: {
       'index.html': {
         content: page({
@@ -1984,6 +1984,9 @@ ${Array.from({ length: 10 }, (_, i) => {
         label="Copy link to this record"
         value="https://search.lib.virginia.edu/sources/uva_library/items/u4325362"
         >Link to this record</uvalib-copy
+      >
+      <uvalib-copy short-label="Copy" label="Copy Special Collections call number"
+        >MSS 6251-a Box 12 Folder 3</uvalib-copy
       >
       <h2>Details</h2>
       <uvalib-metadata>
