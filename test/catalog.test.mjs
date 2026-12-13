@@ -133,6 +133,97 @@ test('availabilityStatus: the words always say the state (review)', () => {
   );
 });
 
+test('availabilityStatus: an online record stays online whatever its location says (#82)', () => {
+  const pick = (input) => {
+    const r = availabilityStatus(input);
+    return [r.state, r.tone, r.label, r.className];
+  };
+  const ONLINE = [
+    'online',
+    'success',
+    'Available online',
+    'uvalib-badge uvalib-badge--status uvalib-badge--online',
+  ];
+  // the issue's case: a stale or physical-copy location does not say "Checked out"
+  assert.deepEqual(
+    pick({ availability: 'Online', status: 'Available online', location: 'Checked Out' }),
+    ONLINE,
+  );
+  // neighbours: Online alone, an "available online" status alone, both with the location
+  assert.deepEqual(pick({ availability: 'Online', location: 'Checked out' }), [
+    'online',
+    'success',
+    'Online',
+    'uvalib-badge uvalib-badge--status uvalib-badge--online',
+  ]);
+  assert.deepEqual(pick({ status: 'Available online', location: 'Checked out' }), ONLINE);
+  assert.equal(
+    availabilityStatus({ status: 'Online access', location: 'CHECKED OUT' }).state,
+    'online',
+  );
+  // the longer words given as the availability value
+  assert.deepEqual(pick({ availability: 'Available online', location: 'Checked out' }), ONLINE);
+  assert.equal(
+    availabilityStatus({ availability: 'Online access', location: 'Checked out' }).state,
+    'online',
+  );
+  // a physical copy on the shelf that is checked out, but the record is also online: online
+  assert.deepEqual(
+    pick({ availability: 'On shelf', status: 'Available online', location: 'Checked out' }),
+    ONLINE,
+  );
+  // physical availability keeps the location rule
+  assert.deepEqual(pick({ availability: 'On shelf', location: 'Checked out' }), [
+    'unavailable',
+    'warning',
+    'Checked out',
+    'uvalib-badge uvalib-badge--status uvalib-badge--unavailable',
+  ]);
+  assert.deepEqual(pick({ availability: 'Ask at desk', location: 'Checked out' }).slice(0, 3), [
+    'unavailable',
+    'warning',
+    'Checked out',
+  ]);
+  assert.deepEqual(
+    pick({
+      availability: 'On shelf',
+      library: 'Special Collections',
+      location: 'Checked out',
+    }).slice(0, 3),
+    ['unavailable', 'warning', 'Checked out'],
+  );
+  // the record's own words still win over online
+  assert.deepEqual(
+    pick({ availability: 'Online', status: 'Checked out', location: 'Checked out' }).slice(0, 3),
+    ['unavailable', 'warning', 'Checked out'],
+  );
+  assert.deepEqual(
+    pick({
+      availability: 'Online',
+      status: 'Not currently available online',
+      location: 'Checked out',
+    }).slice(0, 3),
+    ['unavailable', 'warning', 'Not currently available online'],
+  );
+  // a location that can be (or has not been) checked out is not checked out
+  for (const location of ['Can be checked out', 'Not checked out'])
+    assert.equal(availabilityStatus({ availability: 'On shelf', location }).state, 'on-shelf');
+  // a location that can be checked out is not checked out
+  assert.deepEqual(pick({ availability: 'Online', location: 'Can be checked out' }).slice(0, 3), [
+    'online',
+    'success',
+    'Online',
+  ]);
+  // an online item in Special Collections is online, not reading-room use
+  assert.deepEqual(
+    pick({ availability: 'Online', library: 'Special Collections', location: 'Checked out' }).slice(
+      0,
+      3,
+    ),
+    ['online', 'success', 'Online'],
+  );
+});
+
 test('each person once: inverted and direct order, dates and trailing punctuation are the same name', () => {
   assert.deepEqual(uniqueAuthors({ author: 'Lange, Bernd-Peter; Bernd-Peter Lange.' }), [
     'Lange, Bernd-Peter',

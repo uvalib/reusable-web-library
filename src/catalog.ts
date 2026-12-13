@@ -179,7 +179,7 @@ export interface AvailabilityInput {
   status?: string | null;
   /** The holding library: "Special Collections" makes an item on the shelf `reading-room`. */
   library?: string | null;
-  /** The shelf location: "Special Collections" as for `library`; "checked out" makes it `unavailable`. */
+  /** The shelf location: "Special Collections" as for `library`; "checked out" makes it `unavailable`, unless `availability` or `status` says the item is online. */
   location?: string | null;
 }
 
@@ -206,8 +206,9 @@ const TONE: Record<AvailabilityState, AvailabilityTone> = {
 const CHECKED_OUT = /(?<!\b(?:be|been|not|can) )checked out/;
 
 /**
- * The state, in order: unavailable words win, then the reading room (an item on the shelf in
- * Special Collections), then on the shelf, then online.
+ * The state, in order: the record's unavailable words win, then a location that says "checked out"
+ * (unavailable, or online when the record says online), then the reading room (an item on the shelf
+ * in Special Collections), then on the shelf, then online.
  */
 function availabilityState(input: AvailabilityInput): AvailabilityState {
   const a = text(input.availability).toLowerCase();
@@ -219,12 +220,15 @@ function availabilityState(input: AvailabilityInput): AvailabilityState {
   if (
     is('request') ||
     CHECKED_OUT.test(said) ||
-    CHECKED_OUT.test(location) ||
     /not currently|not available|\bmissing\b|\blost\b|\bunavailable\b/.test(said)
   )
     return 'unavailable';
   const onShelf = is('on shelf') || /available now|^on shelf\b/.test(s);
-  const online = is('online') || /available online|online access/.test(s);
+  const online = is('online') || /available online|online access/.test(said);
+  // A location that says "checked out" is about a physical copy: it wins over the record's
+  // physical availability ("On shelf", "Ask at desk"), but an item the record says is online is
+  // still online (issue #82).
+  if (CHECKED_OUT.test(location)) return online ? 'online' : 'unavailable';
   if (/reading room/.test(s) || (onShelf && /special collections/.test(`${s} ${where}`)))
     return 'reading-room';
   if (onShelf) return 'on-shelf';
@@ -261,7 +265,10 @@ export function availabilityStatus(input: AvailabilityInput): AvailabilityStatus
   const own = availabilityState({ availability: record.availability, status: record.status });
   let label = words;
   if (own !== state)
-    label = CHECKED_OUT.test(text(record.location).toLowerCase()) ? 'Checked out' : WORDS[state];
+    label =
+      state === 'unavailable' && CHECKED_OUT.test(text(record.location).toLowerCase())
+        ? 'Checked out'
+        : WORDS[state];
   return {
     state,
     tone: TONE[state],
