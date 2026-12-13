@@ -852,6 +852,7 @@ describe('analytics catalogue', () => {
         await el.updateComplete;
         el.state = 'failed'; // set by the app: not reported
         await el.updateComplete;
+        await new Promise((r) => setTimeout(r, 550)); // past the guard on Try again
         btn('.btn.primary').click();
         await el.updateComplete;
         el.state = 'failed';

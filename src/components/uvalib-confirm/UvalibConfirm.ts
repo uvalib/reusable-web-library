@@ -42,6 +42,11 @@ const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').
 
 let instances = 0;
 
+/** Programmatic focus that still draws the ring (the headings ring only on :focus-visible). */
+const VISIBLE = { focusVisible: true } as FocusOptions;
+/** After a failure, presses on Try again are ignored this long (a held or doubled Enter). */
+const RETRY_GUARD_MS = 500;
+
 /** The focused element, through open shadow roots. */
 function deepActive(): Element | null {
   let a = document.activeElement;
@@ -82,7 +87,11 @@ function within(host: Element, node: Node | null): boolean {
  * whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what
  * happened in words, never by colour alone.
  *
- * Focus and announcements: `show(opener)` shows the panel and focuses its heading; Cancel and
+ * The app must not set `failed` after `done`: Close would become Try again and could repeat
+ * an action that succeeded. A value that is not a state is ignored (one warning).
+ *
+ * Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too,
+ * even when the content has an `[autofocus]` control: a review starts at its title); Cancel and
  * Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely.
  * An outcome that arrives while focus is in the panel moves focus to the outcome box, which is
  * then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is
@@ -367,6 +376,8 @@ export class UvalibConfirm extends UvalibElement {
   private opener: Element | null = null;
   /** Whether focus was in the panel just before the state changed (and the buttons with it). */
   private focusWasIn = false;
+  private retryGuardUntil = 0;
+  private warnedState = false;
   private liveTimer?: ReturnType<typeof setTimeout>;
   private modalAtRender = false;
   /** Light DOM: author nodes captured before the first render, and nodes this element rendered. */
@@ -426,12 +437,14 @@ export class UvalibConfirm extends UvalibElement {
         if (!dlg || dlg.open) return;
         if (this.opener) dlg.openFrom(this.opener);
         else dlg.show();
+        // The review starts at its title, even when the content has an [autofocus] control.
+        dlg.shadowRoot?.querySelector<HTMLElement>('.dlg-heading')?.focus(VISIBLE);
       });
       return;
     }
     this.shown = true;
     void this.updateComplete.then(() => {
-      this.root.querySelector<HTMLElement>('.heading')?.focus();
+      this.root.querySelector<HTMLElement>('.heading')?.focus(VISIBLE);
     });
   }
 
@@ -482,6 +495,7 @@ export class UvalibConfirm extends UvalibElement {
       return;
     }
     const retry = now === 'failed';
+    if (retry && performance.now() < this.retryGuardUntil) return; // the same press, held
     this.attempt += 1;
     this.state = 'busy';
     const ok = this.dispatchEvent(
@@ -493,10 +507,16 @@ export class UvalibConfirm extends UvalibElement {
       }),
     );
     if (!ok) {
+      this.attempt -= 1; // a canceled press is not an attempt
       this.state = now;
       return;
     }
     trackEvent(this, [TAG, retry ? 'retry' : 'confirm']);
+  };
+
+  /** A held Enter or Space repeats: never let a repeat press the primary button. */
+  private readonly onPrimaryKey = (e: KeyboardEvent): void => {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
   };
 
   private readonly onCancel = (): void => {
@@ -547,8 +567,18 @@ export class UvalibConfirm extends UvalibElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (!this.hasUpdated) this.modalAtRender = this.modal;
     if (changed.has('state')) {
-      const active = deepActive();
-      this.focusWasIn = !!this.panel && within(this.panel, active);
+      if (!STATES.includes(this.state)) {
+        // Not a state: keep the one before, so a typo can never re-enable Confirm mid-request.
+        if (!this.warnedState) {
+          this.warnedState = true;
+          console.warn(
+            `${TAG}: state "${String(this.state)}" is not idle, busy, done, failed or unknown; ignored.`,
+          );
+        }
+        this.state = (changed.get('state') as ConfirmState | undefined) ?? 'idle';
+      }
+      // Anywhere in the component: the panel, slotted content, the modal's heading.
+      this.focusWasIn = within(this, deepActive());
     }
   }
 
@@ -592,9 +622,10 @@ export class UvalibConfirm extends UvalibElement {
     if (this.visible && this.focusWasIn && now !== 'failed' && box) {
       // Read on focus; a live copy as well would be read twice.
       this.say('', false);
-      box.focus({ focusVisible: true } as FocusOptions);
+      box.focus(VISIBLE);
       return;
     }
+    if (now === 'failed') this.retryGuardUntil = performance.now() + RETRY_GUARD_MS;
     this.say(this.outcomeText(now), now !== 'done');
   }
 
@@ -611,9 +642,10 @@ export class UvalibConfirm extends UvalibElement {
     clearTimeout(this.liveTimer);
     this.live = { inner: ['', ''], outer: ['', ''] };
     if (!text) return;
-    const where = this.visible ? 'inner' : 'outer';
-    // Cleared first, then written: the same words twice in a row are still read.
+    // Cleared first, then written: the same words twice in a row are still read. Where is
+    // decided when it is written, so a panel hidden meanwhile speaks from the host.
     this.liveTimer = setTimeout(() => {
+      const where = this.visible ? 'inner' : 'outer';
       const pair: [string, string] = assertive ? ['', text] : [text, ''];
       this.live = { inner: ['', ''], outer: ['', ''], [where]: pair };
     }, 50);
@@ -685,13 +717,16 @@ export class UvalibConfirm extends UvalibElement {
       kind
     ];
     const msg = squash(this.message) || (kind === 'unknown' ? squash(this.unknownHint) : '');
+    const textId = `${this.uid}-${kind}`;
     return html`<div
       class="outcome outcome-${kind} uvalib-message uvalib-message--${cls}"
       part="outcome"
+      role="group"
+      aria-labelledby=${textId}
       tabindex="-1"
       ?hidden=${now !== kind}
     >
-      <p>
+      <p id=${textId}>
         <strong class="uvalib-message__label">${squash(lead)}</strong
         >${msg ? html` ${msg}` : nothing}
       </p>
@@ -717,7 +752,6 @@ export class UvalibConfirm extends UvalibElement {
       class="panel"
       part="panel"
       aria-labelledby=${modal ? nothing : headingId}
-      aria-busy=${busy ? 'true' : 'false'}
       ?hidden=${!modal && !this.shown}
     >
       ${
@@ -746,6 +780,7 @@ export class UvalibConfirm extends UvalibElement {
           part="confirm"
           aria-disabled=${busy ? 'true' : 'false'}
           @click=${this.onPrimary}
+          @keydown=${this.onPrimaryKey}
         >${primary}</button>
         <button
           type="button"
