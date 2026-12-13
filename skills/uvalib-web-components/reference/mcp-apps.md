@@ -1,0 +1,54 @@
+# Inside an MCP App (sandboxed frames)
+
+An MCP App is a view an AI assistant shows in the conversation: one HTML file in a sandboxed iframe (often without `allow-same-origin`, so `localStorage` throws), under a CSP such as `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:`, 320 to 700px wide, its height set by the host to the content, light or dark as the host says. Build Library Apps with `@uvalib/web-components` from npm; do not copy its styles or write look-alike components.
+
+## Checklist
+
+1. **Bundle into one file.** Copy `examples/mcp-app/vite.config.mjs` from the repository (Vite, a ~40-line inline plugin, no new dependency): it inlines the module script and the CSS and fails the build when a lazy chunk is left over. Import the stylesheets in the entry script:
+
+   ```js
+   import '@uvalib/web-components/tokens.css';
+   import '@uvalib/web-components/base.css';
+   import '@uvalib/web-components/uvalib-card.js'; // each element you use
+   import { setColorScheme } from '@uvalib/web-components/base.js';
+   ```
+
+   Never load the CDN (`unpkg.internal.lib.virginia.edu`) at run time, and never add the Adobe Fonts kit: text is set in `UVA Franklin Fallback` (a `local()` face in `tokens.css` and `base.css`), which is what must render.
+
+2. **No page chrome.** Do not use `<site-page>`, `<site-header>`, `<site-footer>` or `<site-analytics>` in an App: they load Adobe Fonts, the alerts script, Matomo and the dark-mode logo from other hosts. Use the content components (cards, pager, chips, filter, metadata, citation, dialog, tags, results count) and the `base.css` classes (buttons, badges, messages, tables, toolbar).
+
+3. **Root attributes.** `<html lang="en" data-uva-embedded data-uva-color-scheme="system">`. `data-uva-embedded` drops `body { min-height: 100vh }` (a content-sized frame could otherwise never shrink) and holds `--uvalib-embedded-dialog-min-height` (default 32rem) on the body while a `<uvalib-dialog>` in the document is open, so the host grows the frame to show the modal.
+
+4. **The host's theme.** Call `setColorScheme(theme)` whenever the host gives it; it maps `'light'` and `'dark'`, and anything else (`undefined`, `'system'`) follows `prefers-color-scheme`. It stores nothing. With `@modelcontextprotocol/ext-apps`:
+
+   ```js
+   app.onhostcontextchanged = (ctx) => {
+     if ('theme' in ctx) setColorScheme(ctx.theme);
+   };
+   await app.connect();
+   setColorScheme(app.getHostContext()?.theme);
+   ```
+
+   Your own CSS reads the `--uva-color-*` role tokens with light fallbacks, as for dark mode on a site.
+
+5. **Data in, events out.** The hours, events and alerts elements take the upstream JSON as `data` and then never fetch. Put `no-fetch` in the HTML so they wait (loading) for the tool result:
+
+   | Element                  | `data`                                                                                                                |
+   | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+   | `<library-weekly-hours>` | `{ libraries, hours }`: the library website's JSON:API library list (or `LibraryInfo[]`), LibCal's hours answer       |
+   | `<site-hours-section>`   | the same, with today in `hours`                                                                                       |
+   | `<events-section>`       | LibCal's events answer `{ events }` (or the array); `limit` applies, `category`/`query` do not (filter on the server) |
+   | `<site-alerts>`          | `alerts.json` `{ alerts, regional }` (or an array of alerts); every non-`inactive` regional alert shows               |
+   - `error` (hours, events): the error state; its Retry fires `uvalib-data-request` `{ reason: 'retry' }`.
+   - `uvalib-data-request` `{ reason: 'range', from, to, library? }`: another week (weekly hours) or today (site hours) is not in the data. Call the server tool and set `data` again.
+   - `<bento-box>` is not for Apps (it uses the page URL and submits to Virgo): show results as `<uvalib-card>`s.
+
+6. **Narrow frames.** Everything above reflows at 320px. Wrap `<library-weekly-hours>` in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` (its week is wider than 320px), and every wide `base.css` table the same way. Give `<main>` your own inline padding.
+
+7. **Links and navigation.** Links stay links, but the frame may not navigate: cancel `uvalib-card-navigate` / `uvalib-pager-navigate` and call `app.openLink({ url: e.detail.href })`. Images must be `data:` URLs under the CSP.
+
+## Verify
+
+- Load the built file in a sandboxed 320px iframe served with the CSP above: no request beyond the document, no `securitypolicyviolation`, every element defined, `document.fonts` shows `UVA Franklin Fallback` loaded and no `franklin-gothic-urw` face (the repository's `test/mcp-app.test.mjs` does this with Playwright).
+- Body height the same in a 200px and a 4000px frame; no sideways scroll at 320px.
+- axe in light and dark (`setColorScheme('dark')`), keyboard through every control and the dialog, as in [accessibility-testing.md](accessibility-testing.md).

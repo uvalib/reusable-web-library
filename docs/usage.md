@@ -93,6 +93,16 @@ For a sidebar beside the content (a reading page's contents, sub-navigation, rel
 
 It goes side by side at 913px of its own width (library.virginia.edu's 993px breakpoint less `<site-page>`'s 40px gutters) and stacks below that, in source order: put the contents first so they come first on phones, or the sidebar after the main content for a right-hand sidebar. `--sticky` keeps the sidebar in view only when side by side; `--print-hide-sidebar` leaves it out of print. The sidebar is a `<nav>` (or `<uvalib-contents>`) or an `<aside>`; do not wrap a `<nav>` in `role="navigation"`. Details in the README's "Sidebar layout" section. For a very long contents (hundreds of sections, each its own page), write only the entries near the current one and set `full-href` and `total` on `<uvalib-contents>`: it draws a "Full contents (243 sections)" link after the list and tells screen readers the list is partial (README, "Contents and record metadata").
 
+### Inside an MCP App (sandboxed frames)
+
+An MCP App (a view an AI assistant shows in the conversation, in a sandboxed iframe with a strict CSP) bundles the components it uses, with `tokens.css` and `base.css`, into one HTML file that loads nothing at run time: copy `examples/mcp-app/vite.config.mjs` (Vite, no plugin to install). Leave out the page chrome (`<site-page>` loads Adobe Fonts and the alerts script; `<site-header>` the dark-mode logo); text is set in the `local()` font fallback. Then:
+
+- **Theme:** `import { setColorScheme } from '@uvalib/web-components/base.js'` and call `setColorScheme(hostContext.theme)` (`'light'`, `'dark'`, or anything else to follow `prefers-color-scheme`) whenever the host gives its theme. Nothing is stored.
+- **Data:** `<library-weekly-hours>`, `<site-hours-section>`, `<events-section>` and `<site-alerts>` take the JSON they would have fetched as `data`, with `no-fetch` in the HTML so they never fetch before it arrives; `error` shows the error state and `uvalib-data-request` asks for more (another week, Retry).
+- **Frames:** put `data-uva-embedded` on `<html>` when the host sizes the frame to the content (base.css drops `body`'s 100vh minimum and holds room for an open `<uvalib-dialog>`); wrap `<library-weekly-hours>` in a `.uvalib-table-scroll` region at 320px.
+
+See the README's "Inside an MCP App (sandboxed frames)" section and the skill's `reference/mcp-apps.md`.
+
 ## Shadow DOM and light DOM
 
 - Default: shadow DOM, styled by the library.

@@ -113,6 +113,8 @@ Upcoming UVA Library events from LibCal, as on the library.virginia.edu home pag
 | `query` | `string \| undefined` |  | Only events matching this search text (LibCal's event search). |
 | `max-title-length` | `number \| undefined` |  | Cut titles longer than this many characters, with "…", for sighted users; assistive technology still gets the whole title. Titles are clamped to three lines anyway, so this is only kept for old pages. |
 | `heading-level` | `number \| undefined` |  | The level of each event's title heading, 1 to 6. Unset (the default), it is one below the nearest heading before the element in the page (an `<h2>` above gives `<h3>` titles), or 3 when there is none. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Events are unavailable right now." and Retry, which fires `uvalib-data-request` instead of fetching). Ignored while the element fetches. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -120,6 +122,7 @@ Upcoming UVA Library events from LibCal, as on the library.virginia.edu home pag
 
 | Event | Description |
 |---|---|
+| `uvalib-data-request` | With host data only: `{ reason: 'retry' }` when Retry is pressed in the error state (set with `error`). Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: a click on an event, `['events-section', 'event-click', <category id, or all>, <position, from 1>]` (never its title or URL), and `['events-section', 'error', 'events-load']` once when the events cannot be loaded. Bubbles and is composed. |
 
 ### CSS custom properties
@@ -187,6 +190,8 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | `hide-building-hours` | `boolean` | `false` | Hide the "Building hours" row (for a library whose building calendar is one of its spaces). |
 | `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the week heading, also its `heading-h<n>` class. Unset (the default), the level is one below the nearest heading before the element in the page (`aria-level` 3 under a library's `<h2>` on /hours), or 2 when there is none, and the class stays `heading-h2`, the one the library website's CSS styles. |
 | `headinglevelstart` | `number \| undefined` |  | Old name of `heading-level`, still accepted; `heading-level` wins. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Hours are unavailable right now." and Retry, which fires `uvalib-data-request` instead of fetching). Ignored while the element fetches. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -201,6 +206,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
 
 ### CSS custom properties
 
@@ -217,7 +223,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 
 ## `<site-alerts>`
 
-Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts project (github.com/uvalib/uvalib-alerts) keeps the data: a headless `<uvalib-alerts>` loaded at runtime from the alerts CDN (`alerts-env`, or `alerts-src`), one per document, shared by every `<site-alerts>` and created hidden at the end of `<body>`. It keeps the live connection, the dismissals (per site, synced across tabs) and the regional matching (the page URL, followed through single-page-app navigation). If its script fails to load, one console warning is logged and nothing is shown. `show` picks the alerts: `header` (the banner: a polite `role="status"` row on teal), `list` (critical, warning and information alerts, most severe first; only critical ones are an assertive `role="alert"`), `regional` (alerts targeted at this page), `sitewide` (header and list) or `all` (the default). Each list alert has a decorative icon and a visually hidden "Critical:", "Warning:" or "Information:" before its title, a heading (`heading-level`, default 2, as on library.virginia.edu). Warning and information alerts have a dismiss button; after a dismissal focus moves to the next alert's button (or the alert), else to the page's `<main>`, never to `<body>`. Alert bodies are server-sanitized HTML, re-sanitized with the browser's `setHTML()` where it exists. `<site-page>` places three of these itself (banner, list band, regional); use this element directly only on pages without `<site-page>`.
+Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts project (github.com/uvalib/uvalib-alerts) keeps the data: a headless `<uvalib-alerts>` loaded at runtime from the alerts CDN (`alerts-env`, or `alerts-src`), one per document, shared by every `<site-alerts>` and created hidden at the end of `<body>`. It keeps the live connection, the dismissals (per site, synced across tabs) and the regional matching (the page URL, followed through single-page-app navigation). If its script fails to load, one console warning is logged and nothing is shown. `show` picks the alerts: `header` (the banner: a polite `role="status"` row on teal), `list` (critical, warning and information alerts, most severe first; only critical ones are an assertive `role="alert"`), `regional` (alerts targeted at this page), `sitewide` (header and list) or `all` (the default). Each list alert has a decorative icon and a visually hidden "Critical:", "Warning:" or "Information:" before its title, a heading (`heading-level`, default 2, as on library.virginia.edu). Warning and information alerts have a dismiss button; after a dismissal focus moves to the next alert's button (or the alert), else to the page's `<main>`, never to `<body>`. Alert bodies are server-sanitized HTML, re-sanitized with the browser's `setHTML()` where it exists. With host data (`data`, or `no-fetch` until it is set) no alerts script is loaded and nothing is fetched: for an embedded view such as an MCP App, which reaches data only through its host. `<site-page>` places three of these itself (banner, list band, regional); use this element directly only on pages without `<site-page>`.
 
 ### Attributes
 
@@ -228,6 +234,7 @@ Live UVA Library alerts, drawn as library.virginia.edu draws them. The alerts pr
 | `alerts-src` | `string \| undefined` |  | Alerts base URL (holding `config.json`, `alerts.json` and `v1/uvalib-alerts.js`); overrides `alerts-env`. For a custom domain, local development and tests. |
 | `heading-level` |  | `DEFAULT_LEVEL` | The level of each list alert's title heading, 1 to 6 (default 2). |
 | `storage-key` | `string \| undefined` |  | The localStorage key for dismissed alerts, passed to the headless element (default: the alerts project's, `uvalib-alerts-seen`). Elements with different keys use different headless elements. |
+| `no-fetch` | `boolean` | `false` | Host data from the start: the alerts script is never loaded; nothing shows until `data` is set. Put it in the HTML of an embedded view. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -395,6 +402,8 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 | `limited` | `boolean` | `false` | Only libraries with a priority placement (the home page's short list). |
 | `heading-level` | `number` | `3` | The level of the "Today's hours" heading, 2 to 6. The default, 3, fits the home page, where the section sits under an h2; use 2 when it sits directly under the page's h1. |
 | `place-type` | `string \| null` | `null` | Only libraries of this type (`Library`, `space` or `other-professional`). |
+| `no-fetch` | `boolean` | `false` | Host data from the start: no request is ever made; `loading` until `data` is set. Put it in the HTML of an embedded view, so the element does not fetch before the data arrives. |
+| `error` | `boolean` | `false` | With host data: show the error state ("Hours are unavailable right now."). |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -404,7 +413,8 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 |---|---|
 | `got-library-hours` | The hours were loaded. `detail` is `{ message }`. Bubbles and is composed. |
 | `got-libraries` | The libraries were loaded (fired after `got-library-hours`). `detail` is `{ message }`. Bubbles and is composed. |
-| `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an embedded view such as an MCP App, which reaches data only through its host. |
+| `uvalib-data-request` | With host data only: `{ reason: 'range', from, to }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). Bubbles and is composed. |
 
 ### CSS custom properties
 
