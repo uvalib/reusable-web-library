@@ -203,6 +203,17 @@ export interface StrictAxeOptions {
    * with `frame`), or `false` for no wait.
    */
   upgrade?: WaitForUpgradeOptions | false;
+  /**
+   * With `frame` only: what the App's page is checked against. A transparent App (as the MCP
+   * connector directory asks) shows its host's card through the frame, but axe cannot see through
+   * a cross-origin frame and takes its page as white. `'host'`: the host page's computed
+   * background behind the `<iframe>` (its ancestors' backgrounds, else the host's canvas in its
+   * colour scheme); or any CSS colour (`'#212121'`). Painted on the frame's root element for the
+   * run (an inline `!important` background colour) and taken off after, even when axe fails.
+   * Where the App's root paints its own opaque background (say an opaque fallback) nothing is
+   * painted; a see-through one is laid over the backdrop.
+   */
+  backdrop?: 'host' | (string & {});
 }
 
 const AXE_PACKAGE = '@axe-core/playwright';
@@ -230,6 +241,112 @@ async function loadAxeBuilder(): Promise<AxeBuilderClass> {
   return builder as AxeBuilderClass;
 }
 
+/**
+ * The host page's background behind the iframe matching `sel`: each ancestor's background,
+ * composited from the nearest opaque one (else the canvas: `Canvas` in the root's colour
+ * scheme), as an `rgb()` colour. Runs in the page.
+ */
+function hostBackdrop(sel: string): string | null {
+  const frame = document.querySelector(sel);
+  if (!frame) return null;
+  // A computed colour as RGBA through a 1×1 canvas (any colour syntax the browser computes).
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  const rgba = (c: string): number[] => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = '#000';
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 0, 1, 1);
+    const d = ctx.getImageData(0, 0, 1, 1).data;
+    return [d[0]!, d[1]!, d[2]!, d[3]! / 255];
+  };
+  const layers: number[][] = [];
+  // The <iframe> element's own background first: it sits right behind the frame's page.
+  for (let el: Element | null = frame; el; el = el.parentElement) {
+    const c = rgba(getComputedStyle(el).backgroundColor);
+    if (c[3]! > 0) layers.push(c);
+    if (c[3]! >= 1) break;
+  }
+  if (!layers.length || layers[layers.length - 1]![3]! < 1) {
+    // The canvas: the system colour in the root's colour scheme.
+    const probe = document.createElement('span');
+    probe.style.setProperty('background-color', 'Canvas');
+    probe.style.setProperty('position', 'absolute');
+    probe.style.setProperty('visibility', 'hidden');
+    probe.style.setProperty('forced-color-adjust', 'none');
+    document.documentElement.append(probe);
+    layers.push([...rgba(getComputedStyle(probe).backgroundColor).slice(0, 3), 1]);
+    probe.remove();
+  }
+  // Composite from the bottom (opaque) layer up.
+  let out = layers.pop()!;
+  for (let top = layers.pop(); top; top = layers.pop())
+    out = [0, 1, 2].map((i) => top![i]! * top![3]! + out[i]! * (1 - top![3]!)).concat(1);
+  return `rgb(${out.slice(0, 3).map(Math.round).join(' ')})`;
+}
+
+/**
+ * Paint `color` on the frame's root, under the root's own background if it has a see-through
+ * one; returns the inline value it had (`null`: not a colour, `false`: the root is opaque, so
+ * nothing shows through and nothing is painted). Runs in the frame.
+ */
+function paintBackdrop(color: string): [string, string] | null | false {
+  const root = document.documentElement;
+  // The colour as the browser computes it (light-dark(), var(), system colours …) on a probe.
+  const probe = document.createElement('span');
+  probe.style.setProperty('position', 'absolute');
+  probe.style.setProperty('visibility', 'hidden');
+  probe.style.setProperty('forced-color-adjust', 'none');
+  probe.style.setProperty('background-color', color);
+  if (!color.trim() || !probe.style.getPropertyValue('background-color')) return null;
+  root.append(probe);
+  const resolved = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  const own = getComputedStyle(root).backgroundColor;
+  // Both colours through a 1×1 canvas: the backdrop, then the root's own over it.
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  let paint = resolved;
+  if (ctx) {
+    const opaque = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data[3] === 255;
+    };
+    if (opaque(own)) return false;
+    // A transparent root passes the body's background to the canvas: an opaque body covers it.
+    const root0 = own === 'rgba(0, 0, 0, 0)' || own === 'transparent';
+    const rootImage = getComputedStyle(root).backgroundImage;
+    if (root0 && rootImage === 'none' && document.body) {
+      if (opaque(getComputedStyle(document.body).backgroundColor)) return false;
+    }
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = resolved;
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.fillStyle = own;
+    ctx.fillRect(0, 0, 1, 1);
+    const d = ctx.getImageData(0, 0, 1, 1).data;
+    paint = `rgb(${d[0]} ${d[1]} ${d[2]} / ${d[3]! / 255})`;
+  }
+  const s = root.style;
+  const prev: [string, string] = [
+    s.getPropertyValue('background-color'),
+    s.getPropertyPriority('background-color'),
+  ];
+  s.setProperty('background-color', paint, 'important');
+  return prev;
+}
+
+/** Put back the root's inline background colour. Runs in the frame. */
+function unpaintBackdrop(prev: [string, string]): void {
+  const s = document.documentElement.style;
+  if (prev[0]) s.setProperty('background-color', prev[0], prev[1]);
+  else s.removeProperty('background-color');
+  if (!document.documentElement.getAttribute('style'))
+    document.documentElement.removeAttribute('style');
+}
+
 const list = (v: string | string[] | undefined): string[] =>
   v === undefined ? [] : Array.isArray(v) ? v : [v];
 
@@ -240,13 +357,36 @@ const list = (v: string | string[] | undefined): string[] =>
  * `expect(formatViolations((await strictAxe(page)).violations)).toEqual([])`.
  * For an MCP App in a test host's iframe: `strictAxe(page, { frame: 'iframe' })` audits the
  * frame only (a plain run also reports the host page's markup and compares landmarks across both
- * documents). Inside a frame axe does not run `html-has-lang` or `document-title`.
+ * documents). Inside a frame axe does not run `html-has-lang` or `document-title`. A
+ * transparent App: `strictAxe(page, { frame: 'iframe', backdrop: 'host' })` checks its contrast
+ * on the host page's background (or `backdrop: '#212121'`, any colour).
  */
 export async function strictAxe(
   page: TestPage,
-  { include, exclude, AxeBuilder, frame, upgrade }: StrictAxeOptions = {},
+  { include, exclude, AxeBuilder, frame, upgrade, backdrop }: StrictAxeOptions = {},
 ): Promise<{ violations: AxeViolation[] }> {
+  if (backdrop !== undefined && !frame)
+    throw new Error(`strictAxe: backdrop needs frame (the App's <iframe>)`);
   if (upgrade !== false) await waitForUpgrade(page, frame ? { frame, ...upgrade } : upgrade);
+  if (backdrop === undefined || !frame)
+    return runAxe(page, { include, exclude, AxeBuilder, frame });
+  const color = backdrop === 'host' ? await page.evaluate(hostBackdrop, frame) : backdrop;
+  if (color === null)
+    throw new Error(`strictAxe: no "${frame}" in the page to take the backdrop from`);
+  const target = await frameOf(page, frame);
+  const prev = await target.evaluate(paintBackdrop, color);
+  if (prev === null) throw new Error(`strictAxe: backdrop "${color}" is not a CSS colour`);
+  try {
+    return await runAxe(page, { include, exclude, AxeBuilder, frame });
+  } finally {
+    if (prev) await target.evaluate(unpaintBackdrop, prev).catch(() => {});
+  }
+}
+
+async function runAxe(
+  page: TestPage,
+  { include, exclude, AxeBuilder, frame }: StrictAxeOptions,
+): Promise<{ violations: AxeViolation[] }> {
   const Builder = AxeBuilder ?? (await loadAxeBuilder());
   let builder = new Builder({ page: page as never }).options({
     runOnly: { type: 'tag', values: [...STRICT_AXE_TAGS] },

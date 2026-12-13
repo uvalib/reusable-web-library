@@ -409,3 +409,139 @@ test('in Chromium: strictAxe audits an App inside a sandboxed iframe (issue #76)
     assert.equal(upgraded, true);
   }
 });
+
+test('strictAxe backdrop (issue #81): needs a frame; painted for the run, then put back', async () => {
+  await assert.rejects(
+    strictAxe(fakePage(), { AxeBuilder: fakeBuilder([]), backdrop: '#000' }),
+    /backdrop needs frame/,
+  );
+  const order = [];
+  const frame = {
+    async waitForFunction() {},
+    async evaluate(fn, arg) {
+      order.push([fn.name, arg]);
+      if (fn.name !== 'paintBackdrop') return undefined;
+      return arg === 'banana' || arg === '' ? null : arg === 'white' ? false : ['', ''];
+    },
+  };
+  const page = fakePage();
+  page.waitForSelector = async () => ({ contentFrame: async () => frame });
+  const log = [];
+  const Builder = fakeBuilder(log);
+  class Failing extends Builder {
+    async analyze() {
+      order.push(['analyze']);
+      throw new Error('axe failed');
+    }
+  }
+  await strictAxe(page, { AxeBuilder: Builder, frame: 'iframe', backdrop: '#212121' });
+  assert.deepEqual(
+    order.filter(([n]) => n !== 'rendered'),
+    [
+      ['paintBackdrop', '#212121'],
+      ['unpaintBackdrop', ['', '']],
+    ],
+  );
+  // Taken off even when axe fails; a colour that is not one is an error, nothing painted.
+  order.length = 0;
+  await assert.rejects(
+    strictAxe(page, { AxeBuilder: Failing, frame: 'iframe', backdrop: '#212121', upgrade: false }),
+    /axe failed/,
+  );
+  assert.deepEqual(order, [
+    ['paintBackdrop', '#212121'],
+    ['analyze'],
+    ['unpaintBackdrop', ['', '']],
+  ]);
+  await assert.rejects(
+    strictAxe(page, { AxeBuilder: Builder, frame: 'iframe', backdrop: 'banana', upgrade: false }),
+    /"banana" is not a CSS colour/,
+  );
+  await assert.rejects(
+    strictAxe(page, { AxeBuilder: Builder, frame: 'iframe', backdrop: '', upgrade: false }),
+    /"" is not a CSS colour/,
+  );
+  // An opaque root: nothing painted, nothing to take off.
+  order.length = 0;
+  await strictAxe(page, {
+    AxeBuilder: Builder,
+    frame: 'iframe',
+    backdrop: 'white',
+    upgrade: false,
+  });
+  assert.deepEqual(order, [['paintBackdrop', 'white']]);
+});
+
+test('in Chromium: strictAxe checks a transparent App on its host’s backdrop (issue #81)', async (t) => {
+  const { chromium } = await import('playwright');
+  let browser;
+  try {
+    browser = await chromium.launch();
+  } catch (err) {
+    return t.skip(`Chromium is not available: ${err.message.split('\n')[0]}`);
+  }
+  t.after(() => browser.close());
+  // A transparent App with grey text: 5.7:1 on white, 2.9:1 on the dark host's #212121.
+  // `/opaque` paints its own white root, as an App's opaque fallback does.
+  const app = (
+    opaque,
+  ) => `<!doctype html><html lang="en" style="color-scheme: light dark"><head><title>App</title>
+    <style>html, body { background: transparent; } p { color: #666; }
+    ${opaque === 'root' ? 'html { background: #fff; }' : opaque === 'body' ? 'body { background: #fff; }' : ''}</style></head>
+    <body><main><p>Open until 2am</p></main></body></html>`;
+  // The dark host paints its card (the iframe's parent), not its body; `/iframe` paints the
+  // <iframe> element itself.
+  const host = (path) => `<!doctype html><html lang="en"><head><title>Host</title></head><body>
+    <h1>Fake host</h1><div style="background: ${path.startsWith('/dark') ? '#212121' : 'transparent'}; padding: 8px">
+    <iframe title="App" sandbox="allow-scripts" src="https://app.test${path.endsWith('opaque') ? '/opaque' : path.endsWith('body') ? '/body' : '/'}"
+      ${path === '/iframe' ? 'style="background: #303030"' : ''}></iframe></div></body></html>`;
+  const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.host === 'host.test')
+      return route.fulfill({ contentType: 'text/html', body: host(url.pathname) });
+    if (url.host === 'app.test')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: app(url.pathname.slice(1).replace('opaque', 'root')),
+      });
+    return route.abort();
+  });
+  const opts = { frame: 'iframe', upgrade: false };
+  const contrast = (r) =>
+    formatViolations(r.violations).filter((v) => v.includes('color-contrast'));
+  const rootStyle = () =>
+    page
+      .frameLocator('iframe')
+      .locator('html')
+      .evaluate((el) => [el.style.backgroundColor, el.style.colorScheme]);
+
+  await page.goto('https://host.test/dark');
+  // Without a backdrop axe takes the transparent page as white: the dark host's failure is missed.
+  assert.deepEqual(contrast(await strictAxe(page, opts)), []);
+  assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: 'host' })), [
+    'serious color-contrast: iframe p',
+  ]);
+  assert.deepEqual(await rootStyle(), ['', 'light dark']);
+  // The light host: the canvas (white) behind a transparent card.
+  await page.goto('https://host.test/light');
+  assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: 'host' })), []);
+  // A colour as given.
+  assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: '#303030' })), [
+    'serious color-contrast: iframe p',
+  ]);
+  assert.deepEqual(await rootStyle(), ['', 'light dark']);
+  // The <iframe> element's own background counts.
+  await page.goto('https://host.test/iframe');
+  assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: 'host' })), [
+    'serious color-contrast: iframe p',
+  ]);
+  // An App painting its own opaque root: the host does not show through, nothing is painted.
+  await page.goto('https://host.test/dark-opaque');
+  assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: 'host' })), []);
+  assert.deepEqual(await rootStyle(), ['', 'light dark']);
+  // Nor one whose opaque body paints the canvas (a transparent root passes it on).
+  await page.goto('https://host.test/dark-body');
+  assert.deepEqual(contrast(await strictAxe(page, { ...opts, backdrop: 'host' })), []);
+  assert.deepEqual(await rootStyle(), ['', 'light dark']);
+});
