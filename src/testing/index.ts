@@ -14,16 +14,25 @@ export interface TestRoute {
   fulfill(response: { status?: number; contentType?: string; body?: string }): Promise<void>;
 }
 
-/** The parts of a Playwright `Page` these helpers use (a Playwright `Page` is one). */
-export interface TestPage {
+/** The parts of a Playwright `Frame` the upgrade wait uses (a Playwright `Frame` is one). */
+export interface TestFrame {
   evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
   waitForFunction<A>(
     fn: (arg: A) => unknown,
     arg: A,
     options?: { timeout?: number },
   ): Promise<unknown>;
+}
+
+/** The parts of a Playwright `Page` these helpers use (a Playwright `Page` is one). */
+export interface TestPage extends TestFrame {
   route(url: (url: URL) => boolean, handler: (route: TestRoute) => unknown): Promise<unknown>;
   addInitScript(script: { content: string }): Promise<unknown>;
+  /** Used only to find a frame by selector (`frame: 'iframe'`). */
+  waitForSelector?(
+    selector: string,
+    options?: { timeout?: number },
+  ): Promise<{ contentFrame(): Promise<TestFrame | null> } | null>;
 }
 
 /** One axe violation, as `@axe-core/playwright` reports it (the fields used here). */
@@ -37,8 +46,9 @@ export interface AxeViolation {
 /** An `@axe-core/playwright` `AxeBuilder` (the methods used here). */
 export interface AxeBuilderLike {
   options(options: object): AxeBuilderLike;
-  include(selector: string): AxeBuilderLike;
-  exclude(selector: string): AxeBuilderLike;
+  /** A selector, or a frame path (`['iframe', 'main']`: `main` inside that frame). */
+  include(selector: string | string[]): AxeBuilderLike;
+  exclude(selector: string | string[]): AxeBuilderLike;
   analyze(): Promise<{ violations: AxeViolation[] }>;
 }
 
@@ -46,36 +56,124 @@ export interface AxeBuilderLike {
 export type AxeBuilderClass = new (options: { page: never }) => AxeBuilderLike;
 
 export interface WaitForUpgradeOptions {
-  /** The elements to wait for. Default `site-page`. */
+  /**
+   * The elements to wait for. Default `site-page`; inside a `frame`, every custom element in
+   * it (a name with a hyphen, in its document and open shadow roots).
+   */
   selector?: string;
   /** Milliseconds before giving up (Playwright's default otherwise). */
   timeout?: number;
+  /**
+   * Wait inside this frame instead of the page (an MCP App in its iframe): a CSS selector for the
+   * `<iframe>` in the page (found with `page.waitForSelector`, Playwright's), or a Playwright
+   * `Frame`. In a frame the wait also lasts until its document has loaded and at least one
+   * matching element is there, since the App may still be starting.
+   */
+  frame?: string | TestFrame;
+}
+
+/** Elements matching `sel` (`null`: every custom element, open shadow roots included). Runs in the page. */
+function pending(arg: { sel: string | null; atLeastOne: boolean }): boolean {
+  const found: Element[] = [];
+  const walk = (root: Document | ShadowRoot) => {
+    for (const el of root.querySelectorAll(arg.sel ?? '*')) {
+      if (arg.sel !== null || el.localName.includes('-')) found.push(el);
+      if (arg.sel === null && el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  if (arg.atLeastOne && document.readyState !== 'complete') return false;
+  walk(document);
+  if (arg.atLeastOne && !found.length) return false;
+  return found.every((el) => !!customElements.get(el.localName));
+}
+
+/** Wait for every matching element's `updateComplete`. Runs in the page. */
+function rendered(arg: { sel: string | null }): Promise<undefined> {
+  const found: Element[] = [];
+  const walk = (root: Document | ShadowRoot) => {
+    for (const el of root.querySelectorAll(arg.sel ?? '*')) {
+      if (arg.sel !== null || el.localName.includes('-')) found.push(el);
+      if (arg.sel === null && el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  return Promise.all(
+    found.map((el) => (el as Element & { updateComplete?: Promise<unknown> }).updateComplete),
+  ).then(() => undefined);
+}
+
+/** The names of the custom elements still undefined. Runs in the page. */
+function undefinedNames(arg: { sel: string | null }): string[] {
+  const names = new Set<string>();
+  const walk = (root: Document | ShadowRoot) => {
+    for (const el of root.querySelectorAll(arg.sel ?? '*')) {
+      if ((arg.sel !== null || el.localName.includes('-')) && !customElements.get(el.localName))
+        names.add(el.localName);
+      if (arg.sel === null && el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  return [...names];
+}
+
+async function frameOf(page: TestPage, frame: string | TestFrame, timeout?: number) {
+  if (typeof frame !== 'string') return frame;
+  if (!page.waitForSelector)
+    throw new Error(
+      `waitForUpgrade: finding the frame "${frame}" needs a Playwright Page (waitForSelector); pass its Frame instead`,
+    );
+  const handle = await page.waitForSelector(frame, timeout === undefined ? {} : { timeout });
+  const found = await handle?.contentFrame();
+  if (!found) throw new Error(`waitForUpgrade: "${frame}" is not a frame`);
+  return found;
 }
 
 /**
  * Wait until every element matching `selector` (default `site-page`) is defined and has
  * rendered (`updateComplete`), so tests see the upgraded page, not the markup before the
- * components render. Returns at once when none is on the page.
+ * components render. Returns at once when none is on the page. With `frame`, it waits inside
+ * that iframe instead (by default for every custom element in it, at least one).
  */
 export async function waitForUpgrade(
   page: TestPage,
-  { selector = 'site-page', timeout }: WaitForUpgradeOptions = {},
+  { selector, timeout, frame }: WaitForUpgradeOptions = {},
 ): Promise<void> {
-  await page.waitForFunction(
-    (sel: string) =>
-      [...document.querySelectorAll(sel)].every((el) => !!customElements.get(el.localName)),
-    selector,
-    timeout === undefined ? {} : { timeout },
-  );
-  await page.evaluate(
-    (sel: string) =>
-      Promise.all(
-        [...document.querySelectorAll(sel)].map(
-          (el) => (el as Element & { updateComplete?: Promise<unknown> }).updateComplete,
-        ),
-      ).then(() => undefined),
-    selector,
-  );
+  const target = frame === undefined ? page : await frameOf(page, frame, timeout);
+  // The page keeps its old default; a frame waits for its App's custom elements.
+  const sel = selector ?? (frame === undefined ? 'site-page' : null);
+  if (frame === undefined) {
+    await target.waitForFunction(
+      (s: string) =>
+        [...document.querySelectorAll(s)].every((el) => !!customElements.get(el.localName)),
+      sel!,
+      timeout === undefined ? {} : { timeout },
+    );
+    await target.evaluate(
+      (s: string) =>
+        Promise.all(
+          [...document.querySelectorAll(s)].map(
+            (el) => (el as Element & { updateComplete?: Promise<unknown> }).updateComplete,
+          ),
+        ).then(() => undefined),
+      sel!,
+    );
+    return;
+  }
+  try {
+    await target.waitForFunction(
+      pending,
+      { sel, atLeastOne: true },
+      timeout === undefined ? {} : { timeout },
+    );
+  } catch (err) {
+    const names = await target.evaluate(undefinedNames, { sel }).catch(() => []);
+    throw new Error(
+      `waitForUpgrade: the frame's ${sel ?? 'custom elements'} did not upgrade` +
+        (names.length ? ` (not defined: ${names.join(', ')})` : ' (none found)'),
+      { cause: err },
+    );
+  }
+  await target.evaluate(rendered, { sel });
 }
 
 export interface StrictAxeOptions {
@@ -88,8 +186,17 @@ export interface StrictAxeOptions {
   exclude?: string | string[];
   /** The `AxeBuilder` class, when you import `@axe-core/playwright` yourself. */
   AxeBuilder?: AxeBuilderClass;
-  /** What `waitForUpgrade` waits for first. Default `site-page`. */
-  upgrade?: WaitForUpgradeOptions;
+  /**
+   * Audit inside this iframe only (an MCP App in its host's frame): a CSS selector for the
+   * `<iframe>`. `include` and `exclude` then name elements inside the frame, and the upgrade
+   * wait looks inside it (for every custom element there) unless `upgrade` says otherwise.
+   */
+  frame?: string;
+  /**
+   * What `waitForUpgrade` waits for first (default `site-page`, or the frame's custom elements
+   * with `frame`), or `false` for no wait.
+   */
+  upgrade?: WaitForUpgradeOptions | false;
 }
 
 const AXE_PACKAGE = '@axe-core/playwright';
@@ -125,19 +232,26 @@ const list = (v: string | string[] | undefined): string[] =>
  * plus every rule Lighthouse turns on (`LIGHTHOUSE_RULES`), after `waitForUpgrade`. Returns
  * axe's results; fail on every impact level, minor included:
  * `expect(formatViolations((await strictAxe(page)).violations)).toEqual([])`.
+ * For an MCP App in a test host's iframe: `strictAxe(page, { frame: 'iframe' })` audits the
+ * frame only (a plain run also reports the host page's markup and compares landmarks across both
+ * documents). Inside a frame axe does not run `html-has-lang` or `document-title`.
  */
 export async function strictAxe(
   page: TestPage,
-  { include, exclude, AxeBuilder, upgrade }: StrictAxeOptions = {},
+  { include, exclude, AxeBuilder, frame, upgrade }: StrictAxeOptions = {},
 ): Promise<{ violations: AxeViolation[] }> {
-  await waitForUpgrade(page, upgrade);
+  if (upgrade !== false) await waitForUpgrade(page, frame ? { frame, ...upgrade } : upgrade);
   const Builder = AxeBuilder ?? (await loadAxeBuilder());
   let builder = new Builder({ page: page as never }).options({
     runOnly: { type: 'tag', values: [...STRICT_AXE_TAGS] },
     rules: Object.fromEntries(LIGHTHOUSE_RULES.map((id) => [id, { enabled: true }])),
   });
-  for (const s of list(include)) builder = builder.include(s);
-  for (const s of list(exclude)) builder = builder.exclude(s);
+  // Inside a frame, each selector is a frame path: [the iframe, the element in it].
+  const inFrame = (s: string): string | string[] => (frame ? [frame, s] : s);
+  const includes = list(include).map(inFrame);
+  if (frame && !includes.length) includes.push(frame);
+  for (const s of includes) builder = builder.include(s);
+  for (const s of list(exclude)) builder = builder.exclude(inFrame(s));
   return builder.analyze();
 }
 

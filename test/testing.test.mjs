@@ -277,3 +277,135 @@ test('in Chromium: stubMatomo, waitForUpgrade and matomoQueue on a CDN page', as
   await dnt.page.evaluate(() => window.search());
   assert.deepEqual(await matomoQueue(dnt.page), []);
 });
+
+test('strictAxe with a frame (issue #76): include and exclude inside it, the wait inside it', async () => {
+  const frameCalls = [];
+  const frame = {
+    async waitForFunction(_fn, arg, options) {
+      frameCalls.push(['waitForFunction', arg, options]);
+    },
+    async evaluate(_fn, arg) {
+      frameCalls.push(['evaluate', arg]);
+    },
+  };
+  const page = fakePage();
+  page.waitForSelector = async (sel, options) => {
+    page.calls.push(['waitForSelector', sel, options]);
+    return { contentFrame: async () => frame };
+  };
+  const log = [];
+  await strictAxe(page, {
+    AxeBuilder: fakeBuilder(log),
+    frame: 'iframe#app',
+    include: 'main',
+    exclude: '.third-party',
+  });
+  assert.deepEqual(page.calls, [['waitForSelector', 'iframe#app', {}]]);
+  // Every custom element in the frame, at least one, then their updateComplete.
+  assert.deepEqual(frameCalls, [
+    ['waitForFunction', { sel: null, atLeastOne: true }, {}],
+    ['evaluate', { sel: null }],
+  ]);
+  assert.deepEqual(log.slice(2), [
+    ['include', ['iframe#app', 'main']],
+    ['exclude', ['iframe#app', '.third-party']],
+    ['analyze'],
+  ]);
+
+  // No include: the frame itself; a selector and timeout for the wait; or no wait at all.
+  const page2 = fakePage();
+  page2.waitForSelector = page.waitForSelector;
+  frameCalls.length = 0;
+  const log2 = [];
+  await strictAxe(page2, {
+    AxeBuilder: fakeBuilder(log2),
+    frame: 'iframe',
+    upgrade: { selector: 'uvalib-card', timeout: 900 },
+  });
+  assert.deepEqual(frameCalls[0], [
+    'waitForFunction',
+    { sel: 'uvalib-card', atLeastOne: true },
+    { timeout: 900 },
+  ]);
+  assert.deepEqual(log2.slice(2), [['include', 'iframe'], ['analyze']]);
+  const page3 = fakePage();
+  const log3 = [];
+  await strictAxe(page3, { AxeBuilder: fakeBuilder(log3), upgrade: false });
+  assert.deepEqual(page3.calls, []);
+  assert.deepEqual(log3.slice(2), [['analyze']]);
+});
+
+test('waitForUpgrade with a frame: a Frame object, or a clear error without waitForSelector', async () => {
+  const calls = [];
+  const frame = {
+    async waitForFunction(_fn, arg) {
+      calls.push(arg);
+    },
+    async evaluate() {},
+  };
+  await waitForUpgrade(fakePage(), { frame });
+  assert.deepEqual(calls, [{ sel: null, atLeastOne: true }]);
+  await assert.rejects(
+    waitForUpgrade(fakePage(), { frame: 'iframe' }),
+    /needs a Playwright Page \(waitForSelector\); pass its Frame instead/,
+  );
+});
+
+test('in Chromium: strictAxe audits an App inside a sandboxed iframe (issue #76)', async (t) => {
+  const { chromium } = await import('playwright');
+  let browser;
+  try {
+    browser = await chromium.launch();
+  } catch (err) {
+    return t.skip(`Chromium is not available: ${err.message.split('\n')[0]}`);
+  }
+  t.after(() => browser.close());
+  // The App: a card whose script is added only after a delay, as an App starts after its host
+  // answers; `bad` adds an image without alt text inside the frame.
+  const app = (bad) => `<!doctype html><html lang="en"><head><title>App</title></head><body>
+    <main><h1>Hours</h1><uvalib-card href="https://www.library.virginia.edu/"><span slot="heading">Clemons</span></uvalib-card>
+    ${bad ? '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">' : ''}</main>
+    <script>setTimeout(() => { const s = document.createElement('script'); s.type = 'module';
+      s.src = 'https://wc.test/uvalib-card.js'; document.head.append(s); }, 300);</script>
+    </body></html>`;
+  const host = (bad) => `<!doctype html><html lang="en"><head><title>Host</title></head><body>
+    <h1>Fake host</h1><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+    <iframe title="App" sandbox="allow-scripts" src="https://app.test/${bad ? 'bad' : 'good'}"></iframe>
+    </body></html>`;
+  const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    const headers = { 'access-control-allow-origin': '*' };
+    if (url.host === 'host.test')
+      return route.fulfill({ contentType: 'text/html', body: host(url.pathname === '/bad') });
+    if (url.host === 'app.test')
+      return route.fulfill({ contentType: 'text/html', body: app(url.pathname === '/bad') });
+    if (url.host !== 'wc.test') return route.abort();
+    const file = join(root, 'dist-cdn', url.pathname);
+    if (!existsSync(file)) return route.fulfill({ status: 404, body: '', headers });
+    return route.fulfill({
+      contentType: 'text/javascript',
+      body: readFileSync(file, 'utf8'),
+      headers,
+    });
+  });
+  for (const bad of [false, true]) {
+    await page.goto(`https://host.test/${bad ? 'bad' : ''}`);
+    const { violations, passes } = await strictAxe(page, { frame: 'iframe' });
+    // The host page's image without alt is never reported: only the frame is audited.
+    const targets = violations.flatMap((v) => v.nodes.map((n) => n.target));
+    assert.ok(
+      targets.every((tg) => Array.isArray(tg) && tg[0] === 'iframe'),
+      JSON.stringify(targets),
+    );
+    if (bad) assert.deepEqual(formatViolations(violations), ['critical image-alt: iframe img']);
+    else assert.deepEqual(formatViolations(violations), []);
+    // axe looked inside the frame, after the card upgraded.
+    assert.ok(passes.some((r) => r.nodes.some((n) => n.target.length > 1)));
+    const upgraded = await page
+      .frameLocator('iframe')
+      .locator('uvalib-card')
+      .evaluate((el) => !!el.shadowRoot && el.matches(':defined'));
+    assert.equal(upgraded, true);
+  }
+});
