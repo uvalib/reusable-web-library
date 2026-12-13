@@ -25,6 +25,7 @@ const TAGS = [
   'uvalib-metadata',
   'uvalib-citation',
   'uvalib-dialog',
+  'uvalib-copy',
 ];
 
 let built;
@@ -192,6 +193,46 @@ for (const engine of await launchers()) {
     assert.equal(state.franklin, false);
     assert.ok(state.fallback.includes('loaded'), `fallback faces: ${state.fallback}`);
 
+    // Copy buttons (issue #71) in a frame without allow="clipboard-write": no permissions-policy
+    // violation in the console (Chromium is never asked), the value selected and explained.
+    const copyStatus = (sel) =>
+      frame.evaluate((sel) => {
+        const r = (el) => el.shadowRoot ?? el;
+        const s = r(document.querySelector(sel)).querySelector('[role="status"]:not(:empty)');
+        return s ? s.textContent.replace(/\s+/g, ' ').trim() : '';
+      }, sel);
+    await frame.locator('uvalib-copy button').click();
+    await frame.waitForFunction(() => {
+      const s = document.querySelector('uvalib-copy').shadowRoot.querySelector('[role="status"]');
+      return s.textContent.trim() !== '';
+    });
+    const said = await copyStatus('uvalib-copy');
+    if (engine.name === 'chromium')
+      assert.equal(
+        said,
+        'Could not copy. The link to this record, https://search.lib.virginia.edu/sources/uva_library/items/u1, is selected: press Ctrl+C (Command+C on a Mac) to copy it.',
+      );
+    else
+      assert.match(
+        said,
+        /^(Link to this record copied|Could not copy\. The link to this record, )/,
+      );
+    if (said.startsWith('Could not copy'))
+      assert.equal(
+        await frame.evaluate(() => document.getSelection().toString()),
+        'https://search.lib.virginia.edu/sources/uva_library/items/u1',
+      );
+    await frame.locator('uvalib-metadata .copy button').first().click();
+    await frame.waitForFunction(() =>
+      [
+        ...document.querySelector('uvalib-metadata').shadowRoot.querySelectorAll('[role="status"]'),
+      ].some((s) => s.textContent.trim() !== ''),
+    );
+    assert.match(
+      await copyStatus('uvalib-metadata'),
+      /^(Call number copied|Could not copy\. The call number, PS2863 \.A3 1836, is selected)/,
+    );
+
     // The host's theme: system follows prefers-color-scheme, live.
     const surface = () => frame.evaluate(() => getComputedStyle(document.body).backgroundColor);
     // Wait for each: a frame can take a frame or two to apply a colour-scheme change (Firefox
@@ -239,3 +280,69 @@ for (const engine of await launchers()) {
     );
   });
 }
+
+// Issue #71: a host that grants the App's clipboardWrite permission (the frame's allow attribute
+// and the browser's grant): the Copy button really writes to the clipboard. Chromium only
+// (Playwright grants clipboard permissions there).
+test('chromium: with clipboard-write allowed, Copy writes the real clipboard', async (t) => {
+  const engine = (await launchers()).find((e) => e.name === 'chromium');
+  if (!engine) return t.skip('chromium is not in UVALIB_BROWSERS');
+  const html = await buildExample();
+  let browser;
+  try {
+    browser = await engine.launch();
+  } catch (err) {
+    return t.skip(`chromium is not available: ${err.message.split('\n')[0]}`);
+  }
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 800, height: 900 } });
+  // Granted to the top-level page, which delegates them to the frame through `allow`.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: 'https://host.test',
+  });
+  const page = await context.newPage();
+  const host = `<!doctype html><html lang="en"><head><title>Host</title></head><body style="margin:0">
+    <iframe title="UVA Library" sandbox="allow-scripts" allow="clipboard-write; clipboard-read"
+      src="https://app.test/" style="width:320px;height:600px;border:0;display:block"></iframe></body></html>`;
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url === 'https://host.test/')
+      return route.fulfill({ status: 200, contentType: 'text/html', body: host });
+    if (url === 'https://app.test/')
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        headers: { 'content-security-policy': CSP },
+        body: html,
+      });
+    return route.abort();
+  });
+  const errors = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await page.goto('https://host.test/');
+  const frame = await (await page.waitForSelector('iframe')).contentFrame();
+  await frame.waitForFunction(() => customElements.get('uvalib-copy'), null, { timeout: 10_000 });
+  await frame.locator('uvalib-copy button').click();
+  await frame.waitForFunction(() => {
+    const s = document.querySelector('uvalib-copy').shadowRoot.querySelector('[role="status"]');
+    return s.textContent.trim() !== '';
+  });
+  const said = await frame.evaluate(() =>
+    document
+      .querySelector('uvalib-copy')
+      .shadowRoot.querySelector('[role="status"]')
+      .textContent.trim(),
+  );
+  assert.equal(said, 'Link to this record copied');
+  assert.equal(
+    await frame.evaluate(() => navigator.clipboard.readText()),
+    'https://search.lib.virginia.edu/sources/uva_library/items/u1',
+  );
+  assert.deepEqual(
+    errors.filter((e) => !/Lit is in dev mode/.test(e)),
+    [],
+    'no console error',
+  );
+});

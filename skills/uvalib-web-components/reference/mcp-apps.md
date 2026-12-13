@@ -50,6 +50,8 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 7. **Links and navigation.** Links stay links, but the frame may not navigate: cancel `uvalib-card-navigate` / `uvalib-pager-navigate` and call `app.openLink({ url: e.detail.href })`. Images must be `data:` URLs under the CSP.
 
+8. **Copying.** Use `<uvalib-copy>` or a `<uvalib-metadata>` row's `copy` (and `<uvalib-citation>`'s Copy citation), never a hand-written clipboard script. Ask the host for `_meta.ui.permissions.clipboardWrite` in the App resource; not every host supports it and a host may refuse it, so expect the fallback. The components check the frame's permissions policy first (no "Permissions policy violation" in Chromium's console), and when they cannot copy they select the value and say how to copy it with the keyboard, in a status that is always in the page.
+
 ## Verify
 
 - Load the built file in a sandboxed 320px iframe served with the CSP above: no request beyond the document, no `securitypolicyviolation`, every element defined, `document.fonts` shows `UVA Franklin Fallback` loaded and no `franklin-gothic-urw` face (the repository's `test/mcp-app.test.mjs` does this with Playwright).

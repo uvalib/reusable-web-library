@@ -1,7 +1,7 @@
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { trackEvent } from '../../base/analytics.js';
-import { copyText, selectContents } from '../../base/clipboard.js';
+import { copyMessages, copyNoun, CopyStatus, KEYBOARD_COPY } from '../../base/clipboard.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { langDir } from '../../base/inline-copy.js';
@@ -30,6 +30,11 @@ export interface MetadataItem {
   limit?: number;
   /** The noun in “Show all 34 participants”, instead of the label with a lowercase first letter. */
   limitLabel?: string;
+  /**
+   * A Copy button under a single value (not a list): `true` for “Copy <label>” (“Copy call
+   * number”), or the button's text. A link value copies its URL.
+   */
+  copy?: boolean | string;
 }
 
 /**
@@ -48,6 +53,8 @@ interface Value {
   limit?: number;
   /** The noun in the toggle (`data-limit-label`). */
   limitLabel?: string;
+  /** A Copy button: the text it copies, and its own label if given. */
+  copy?: { text: string; label?: string };
 }
 
 /** A row as drawn; `lang`/`dir` come from the source `<dt>`. */
@@ -59,7 +66,6 @@ interface Row {
 }
 
 const RIGHTS_INFO_TEXT = 'More about rights and permissions';
-const STATUS_MS = 5000;
 /** The list in a value: a `<ul>` or `<ol>` that is a direct child of the `<dd>`. */
 const LIST = ':scope > ul, :scope > ol';
 /** What takes focus inside a revealed value, before the value itself. */
@@ -184,6 +190,10 @@ export class UvalibMetadata extends UvalibElement {
       .citation {
         margin: 0 0 0.5rem;
       }
+      /* A value's Copy row (base.css holds 44px plus this margin before the upgrade). */
+      .value-copy {
+        margin-top: 0.25rem;
+      }
       .copy {
         display: flex;
         flex-wrap: wrap;
@@ -201,6 +211,7 @@ export class UvalibMetadata extends UvalibElement {
         cursor: pointer;
       }
       .status {
+        min-width: 0;
         color: var(--uva-color-text-muted, #4b5563);
       }
       /* As <uvalib-tag-list>'s Show all: an underlined text button, 2rem square at least. */
@@ -274,12 +285,12 @@ export class UvalibMetadata extends UvalibElement {
   /** The items this element hid, so that only those are shown again. */
   private hid = new WeakSet<Element>();
   private readonly uid = `uvalib-metadata-${++instances}`;
-  /** The Copy citation button's result, announced politely. */
-  @state() private status = '';
+  /** The Copy buttons' results (`citation`, or a value's `row-value` place), announced politely. */
+  private readonly copies = new CopyStatus(this);
 
   private sourceKey = '';
+  private citedText = '';
   private warned = new Set<string>();
-  private timer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     super();
@@ -316,8 +327,6 @@ export class UvalibMetadata extends UvalibElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    clearTimeout(this.timer);
-    this.status = '';
   }
 
   private warnOnce(kind: string, message: string): void {
@@ -359,6 +368,17 @@ export class UvalibMetadata extends UvalibElement {
         }
         const value: Value = { source: [...c.childNodes].map((n) => this.copy(n)), ...langDir(c) };
         const list = c.querySelector(LIST);
+        if (c.hasAttribute('data-copy')) {
+          if (list)
+            this.warnOnce(
+              'copy-list',
+              'ignoring data-copy on a list: only single values have a Copy button.',
+            );
+          else {
+            const label = normalize(c.getAttribute('data-copy'));
+            value.copy = { text: this.copyTextOf(c), ...(label ? { label } : {}) };
+          }
+        }
         if (list) {
           value.count = list.querySelectorAll(':scope > li').length;
           const limit = limitOf(c.getAttribute('data-limit') ?? list.getAttribute('data-limit'));
@@ -414,6 +434,31 @@ export class UvalibMetadata extends UvalibElement {
     return clone;
   }
 
+  /** What a `<dd>`'s Copy button copies: the URL of a value that is one link, else its text. */
+  private copyTextOf(dd: Element): string {
+    const parts = [...dd.childNodes].filter(
+      (n) => n instanceof Element || normalize(n.textContent) !== '',
+    );
+    const only = parts.length === 1 ? parts[0] : undefined;
+    if (only instanceof Element && only.localName === 'a') {
+      const url = this.absoluteHref(only.getAttribute('href'));
+      if (url) return url;
+    }
+    return normalize(dd.textContent);
+  }
+
+  /** A safe href as an absolute URL (a copied relative one would be no use), else ''. */
+  private absoluteHref(href: unknown): string {
+    const h = href == null ? '' : String(href).trim();
+    const base = this.ownerDocument.baseURI;
+    if (!h || !safeHref(h, base)) return '';
+    try {
+      return new URL(h, base).href;
+    } catch {
+      return '';
+    }
+  }
+
   /** " · 184 KB", read as ", 184 KB". */
   private sizeNodes(size: string): DocumentFragment {
     const doc = this.ownerDocument;
@@ -466,6 +511,20 @@ export class UvalibMetadata extends UvalibElement {
           </ul>`
         : this.renderValue(i.value);
       const v: Value = { content: value };
+      if (i.copy && Array.isArray(i.value))
+        this.warnOnce(
+          'copy-list',
+          'ignoring copy on a list: only single values have a Copy button.',
+        );
+      else if (i.copy && i.value != null && !Array.isArray(i.value)) {
+        const one = i.value;
+        const text =
+          typeof one === 'object'
+            ? this.absoluteHref(one.href) || normalize(one.label)
+            : normalize(one);
+        const label = typeof i.copy === 'string' ? normalize(i.copy) : '';
+        if (text) v.copy = { text, ...(label ? { label } : {}) };
+      }
       if (Array.isArray(i.value)) {
         v.count = i.value.length;
         const limit = limitOf(i.limit);
@@ -521,28 +580,71 @@ export class UvalibMetadata extends UvalibElement {
           <button type="button" class="uvalib-button" @click=${this.copyCitation}>
             Copy citation
           </button>
-          <span class="status" role="status">${this.status}</span>
+          <span class="status" role="status" aria-atomic="true"
+            >${this.copies.message('citation')}</span
+          >
         </div>
       </dd>
     </div>`;
   }
 
   /** Copy the citation; on failure select it, so the keyboard can copy it. */
-  private async copyCitation(): Promise<void> {
+  private copyCitation(): void {
     trackEvent(this, ['uvalib-metadata', 'copy-citation']);
-    clearTimeout(this.timer);
-    // Cleared first, so a second copy is announced again.
-    this.status = '';
-    await this.updateComplete;
-    let message = 'Copied';
-    try {
-      await copyText(this.citationText);
-    } catch {
-      selectContents(this.renderRoot.querySelector('.citation'));
-      message = 'Could not copy: the citation is selected, copy it with your keyboard';
-    }
-    this.status = message;
-    this.timer = setTimeout(() => (this.status = ''), STATUS_MS);
+    void this.copies.copy({
+      key: 'citation',
+      text: this.citationText,
+      target: () => this.list?.querySelector('.citation'),
+      done: 'Copied',
+      failed: `Could not copy. The citation is selected: ${KEYBOARD_COPY}.`,
+      unselected: 'Could not copy the citation: select it and copy it with your keyboard.',
+    });
+  }
+
+  /** Copy a value; on failure say it in the status and select it there. */
+  private copyValue(e: Event, key: string, text: string, noun: string): void {
+    const row = (e.currentTarget as HTMLElement).closest('.row');
+    const place = row?.parentElement ? [...row.parentElement.children].indexOf(row) + 1 : 1;
+    trackEvent(this, ['uvalib-metadata', 'copy', `row ${place}`]);
+    const id = this.copyStatusId(key);
+    void this.copies.copy({
+      key,
+      text,
+      ...copyMessages(noun, text),
+      target: () => this.renderRoot.querySelector(`[id="${id}"] .copy-value`),
+    });
+  }
+
+  private copyStatusId(key: string): string {
+    return `${this.uid}-copy-${key}`;
+  }
+
+  /** A value's Copy button (“Copy call number”, or its own label) and its status. */
+  private renderCopy(r: Row, v: Value, key: string) {
+    const copy = v.copy;
+    if (!copy) return nothing;
+    const lower = this.lowerLabel(r);
+    const noun = copy.label ? copyNoun(copy.label) : lower;
+    const label = copy.label
+      ? copy.label
+      : html`Copy
+        ${
+          r.lang || r.dir
+            ? html`<span lang=${r.lang ?? nothing} dir=${r.dir ?? nothing}>${lower}</span>`
+            : lower
+        }`;
+    return html`<div class="copy value-copy">
+      <button
+        type="button"
+        class="uvalib-button"
+        @click=${(e: Event) => this.copyValue(e, key, copy.text, noun)}
+      >
+        ${label}
+      </button>
+      <span class="status" id=${this.copyStatusId(key)} role="status" aria-atomic="true"
+        >${this.copies.message(key)}</span
+      >
+    </div>`;
   }
 
   private get rows(): Row[] {
@@ -562,6 +664,17 @@ export class UvalibMetadata extends UvalibElement {
     let c = this.clones.get(source);
     if (!c) this.clones.set(source, (c = source.map((n) => n.cloneNode(true))));
     return c;
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    super.willUpdate(changed);
+    // Other rows: the Copy statuses (and copies under way) were for the old ones.
+    if ((this.items ?? this.childRows) !== this.clonedFor) this.copies.clear();
+    else if (changed.has('citation') || changed.has('citationTitle')) {
+      const text = this.citationText;
+      if (text !== this.citedText) this.copies.clear();
+    }
+    this.citedText = this.citationText;
   }
 
   protected override updated(changed: PropertyValues): void {
@@ -616,20 +729,24 @@ export class UvalibMetadata extends UvalibElement {
     return this.closest('[lang]')?.getAttribute('lang') || 'en';
   }
 
+  /** A row's label with a lowercase first letter (kept as written when it starts with an
+   * acronym, “ORCID iDs”, “ISBN”). */
+  private lowerLabel(r: Row): string {
+    const l = r.label;
+    if (/^\p{Lu}{2}/u.test(l)) return l;
+    const first = l.charAt(0);
+    try {
+      return first.toLocaleLowerCase(r.lang || this.locale) + l.slice(1);
+    } catch {
+      return first.toLowerCase() + l.slice(1);
+    }
+  }
+
   /** The toggle's noun: `data-limit-label`, else the label with a lowercase first letter
    * (kept as written when it starts with an acronym, “ORCID iDs”). */
   private noun(r: Row, v: Value): TemplateResult | string {
     if (v.limitLabel) return v.limitLabel;
-    const l = r.label;
-    let lower = l;
-    if (!/^\p{Lu}{2}/u.test(l)) {
-      const first = l.charAt(0);
-      try {
-        lower = first.toLocaleLowerCase(r.lang || this.locale) + l.slice(1);
-      } catch {
-        lower = first.toLowerCase() + l.slice(1);
-      }
-    }
+    const lower = this.lowerLabel(r);
     return r.lang || r.dir
       ? html`<span lang=${r.lang ?? nothing} dir=${r.dir ?? nothing}>${lower}</span>`
       : lower;
@@ -718,7 +835,7 @@ export class UvalibMetadata extends UvalibElement {
               >
                 ${v.source ? this.nodesOf(v.source) : v.content}${
                   key ? this.renderToggle(r, v, key, limit) : nothing
-                }
+                }${this.renderCopy(r, v, `${ri}-${vi}`)}
               </dd>`;
             })}
           </div>`,

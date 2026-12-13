@@ -56,9 +56,16 @@
           <dt>Date</dt>
           <dd>1836</dd>
           <dt>Call number</dt>
-          <dd>PS2863 .A3 1836</dd>
+          <!-- A Copy call number button under the value (issue #71). The App asks the host for
+               _meta.ui.permissions.clipboardWrite; without it the value is selected instead. -->
+          <dd data-copy>PS2863 .A3 1836</dd>
         </dl>
       </uvalib-metadata>
+      <uvalib-copy
+        label="Copy link to this record"
+        value="https://search.lib.virginia.edu/sources/uva_library/items/u1"
+        >Link to this record</uvalib-copy
+      >
       <uvalib-citation hide-label></uvalib-citation>
       <button type="button" class="uvalib-button" data-uvalib-dialog="cite-help">
         Citing help

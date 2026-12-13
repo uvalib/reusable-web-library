@@ -53,6 +53,7 @@ const TAGS = [
   'uvalib-tree',
   'uvalib-confirm',
   'uvalib-time-slots',
+  'uvalib-copy',
   'uvalib-slides',
 ];
 

@@ -1,7 +1,7 @@
 import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { trackEvent } from '../../base/analytics.js';
-import { copyText, selectContents } from '../../base/clipboard.js';
+import { CopyStatus, KEYBOARD_COPY } from '../../base/clipboard.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { inlineCopy } from '../../base/inline-copy.js';
@@ -33,7 +33,6 @@ interface Format {
 const TAG = 'uvalib-citation';
 /** The visitor's last format with `remember` (localStorage is per origin: per site). */
 export const STORAGE_KEY = 'uvalib-citation-format';
-const STATUS_MS = 5000;
 /**
  * Format changes within `settle` ms count as one for analytics (arrowing through the radios
  * reports once, for the format the visitor ends on; nothing when it is where they started).
@@ -299,14 +298,14 @@ export class UvalibCitation extends UvalibElement {
   @property({ type: String, attribute: 'ris-label' }) risLabel = 'Download RIS';
 
   @state() private childFormats: Format[] = [];
-  @state() private status = '';
 
   private readonly uid = `${TAG}-${++uid}`;
   private readonly source: SourceChildren;
   private sourceKey = '';
   private restored = false;
   private warned = new Set<string>();
-  private timer?: ReturnType<typeof setTimeout>;
+  private readonly copies = new CopyStatus(this);
+  private shownId?: string;
   /** The format change waiting to settle: where the burst started. */
   private pending?: string;
   private settleTimer?: ReturnType<typeof setTimeout>;
@@ -345,9 +344,7 @@ export class UvalibCitation extends UvalibElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    clearTimeout(this.timer);
     this.flushFormat();
-    this.status = '';
   }
 
   private warnOnce(kind: string, message: string): void {
@@ -431,6 +428,12 @@ export class UvalibCitation extends UvalibElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     super.willUpdate(changed);
+    // Another citation shown (the app set format or citations, or the children changed): an
+    // old status, or a copy under way, no longer applies.
+    const shown = this.selected;
+    const id = shown ? `${shown.name}\u0000${shown.key}` : '';
+    if (this.shownId !== undefined && id !== this.shownId) this.copies.clear();
+    this.shownId = id;
     // With `remember`, the visitor's last format wins once, when this record has it.
     if (this.remember && !this.restored && this.formats.length) {
       this.restored = true;
@@ -458,8 +461,6 @@ export class UvalibCitation extends UvalibElement {
     const before = this.selected?.name ?? '';
     if (name === before) return;
     this.format = name;
-    clearTimeout(this.timer);
-    this.status = '';
     if (this.remember) writeStored(name.toLowerCase());
     this.dispatchEvent(
       new CustomEvent('uvalib-citation-format', {
@@ -484,30 +485,28 @@ export class UvalibCitation extends UvalibElement {
   }
 
   private get citationEl(): HTMLElement | null {
-    return this.renderRoot.querySelector<HTMLElement>('.citation');
+    // The rendered region, never an author's child with that class (in light DOM they sit in
+    // a hidden holder before it).
+    return this.renderRoot.querySelector<HTMLElement>(
+      this.lightDom ? ':scope > .wrap > .citation' : '.wrap > .citation',
+    );
   }
 
-  private async copy(): Promise<void> {
+  private copy(): void {
     const f = this.selected;
     if (!f) return;
     trackEvent(this, [TAG, 'copy', f.name]);
-    clearTimeout(this.timer);
-    // Cleared first, so a second copy is announced again.
-    this.status = '';
-    await this.updateComplete;
     // The safe copy itself, not the rendered region (which holds Lit's markers).
     const box = this.ownerDocument.createElement('div');
     box.append(...f.nodes.map((n) => n.cloneNode(true)));
-    const text = normalize(box.textContent);
-    let message = `${f.name} citation copied`;
-    try {
-      await copyText(text, f.rich ? box.innerHTML.trim() : undefined);
-      this.timer = setTimeout(() => (this.status = ''), STATUS_MS);
-    } catch {
-      selectContents(this.citationEl);
-      message = `Could not copy: the ${f.name} citation is selected, copy it with your keyboard`;
-    }
-    this.status = message;
+    void this.copies.copy({
+      text: normalize(box.textContent),
+      html: f.rich ? box.innerHTML.trim() : undefined,
+      target: () => this.citationEl,
+      done: `${f.name} citation copied`,
+      failed: `Could not copy. The ${f.name} citation is selected: ${KEYBOARD_COPY}.`,
+      unselected: `Could not copy the ${f.name} citation: select it and copy it with your keyboard.`,
+    });
   }
 
   private download(): void {
@@ -553,7 +552,7 @@ export class UvalibCitation extends UvalibElement {
         <button type="button" class="uvalib-button" @click=${this.copy}>Copy citation</button>
         ${this.renderRis()}
         <span class="extra">${this.lightDom ? nothing : html`<slot name="actions"></slot>`}</span>
-        <span class="status" role="status">${this.status}</span>
+        <span class="status" role="status" aria-atomic="true">${this.copies.message()}</span>
       </div>
     </div>`;
   }
