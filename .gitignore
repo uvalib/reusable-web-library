@@ -12,6 +12,8 @@ test/baseline/bovweb-*/
 # Agent worktrees (other branches checked out inside this repo)
 .claude/worktrees/
 .claude/launch.json
+# Per-project Claude Code settings (e.g. the mcp-server-dev plugin enabled for this repo)
+.claude/settings.json
 
 # Lighthouse CI reports (pnpm lhci) and the test results the test report reads
 .lighthouseci
