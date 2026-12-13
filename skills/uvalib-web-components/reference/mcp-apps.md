@@ -67,6 +67,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
      ```
 
    - `<bento-box>` is not for Apps (it uses the page URL and submits to Virgo): show results as `<uvalib-card>`s.
+   - `<uvalib-floorplan>` works offline inside sandboxed App frames (inline vector SVG, zero tile requests, `no-fetch` when passing `data`, responsive at 320px, supports `locate()`, `findCallNumber()`, `showDirections()`, `uvalib-navigate`, and `inert`).
 
 6. **Narrow frames.** Create the `App` with `{ autoResize: true }` (the frame's height follows the content, with `data-uva-embedded` above) and pad `<main>` by `hostContext.safeAreaInsets`. Everything above reflows at 320px. Wrap `<library-weekly-hours>` in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` (its week is wider than 320px), and every wide `base.css` table the same way. Give `<main>` your own inline padding.
 

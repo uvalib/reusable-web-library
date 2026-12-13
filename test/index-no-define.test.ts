@@ -31,6 +31,7 @@ describe('index', () => {
     expect(lib.UvalibCombobox).to.be.a('function');
     expect(lib.UvalibImageRegions).to.be.a('function');
     expect(lib.UvalibMap).to.be.a('function');
+    expect(lib.UvalibFloorplan).to.be.a('function');
     expect(lib.UvalibFilterDrawer).to.be.a('function');
     expect(lib.UvalibBackToTop).to.be.a('function');
     expect(lib.UvalibDialog).to.be.a('function');
@@ -98,6 +99,7 @@ describe('index', () => {
       'uvalib-confirm',
       'uvalib-time-slots',
       'uvalib-copy',
+      'uvalib-floorplan',
       'uvalib-slides',
     ]) {
       expect(customElements.get(tag) === undefined, `${tag} is defined`).to.equal(true);
