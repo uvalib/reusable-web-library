@@ -8,6 +8,7 @@ import type {
   UvalibConfirm,
 } from '../src/components/uvalib-confirm/UvalibConfirm.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
+import { SHIFT_TAB, TAB } from './helpers/engine.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 
@@ -226,11 +227,11 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await nextFrame();
       let fired = 0;
       el.addEventListener('uvalib-confirm', () => fired++);
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(deepActive() === primary(el)).to.equal(true);
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(deepActive() === cancelBtn(el)).to.equal(true);
-      await sendKeys({ press: 'Shift+Tab' });
+      await sendKeys({ press: SHIFT_TAB });
       await sendKeys({ press: 'Enter' });
       await sendKeys({ press: 'Enter' });
       expect(fired).to.equal(1);
