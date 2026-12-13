@@ -1122,7 +1122,7 @@ A short value (a call number, a record ID, an ISBN, a permalink) with a button t
 |---|---|---|---|
 | `value` | `string` | `''` | What is copied. Default: the element's text, whitespace collapsed. |
 | `label` | `string` | `'Copy'` | The button's text and accessible name: "Copy call number" (default "Copy"). It names the status ("Call number copied"). |
-| `short-label` | `string` | `''` | Shorter visible text for the button in a narrow frame ("Copy"), while `label` stays its accessible name and names the status. It must be part of `label` ("Copy" or "call number" in "Copy call number"; case and punctuation aside), so that what is seen is in the name (label in name, WCAG 2.5.3); otherwise it is ignored, the label is shown, and the console says so. |
+| `short-label` | `string` | `''` | Shorter visible text for the button in a narrow frame ("Copy"), while `label` stays its accessible name and names the status. It must be part of `label` ("Copy" or "call number" in "Copy call number"; case, spacing and the punctuation around words aside, symbols such as "<" kept), so that what is seen is in the name (label in name, WCAG 2.5.3); otherwise it is ignored, the label is shown, and the console says so. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
