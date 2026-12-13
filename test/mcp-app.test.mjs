@@ -181,13 +181,20 @@ for (const engine of await launchers()) {
 
     // The host's theme: system follows prefers-color-scheme, live.
     const surface = () => frame.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    // Wait for each: a frame can take a frame or two to apply a colour-scheme change (Firefox
+    // on Linux read the old one straight after); a wrong colour still fails, on the timeout.
+    const settlesTo = async (want) => {
+      await frame
+        .waitForFunction((w) => getComputedStyle(document.body).backgroundColor === w, want, {
+          timeout: 5000,
+        })
+        .catch(() => {});
+      assert.equal(await surface(), want);
+    };
     await page.emulateMedia({ colorScheme: 'dark' });
-    await frame.waitForFunction(
-      () => getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)',
-    );
-    assert.equal(await surface(), 'rgb(16, 23, 43)');
+    await settlesTo('rgb(16, 23, 43)');
     await page.emulateMedia({ colorScheme: 'light' });
-    assert.equal(await surface(), 'rgb(255, 255, 255)');
+    await settlesTo('rgb(255, 255, 255)');
 
     // Auto-height: the content's height does not follow the frame's.
     const height = () => frame.evaluate(() => document.body.scrollHeight);
