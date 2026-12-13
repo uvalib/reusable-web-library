@@ -52,7 +52,10 @@ function linkBase(doc: Document): string {
   const set = doc.documentElement?.getAttribute('data-uva-link-base')?.trim();
   if (set) {
     try {
-      return new URL(set).href;
+      // A base is a folder: "https://example.edu/lib" means "https://example.edu/lib/".
+      const url = new URL(set);
+      if (!url.pathname.endsWith('/')) url.pathname += '/';
+      return url.href;
     } catch {
       /* not an absolute URL: the default */
     }
@@ -112,9 +115,13 @@ function ownerOf(path: EventTarget[], from: number, a: HTMLAnchorElement): Eleme
     if (!isElement(el)) continue;
     const owner = owners.get(el);
     if (!owner) continue;
-    // A wrapper's own links are in its shadow root; a link in the content it wraps belongs to
-    // whatever is above it (often nothing: the page's own markup).
-    if (!owner.childLinks && a.getRootNode() !== el.shadowRoot) continue;
+    // A wrapper's own links are in its shadow root. A link in the content it wraps is the
+    // page's when it is in the document; when it is in an outer component's shadow root (a
+    // dialog that component drew), it belongs to that component, further up.
+    if (!owner.childLinks && a.getRootNode() !== el.shadowRoot) {
+      if (!('host' in a.getRootNode())) return undefined;
+      continue;
+    }
     return el;
   }
   return undefined;
@@ -128,11 +135,12 @@ function onClick(e: Event): void {
   const doc = e.currentTarget as Document;
   if (!isEmbedded(doc)) return;
   const path = e.composedPath();
-  // A dialog opener is a control: <uvalib-dialog> opens the dialog (and keeps the link put).
-  if (path.some((t) => isElement(t) && t.hasAttribute('data-uvalib-dialog'))) return;
   const at = path.findIndex((t) => isElement(t) && t.localName === 'a');
   const a = path[at] as HTMLAnchorElement | undefined;
   if (!a || a.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !a.hasAttribute('href')) return;
+  // A dialog opener link is a control: <uvalib-dialog> opens the dialog on a click (and keeps
+  // the link put). A middle click on it is still a link.
+  if (e.type === 'click' && a.hasAttribute('data-uvalib-dialog')) return;
   const raw = a.getAttribute('href')!.trim();
   // An in-page link moves within the frame, as it should; an empty or a script link goes
   // nowhere.

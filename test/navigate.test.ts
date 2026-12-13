@@ -310,6 +310,8 @@ describe('uvalib-navigate (embedded mode)', () => {
     expect(resolveLink('https://example.edu/x')).to.equal('https://example.edu/x');
     root.setAttribute('data-uva-link-base', 'https://staging.example.edu/lib/');
     expect(resolveLink('hours')).to.equal('https://staging.example.edu/lib/hours');
+    root.setAttribute('data-uva-link-base', 'https://staging.example.edu/lib');
+    expect(resolveLink('hours')).to.equal('https://staging.example.edu/lib/hours');
     root.setAttribute('data-uva-link-base', 'not a url');
     expect(resolveLink('/hours')).to.equal(`${LINK_BASE}hours`);
   });
@@ -654,6 +656,28 @@ describe('uvalib-navigate (embedded mode)', () => {
       expect(seen).to.include('https://www.library.virginia.edu/node/12');
     } finally {
       iframe.remove();
+    }
+  });
+
+  it("a wrapper's content stays the page's inside an outer component", async () => {
+    const wrap = await fixture<HTMLElement>(`<uvalib-card-grid><uvalib-card>
+      <span slot="heading">A</span>
+      <uvalib-dialog label="More" open><p><a id="in" href="/more">More</a></p></uvalib-dialog>
+      </uvalib-card></uvalib-card-grid>`);
+    const dialog = wrap.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
+      'uvalib-dialog',
+    )!;
+    await dialog.updateComplete;
+    const a = app();
+    const g = guard();
+    try {
+      wrap.querySelector<HTMLAnchorElement>('#in')!.click();
+      expect(a.seen.map((s) => s.detail)).to.deep.equal([
+        { href: new URL('/more', location.href).href, download: null, source: null },
+      ]);
+    } finally {
+      a.stop();
+      g.stop();
     }
   });
 });
