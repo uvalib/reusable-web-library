@@ -207,6 +207,10 @@
       "types": "./dist/components/uvalib-confirm/uvalib-confirm.d.ts",
       "default": "./dist/components/uvalib-confirm/uvalib-confirm.js"
     },
+    "./uvalib-time-slots.js": {
+      "types": "./dist/components/uvalib-time-slots/uvalib-time-slots.d.ts",
+      "default": "./dist/components/uvalib-time-slots/uvalib-time-slots.js"
+    },
     "./uvalib-slides.js": {
       "types": "./dist/components/uvalib-slides/uvalib-slides.d.ts",
       "default": "./dist/components/uvalib-slides/uvalib-slides.js"

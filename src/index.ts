@@ -115,3 +115,13 @@ export type {
   ConfirmDismissDetail,
   ConfirmState,
 } from './components/uvalib-confirm/UvalibConfirm.js';
+export { UvalibTimeSlots } from './components/uvalib-time-slots/UvalibTimeSlots.js';
+export type {
+  TimeSlot,
+  TimeSlotItem,
+  TimeSlotRules,
+  TimeSlotSelection,
+  TimeSlotStatus,
+  TimeSlotsChangeDetail,
+  TimeSlotsDayDetail,
+} from './components/uvalib-time-slots/UvalibTimeSlots.js';

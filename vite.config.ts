@@ -42,6 +42,7 @@ const tags = [
   'uvalib-qr',
   'uvalib-tree',
   'uvalib-confirm',
+  'uvalib-time-slots',
   // Its own import only (not in src/index.ts); its 3D stage is a lazy chunk (import()).
   'uvalib-slides',
 ];

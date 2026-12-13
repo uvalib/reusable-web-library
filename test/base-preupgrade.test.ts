@@ -1282,3 +1282,48 @@ describe('base.css before <uvalib-confirm> is defined', () => {
     }
   });
 });
+
+/**
+ * base.css before <uvalib-time-slots> is defined: its data comes from script, so the page
+ * holds the room it expects with `--uvalib-time-slots-min-height`, which the element keeps
+ * while it is `loading` with nothing to show; a hidden one stays hidden.
+ */
+describe('base.css before <uvalib-time-slots> is defined', function () {
+  this.timeout(15000);
+  it('holds --uvalib-time-slots-min-height before and after it upgrades (loading), so nothing moves', async () => {
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'width: 600px; height: 900px; border: 0';
+    iframe.srcdoc = `<!doctype html><html lang="en"><head>
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+      <style>body { margin: 0 16px }</style></head><body>
+      <uvalib-time-slots id="a" loading style="--uvalib-time-slots-min-height: 20rem"></uvalib-time-slots>
+      <uvalib-time-slots id="b" loading no-shadow-dom style="--uvalib-time-slots-min-height: 20rem"></uvalib-time-slots>
+      <uvalib-time-slots id="h" hidden></uvalib-time-slots>
+      <p id="after">After</p></body></html>`;
+    document.body.append(iframe);
+    await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    try {
+      const doc = iframe.contentDocument!;
+      const win = iframe.contentWindow!;
+      const top = () => Math.round(doc.getElementById('after')!.getBoundingClientRect().top);
+      const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize);
+      expect(Math.round(doc.getElementById('a')!.getBoundingClientRect().height)).to.equal(
+        Math.round(20 * rem),
+      );
+      expect(win.getComputedStyle(doc.getElementById('h')!).display).to.equal('none');
+      const before = top();
+      const s = doc.createElement('script');
+      s.type = 'module';
+      s.src = `${location.origin}/dist-cdn/uvalib-time-slots.js`;
+      doc.head.append(s);
+      await new Promise((r) => s.addEventListener('load', r, { once: true }));
+      type Lit = HTMLElement & { updateComplete: Promise<unknown> };
+      for (const id of ['a', 'b', 'h']) await (doc.getElementById(id) as Lit).updateComplete;
+      await new Promise((r) => setTimeout(r, 50));
+      expect(top()).to.equal(before);
+      expect(win.getComputedStyle(doc.getElementById('h')!).display).to.equal('none');
+    } finally {
+      iframe.remove();
+    }
+  });
+});

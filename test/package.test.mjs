@@ -49,6 +49,7 @@ const TAGS = [
   'uvalib-qr',
   'uvalib-tree',
   'uvalib-confirm',
+  'uvalib-time-slots',
   'uvalib-slides',
 ];
 

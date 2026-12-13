@@ -36,6 +36,7 @@ describe('index', () => {
     expect(lib.UvalibDialog).to.be.a('function');
     expect(lib.UvalibConfirm).to.be.a('function');
     expect(lib.UvalibCitation).to.be.a('function');
+    expect(lib.UvalibTimeSlots).to.be.a('function');
     expect(lib.SiteAlerts).to.be.a('function');
     expect(lib.UvalibAnalytics).to.be.a('function');
     expect(lib.SiteAnalyticsMixin).to.be.a('function');
@@ -95,6 +96,7 @@ describe('index', () => {
       'uvalib-qr',
       'uvalib-tree',
       'uvalib-confirm',
+      'uvalib-time-slots',
       'uvalib-slides',
     ]) {
       expect(customElements.get(tag) === undefined, `${tag} is defined`).to.equal(true);

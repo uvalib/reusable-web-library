@@ -3646,6 +3646,73 @@ uvalib-list-filter {
     },
   },
   {
+    id: 'time-slots',
+    group: 'Hours',
+    title: 'Time slots: book a study room',
+    description:
+      'uvalib-time-slots is a booking availability grid: rows are rooms, columns the day’s half hours, each free, taken or not available, in words and with a mark, not colour alone. Choose a start time (Enter, Space or a click; the minimum is 1 hour), then a later time on the same row for the end (at most 3 hours); Shift with the arrow keys moves the end, Escape clears. Arrow keys, Home and End move, Page Up and Page Down change the day. Under 36rem of its own width it becomes a list of free times. Data comes in as properties (made up here, for today and tomorrow in New York); the element reports the choice in a change event and the app books it.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a study room',
+          components: ['uvalib-time-slots'],
+          body: `    <site-page>
+      <h1>Book a study room</h1>
+      <h2>Clemons Library, third floor</h2>
+      <uvalib-time-slots id="rooms" label="Study room availability" item-label="Room"></uvalib-time-slots>
+      <p><button class="uvalib-button" type="button" id="book" disabled>Book this time</button></p>
+      <p id="chosen" role="status"></p>
+    </site-page>
+    <script type="module">
+      // Made-up availability for today and tomorrow (New York dates), 9am to 9pm.
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+      const next = new Date(today + 'T12:00:00Z');
+      next.setUTCDate(next.getUTCDate() + 1);
+      const days = [today, next.toISOString().slice(0, 10)];
+      const rooms = [
+        ['room-314', 'Room 314', 'Seats 6, screen'],
+        ['room-316', 'Room 316', 'Seats 4'],
+        ['room-318', 'Room 318', 'Seats 8, whiteboard'],
+      ];
+      const pad = (n) => String(n).padStart(2, '0');
+      const slots = (r, d) => {
+        const out = [];
+        for (let m = 9 * 60; m < 21 * 60; m += 30) {
+          const start = days[d] + 'T' + pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+          const n = (m / 30 + r * 7 + d * 3) % 11;
+          const slot = { start, status: n < 3 ? 'taken' : 'free' };
+          if (m >= 18 * 60 && r === 2) {
+            slot.status = 'not-allowed';
+            slot.reason = 'staff use';
+          }
+          out.push(slot);
+        }
+        return out;
+      };
+      const el = document.querySelector('#rooms');
+      el.rules = { slotMinutes: 30, minMinutes: 60, maxMinutes: 180 };
+      el.items = rooms.map(([id, name, details], r) => ({
+        id,
+        name,
+        details,
+        slots: [...slots(r, 0), ...slots(r, 1)],
+      }));
+      el.addEventListener('change', (e) => {
+        const s = e.detail.selection;
+        document.querySelector('#book').disabled = !s;
+        document.querySelector('#chosen').textContent = s
+          ? 'change: ' + s.itemId + ' from ' + s.start + ' to ' + s.end + ' (' + s.minutes + ' minutes)'
+          : 'change: nothing selected';
+      });
+      document.querySelector('#book').addEventListener('click', () => {
+        document.querySelector('#chosen').textContent += '. The app would confirm and book it now.';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'events',
     group: 'Events',
     title: 'Library events',
