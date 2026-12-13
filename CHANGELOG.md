@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.16.1 — 2026-12-13
+
+### Other
+
+- the MCP App test waits for each theme's colour (Linux Firefox applied it a frame late)
+
 ## v1.16.0 — 2026-12-13
 
 ### Features
