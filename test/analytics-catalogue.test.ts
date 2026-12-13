@@ -27,6 +27,7 @@ import '../src/components/uvalib-map/uvalib-map.js';
 import '../src/components/uvalib-filter-drawer/uvalib-filter-drawer.js';
 import '../src/components/uvalib-back-to-top/uvalib-back-to-top.js';
 import '../src/components/uvalib-dialog/uvalib-dialog.js';
+import '../src/components/uvalib-confirm/uvalib-confirm.js';
 import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
@@ -285,6 +286,39 @@ describe('analytics catalogue', () => {
         expect(JSON.stringify(rec.events)).to.not.match(
           /Early American|Rotunda|must not be sent|example\.test|#early|#only/,
         );
+      });
+
+      it('selectable: select, unselect and Clear by place, never the id or title', async () => {
+        const grid = await fixture<HTMLElement & { updateComplete: Promise<unknown> }>(
+          `<uvalib-card-grid ${attr(mode)} selectable>
+            <uvalib-card item-id="secret-a" href="#a"><span slot="heading">Private title A</span></uvalib-card>
+            <uvalib-card item-id="secret-b" href="#b"><span slot="heading">Private title B</span></uvalib-card>
+          </uvalib-card-grid>`,
+        );
+        await grid.updateComplete;
+        const cards = [...grid.querySelectorAll('uvalib-card')];
+        await Promise.all(
+          cards.map(
+            (c) => (c as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete,
+          ),
+        );
+        await nextFrame();
+        expect(rec.events, 'reported on render').to.deep.equal([]);
+        const box = (c: Element) =>
+          (c.shadowRoot ?? c).querySelector<HTMLInputElement>('input.card-select-input')!;
+        box(cards[1]!).click();
+        box(cards[1]!).click();
+        box(cards[0]!).click();
+        await Promise.resolve();
+        await grid.updateComplete;
+        (grid.shadowRoot ?? grid).querySelector<HTMLButtonElement>('.selection-clear')!.click();
+        expect(events()).to.deep.equal([
+          ['uvalib-card', 'card-select', '2', 2],
+          ['uvalib-card', 'card-unselect', '2', 2],
+          ['uvalib-card', 'card-select', '1', 1],
+          ['uvalib-card-grid', 'selection-clear'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret|Private/);
       });
     });
 
@@ -799,6 +833,31 @@ describe('analytics catalogue', () => {
         ]);
         expect(JSON.stringify(rec.events)).to.not.include('ada');
         (document.activeElement as HTMLElement | null)?.blur();
+      });
+    });
+
+    describe(`uvalib-confirm (${mode})`, () => {
+      it('confirm, retry and cancel; never the heading, summary or message', async () => {
+        const el = await fixture<HTMLElement & { updateComplete: Promise<unknown>; state: string }>(
+          `<uvalib-confirm ${attr(mode)} heading="Book Room 301 for Ada" message="Ada's card"><span slot="item">Room 301</span></uvalib-confirm>`,
+        );
+        await quietRender(el);
+        const btn = (sel: string) => root(el).querySelector<HTMLButtonElement>(sel)!;
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.state = 'failed'; // set by the app: not reported
+        await el.updateComplete;
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.state = 'failed';
+        await el.updateComplete;
+        btn('.btn.secondary').click();
+        expect(events()).to.deep.equal([
+          ['uvalib-confirm', 'confirm'],
+          ['uvalib-confirm', 'retry'],
+          ['uvalib-confirm', 'cancel'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/Ada|Room 301/);
       });
     });
 

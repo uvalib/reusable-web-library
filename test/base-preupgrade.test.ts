@@ -1255,3 +1255,30 @@ describe('base.css before <uvalib-tree> is defined', function () {
     }
   });
 });
+
+/** base.css before <uvalib-confirm> is defined (issue #70): no modal, no outcome text. */
+describe('base.css before <uvalib-confirm> is defined', () => {
+  it('hides a modal panel and the outcome slots', async () => {
+    const iframe = document.createElement('iframe');
+    iframe.srcdoc = `<!doctype html><html lang="en"><head>
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+      </head><body>
+      <uvalib-confirm id="m" modal><span slot="item">Room 101</span></uvalib-confirm>
+      <uvalib-confirm id="i"><span slot="item" id="item">Room 101</span>
+        <p slot="done" id="done">See My Account.</p><p slot="failed" id="failed">Try later.</p>
+        <p slot="unknown" id="unknown">Check My Account.</p></uvalib-confirm>
+      </body></html>`;
+    document.body.append(iframe);
+    await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    try {
+      const doc = iframe.contentDocument!;
+      const display = (id: string) =>
+        iframe.contentWindow!.getComputedStyle(doc.getElementById(id)!).display;
+      expect(display('m')).to.equal('none');
+      for (const id of ['done', 'failed', 'unknown']) expect(display(id), id).to.equal('none');
+      expect(display('item')).to.not.equal('none');
+    } finally {
+      iframe.remove();
+    }
+  });
+});

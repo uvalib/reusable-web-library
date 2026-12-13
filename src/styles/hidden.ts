@@ -38,7 +38,10 @@ export const HIDDEN_CLASSES = [
   'uvalib-result__title',
   'uvalib-result__meta',
   'uvalib-result__snippet',
+  'uvalib-result__select',
   'uvalib-result__actions',
+  // Selection bar (selection-bar.ts)
+  'uvalib-selection-bar',
   // Tables (table.ts): the scroll wrapper, and a stacked table on a narrow wrapper
   'uvalib-table',
   'uvalib-table-scroll',

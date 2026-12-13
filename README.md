@@ -487,6 +487,22 @@ When a visitor prints a page (meeting minutes, a finding aid, an article), `<sit
 - **Before the script runs.** base.css draws the pager invisibly from its attributes, laid out as it will be, so the text under a top pager does not move when it upgrades. Put the titles in `prev-label` and `next-label` (not set later from script) for the hold to be exact. Numbered pages are exact except near the end of a long range on a container of about 280–310px. For load more, set `has-more="false"` on the last page: without it the button's room is held. If the script never loads, the space stays empty (nothing is shown that is not a link).
 - **Load more.** `mode="load-more"` replaces the landmark with a group: a “Load more” button (`.uvalib-button`) and a polite “Showing N of M” (`shown` and `total`). It wins over numbered pages and previous/next, with one warning when those are also set. The button hides once `shown` has reached a positive `total`. Without a known total (ranked or semantic search), leave `total` unset (or 0): the count reads “Showing N” and the button stays. Add `has-more` while there is more and remove it (or set `hasMore = false`; `has-more="false"` also works, for templates that print false) after the last page. Once set, `has-more` alone decides whether the button shows, over `total`; `hasMore = undefined` returns to following `total`. It is one flag rather than a `has-more`/`no-more` pair, so the two can never contradict each other. If the button goes away while it has focus and `loaded()` was not called first, focus moves to the first new item of the `for` list, or else to the count, never to the page. `page` is the last loaded page (default 1). A click fires `load-more` with `{ page }` set to the next page. Call `loaded(firstNewElement)`, or set `for` to the list’s id and call `loaded()`, and focus moves to that new item (an element that cannot take focus gets `tabindex="-1"`). The group’s name is `label`, or “More results”.
 - **Single-page apps.** A plain click fires `uvalib-card-navigate` (`detail: { href, position }`) or `uvalib-pager-navigate` (`detail: { href, kind, page? }`). Cancel it with `preventDefault()` and route in the app. `position` is `'single'` or `'1'`, `'2'`, …. `kind` is `'next'`, `'previous'` or `'number'`, and `page` is set only for `'number'`.
+- **Choosing several cards (`selectable`).** For picking results to cite, ask about or request. Each card gets a real checkbox before the title, in a 44px label whose visible text is `select-label` (“Select”); its accessible name is that text and the title (“Select Early American Fiction”). With `href` the title becomes an ordinary underlined link instead of the whole card (no stretch, no arrow, no card hover), so the card is never one big click target and may hold other links and buttons. A selected card shows the ticked box and a thicker accent edge (3px Highlight in forced colors), so the state is not colour alone. `selected` is the state (reflected; setting it fires nothing); `item-id` (or the element's `id`) is the id reported. A visitor's tick fires `uvalib-card-select` (`detail: { id, selected }`), which you may cancel to undo it (a selection limit, say). On `<uvalib-card-grid selectable>` every card is selectable and the grid shows a bar above the list: “N selected” (“None selected”) as a polite status, and a Clear selection button (left focusable and inert at none, so focus is never lost). `uvalib-selection-change` (`detail: { selected, reason, id? }`, ids in grid order, `reason` `toggle` or `clear`) reports a visitor's change; `selectedIds` reads or sets the selection and `clearSelection()` clears it, without an event. `no-selection-bar` leaves the bar out when the app shows the count itself (base.css's `.uvalib-selection-bar` is the same look).
+
+  ```html
+  <uvalib-card-grid selectable min-card-width="16rem">
+    <uvalib-card item-id="u123" href="https://search.lib.virginia.edu/items/u123">
+      <span slot="heading">Notes on the State of Virginia</span>
+      Jefferson, 1785.
+    </uvalib-card>
+  </uvalib-card-grid>
+  <script type="module">
+    document.querySelector('uvalib-card-grid').addEventListener('uvalib-selection-change', (e) => {
+      console.log(e.detail.selected); // ['u123']
+    });
+  </script>
+  ```
+
 - **Styles.** A raised surface, a 1px border, and on hover or focus the shadow `0 0 20px 0 #DADADA`. Focusing the heading link draws the focus ring on the card. The chip is `--uva-blue-alt-300` on `--uva-blue-alt-dark` (6.13:1: WCAG AA for normal text, short of AAA’s 7:1). Dark mode follows the role tokens. `no-style` keeps the stretch, the grid and the truncation, and drops the colours.
 
 ## Chips
@@ -1998,6 +2014,51 @@ Analytics: `toggle` (1 open, 0 closed), `sort` (`Subject: name`), `clear` and `a
 - **Before the script loads.** `base.css` hides `uvalib-dialog:not(:defined)`, so the content never shows in the page; once defined, a closed dialog renders nothing.
 - **Analytics.** `['uvalib-dialog', 'open', '<label>']` when a visitor's button opens it and `['uvalib-dialog', 'close', '<label>']` when the visitor closes it; nothing for `show()`, `close()` or `open` from script, and never the content or what was typed.
 
+## Confirm
+
+`<uvalib-confirm>` is a review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen, the rules that apply, and Confirm and Cancel; then a busy state while the app does it, and the outcome: done, failed (with the reason), or “may have gone through” when the system did not answer in time (with what to check). The app does the action; the panel only presents it. Entry: `uvalib-confirm.js` on the CDN, `@uvalib/web-components/uvalib-confirm.js` on npm (it loads `<uvalib-dialog>` for the modal case). See the [Confirm](https://uvalib.github.io/reusable-web-library/#confirm) example.
+
+```html
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/v1/uvalib-confirm.js"
+></script>
+<uvalib-confirm id="book" heading="Book this room">
+  <span slot="item">Group study room 301</span>
+  <span slot="place">Clemons Library, third floor</span>
+  <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+  <span slot="for">Jane Doe</span>
+  <ul slot="rules">
+    <li>Cancel by noon if you cannot come.</li>
+  </ul>
+  <p slot="unknown">
+    <a href="https://www.library.virginia.edu/my-account">Check your bookings</a>
+  </p>
+</uvalib-confirm>
+<script type="module">
+  const panel = document.querySelector('#book');
+  panel.addEventListener('uvalib-confirm', async () => {
+    // state is already "busy": a second press does nothing.
+    try {
+      const r = await bookRoom({ timeout: 15000 });
+      panel.message = `Booking reference ${r.id}.`;
+      panel.state = 'done';
+    } catch (err) {
+      panel.message = err.timedOut ? '' : err.reason;
+      panel.state = err.timedOut ? 'unknown' : 'failed';
+    }
+  });
+</script>
+```
+
+- **Summary.** `item`, `place`, `time` and `for` are shown as a list of terms (“What”, “Where”, “When”, “For”; `item-label`, `place-label`, `time-label`, `for-label`), stacked on a narrow panel and side by side from 28rem; empty ones are left out. Any other markup goes in the default slot, under the list; `slot="rules"` holds the rules or obligations, before the buttons. `heading` (“Review and confirm”) is an `<h2>` unless `heading-level` says otherwise.
+- **The app drives it with events and `state`.** Confirm sets `state="busy"` at once and fires `uvalib-confirm` (`detail: { attempt, retry }`); do the action and set `state` to `done`, `failed` or `unknown`, with `message` (plain text) for the confirmation, the reason, or what to check. Cancel the event to go back. Events, not an async callback: they work from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows an answer is `unknown`), and a panel rebuilt from saved data can be put straight into its outcome. Nothing is announced on the first render.
+- **Buttons.** Confirm and Cancel; both inert while busy (focusable, `aria-disabled`), so Confirm cannot be pressed twice; Try again and Cancel after a failure; Close after done or unknown (trying again then could do it twice). Labels: `confirm-label`, `cancel-label`, `retry-label`, `close-label`, `busy-label` (“Working…”).
+- **Outcome.** A `.uvalib-message` box (success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), that says what happened in words: `done-label` (“Done.”), `failed-label` (“That did not go through.”) or `unknown-label` (“We could not tell whether that went through.”), then `message` (or, for unknown, `unknown-hint`, “Check before you try again, so it is not done twice.”), then the `done`, `failed` or `unknown` slot (a link to My Account, say).
+- **Focus and announcements.** `show(opener)` shows the panel and focuses its heading; Cancel and Close fire `uvalib-confirm-cancel` and `uvalib-confirm-close` (`detail: { reason }`) and, unless you cancel those, hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome (read there; a stray Enter cannot press Close), except failed, which keeps focus on Try again and is announced assertively. With focus elsewhere, done is announced politely and failed and unknown assertively, even when the panel is hidden.
+- **Modal.** `modal` shows the same panel in a `<uvalib-dialog>` named by the heading (`show(opener)`, `hide()`, `open`); Escape and the backdrop act as Cancel or Close. While busy the backdrop does nothing and Escape only hides it: the action goes on and its outcome is still announced. Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+- **Analytics:** `confirm`, `retry` and `cancel`, never the heading, summary or message.
+
 ## Results, badges and tags
 
 For search pages, Virgo-like result lists and digital collections: badges and labels, a toolbar above the results, a results count that screen readers hear, keyword lists, an empty state and loading placeholders. The classes are in `base.css` (no script); `<uvalib-tag-list>` and `<uvalib-results-count>` are elements with their own entries (`uvalib-tag-list.js`, `uvalib-results-count.js`; npm `@uvalib/web-components/uvalib-tag-list.js`, `…/uvalib-results-count.js`). See the [Results toolbar & badges](https://uvalib.github.io/reusable-web-library/#results-toolbar) example.
@@ -2135,6 +2196,26 @@ For long result sets (hundreds or thousands of rows that re-render as the visito
 - **Speed:** each row has `content-visibility: auto` with `contain-intrinsic-block-size: auto 7rem`, so rows off screen are not laid out or painted until they scroll near. They stay in the DOM and the accessibility tree; find-in-page, fragment links and focus still reach them (the browser renders a row as it is found). The rows keep 0.5rem of inline padding because that property also clips painting to the row, and the focus rings need the room. Render the rows as one HTML string or a `DocumentFragment` rather than one element at a time.
 - **Phones:** actions wrap below the text, and nothing scrolls sideways at 320px. Room for a button fixed in a corner (back to top, say) is the page's to leave, for example with padding below the list.
 - **`hidden`** on a row hides it, for filtering in place.
+- **Choosing rows (issue #69).** Put a label round a real checkbox first in a row, `<label class="uvalib-result__select">`, and the row gets a checkbox column at the start (the 44px label is the target; the row itself is not). Name each checkbox with its title: `aria-labelledby` pointing at a hidden “Select” and the title's id. A row whose box is ticked (or with `.uvalib-result--selected`) has a 4px accent bar at its start as well as the tick (a Highlight border in forced colors). Show the count above the list in **`.uvalib-selection-bar`**: a **`__count`** paragraph with `role="status"` (always in the page, so changes are read) and a Clear button. The app keeps the count and handles Clear (the checkboxes' own `change` events).
+
+  ```html
+  <div class="uvalib-selection-bar">
+    <p class="uvalib-selection-bar__count" role="status">1 selected</p>
+    <button class="uvalib-button uvalib-button--secondary" type="button">Clear selection</button>
+  </div>
+  <ul class="uvalib-result-list" role="list">
+    <li class="uvalib-result">
+      <label class="uvalib-result__select"
+        ><input type="checkbox" value="u123" checked aria-labelledby="sel u123-title"
+      /></label>
+      <h3 class="uvalib-result__title">
+        <a id="u123-title" href="/items/u123">Notes on the State of Virginia</a>
+      </h3>
+      <p class="uvalib-result__snippet">Jefferson, 1785.</p>
+    </li>
+  </ul>
+  <span id="sel" hidden>Select</span>
+  ```
 
 ### Tag lists
 
@@ -2486,6 +2567,9 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
   | `site-footer`                                | `link-click` (not the pre-footer's)                                                                                               | `Column: Link`, e.g. `About: Staff directory`; `Contact us: Phone`, `Contact us: Email`; `Social: Facebook`, `Social: Instagram`          |                                    |
   | `uvalib-breadcrumbs`                         | `link-click`                                                                                                                      | `level N` (never the label)                                                                                                               | N, from 1                          |
   | `uvalib-card`                                | `card-click`                                                                                                                      | `single`, or the card's place in its grid (`1`, `2`, …); never the title or URL                                                           | that place, from 1, in a grid      |
+  | `uvalib-card`                                | `card-select`, `card-unselect` (a visitor ticks or clears a selectable card)                                                      | `single`, or the card's place in its grid; never the title, id or URL                                                                     | that place, from 1, in a grid      |
+  | `uvalib-card-grid`                           | `selection-clear` (Clear selection)                                                                                               | (empty)                                                                                                                                   |                                    |
+  | `uvalib-confirm`                             | `confirm`, `retry` (Try again), `cancel`                                                                                          | (empty); never the heading, summary or message                                                                                            |                                    |
   | `uvalib-pager`                               | `page-change`                                                                                                                     | `next`, `previous` or `number` (never the label or URL)                                                                                   | the page, for `number` only        |
   | `uvalib-pager`                               | `load-more`                                                                                                                       | (empty)                                                                                                                                   | the next page                      |
   | `uvalib-tabs`                                | `change`                                                                                                                          | the tab's label (capped at 100 characters; not a URL)                                                                                     |                                    |
@@ -3270,7 +3354,7 @@ A breadcrumb trail, as on library.virginia.edu: links separated by slashes, endi
 
 ### `<uvalib-card>`
 
-One card: a collection (title and “N texts”), a photo (image, count, date, category, title, excerpt) or any other raised summary. With `href`, the heading is the link and a pseudo-element stretches that link over the card, so the whole card is one click. The arrow is only a visual aid. The card is never wrapped in an `<a>`. A clickable card must not contain another link, button or other control: the stretched link covers it. A static card (no `href`, or an empty or unsafe one) has no stretch, so its excerpt and `actions` slot may contain links. With `href`, the heading needs an accessible name (text, or an image `alt` or `aria-label`); otherwise the link is hidden. `media-shape="circle"` draws the media as a centered circle, for a person or avatar. The image keeps its alt, and the count badge still sits on it. Any other shape is ignored. Regions are light-DOM children. Give `slot="media"`, `slot="badge"`, `slot="heading"`, `slot="meta"`, `slot="chip"` or `slot="actions"`; anything else (including text) is the excerpt. An image needs a real alt, or `alt=""` when the heading already names it. A date belongs in `<time>` in the meta slot. One element per chip. `actions` is a row of links or buttons on a static card (“Read the story”, “Photos (132)”). The heading level defaults like `<events-section>`: one below the nearest heading before the card, or 3 when there is none. `heading-level` (1–6) wins. An invalid value is ignored.
+One card: a collection (title and “N texts”), a photo (image, count, date, category, title, excerpt) or any other raised summary. With `href`, the heading is the link and a pseudo-element stretches that link over the card, so the whole card is one click. The arrow is only a visual aid. The card is never wrapped in an `<a>`. A clickable card must not contain another link, button or other control: the stretched link covers it. A static card (no `href`, or an empty or unsafe one) has no stretch, so its excerpt and `actions` slot may contain links. With `href`, the heading needs an accessible name (text, or an image `alt` or `aria-label`); otherwise the link is hidden. `media-shape="circle"` draws the media as a centered circle, for a person or avatar. The image keeps its alt, and the count badge still sits on it. Any other shape is ignored. Regions are light-DOM children. Give `slot="media"`, `slot="badge"`, `slot="heading"`, `slot="meta"`, `slot="chip"` or `slot="actions"`; anything else (including text) is the excerpt. An image needs a real alt, or `alt=""` when the heading already names it. A date belongs in `<time>` in the meta slot. One element per chip. `actions` is a row of links or buttons on a static card (“Read the story”, “Photos (132)”). `selectable` is for choosing several results (to cite, ask about or request): a real, labelled checkbox goes before the title (its name is `select-label` and the title, “Select Rotunda”), and with `href` the title is an ordinary link rather than the whole card, so the card may also hold other links and buttons. The card itself is never the click target. A selected card shows the ticked box and a thicker accent edge, so the state is not colour alone. `selected` is the state; `item-id` (or the element's `id`) is what events report. In `<uvalib-card-grid selectable>` the grid sets `selectable` and reports the selection. The heading level defaults like `<events-section>`: one below the nearest heading before the card, or 3 when there is none. `heading-level` (1–6) wins. An invalid value is ignored.
 
 #### Attributes
 
@@ -3279,6 +3363,10 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 | `href` | `string \| undefined` |  | Makes the card one link: the heading stretches over the card. Empty is not a link. |
 | `media-shape` | `string` | `''` | `circle` crops the media to a centered circle and keeps the image alt. Anything else is ignored, with one console warning. |
 | `heading-level` | `number \| undefined` |  | Heading level of the title, 1–6. Unset, it is one below the nearest heading before this card, or 3 when there is none. Any other value is ignored. |
+| `selectable` | `boolean` | `false` | Selectable mode: a labelled checkbox before the title, and the title link (with `href`) an ordinary link instead of the whole card. Off, the card is unchanged. Reflected. |
+| `selected` | `boolean` | `false` | Whether a selectable card is selected (its checkbox ticked). Reflected. Setting it fires no event. |
+| `item-id` | `string` | `''` | The id reported in selection events and by `<uvalib-card-grid>`'s `selectedIds`. Falls back to the element's `id`. |
+| `select-label` | `string` | `'Select'` | The checkbox's visible text; its accessible name is this followed by the title. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -3298,7 +3386,8 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 
 | Event | Description |
 |---|---|
-| `uvalib-analytics-event` | For `<site-analytics>`: a primary-button click on the card link that was not already canceled, including a modified click, `['uvalib-card', 'card-click', 'single']` or, inside `<uvalib-card-grid>`, `['uvalib-card', 'card-click', '<n>', <n>]` (n from 1, the card’s place in that grid). Never the title or URL. Bubbles and is composed. |
+| `uvalib-card-select` | A visitor ticked or cleared a selectable card's checkbox: `detail` is `{ id, selected }` (`id` from `item-id`, else the element's `id`). `selected` is already updated; cancel it (`preventDefault()`) to undo the change, for example at a selection limit. Not fired when `selected` is set from script. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: a primary-button click on the card link that was not already canceled, including a modified click, `['uvalib-card', 'card-click', 'single']` or, inside `<uvalib-card-grid>`, `['uvalib-card', 'card-click', '<n>', <n>]` (n from 1, the card’s place in that grid); in selectable mode also `['uvalib-card', 'card-select' \| 'card-unselect', <position>]` when a visitor ticks or clears the box. Never the title, id or URL. Bubbles and is composed. |
 | `uvalib-card-navigate` | A plain click on the card link: `detail` is `{ href, position }` (`position` is `'single'` or `'1'`, `'2'`, …). Cancel it (`preventDefault()`) to route in the app; the click’s default is then prevented. Bubbles and is composed. |
 
 #### CSS custom properties
@@ -3315,19 +3404,23 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 | `--uva-color-text-muted` |  | Dark-mode role token: meta line (else #4f4f4f). |
 | `--uva-color-link` |  | Dark-mode role token: title link (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring on the card (else `--uva-brand-orange`). |
+| `--uva-color-button-bg` |  | Dark-mode role token: a selectable card's checkbox and the selected card's edge (else `--uva-blue-alt`, #007bac). |
 | `--uva-color-accent-bg` |  | Dark-mode role token: badge background (else `--uva-brand-blue`). |
 | `--uva-color-on-accent` |  | Text on the badge (else #fff). |
 | `--uva-color-shadow` |  | Dark-mode role token: hover shadow colour (else `--uva-grey-100`). |
 
 ### `<uvalib-card-grid>`
 
-A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces how many cards there are. Safari drops that list when markers are removed, so the list role is set as well as the `<ul>`. Columns follow the theme’s breakpoints on the grid’s own width (a container query, so a sidebar collapses the grid too): four above 992px, two through 767px, then one. Cards in a row match the height of the tallest. Set `min-card-width` (a length: `16rem`, `240px`, …) to use `repeat(auto-fill, minmax(min(100%, <width>), 1fr))` instead. An invalid value is ignored, with one console warning, and the 4/2/1 columns stay. Only `<uvalib-card>` children are listed. Anything else is left in the tree (hidden in light DOM) and warned about once. The grid gives each card a `slot` while it is inside; that attribute is removed when the card leaves, so it is not hidden by another shadow root.
+A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces how many cards there are. Safari drops that list when markers are removed, so the list role is set as well as the `<ul>`. Columns follow the theme’s breakpoints on the grid’s own width (a container query, so a sidebar collapses the grid too): four above 992px, two through 767px, then one. Cards in a row match the height of the tallest. Set `min-card-width` (a length: `16rem`, `240px`, …) to use `repeat(auto-fill, minmax(min(100%, <width>), 1fr))` instead. An invalid value is ignored, with one console warning, and the 4/2/1 columns stay. Only `<uvalib-card>` children are listed. Anything else is left in the tree (hidden in light DOM) and warned about once. The grid gives each card a `slot` while it is inside; that attribute is removed when the card leaves, so it is not hidden by another shadow root. `selectable` makes every card in the grid selectable (a labelled checkbox on each; see `<uvalib-card>`) and draws a selection bar above the list: “N selected” (“None selected”), a polite status, with a Clear selection button. The bar is always there while the grid is selectable, so the list does not move when the count changes; `no-selection-bar` leaves it out for an app that shows the count elsewhere. `selectedIds` reads or sets the selection; `uvalib-selection-change` reports a visitor's change.
 
 #### Attributes
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `min-card-width` | `string \| undefined` |  | When a length (`16rem`, `240px`, `20ch`, `40%`), the grid fills by that minimum instead of the fixed 4/2/1 columns. Any other value is ignored. |
+| `selectable` | `boolean` | `false` | Every card is selectable, and a selection bar shows the count with Clear. Reflected. |
+| `no-selection-bar` | `boolean` | `false` | With `selectable`: no selection bar (the app shows the count and Clear itself). |
+| `clear-label` | `string` | `'Clear selection'` | The Clear button's text. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -3337,10 +3430,26 @@ A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces h
 |---|---|
 | (default) | `<uvalib-card>` elements, one per cell. |
 
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `selection-bar` | The selection bar. |
+| `selection-count` | The “N selected” status. |
+| `selection-clear` | The Clear selection button. |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-selection-change` | A visitor changed the selection (a card's checkbox, or Clear selection): `detail` is `{ selected, reason, id? }`, `selected` the selected cards' ids in grid order, `reason` `toggle` or `clear`, `id` the card that changed (toggle). Not fired when `selectedIds`, `clearSelection()` or a card's `selected` is set from script. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-card-grid', 'selection-clear']` when a visitor clears the selection. Never ids or titles. Bubbles and is composed. |
+
 #### CSS custom properties
 
 | Property | Default | Description |
 |---|---|---|
+| `--uva-color-button-bg` |  | Dark-mode role token: the Clear button's border and text (else `--uva-blue-alt`). |
 | `--uvalib-card-min` |  | Set from `min-card-width` when that value is a length. The grid uses it as the `auto-fill` minimum. |
 
 ### `<uvalib-chip-group>`
@@ -3496,6 +3605,97 @@ An editable text field that suggests values as you type, from a local list or a 
 | `--uva-color-accent-bg` |  | Dark-mode role token: the active suggestion's bar and outline (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 | `--uva-color-shadow` |  | Dark-mode role token: popup shadow. |
+
+### `<uvalib-confirm>`
+
+A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. Focus and announcements: `show(opener)` shows the panel and focuses its heading; Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `heading` | `string` | `'Review and confirm'` | The panel's heading (and, modal, the dialog's name). |
+| `heading-level` | `number` | `2` | The heading's level, 1 to 6 (default 2). |
+| `state` | `ConfirmState` | `'idle'` | `idle`, `busy`, `done`, `failed` or `unknown`. Reflected. The app sets the outcome. |
+| `message` | `string` | `''` | The outcome's detail: why it failed, what to check, or what was done (a confirmation number). Plain text. |
+| `modal` | `boolean` | `false` | Show the panel in a modal `<uvalib-dialog>`. Read once, at the first render. |
+| `open` | `boolean` | `false` | Modal: whether the dialog is open (as `show()` and `hide()`). Reflected. |
+| `return-focus` | `string \| HTMLElement \| null` | `null` | Where focus goes when the panel hides and the opener is gone: a selector or an element. |
+| `confirm-label` | `string` | `'Confirm'` |  |
+| `cancel-label` | `string` | `'Cancel'` |  |
+| `retry-label` | `string` | `'Try again'` |  |
+| `close-label` | `string` | `'Close'` |  |
+| `busy-label` | `string` | `'Working…'` | Shown and announced while busy. |
+| `item-label` | `string` | `'What'` |  |
+| `place-label` | `string` | `'Where'` |  |
+| `time-label` | `string` | `'When'` |  |
+| `for-label` | `string` | `'For'` |  |
+| `done-label` | `string` | `'Done.'` | The done outcome's first line. |
+| `failed-label` | `string` | `'That did not go through.'` | The failed outcome's first line. |
+| `unknown-label` | `string` | `'We could not tell whether that went through.'` | The unknown outcome's first line. |
+| `unknown-hint` | `string` | `'Check before you try again, so it is not done twice.'` | The unknown outcome's second line when there is no `message`. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### Slots
+
+| Slot | Description |
+|---|---|
+| `item` | What it is: the room, the item, the event. |
+| `place` | Where: a library, a branch, a pickup location. |
+| `time` | When: a date and time range (in `<time>`). |
+| `for` | For whom: the person's name, or a group. |
+| `rules` | Rules or obligations that apply (a list, or a short paragraph), shown before the buttons. |
+| `done` | More for the done outcome, after its line (a link to My Account, say). |
+| `failed` | More for the failed outcome, after its line. |
+| `unknown` | More for the unknown outcome: where to check. |
+| (default) | Any other summary markup, under the list of terms. |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `panel` | The panel. |
+| `heading` | The heading (inline only; modal, the dialog's heading). |
+| `summary` | The list of terms. |
+| `rules` | The rules box. |
+| `outcome` | Each outcome box. |
+| `actions` | The button row. |
+| `confirm` | The primary button (Confirm, Try again, Close). |
+| `cancel` | Cancel. |
+
+#### CSS states
+
+| State | Description |
+|---|---|
+| `:state(busy)` | The action is running. |
+| `:state(done)` | The outcome is done. |
+| `:state(failed)` | The outcome is failed. |
+| `:state(unknown)` | The outcome is unknown. |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `type` |  |
+| `uvalib-confirm` | The visitor pressed Confirm (or Try again): `detail` is `{ attempt, retry }`. `state` is already `busy`. Do the action, then set `state`. Cancel it (`preventDefault()`) to go back to the state before. Bubbles, is composed and cancelable. |
+| `uvalib-confirm-cancel` | Cancel (or, modal, Escape or the backdrop) before the action ran or after it failed: `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it (a modal already closed by Escape stays closed). Bubbles and is composed. |
+| `uvalib-confirm-close` | Close after done or unknown (or, modal, Escape or the backdrop then): `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-confirm', 'confirm']`, `['uvalib-confirm', 'retry']` or `['uvalib-confirm', 'cancel']` when a visitor does that (not when the page cancels the event). Never the heading, summary or message. Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-surface-raised` |  | Dark-mode role token: panel background (else #fff). |
+| `--uva-color-border` |  | Dark-mode role token: panel edge (else #dadada). |
+| `--uva-color-text` |  | Dark-mode role token: text (else `--uva-grey-darkest`). |
+| `--uva-color-text-muted` |  | Dark-mode role token: the terms and the busy line (else #4b5563, 7.5:1 on white). |
+| `--uva-color-button-bg` |  | Dark-mode role token: the primary button and Cancel's outline (else `--uva-blue-alt`). |
+| `--uva-color-button-text` |  | Dark-mode role token: the primary button's text (else #fff). |
+| `--uva-color-button-hover-bg` |  | Dark-mode role token: hovered buttons (else `--uva-blue-alt-A`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+| `--uva-color-alert-text` |  | Dark-mode role token: outcome text (else `--uva-grey-darkest`; 7:1 or more on each outcome background). |
 
 ### `<uvalib-contents>`
 

@@ -1217,6 +1217,47 @@ ${[
     },
   },
   {
+    id: 'selectable-cards',
+    group: 'Cards',
+    title: 'Choosing cards',
+    description:
+      'uvalib-card-grid selectable, for picking several results to cite, ask about or request: each card has a real checkbox labelled “Select” and its title (the label is the 44px target, the card is not), and the title is an ordinary link instead of the whole card. A selected card shows the tick and a thicker edge, not colour alone. The bar above says “N selected” politely, with Clear selection; the grid fires uvalib-selection-change with the selected ids (logged below the grid).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Choose items',
+          components: ['uvalib-card', 'uvalib-card-grid'],
+          body: `    <site-page>
+      <h1>Choose items to cite</h1>
+      <uvalib-card-grid selectable min-card-width="15rem">
+        <uvalib-card item-id="u4183262" href="#notes-on-virginia">
+          <span slot="heading">Notes on the State of Virginia</span>
+          <span slot="meta">Thomas Jefferson, 1785</span>
+          Book. Special Collections.
+        </uvalib-card>
+        <uvalib-card item-id="u2398611" href="#rotunda-plans">
+          <span slot="heading">Plans of the Rotunda</span>
+          <span slot="meta">1822</span>
+          Drawings. Special Collections.
+        </uvalib-card>
+        <uvalib-card item-id="u1187204" href="#board-minutes" selected>
+          <span slot="heading">Minutes of the Board of Visitors</span>
+          <span slot="meta">1819–1828</span>
+          Manuscript. Online.
+        </uvalib-card>
+      </uvalib-card-grid>
+      <p>Selected ids: <output id="ids">u1187204</output></p>
+    </site-page>
+    <script type="module">
+      document.querySelector('uvalib-card-grid').addEventListener('uvalib-selection-change', (e) => {
+        document.querySelector('#ids').value = e.detail.selected.join(', ') || 'none';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'section-pager',
     group: 'Cards',
     title: 'Previous and next',
@@ -2745,6 +2786,65 @@ ${REPORT_YEARS}
     },
   },
   {
+    id: 'selectable-results',
+    group: 'Search',
+    title: 'Choosing result rows',
+    description:
+      'base.css result rows with a checkbox each: a <label class="uvalib-result__select"> round a real checkbox, named “Select” and the row\'s title, first in the row. A ticked row has an accent bar at its start as well as the tick. .uvalib-selection-bar shows the count as a polite status with Clear selection; the page keeps the count (a few lines of script).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Choose results',
+          body: `    <site-page>
+      <h1>Choose results</h1>
+      <span id="sel" hidden>Select</span>
+      <div class="uvalib-selection-bar">
+        <p class="uvalib-selection-bar__count" role="status">None selected</p>
+        <button class="uvalib-button uvalib-button--secondary" type="button" id="clear" aria-disabled="true">Clear selection</button>
+      </div>
+      <ul class="uvalib-result-list" role="list" id="rows">
+        <li class="uvalib-result">
+          <label class="uvalib-result__select"><input type="checkbox" value="u4183262" aria-labelledby="sel t1" /></label>
+          <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">Book</span><span>1785</span></p>
+          <h2 class="uvalib-result__title"><a id="t1" href="#notes-on-virginia">Notes on the State of Virginia</a></h2>
+          <p class="uvalib-result__snippet">Jefferson's account of the state's geography, laws and people.</p>
+        </li>
+        <li class="uvalib-result">
+          <label class="uvalib-result__select"><input type="checkbox" value="u2398611" aria-labelledby="sel t2" /></label>
+          <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">Drawings</span><span>1822</span></p>
+          <h2 class="uvalib-result__title"><a id="t2" href="#rotunda-plans">Plans of the Rotunda</a></h2>
+          <p class="uvalib-result__snippet">Elevations and sections for the library at the head of the Lawn.</p>
+        </li>
+        <li class="uvalib-result">
+          <label class="uvalib-result__select"><input type="checkbox" value="u1187204" aria-labelledby="sel t3" /></label>
+          <p class="uvalib-result__meta"><span class="uvalib-badge uvalib-badge--category">Manuscript</span><span>1819–1828</span></p>
+          <h2 class="uvalib-result__title"><a id="t3" href="#board-minutes">Minutes of the Board of Visitors</a></h2>
+          <p class="uvalib-result__snippet">The board's first decade, from the founding to the first classes.</p>
+        </li>
+      </ul>
+    </site-page>
+    <script type="module">
+      const rows = document.querySelector('#rows');
+      const count = document.querySelector('.uvalib-selection-bar__count');
+      const clear = document.querySelector('#clear');
+      const boxes = () => [...rows.querySelectorAll('input[type="checkbox"]')];
+      const update = () => {
+        const n = boxes().filter((b) => b.checked).length;
+        count.textContent = n ? n + ' selected' : 'None selected';
+        clear.setAttribute('aria-disabled', String(n === 0));
+      };
+      rows.addEventListener('change', update);
+      clear.addEventListener('click', () => {
+        if (clear.getAttribute('aria-disabled') === 'true') return;
+        for (const b of boxes()) b.checked = false;
+        update();
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'date-histogram',
     group: 'Search',
     title: 'Date histogram',
@@ -3227,6 +3327,117 @@ uvalib-filter-drawer uvalib-filter {
   margin-block-start: 0;
 }
 `,
+      },
+    },
+  },
+  {
+    id: 'confirm',
+    group: 'Search',
+    title: 'Confirm',
+    description:
+      'uvalib-confirm, a review-and-confirm panel for a booking: what, where, when and for whom as a list of terms, the rules, then Confirm and Cancel. Confirm goes busy at once (a second press does nothing; “Working…” is announced) and fires uvalib-confirm; this page answers after 1.5s with done, then failed (with the reason), then “may have gone through” (with what to check). The outcome is a base.css message box in AAA contrast that says what happened in words; focus moves to it, or stays on Try again after a failure.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a room',
+          components: ['uvalib-confirm'],
+          body: `    <site-page>
+      <h1>Book a room</h1>
+      <uvalib-confirm heading="Book this room" confirm-label="Book">
+        <span slot="item">Group study room 301 (seats 6, screen)</span>
+        <span slot="place">Clemons Library, third floor</span>
+        <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+        <span slot="for">Jane Doe</span>
+        <ul slot="rules">
+          <li>Cancel by noon if you cannot come; the room is released after 15 minutes.</li>
+          <li>Groups of two or more only.</li>
+        </ul>
+        <p slot="done"><a href="#my-bookings">See your bookings</a></p>
+        <p slot="unknown"><a href="#my-bookings">Check your bookings</a> before you book again.</p>
+      </uvalib-confirm>
+      <p id="log" role="status"></p>
+    </site-page>
+    <script type="module">
+      // A stand-in for the app's own request: done, failed, then "may have gone through".
+      const panel = document.querySelector('uvalib-confirm');
+      const outcomes = [
+        ['done', 'Booking reference 4417.'],
+        ['failed', 'Someone else booked the room a moment ago.'],
+        ['unknown', ''],
+      ];
+      let n = 0;
+      panel.addEventListener('uvalib-confirm', () => {
+        const [state, message] = outcomes[n++ % outcomes.length];
+        setTimeout(() => {
+          panel.message = message;
+          panel.state = state;
+        }, 1500);
+      });
+      panel.addEventListener('uvalib-confirm-cancel', () => (document.querySelector('#log').textContent = 'Cancelled.'));
+      panel.addEventListener('uvalib-confirm-close', () => {
+        panel.state = 'idle';
+        panel.message = '';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
+    id: 'confirm-modal',
+    group: 'Search',
+    title: 'Confirm in a dialog',
+    description:
+      'The same uvalib-confirm with modal: shown in a uvalib-dialog named by its heading (the page is inert behind it). The button opens it with show(opener); Cancel, Close, Escape and the backdrop close it and focus returns to the button. While busy the backdrop does nothing and Escape only hides it; the outcome is still announced.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a room (dialog)',
+          components: ['uvalib-confirm'],
+          body: `    <site-page>
+      <h1>Book a room</h1>
+      <p><button type="button" class="uvalib-button" id="open">Book group study room 301</button></p>
+      <uvalib-confirm modal heading="Book this room" confirm-label="Book">
+        <span slot="item">Group study room 301 (seats 6, screen)</span>
+        <span slot="place">Clemons Library, third floor</span>
+        <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+        <span slot="for">Jane Doe</span>
+        <ul slot="rules">
+          <li>Cancel by noon if you cannot come; the room is released after 15 minutes.</li>
+          <li>Groups of two or more only.</li>
+        </ul>
+        <p slot="done"><a href="#my-bookings">See your bookings</a></p>
+        <p slot="unknown"><a href="#my-bookings">Check your bookings</a> before you book again.</p>
+      </uvalib-confirm>
+      <p id="log" role="status"></p>
+    </site-page>
+    <script type="module">
+      // A stand-in for the app's own request: done, failed, then "may have gone through".
+      const panel = document.querySelector('uvalib-confirm');
+      const outcomes = [
+        ['done', 'Booking reference 4417.'],
+        ['failed', 'Someone else booked the room a moment ago.'],
+        ['unknown', ''],
+      ];
+      let n = 0;
+      panel.addEventListener('uvalib-confirm', () => {
+        const [state, message] = outcomes[n++ % outcomes.length];
+        setTimeout(() => {
+          panel.message = message;
+          panel.state = state;
+        }, 1500);
+      });
+      panel.addEventListener('uvalib-confirm-cancel', () => (document.querySelector('#log').textContent = 'Cancelled.'));
+      panel.addEventListener('uvalib-confirm-close', () => {
+        panel.state = 'idle';
+        panel.message = '';
+      });
+    </script>
+    <script type="module">
+      const open = document.querySelector('#open');
+      open.addEventListener('click', () => document.querySelector('uvalib-confirm').show(open));
+    </script>`,
+        }),
       },
     },
   },

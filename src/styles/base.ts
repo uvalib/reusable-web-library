@@ -448,6 +448,12 @@ export const base = css`
     display: block;
     block-size: calc(0.5rem + 0.875rem * 1.7);
   }
+  /* A confirm panel (<uvalib-confirm>, issue #70): a modal one is not shown until it opens,
+     and the outcome slots are never shown before the panel decides which one applies. */
+  uvalib-confirm[modal]:not(:defined),
+  uvalib-confirm:not(:defined) > :is([slot='done'], [slot='failed'], [slot='unknown']) {
+    display: none;
+  }
   /* Image regions: the image at its own width and the list beside it (or under it), the
      layout the element keeps once it upgrades, so the image does not move. */
   uvalib-image-regions:not(:defined) {

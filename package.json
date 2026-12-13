@@ -203,6 +203,10 @@
       "types": "./dist/components/uvalib-tree/uvalib-tree.d.ts",
       "default": "./dist/components/uvalib-tree/uvalib-tree.js"
     },
+    "./uvalib-confirm.js": {
+      "types": "./dist/components/uvalib-confirm/uvalib-confirm.d.ts",
+      "default": "./dist/components/uvalib-confirm/uvalib-confirm.js"
+    },
     "./uvalib-slides.js": {
       "types": "./dist/components/uvalib-slides/uvalib-slides.d.ts",
       "default": "./dist/components/uvalib-slides/uvalib-slides.js"

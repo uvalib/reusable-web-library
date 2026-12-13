@@ -51,6 +51,7 @@ const TAGS = [
   'uvalib-audio',
   'uvalib-qr',
   'uvalib-tree',
+  'uvalib-confirm',
   'uvalib-slides',
 ];
 
