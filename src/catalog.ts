@@ -50,7 +50,9 @@ function cleanName(raw: string): string {
 }
 
 const SUFFIX = /^(jr|sr|i{2,3}|iv|esq)$/;
-const DATES = /\b\d{3,4}(?:-\d{0,4})?(?=\D|$)/g;
+// life dates: a year or a range ("1802-1870", "1950-", with a hyphen or a dash), not a number
+// that is part of a word ("Blink-182")
+const DATES = /(?<![\p{L}\p{N}\-–—])\d{3,4}(?:[-–—]\d{0,4})?(?=\D|$)/gu;
 const wordsOf = (segment: string): string[] =>
   segment
     .split(/[^\p{L}\p{M}\p{N}'-]+/u)
@@ -70,7 +72,7 @@ interface NameParts {
  */
 function nameParts(name: string): NameParts {
   const lower = name.toLowerCase();
-  const dates = (lower.match(DATES) || []).join(' ');
+  const dates = (lower.match(DATES) || []).map((d) => d.replace(/[–—]/, '-')).join(' ');
   const segments = lower
     .replace(DATES, ' ')
     .split(',')
@@ -91,6 +93,48 @@ const samePerson = (a: NameParts, b: NameParts): boolean =>
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Spaces as one, and one space after each ";" (and none before), for comparing joined fields. */
+const normalize = (s: string): string => s.replace(/\s+/g, ' ').replace(/ ?; ?/g, '; ');
+
+/** The record's people, each once, with the parts they were compared by (see uniqueAuthors). */
+function people(record: CatalogNames): { name: string; parts: NameParts }[] {
+  const statement = normalize(text(record?.responsibility));
+  let joined = normalize(text(record?.author));
+  if (statement) {
+    // the joined field ends with the statement (Virgo joins the author-display fields too); a
+    // statement may itself contain "; ", so take it out whole before splitting
+    const whole = new RegExp(`(^|;) ?${escapeRegExp(statement)} ?(?=;|$)`, 'g');
+    joined = joined.replace(whole, '$1');
+  }
+  const all: { name: string; parts: NameParts }[] = [];
+  for (const raw of [...texts(record?.authors), ...joined.split(/;\s*/)]) {
+    const name = cleanName(raw.replace(/\s+/g, ' '));
+    if (!name) continue;
+    const parts = nameParts(name);
+    if (parts.words) all.push({ name, parts });
+  }
+  // the life dates each name is seen with: a form without dates is one person only when there is
+  // at most one set of dates for those words
+  const datesOf = new Map<string, Set<string>>();
+  for (const { parts } of all) {
+    if (!parts.dates) continue;
+    const set = datesOf.get(parts.words) ?? new Set<string>();
+    set.add(parts.dates);
+    datesOf.set(parts.words, set);
+  }
+  const out: { name: string; parts: NameParts }[] = [];
+  for (const { name, parts } of all) {
+    if (!parts.dates && (datesOf.get(parts.words)?.size ?? 0) > 1) continue; // which one? left out
+    const same = out.find((p) => samePerson(p.parts, parts));
+    if (same) {
+      if (!same.parts.dates) same.parts.dates = parts.dates; // an undated first form takes the dates
+      continue;
+    }
+    out.push({ name, parts: { ...parts } });
+  }
+  return out;
+}
+
 /**
  * The record's people, each once, in order, as display names: the named list (`authors`) first,
  * then any other name in the joined field (`author`, "A; B"). The statement of responsibility is a
@@ -102,43 +146,7 @@ const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\
  * then names one of them, and is left out. The first form of each person is the one returned.
  */
 export function uniqueAuthors(record: CatalogNames): string[] {
-  const statement = text(record?.responsibility);
-  let joined = text(record?.author);
-  if (statement) {
-    // the joined field ends with the statement (Virgo joins the author-display fields too); a
-    // statement may itself contain "; ", so take it out whole before splitting
-    const whole = new RegExp(`(^|;)\\s*${escapeRegExp(statement)}\\s*(?=;|$)`, 'g');
-    joined = joined.replace(whole, '$1');
-  }
-  const people: { name: string; parts: NameParts }[] = [];
-  for (const raw of [...texts(record?.authors), ...joined.split(/;\s*/)]) {
-    const name = cleanName(raw);
-    if (!name) continue;
-    const parts = nameParts(name);
-    if (parts.words) people.push({ name, parts });
-  }
-  // the life dates each name is seen with: a form without dates is one person only when there is
-  // at most one set of dates for those words
-  const datesOf = new Map<string, Set<string>>();
-  for (const { parts } of people) {
-    if (!parts.dates) continue;
-    const set = datesOf.get(parts.words) ?? new Set<string>();
-    set.add(parts.dates);
-    datesOf.set(parts.words, set);
-  }
-  const out: string[] = [];
-  const seen: NameParts[] = [];
-  for (const { name, parts } of people) {
-    if (!parts.dates && (datesOf.get(parts.words)?.size ?? 0) > 1) continue; // which one? left out
-    const same = seen.find((p) => samePerson(p, parts));
-    if (same) {
-      if (!same.dates) same.dates = parts.dates; // an undated first form takes the person's dates
-      continue;
-    }
-    seen.push({ ...parts });
-    out.push(name);
-  }
-  return out;
+  return people(record).map((p) => p.name);
 }
 
 /**
@@ -149,9 +157,8 @@ export function uniqueAuthors(record: CatalogNames): string[] {
 export function extraCredits(record: CatalogNames): string {
   const statement = text(record?.responsibility);
   if (!statement) return '';
-  const parts = nameParts(cleanName(statement));
-  const shown = uniqueAuthors(record).map((n) => nameParts(n));
-  return shown.some((p) => samePerson(p, parts)) ? '' : statement;
+  const parts = nameParts(cleanName(statement.replace(/\s+/g, ' ')));
+  return people(record).some((p) => samePerson(p.parts, parts)) ? '' : statement;
 }
 
 /**
@@ -181,7 +188,7 @@ export interface AvailabilityStatus {
   state: AvailabilityState;
   /** The status badge tone (also usable as a `{ label, tone }` badge for `<uvalib-tree>`). */
   tone: AvailabilityTone;
-  /** The words to show: `status`, else `availability`. `''` when the record says nothing: show no badge. */
+  /** The words to show: `status`, else `availability`, unless `library` or `location` changed the state (then the state in words, such as "Checked out"). `''` when the record says nothing: show no badge. */
   label: string;
   /** The base.css classes: `uvalib-badge uvalib-badge--status uvalib-badge--<state>` (no state class for `unknown`). */
   className: string;
@@ -195,28 +202,44 @@ const TONE: Record<AvailabilityState, AvailabilityTone> = {
   unknown: '',
 };
 
-/** The state, in order: unavailable words win, then the reading room, then on the shelf, then online. */
+// "checked out", but not "can be checked out" or "not checked out"
+const CHECKED_OUT = /(?<!\b(?:be|been|not|can) )checked out/;
+
+/**
+ * The state, in order: unavailable words win, then the reading room (an item on the shelf in
+ * Special Collections), then on the shelf, then online.
+ */
 function availabilityState(input: AvailabilityInput): AvailabilityState {
   const a = text(input.availability).toLowerCase();
   const s = text(input.status).toLowerCase();
+  const said = `${a} ${s}`;
+  const is = (value: string) => a === value || s === value;
   const location = text(input.location).toLowerCase();
   const where = `${text(input.library)} ${location}`.toLowerCase();
   if (
-    a === 'request' ||
-    /checked out|not currently|not available|missing|\blost\b|unavailable/.test(`${a} ${s}`) ||
-    location.includes('checked out')
+    is('request') ||
+    CHECKED_OUT.test(said) ||
+    CHECKED_OUT.test(location) ||
+    /not currently|not available|\bmissing\b|\blost\b|\bunavailable\b/.test(said)
   )
     return 'unavailable';
-  const onShelf = a === 'on shelf' || /available now/.test(s);
-  if (
-    /special collections|reading room/.test(s) ||
-    (onShelf && where.includes('special collections'))
-  )
+  const onShelf = is('on shelf') || /available now|^on shelf\b/.test(s);
+  const online = is('online') || /available online|online access/.test(s);
+  if (/reading room/.test(s) || (onShelf && /special collections/.test(`${s} ${where}`)))
     return 'reading-room';
   if (onShelf) return 'on-shelf';
-  if (a === 'online' || /available online/.test(s)) return 'online';
+  if (online) return 'online';
   return 'unknown';
 }
+
+/** The words for a state, when the record's own words say something else. */
+const WORDS: Record<AvailabilityState, string> = {
+  'on-shelf': 'On shelf',
+  online: 'Available online',
+  'reading-room': 'Special Collections, reading room use',
+  unavailable: 'Not on shelf',
+  unknown: '',
+};
 
 /**
  * An item's availability as a status badge, from Virgo's availability value and, when there is one,
@@ -232,10 +255,17 @@ function availabilityState(input: AvailabilityInput): AvailabilityState {
 export function availabilityStatus(input: AvailabilityInput): AvailabilityStatus {
   const record = input ?? {};
   const state = availabilityState(record);
+  // the record's words, unless the library or location changed the state they say (an item "On
+  // shelf" in Special Collections, or one whose location says it is checked out)
+  const words = text(record.status) || text(record.availability);
+  const own = availabilityState({ availability: record.availability, status: record.status });
+  let label = words;
+  if (own !== state)
+    label = CHECKED_OUT.test(text(record.location).toLowerCase()) ? 'Checked out' : WORDS[state];
   return {
     state,
     tone: TONE[state],
-    label: text(record.status) || text(record.availability),
+    label,
     className: `uvalib-badge uvalib-badge--status${state === 'unknown' ? '' : ` uvalib-badge--${state}`}`,
   };
 }

@@ -104,6 +104,35 @@ test('availabilityStatus: state, words and the base.css classes', () => {
   assert.equal(availabilityStatus({ availability: 'Ask at desk' }).label, 'Ask at desk');
 });
 
+test('availabilityStatus: the words always say the state (review)', () => {
+  // the library or location changed the state: the label says the new state, not "On shelf"
+  const sc = availabilityStatus({ availability: 'On shelf', library: 'Special Collections' });
+  assert.equal(sc.label, 'Special Collections, reading room use');
+  const out = availabilityStatus({
+    availability: 'On shelf',
+    status: 'On shelf — available now',
+    location: 'Checked out',
+  });
+  assert.deepEqual([out.state, out.label], ['unavailable', 'Checked out']);
+  // Virgo's values given as the status alone
+  assert.equal(availabilityStatus({ status: 'Request' }).state, 'unavailable');
+  assert.equal(availabilityStatus({ status: 'On shelf' }).state, 'on-shelf');
+  assert.equal(availabilityStatus({ status: 'Online' }).state, 'online');
+  // online from Special Collections is online; "can be checked out" is not checked out
+  assert.equal(
+    availabilityStatus({ status: 'Available online from the Special Collections Library' }).state,
+    'online',
+  );
+  assert.equal(
+    availabilityStatus({ availability: 'On shelf', status: 'On shelf, can be checked out' }).state,
+    'on-shelf',
+  );
+  assert.equal(
+    availabilityStatus({ availability: 'On shelf', status: 'Not checked out' }).state,
+    'on-shelf',
+  );
+});
+
 test('each person once: inverted and direct order, dates and trailing punctuation are the same name', () => {
   assert.deepEqual(uniqueAuthors({ author: 'Lange, Bernd-Peter; Bernd-Peter Lange.' }), [
     'Lange, Bernd-Peter',
@@ -189,6 +218,28 @@ test('each person once: what the port changed', () => {
       author: 'Smith, Ann; by A. (Ann) Smith [et al.]',
     }),
     ['Smith, Ann'],
+  );
+  // a number inside a name is not a life date; a dash is a hyphen in a range
+  assert.deepEqual(uniqueAuthors({ authors: ['Blink-182', 'Blink'] }), ['Blink-182', 'Blink']);
+  assert.deepEqual(
+    uniqueAuthors({ author: 'Dumas, Alexandre, 1802–1870; Dumas, Alexandre, 1802-1870' }),
+    ['Dumas, Alexandre, 1802–1870'],
+  );
+  // a statement over several lines, or spaced differently, is still taken out whole
+  assert.deepEqual(
+    uniqueAuthors({
+      responsibility: 'Ann Smith ; translated by Jane Doe.',
+      author: 'Smith, Ann; Ann Smith;\n translated by  Jane Doe.',
+    }),
+    ['Smith, Ann'],
+  );
+  // extraCredits compares with the people as resolved: an undated first form took its dates
+  assert.equal(
+    extraCredits({
+      authors: ['Alexandre Dumas', 'Dumas, Alexandre, 1802-1870'],
+      responsibility: 'Dumas, Alexandre, 1824-1895',
+    }),
+    'Dumas, Alexandre, 1824-1895',
   );
   // other types are ignored (a number is its digits, as the App had it)
   assert.deepEqual(uniqueAuthors({ authors: ['Smith, Ann', true, null, ''], author: null }), [
