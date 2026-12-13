@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.16.2 — 2026-12-13
+
+### Fixes
+
+- measure against its own document, so a frame below its parent's fold doesn't show the button
+
 ## v1.16.1 — 2026-12-13
 
 ### Other
