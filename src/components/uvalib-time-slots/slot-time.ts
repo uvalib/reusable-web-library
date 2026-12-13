@@ -65,6 +65,34 @@ export function isoInNewYork(at: number): string {
   return `${wall}${off < 0 ? '-' : '+'}${pad(Math.trunc(off / 60))}:${pad(off % 60)}`;
 }
 
+// --- dates: YYYY-MM-DD strings, as in library-hours/hours-data.ts (which brings its fetching
+// with it, so the few helpers needed are repeated here) ----------------------------------
+
+const utc = (date: string): Date => {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d));
+};
+
+/** `date` plus `days` days. */
+export function addDays(date: string, days: number): string {
+  const d = utc(date);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const dateFormat = (key: string, options: Intl.DateTimeFormatOptions) => (date: string) =>
+  formatter(`time-slots-${key}`, { ...options, timeZone: 'UTC' }).format(utc(date));
+
+/** "Monday, December 14" */
+export const longDate = dateFormat('long', { weekday: 'long', month: 'long', day: 'numeric' });
+/** "Monday, December 14, 2026" */
+export const fullDate = dateFormat('full', {
+  weekday: 'long',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
+
 /** The New York date (`YYYY-MM-DD`) of the instant. */
 export const dateInNewYork = (at: number): string => todayInNewYork(at);
 

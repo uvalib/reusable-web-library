@@ -47,6 +47,7 @@ const TAGS = [
   'uvalib-list-filter',
   'uvalib-audio',
   'uvalib-qr',
+  'uvalib-time-slots',
   'uvalib-slides',
 ];
 

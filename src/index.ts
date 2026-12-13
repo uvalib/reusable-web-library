@@ -97,3 +97,13 @@ export type { ListFilterChangeDetail } from './components/uvalib-list-filter/Uva
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';
 export type { QrCode, QrErrorCorrection } from './components/uvalib-qr/UvalibQr.js';
+export { UvalibTimeSlots } from './components/uvalib-time-slots/UvalibTimeSlots.js';
+export type {
+  TimeSlot,
+  TimeSlotItem,
+  TimeSlotRules,
+  TimeSlotSelection,
+  TimeSlotStatus,
+  TimeSlotsChangeDetail,
+  TimeSlotsDayDetail,
+} from './components/uvalib-time-slots/UvalibTimeSlots.js';

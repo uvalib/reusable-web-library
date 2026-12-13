@@ -241,7 +241,8 @@ export const base = css`
       uvalib-filter,
       uvalib-list-filter,
       uvalib-audio,
-      uvalib-qr
+      uvalib-qr,
+      uvalib-time-slots
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -436,6 +437,13 @@ export const base = css`
     content: '';
     display: block;
     block-size: calc(0.5rem + 0.875rem * 1.7);
+  }
+  /* Time slots (<uvalib-time-slots>): its data comes from script, so the page (or app)
+     says how much room to hold with --uvalib-time-slots-min-height; the element keeps it
+     while it has the loading attribute and nothing to show. Keep in step with UvalibTimeSlots. */
+  uvalib-time-slots:not(:defined) {
+    display: block;
+    min-block-size: var(--uvalib-time-slots-min-height, 0);
   }
   /* Image regions: the image at its own width and the list beside it (or under it), the
      layout the element keeps once it upgrades, so the image does not move. */

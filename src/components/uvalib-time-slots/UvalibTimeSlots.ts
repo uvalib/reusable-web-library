@@ -5,12 +5,14 @@ import { UvalibElement } from '../../base/UvalibElement.js';
 import { precedingHeadingLevel } from '../../base/heading-level.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
-import { addDays, fullDate, longDate } from '../library-hours/hours-data.js';
 import {
+  addDays,
   clock,
   dateInNewYork,
   duration,
+  fullDate,
   isoInNewYork,
+  longDate,
   parseInstant,
   shortClock,
   zoneName,
@@ -144,6 +146,7 @@ const structuralRules = (host: string) => {
   `;
   return `
   ${host} { display: block; container-type: inline-size; max-inline-size: 100%; }
+  ${hostIs('[loading]')} { min-block-size: var(--uvalib-time-slots-min-height, 0); }
   ${host} .ts-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   ${host} .ts-heading { flex: 1 1 12rem; text-align: center; }
   ${host} .ts-header button, ${host} .ts-clear { min-block-size: 44px; min-inline-size: 44px; }
@@ -177,7 +180,7 @@ const structuralRules = (host: string) => {
   }
   /* Every cell holds its hidden text, so none of it escapes the scrolling box. */
   ${host} .ts-grid :is(th, td):not(.ts-item) { position: relative; }
-  ${host}[hidden], ${host} [hidden] { display: none !important; }
+  ${host} [hidden] { display: none !important; }
   @container (width < ${NARROW}) {
     ${list(hostIs(':not([view=grid])'))}
   }

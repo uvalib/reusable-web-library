@@ -31,6 +31,7 @@ import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
+import '../src/components/uvalib-time-slots/uvalib-time-slots.js';
 import * as Leaflet from 'leaflet/dist/leaflet-src.esm.js';
 import '../src/components/bento-box/bento-box.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
@@ -62,6 +63,10 @@ import {
 } from '../src/components/uvalib-list-filter/UvalibListFilter.js';
 import type { UvalibAudio } from '../src/components/uvalib-audio/UvalibAudio.js';
 import type { UvalibQr } from '../src/components/uvalib-qr/UvalibQr.js';
+import {
+  timeSlotsTiming,
+  type UvalibTimeSlots,
+} from '../src/components/uvalib-time-slots/UvalibTimeSlots.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -918,6 +923,57 @@ describe('analytics catalogue', () => {
         root(el).querySelector<HTMLAnchorElement>('.qr-link a')!.click();
         expect(events()).to.deep.equal([['uvalib-qr', 'link-click']]);
         expect(JSON.stringify(rec.events)).to.not.match(/secret|example/);
+      });
+    });
+
+    describe(`uvalib-time-slots (${mode})`, () => {
+      it('select (the view and minutes, debounced), clear and day-change; never a name, id, reason or time', async () => {
+        const saved = timeSlotsTiming.analytics;
+        timeSlotsTiming.analytics = 20;
+        try {
+          const el = await fixture<UvalibTimeSlots>(
+            `<uvalib-time-slots ${attr(mode)} view="grid" request-days></uvalib-time-slots>`,
+          );
+          el.rules = { minMinutes: 60 };
+          el.items = [
+            {
+              id: 'secret-id',
+              name: 'Dr. Secret Person',
+              slots: ['09:00', '09:30', '10:00', '10:30'].map((t) => ({
+                start: `2026-12-14T${t}`,
+                status: 'free' as const,
+              })),
+            },
+          ];
+          el.selection = {
+            itemId: 'secret-id',
+            start: '2026-12-14T09:00',
+            end: '2026-12-14T10:00',
+          };
+          await quietRender(el);
+          const cells = () => [...root(el).querySelectorAll<HTMLElement>('[role="gridcell"]')];
+          cells()[1]!.click(); // 9:30 to 10:30
+          await el.updateComplete;
+          cells()[3]!.click(); // the end: 11am
+          await el.updateComplete;
+          await waitUntil(() => events().length === 1, 'no select');
+          cells()[3]!.focus();
+          cells()[3]!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }),
+          );
+          await el.updateComplete;
+          [...root(el).querySelectorAll('button')]
+            .find((b) => b.textContent!.trim() === 'Next day')!
+            .click();
+          expect(events()).to.deep.equal([
+            ['uvalib-time-slots', 'select', 'grid', 90],
+            ['uvalib-time-slots', 'clear'],
+            ['uvalib-time-slots', 'day-change', 'next'],
+          ]);
+          expect(JSON.stringify(rec.events)).to.not.match(/secret|Secret|2026|9:30|T09/);
+        } finally {
+          timeSlotsTiming.analytics = saved;
+        }
       });
     });
 
