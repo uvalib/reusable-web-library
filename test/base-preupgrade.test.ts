@@ -1166,3 +1166,92 @@ describe('base.css before <uvalib-qr> is defined', function () {
     }
   });
 });
+
+/**
+ * base.css before <uvalib-tree> is defined: a nested-list tree is held at the height it will
+ * have (the top level and the data-expanded levels, each item a 44px row), hidden, in shadow
+ * and light DOM, with and without checkboxes, so nothing below moves when it upgrades; the
+ * closed levels show after two seconds if the script never loads.
+ */
+describe('base.css before <uvalib-tree> is defined', function () {
+  this.timeout(15000);
+  const list = `<ul>
+    <li data-id="c" data-expanded><a href="#c">Carr family papers</a>
+      <ul>
+        <li data-id="s1">Series I<ul><li>Box 1</li><li>Box 2</li></ul></li>
+        <li data-id="s2" data-has-children>Series II</li>
+        <li data-id="s3" data-checkable="false">Series III</li>
+      </ul>
+    </li>
+    <li data-id="d">Other papers</li>
+  </ul>`;
+  const page = (width: number) => {
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = `width: ${width}px; height: 900px; border: 0`;
+    iframe.srcdoc = `<!doctype html><html lang="en"><head>
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+      <style>body { margin: 0 16px }</style></head><body>
+      <uvalib-tree id="a">${list}</uvalib-tree>
+      <uvalib-tree id="b" no-shadow-dom checkboxes>${list}</uvalib-tree>
+      <p id="after">After</p></body></html>`;
+    document.body.append(iframe);
+    return iframe;
+  };
+  for (const width of [900, 320]) {
+    it(`holds the open levels' rows at ${width}px, so nothing moves on upgrade`, async () => {
+      const iframe = page(width);
+      await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+      try {
+        const doc = iframe.contentDocument!;
+        const ids = ['a', 'b', 'after'];
+        const boxes = () =>
+          ids.map((id) => {
+            const r = doc.getElementById(id)!.getBoundingClientRect();
+            return [Math.round(r.top), Math.round(r.height)].join(',');
+          });
+        const before = boxes();
+        // The collection, its three series and the other papers: five 44px rows and the
+        // borders, and 0.5rem under the open collection's list.
+        // Five rows (the collection, its three series, the other papers), the borders and
+        // 0.5rem under the open list; the checkbox tree also holds its count line above.
+        const row = doc.querySelector('#a li li')!.getBoundingClientRect().height; // one row (44px in the library font)
+        const tree = doc.getElementById('a')!.getBoundingClientRect().height;
+        expect(Math.round(tree)).to.equal(Math.round(5 * row + 3 + 8)); // + borders, 0.5rem
+        const win = iframe.contentWindow!;
+        expect(win.getComputedStyle(doc.getElementById('a')!).visibility).to.equal('hidden');
+        const s = doc.createElement('script');
+        s.type = 'module';
+        s.src = `${location.origin}/dist-cdn/uvalib-tree.js`;
+        doc.head.append(s);
+        await new Promise((r) => s.addEventListener('load', r, { once: true }));
+        type Lit = HTMLElement & { updateComplete: Promise<unknown> };
+        for (const id of ['a', 'b']) await (doc.getElementById(id) as Lit).updateComplete;
+        await new Promise((r) => setTimeout(r, 50));
+        expect(win.getComputedStyle(doc.getElementById('a')!).visibility).to.equal('visible');
+        expect(boxes()).to.deep.equal(before);
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
+
+  it('shows every level after two seconds if the script never loads; keeps a hidden one hidden', async () => {
+    const iframe = page(600);
+    await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    try {
+      const doc = iframe.contentDocument!;
+      const win = iframe.contentWindow!;
+      const el = doc.getElementById('a')!;
+      const box1 = [...el.querySelectorAll('li')].find((li) => li.textContent === 'Box 1')!;
+      const closed = box1.parentElement!;
+      expect(closed.getBoundingClientRect().height).to.equal(0);
+      expect(await visibilityAfter(win, el)).to.equal('visible');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(closed.getBoundingClientRect().height).to.be.at.least(88);
+      el.hidden = true;
+      expect(win.getComputedStyle(el).display).to.equal('none');
+    } finally {
+      iframe.remove();
+    }
+  });
+});

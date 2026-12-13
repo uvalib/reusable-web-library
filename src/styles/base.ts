@@ -241,7 +241,8 @@ export const base = css`
       uvalib-filter,
       uvalib-list-filter,
       uvalib-audio,
-      uvalib-qr
+      uvalib-qr,
+      uvalib-tree
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -540,6 +541,62 @@ export const base = css`
       padding-block: 0;
       overflow: hidden;
     }
+  }
+  /* A tree before <uvalib-tree> upgrades, from a nested list: hidden, each item padded as its
+     row will be (44px: a 0.625rem pad above and below a 1.5 line; the text after the 44px
+     caret when a sibling has children, after the 44px checkbox with checkboxes), and only
+     the levels it will show open (the top, and lists under data-expanded items), so nothing
+     moves when it upgrades. If the script never loads, everything shows after two seconds. */
+  uvalib-tree:not(:defined) {
+    display: block;
+    font-size: 1rem;
+    line-height: 1.5;
+    visibility: hidden;
+    animation: uvalib-contents-reveal 0s 2s forwards;
+  }
+  /* Checkbox mode: the selected count's line above the tree. */
+  uvalib-tree[checkboxes]:not(:defined) {
+    padding-block-start: calc(1lh + 0.25rem);
+  }
+  :where(uvalib-tree):not(:defined) :is(ol, ul) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  :where(uvalib-tree):not(:defined) > :is(ol, ul) {
+    border-block: 1px solid transparent;
+  }
+  :where(uvalib-tree):not(:defined) > :is(ol, ul) > li + li {
+    border-block-start: 1px solid transparent;
+  }
+  :where(uvalib-tree):not(:defined) li {
+    --uvalib-tree-c: 0px;
+    --uvalib-tree-b: 0px;
+    --uvalib-tree-pad: max(0.75rem, var(--uvalib-tree-c) + var(--uvalib-tree-b));
+    padding-block: 0.625rem;
+    padding-inline: var(--uvalib-tree-pad) 0.75rem;
+  }
+  :where(uvalib-tree):not(:defined)
+    :is(ol, ul):has(> li > :is(ol, ul), > li[data-has-children])
+    > li {
+    --uvalib-tree-c: 44px;
+  }
+  :where(uvalib-tree[checkboxes]):not(:defined) li:not([data-checkable='false']) {
+    --uvalib-tree-b: 44px;
+  }
+  :where(uvalib-tree):not(:defined) li > :is(ol, ul) {
+    margin-block: 0.625rem -0.625rem;
+    margin-inline: calc(0.75rem - var(--uvalib-tree-pad)) -0.75rem;
+    border-inline-start: 2px solid transparent;
+  }
+  :where(uvalib-tree):not(:defined) > :is(ol, ul) > li > :is(ol, ul) {
+    margin-block-end: calc(0.5rem - 0.625rem);
+  }
+  :where(uvalib-tree):not(:defined) li:not([data-expanded]) > :is(ol, ul) {
+    max-block-size: 0;
+    margin-block: 0;
+    overflow: hidden;
+    animation: uvalib-contents-reveal 0s 2s forwards;
   }
   @keyframes uvalib-contents-reveal {
     to {
