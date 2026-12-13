@@ -2059,6 +2059,7 @@ Analytics: `toggle` (1 open, 0 closed), `sort` (`Subject: name`), `clear` and `a
 - **Outcome.** A `.uvalib-message` box (success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), that says what happened in words: `done-label` (“Done.”), `failed-label` (“That did not go through.”) or `unknown-label` (“We could not tell whether that went through.”), then `message` (or, for unknown, `unknown-hint`, “Check before you try again, so it is not done twice.”), then the `done`, `failed` or `unknown` slot (a link to My Account, say).
 - **Focus and announcements.** `show(opener)` shows the panel and focuses its heading; Cancel and Close fire `uvalib-confirm-cancel` and `uvalib-confirm-close` (`detail: { reason }`) and, unless you cancel those, hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome (read there; a stray Enter cannot press Close), except failed, which keeps focus on Try again and is announced assertively. With focus elsewhere, done is announced politely and failed and unknown assertively, even when the panel is hidden.
 - **In an MCP App**, show it inline, and when a newer view supersedes this one set `inert` on the old view's root: an inert panel cannot be confirmed or cancelled (pointer, keyboard or a scripted `click()`), fires nothing and announces nothing, even if the app still sets `state`. See [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames).
+- **Not for a plain yes or no.** In an MCP App, a simple confirmation belongs in MCP elicitation (no UI code, every host). Use this panel for a rich review: what, where, when, for whom, the rules, and an outcome the visitor has to see. Relay `uvalib-confirm` with `app.callServerTool`, then set `state` (and `app.sendMessage` when the conversation should go on): see [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames).
 - **Modal.** `modal` shows the same panel in a `<uvalib-dialog>` named by the heading (`show(opener)`, `hide()`, `open`); Escape and the backdrop act as Cancel or Close. While busy the backdrop does nothing and Escape only hides it: the action goes on and its outcome is still announced. Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
 - **Analytics:** `confirm`, `retry` and `cancel`, never the heading, summary or message.
 
@@ -2572,6 +2573,60 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
   const send = (message) => !view.inert && app.sendMessage(message);
 </script>
 ```
+
+**6. Events to App messages.** The components never talk to the host: they fire events, and the App turns each into one SDK call. Which call is which (the build-mcp-app skill's guidance on the `App` class):
+
+| The component fires                                                                                                                                             | The App calls                                                                                                                       | Because                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| a selection change: `uvalib-selection-change` (cards, `uvalib-card-grid`), `uvalib-tree-selection-change`, `<uvalib-time-slots>`' `change`                      | `app.updateModelContext({ content: [{ type: 'text', text }] })`                                                                     | the model should know what is chosen, without a chat message for every tick                        |
+| a final action: `uvalib-confirm`                                                                                                                                | `app.callServerTool(…)`, then set the panel's `state` (and `message`); `app.sendMessage(…)` too when the conversation should go on  | the action is the server's; the panel shows its outcome; a message makes the model answer          |
+| a data request: `uvalib-data-request`, `uvalib-time-slots-day` (`available: false`), `uvalib-tree-load`                                                         | `app.callServerTool(…)`, then set `data`, `items` or `supply(…)` (a failure: `error = true`, `loading = false`, a rejected promise) | data the view needs and the model does not (mark such helper tools `_meta.ui.visibility: ['app']`) |
+| a link: `uvalib-navigate` (see the uvalib-navigate section, where your version has it), `uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-tree-activate` | cancel it (`preventDefault()`), then `app.openLink({ url: e.detail.href })`                                                         | the sandbox blocks navigation, `window.open` and `target="_blank"`                                 |
+
+```js
+const panel = document.querySelector('uvalib-confirm');
+panel.addEventListener('uvalib-confirm', async () => {
+  try {
+    const result = await app.callServerTool({ name: 'book_room', arguments: booking });
+    if (result.isError) {
+      panel.message = result.content?.[0]?.text ?? '';
+      panel.state = 'failed'; // the server said no: Try again is safe
+      return;
+    }
+    panel.message = `Booking reference ${result.structuredContent.id}.`;
+    panel.state = 'done';
+    app.sendMessage({ role: 'user', content: [{ type: 'text', text: 'I booked Room 314.' }] });
+  } catch {
+    panel.state = 'unknown'; // no answer: it may have gone through
+  }
+});
+document.addEventListener('uvalib-selection-change', (e) => {
+  app.updateModelContext({
+    content: [
+      { type: 'text', text: `Selected records: ${e.detail.selected.join(', ') || 'none'}` },
+    ],
+  });
+});
+```
+
+A plain yes or no is not a widget: ask it with MCP elicitation, which needs no UI code and works in every host. `<uvalib-confirm>` is for a rich review (what, where, when, for whom, the rules) and an outcome the visitor has to see.
+
+**7. Size, one view per tool, and payload.**
+
+- **Height.** Create the App with `new App(info, capabilities, { autoResize: true })`, so the host's frame follows the content (with `data-uva-embedded`, above). Read `app.getHostContext()?.containerDimensions` (`maxHeight`, `width`) and keep the view within it; for the connector directory, an inline view is at most 500px tall with no nested scrolling areas (a wide table's sideways region is fine): page long lists with `<uvalib-pager mode="load-more">` rather than a scrolling box.
+- **Safe areas.** Pad the view by `hostContext.safeAreaInsets` (`top`, `right`, `bottom`, `left`, in px), which keeps it clear of notches and the message composer:
+
+  ```js
+  const pad = (i) => {
+    if (i) document.body.style.padding = `${i.top}px ${i.right}px ${i.bottom}px ${i.left}px`;
+  };
+  app.onhostcontextchanged = (ctx) => pad(ctx.safeAreaInsets);
+  await app.connect();
+  pad(app.getHostContext()?.safeAreaInsets);
+  ```
+
+- **One focused view per tool.** A picker picks, a confirm panel confirms: one tool, one view, one result shape, which the model reasons about far better than a view that does everything. The server side (registering the tool and its `ui://` resource, app-only helper tools, annotations, the directory checklist) is in the build-mcp-app skill.
+- **Payload.** Hosts cap a tool result's text (about 150,000 characters in claude.ai and Claude Desktop, about 25,000 tokens in Claude Code); over the cap the host puts a file pointer in its place and `JSON.parse` in the App fails with no hint why. Pass the compact shapes, not raw upstream lists: `LibraryInfo[]` with only the libraries shown (rather than the website's full JSON:API list) and LibCal's hours for the week shown only (all calendars over a few weeks is easily 100 KB; the simple hours shape, where your version has it, is smaller still: see Library hours), events already filtered and limited on the server, and images as small `data:` thumbnails. Fetch more through `callServerTool` when the visitor asks (another week, Load more).
 
 ## Analytics
 
