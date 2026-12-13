@@ -1114,14 +1114,15 @@ Sub-navigation or a table of contents, as library.virginia.edu's sub-navigation:
 
 ## `<uvalib-copy>`
 
-A short value (a call number, a record ID, an ISBN, a permalink) with a button that copies it, for record pages and MCP App views. The value is the element's text, `<uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>` (readable before the script loads; inline elements such as `<code>` are kept, others reduced to their text), or `value`. With both, the children are what is shown and `value` what is copied ("Permalink" shown, its URL copied). `label` is the button's text and name; "Copy call number" makes the status say "Call number copied". The status is a polite `role="status"` region next to the button, always in the page, in the text colour; no toast. When the clipboard cannot be used (refused, missing, or blocked by the frame's permissions policy, which is checked first so that Chromium logs no violation in an MCP App frame without `allow="clipboard-write"`), the value is written in the status and selected there, and the status says how to copy it: "Could not copy. The call number, PR6029.R8 N63 1982, is selected: press Ctrl+C (Command+C on a Mac) to copy it."
+A short value (a call number, a record ID, an ISBN, a permalink) with a button that copies it, for record pages and MCP App views. The value is the element's text, `<uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>` (readable before the script loads; inline elements such as `<code>` are kept, others reduced to their text), or `value`. With both, the children are what is shown and `value` what is copied ("Permalink" shown, its URL copied). `label` is the button's text and name; "Copy call number" makes the status say "Call number copied". In a narrow frame, `short-label="Copy"` shows "Copy" while the name and the status still use `label` (the short label must be part of the label, WCAG 2.5.3). The status is a polite `role="status"` region next to the button, always in the page, in the text colour; no toast. When the clipboard cannot be used (refused, missing, or blocked by the frame's permissions policy, which is checked first so that Chromium logs no violation in an MCP App frame without `allow="clipboard-write"`), the value is written in the status and selected there, and the status says how to copy it: "Could not copy. The call number, PR6029.R8 N63 1982, is selected: press Ctrl+C (Command+C on a Mac) to copy it."
 
 ### Attributes
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `value` | `string` | `''` | What is copied. Default: the element's text, whitespace collapsed. |
-| `label` | `string` | `'Copy'` | The button's text and accessible name: "Copy call number" (default "Copy"). |
+| `label` | `string` | `'Copy'` | The button's text and accessible name: "Copy call number" (default "Copy"). It names the status ("Call number copied"). |
+| `short-label` | `string` | `''` | Shorter visible text for the button in a narrow frame ("Copy"), while `label` stays its accessible name and names the status. It must be part of `label` ("Copy" or "call number" in "Copy call number"; case and punctuation aside), so that what is seen is in the name (label in name, WCAG 2.5.3); otherwise it is ignored, the label is shown, and the console says so. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
