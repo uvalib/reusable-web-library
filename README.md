@@ -488,7 +488,7 @@ When a visitor prints a page (meeting minutes, a finding aid, an article), `<sit
 - **Before the script runs.** base.css draws the pager invisibly from its attributes, laid out as it will be, so the text under a top pager does not move when it upgrades. Put the titles in `prev-label` and `next-label` (not set later from script) for the hold to be exact. Numbered pages are exact except near the end of a long range on a container of about 280–310px. For load more, set `has-more="false"` on the last page: without it the button's room is held. If the script never loads, the space stays empty (nothing is shown that is not a link).
 - **Load more.** `mode="load-more"` replaces the landmark with a group: a “Load more” button (`.uvalib-button`) and a polite “Showing N of M” (`shown` and `total`). It wins over numbered pages and previous/next, with one warning when those are also set. The button hides once `shown` has reached a positive `total`. Without a known total (ranked or semantic search), leave `total` unset (or 0): the count reads “Showing N” and the button stays. Add `has-more` while there is more and remove it (or set `hasMore = false`; `has-more="false"` also works, for templates that print false) after the last page. Once set, `has-more` alone decides whether the button shows, over `total`; `hasMore = undefined` returns to following `total`. It is one flag rather than a `has-more`/`no-more` pair, so the two can never contradict each other. If the button goes away while it has focus and `loaded()` was not called first, focus moves to the first new item of the `for` list, or else to the count, never to the page. `page` is the last loaded page (default 1). A click fires `load-more` with `{ page }` set to the next page. Call `loaded(firstNewElement)`, or set `for` to the list’s id and call `loaded()`, and focus moves to that new item (an element that cannot take focus gets `tabindex="-1"`). The group’s name is `label`, or “More results”.
 - **Single-page apps.** A plain click fires `uvalib-card-navigate` (`detail: { href, position }`) or `uvalib-pager-navigate` (`detail: { href, kind, page? }`). Cancel it with `preventDefault()` and route in the app. `position` is `'single'` or `'1'`, `'2'`, …. `kind` is `'next'`, `'previous'` or `'number'`, and `page` is set only for `'number'`.
-- **Choosing several cards (`selectable`).** For picking results to cite, ask about or request. Each card gets a real checkbox before the title, in a 44px label whose visible text is `select-label` (“Select”); its accessible name is that text and the title (“Select Early American Fiction”). With `href` the title becomes an ordinary underlined link instead of the whole card (no stretch, no arrow, no card hover), so the card is never one big click target and may hold other links and buttons. A selected card shows the ticked box and a thicker accent edge (3px Highlight in forced colors), so the state is not colour alone. `selected` is the state (reflected; setting it fires nothing); `item-id` (or the element's `id`) is the id reported. A visitor's tick fires `uvalib-card-select` (`detail: { id, selected }`), which you may cancel to undo it (a selection limit, say). On `<uvalib-card-grid selectable>` every card is selectable and the grid shows a bar above the list: “N selected” (“None selected”) as a polite status, and a Clear selection button (left focusable and inert at none, so focus is never lost). `uvalib-selection-change` (`detail: { selected, reason, id? }`, ids in grid order, `reason` `toggle` or `clear`) reports a visitor's change; `selectedIds` reads or sets the selection and `clearSelection()` clears it, without an event. `no-selection-bar` leaves the bar out when the app shows the count itself (base.css's `.uvalib-selection-bar` is the same look).
+- **Choosing several cards (`selectable`).** For picking results to cite, ask about or request. Each card gets a real checkbox before the title, in a 44px label whose visible text is `select-label` (“Select”); its accessible name is that text and the title (“Select Early American Fiction”). With `href` the title becomes an ordinary underlined link instead of the whole card (no stretch, no arrow, no card hover), so the card is never one big click target and may hold other links and buttons. A selected card shows the ticked box and a thicker accent edge (3px Highlight in forced colors), so the state is not colour alone. `selected` is the state (reflected; setting it fires nothing); `item-id` (or the element's `id`) is the id reported. A visitor's tick fires `uvalib-card-select` (`detail: { id, selected }`), which you may cancel to undo it (a selection limit, say). On `<uvalib-card-grid selectable>` every card is selectable and the grid shows a bar above the list: “N selected” (“None selected”) as a polite status, and a Clear selection button (left focusable and inert at none, so focus is never lost). `uvalib-selection-change` (`detail: { selected, reason, id? }`, ids in grid order, `reason` `toggle` or `clear`) reports a visitor's change; `selectedIds` reads or sets the selection and `clearSelection()` clears it, without an event. `no-selection-bar` leaves the bar out when the app shows the count itself (base.css's `.uvalib-selection-bar` is the same look). In an MCP App, relay `uvalib-selection-change` with `app.updateModelContext` (the model reads it on its next turn, with no chat message), and set `inert` on a superseded view's root so an old grid cannot change the choice (see [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames)).
 
   ```html
   <uvalib-card-grid selectable min-card-width="16rem">
@@ -1522,6 +1522,7 @@ For the same text offered as an EPUB 3 file or a PDF printed from the same HTML,
 - **Children on demand.** Opening a node with `hasChildren` and no `children` fires `uvalib-tree-load` (`{ id, node, supply }`); call `supply(children)` or `supply(promise)`, or later `setChildren(id, children)`. Meanwhile the node is open with a "Loading…" line, `aria-busy`, and a polite "Box 2: Loading…" then "Box 2: Loaded". A rejected promise (or `setLoadError(id, message)`) closes it, shows "Couldn’t load the contents. Open it again to retry." and the message under it (also its description) and announces them; opening it again asks again. Cancel the event to keep it closed; `supply([])` makes it a leaf.
 - **Checkbox mode** (`checkboxes`). Each node but those with `checkable: false` has a checkbox (`aria-checked`, the tree `aria-multiselectable`); Space, the box, or a click on a leaf's text checks it. Above the tree a polite count ("3 folders selected", `noun` / `singular`) and a Clear selection button; a closed parent says how many are checked inside ("2 selected"). Checks **do not cascade** and a parent is never `mixed`: a reading-room request names containers at the level the app makes checkable, and children loaded on demand cannot be counted before they load, so a parent never claims a selection the app could not send. `selected` (ids in the order checked, settable, kept for nodes not loaded yet), `selectedNodes`, and `uvalib-tree-selection-change` (`{ selected, id, checked }`).
 - **Other API.** `current` (an id: marked with `aria-current`, a bar and bold text, its parents opened); `expanded` (ids, settable); `expand(id)`, `collapse(id)`, `focusNode(id)`, `clearSelection()`; `uvalib-tree-toggle` (`{ id, node, expanded }`) after a visitor opens or closes a node. The words are attributes: `label` (the tree's name, default "Collection contents"), `selected-label`, `clear-label`, `loading-label`, `loaded-label`, `error-label`, `empty-label`, `link-label`.
+- **In an MCP App**, relay `uvalib-tree-selection-change` with `app.updateModelContext` (with the view's whole choice: each call replaces the last), answer `uvalib-tree-load` from `app.callServerTool` (`supply(promise)`; a rejected promise shows the retry message), route `uvalib-tree-activate` for nodes with an `href` to `app.openLink`, and set `inert` on a superseded view's root. See [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames).
 - **Large trees.** Only open branches are in the DOM, and arrow keys move the tab stop without a re-render: a collection of 3,000 folders stays fast.
 - **Layout.** Rows are at least 44px, the caret and checkbox are 44px targets, text wraps (no sideways scrolling at 320px, five levels deep), and the colours are the dark-mode role tokens; in forced colors the checkboxes, check marks and badges keep their edges.
 - **Before it upgrades**, `base.css` hides a nested-list tree and holds the rows it will show (the top level and `data-expanded` lists, 44px each, the count line in checkbox mode), so nothing moves; after two seconds without the script every level shows. A label that wraps differently can still move it a line.
@@ -2084,6 +2085,8 @@ Analytics: `toggle` (1 open, 0 closed), `sort` (`Subject: name`), `clear` and `a
 - **Buttons.** Confirm and Cancel; both inert while busy (focusable, `aria-disabled`), so Confirm cannot be pressed twice; Try again and Cancel after a failure; Close after done or unknown (trying again then could do it twice). Labels: `confirm-label`, `cancel-label`, `retry-label`, `close-label`, `busy-label` (“Working…”).
 - **Outcome.** A `.uvalib-message` box (success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), that says what happened in words: `done-label` (“Done.”), `failed-label` (“That did not go through.”) or `unknown-label` (“We could not tell whether that went through.”), then `message` (or, for unknown, `unknown-hint`, “Check before you try again, so it is not done twice.”), then the `done`, `failed` or `unknown` slot (a link to My Account, say).
 - **Focus and announcements.** `show(opener)` shows the panel and focuses its heading; Cancel and Close fire `uvalib-confirm-cancel` and `uvalib-confirm-close` (`detail: { reason }`) and, unless you cancel those, hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome (read there; a stray Enter cannot press Close), except failed, which keeps focus on Try again and is announced assertively. With focus elsewhere, done is announced politely and failed and unknown assertively, even when the panel is hidden.
+- **In an MCP App**, show it inline, and when a newer view supersedes this one set `inert` on the old view's root: an inert panel cannot be confirmed or cancelled (pointer, keyboard or a scripted `click()`), fires nothing and announces nothing, even if the app still sets `state`. See [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames).
+- **Not for a plain yes or no.** In an MCP App, a simple confirmation belongs in MCP elicitation (no UI code, in any host that supports it). Use this panel for a rich review: what, where, when, for whom, the rules, and an outcome the visitor has to see. Relay `uvalib-confirm` with `app.callServerTool`, then set `state` (and `app.sendMessage` when the conversation should go on): see [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames).
 - **Modal.** `modal` shows the same panel in a `<uvalib-dialog>` named by the heading (`show(opener)`, `hide()`, `open`); Escape and the backdrop act as Cancel or Close. While busy the backdrop does nothing and Escape only hides it: the action goes on and its outcome is still announced. Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
 - **Analytics:** `confirm`, `retry` and `cancel`, never the heading, summary or message.
 
@@ -2257,7 +2260,7 @@ For long result sets (hundreds or thousands of rows that re-render as the visito
 - **`.uvalib-result-list`** is a `<ul>` without bullets; **`.uvalib-result`** a row, separated by a rule. In a row: **`__meta`** (badges, a date, a format, in small muted text), **`__title`** (the row's one link: on a heading holding the `<a>`, or on the `<a>` itself; only as wide as its text), **`__snippet`** and **`__actions`** (secondary actions, at the end of the row when the list is wide and below the text, wrapping, when the list itself is 40em wide or narrower: the list is a CSS size container, `uvalib-result-list`, so a list in a sidebar or a drawer gets the narrow layout as a phone does; in a shrink-to-fit box, give it a width). Put meta, title and snippet first, actions last. Keep one link per row and give each action a unique name (a visually hidden “of <title>, <date>”).
 - **Highlights:** a `<mark>` in `__snippet` is bold on `--uva-color-highlight` with `--uva-color-on-highlight` text (9.5:1 light, 7.6:1 dark), and the system Highlight colours in forced colors: never colour alone. A `<mark>` elsewhere is left to the page.
 - **Groups:** for date-sorted results, a heading and one list per group (by year, say); none for relevance order.
-- **Speed:** each row has `content-visibility: auto` with `contain-intrinsic-block-size: auto 7rem`, so rows off screen are not laid out or painted until they scroll near. They stay in the DOM and the accessibility tree; find-in-page, fragment links and focus still reach them (the browser renders a row as it is found). The rows keep 0.5rem of inline padding because that property also clips painting to the row, and the focus rings need the room. Render the rows as one HTML string or a `DocumentFragment` rather than one element at a time.
+- **Speed:** each row has `content-visibility: auto` with `contain-intrinsic-block-size: auto 7rem`, so rows off screen are not laid out or painted until they scroll near. They stay in the DOM and the accessibility tree; find-in-page, fragment links and focus still reach them (the browser renders a row as it is found). The rows keep 0.5rem of inline padding because that property also clips painting to the row, and the focus rings need the room. Render the rows as one HTML string or a `DocumentFragment` rather than one element at a time. Under `<html data-uva-embedded>` (an MCP App whose frame follows its content) every row is rendered (`content-visibility: visible`): there is nothing off screen once the frame is sized, and skipped rows would make the content's height depend on the frame's.
 - **Phones:** actions wrap below the text, and nothing scrolls sideways at 320px. Room for a button fixed in a corner (back to top, say) is the page's to leave, for example with padding below the list.
 - **`hidden`** on a row hides it, for filtering in place.
 - **Choosing rows (issue #69).** Put a label round a real checkbox first in a row, `<label class="uvalib-result__select">`, and the row gets a checkbox column at the start (the 44px label is the target; the row itself is not). Name each checkbox with its title: `aria-labelledby` pointing at a hidden “Select” and the title's id. A row whose box is ticked (or with `.uvalib-result--selected`) has a 4px accent bar at its start as well as the tick (a Highlight border in forced colors). Show the count above the list in **`.uvalib-selection-bar`**: a **`__count`** paragraph with `role="status"` (always in the page, so changes are read) and a Clear button. The app keeps the count and handles Clear (the checkboxes' own `change` events).
@@ -2432,6 +2435,7 @@ Three elements show opening hours from the library's own data, for library.virgi
 - **Keyboard and screen readers.** The grid is a WAI-ARIA [data grid](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) (`<table role="grid">`, explicit roles throughout) with one tab stop: arrow keys move between slots and rows, Home and End to the row's first and last, Ctrl+Home and Ctrl+End to the grid's. It is named by `label` and the day heading and described by a short line of key instructions. Each slot says its time and state (“10am to 10:30am, free”, “4pm to 4:30pm, not available, outside opening hours”); free slots carry `aria-selected`, unavailable ones `aria-disabled` and stay focusable so the reason can be read. A visible summary says what is selected; a polite live region repeats it, and any refusal, only after the visitor acts (never on render, nor when the app sets data or `selection`).
 - **Look.** The weekly hours table's look (1px borders, centred times, bold item names, the day heading between the day buttons); the item column stays in view while the times scroll sideways inside the element. Free slots are plain, taken ones hatched with a cross, unavailable ones filled with a dash, selected ones navy with a check (Highlight in forced colors): a mark per state, never colour alone, with a key above the grid. Slots are at least 44px square. Dark mode follows the role tokens.
 - **Narrow.** Under 36rem of its own width (a container query, so it follows the frame or column it sits in, not the window) the same grid is laid out as a list: each row's name, its free times as 44px buttons, and each run of unavailable slots as one line in words (“9am to 11am: taken”); the arrow keys skip what the list hides. `view="list"` or `view="grid"` forces one layout (`auto` is the default). At 320px nothing scrolls sideways.
+- **In an MCP App**, relay `change` with `app.updateModelContext` and `uvalib-time-slots-day` with `app.callServerTool`, and set `inert` on a superseded view's root, so an old grid cannot change the choice (an inert grid takes no clicks or keys and fires nothing). See [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames).
 - **Before it upgrades**, `base.css` holds `--uvalib-time-slots-min-height` (default 0); the element keeps it while it has `loading` and nothing to show, so an app that knows the size of its data can reserve it. A hidden element stays hidden.
 - **Analytics.** `select` with the view (`grid` or `list`) and the booking's minutes, a second after the visitor's last change; `clear`; `day-change` (`next` or `previous`). Never an item's name or id, a reason or a time: items can be people (consultations).
 
@@ -2639,15 +2643,32 @@ applyHostStyles(ctx?.styles);
 - **`no-fetch`** (attribute): host data from the start. Put it in the App's HTML, so an element never starts a fetch before the tool result arrives; it shows its loading state until `data` is set. `data = null` means the same. Clearing both (`data = undefined`, no `no-fetch`) goes back to fetching.
 - **`error`** (attribute or property, the hours and events elements): show the element's error state. Retry then fires `uvalib-data-request` with `{ reason: 'retry' }` instead of fetching; set `error = false` and new `data` when you have it.
 - **`uvalib-data-request`** (bubbles, composed): the element needs data it was not given. `<library-weekly-hours>` sends `{ reason: 'range', from, to, library }` when the visitor pages to a week `data.hours` does not cover (it stays loading, the previous week's rows kept, until data covering it is set), and `<site-hours-section>` when the data has no hours for today. Dates are `YYYY-MM-DD` in America/New_York. Call your server tool and set `data` again (merge the weeks if you like: the element reads the week it shows).
+- **When the call fails** (`callServerTool` throws, or its result has `isError: true`), set `error = true` on the element that asked (`e.target`), unless a newer request from it is already on its way (the visitor paged on: drop the older answer, success or failure): it shows its error state, and its Retry fires `uvalib-data-request` again; set `error = false` with the new `data`. `<library-weekly-hours>` does not wait for ever in any case: if no data covering the week it asked for is set within 30 seconds, it shows its error state by itself (a late answer still shows), so a failure you did not catch, or a host with nothing listening, never leaves it loading and `aria-busy`. `<site-hours-section>` stays ready meanwhile (a library without today's hours says “Hours unavailable”), and `<events-section>` only asks on Retry, from its error state.
 - States stay as on the web: `state` is `loading` until data arrives, then `ready`, `empty` (events) or `error`. Alert bodies are reduced to the alerts allowlist (by `setHTML()`, or an inert parse where the browser has none), so a body cannot add a script, handler or image. Dismissed alerts are remembered in `localStorage` when the frame has it, else for the page's life.
 
 ```html
 <library-weekly-hours library-slug="clemons" no-fetch></library-weekly-hours>
 <script type="module">
   const hours = document.querySelector('library-weekly-hours');
-  app.ontoolresult = (result) => (hours.data = result.structuredContent.hours);
+  app.ontoolresult = (result) => {
+    if (result.isError) hours.error = true;
+    else hours.data = result.structuredContent.hours;
+  };
+  let latest; // the newest request: an older answer (the visitor paged on) is dropped
   hours.addEventListener('uvalib-data-request', async (e) => {
-    const result = await app.callServerTool({ name: 'library_hours', arguments: e.detail });
+    const asked = (latest = e.detail);
+    let result;
+    try {
+      result = await app.callServerTool({ name: 'library_hours', arguments: e.detail });
+    } catch {
+      result = { isError: true };
+    }
+    if (asked !== latest) return;
+    if (result.isError || !result.structuredContent?.hours) {
+      hours.error = true; // the error state; its Retry asks again
+      return;
+    }
+    hours.error = false;
     hours.data = result.structuredContent.hours;
   });
 </script>
@@ -2655,7 +2676,7 @@ applyHostStyles(ctx?.styles);
 
 `<bento-box>` is not for Apps: it reads and pushes the page URL and its "See all" buttons submit forms to Virgo. Show search results as a list of `<uvalib-card>`s instead.
 
-**4. Narrow frames whose height follows the content.** Create the SDK's `App` with `{ autoResize: true }` so the host's frame height follows the content, pad your `<main>` by `hostContext.safeAreaInsets` (`{ top, right, bottom, left }` in px: notches, the composer overlay), and put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>` in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put the dialog in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). Cards, the pager, filters, chips, metadata, citations, dialogs, badges, the results toolbar and `base.css` tables reflow at 320px edge to edge with no sideways scroll (tested). Two things to do yourself:
+**4. Narrow frames whose height follows the content.** Create the SDK's `App` with `{ autoResize: true }` so the host's frame height follows the content, pad your `<main>` by `hostContext.safeAreaInsets` (`{ top, right, bottom, left }` in px: notches, the composer overlay), and put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>`, `<uvalib-filter-drawer>`'s panel or `<uvalib-lightbox>`'s viewer in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put these elements in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). While a `<uvalib-combobox>`'s suggestions are open, the body gets `padding-block-end: var(--uvalib-embedded-popup-room, 19rem)` and the list is capped at 18rem rather than 60% of the (short) frame (`--uvalib-combobox-popup-max-block-size`), so the list fits under the field even at the end of the content; the frame shrinks back when it closes. All four are tested in a 320px frame that starts 120px tall. Cards (selectable too), the pager, filters, chips, metadata, citations, dialogs, `<uvalib-confirm>`, `<uvalib-tree>`, `<uvalib-time-slots>`, badges, the results toolbar, `base.css` result rows and tables reflow at 320px edge to edge with no sideways scroll, and their height does not follow the frame's (tested). Two things to do yourself:
 
 - `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
 - Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Listen for `uvalib-navigate` and ask the host to open the URL (below).
@@ -2689,6 +2710,106 @@ The sandbox blocks `window.open()`, `<a target="_blank">` and `<a download>`, so
 - Not canceled, the link is followed; a component's relative link is first pointed at the link base, so even a frame that is allowed to navigate goes to the library's page, not its own origin's.
 - Listen on `document` (or lower), not in the capture phase or on `window`: one listener in the bubble phase runs after the components', which is the order above. Remove any click listener that walks `composedPath()` for links: it is no longer needed.
 - Copy buttons (`<uvalib-copy>`, a `<uvalib-metadata>` row's `copy`, Copy citation) need the host's clipboard permission: ask for it in the App resource's `_meta.ui.permissions.clipboardWrite`, so the host adds `allow="clipboard-write"` to the frame. Not every host supports that key, and a host may refuse it, so treat a blocked clipboard as the usual case: then the value is selected and the status says how to copy it with the keyboard, and the clipboard is not called where the browser can tell (no "Permissions policy violation" in the console).
+
+**5. Superseded views: make them inert.** Each tool call mounts a new App view, and the older ones stay live in the conversation: a click in an old `<uvalib-confirm>` could still book the room, an old `<uvalib-time-slots>`, `<uvalib-tree>` or selectable card grid could still change what the model thinks is chosen. When a newer view of the same tool appears, set `inert` on the old view's root (its `<main>`) and say so outside it. Under `inert` the browser takes away clicks, keys and focus and drops the view from the accessibility tree; `<uvalib-confirm>` also ignores a scripted `click()` and announces nothing even if the app still sets its `state` (tested, with the time slots, tree and selectable cards). Guard your own outbound calls too, again after each `await`. The build-mcp-app skill detects a newer view with a `BroadcastChannel`, which reaches only views of the same origin: a frame with an opaque origin (`sandbox` without `allow-same-origin`, as some hosts serve Apps) cannot hear another one, so there let the server decide instead (it knows the latest call: have the final-action tool refuse a stale view's request).
+
+```html
+<p id="superseded" class="uvalib-message uvalib-message--info" hidden>
+  A newer version of this view is further down the conversation.
+</p>
+<main>…<uvalib-confirm heading="Book this room">…</uvalib-confirm></main>
+<script type="module">
+  const view = document.querySelector('main');
+  const seq = Date.now() + Math.random();
+  try {
+    const channel = new BroadcastChannel('uva-library-book-room'); // one name per tool
+    channel.onmessage = (e) => {
+      if (e.data?.seq > seq) {
+        view.inert = true;
+        document.querySelector('#superseded').hidden = false;
+        channel.close();
+      }
+    };
+    channel.postMessage({ seq });
+  } catch {
+    // No BroadcastChannel in this frame: only the server can tell this view is stale.
+  }
+  const send = (message) => (view.inert ? undefined : app.sendMessage(message));
+</script>
+```
+
+**6. Events to App messages.** The components never talk to the host: they fire events, and the App turns each into one SDK call. Which call is which (the build-mcp-app skill's guidance on the `App` class):
+
+| The component fires                                                                                                                                             | The App calls                                                                                                                       | Because                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| a selection change: `uvalib-selection-change` (cards, `uvalib-card-grid`), `uvalib-tree-selection-change`, `<uvalib-time-slots>`' `change`                      | `app.updateModelContext({ content: [{ type: 'text', text }] })` with the whole current choice (each call replaces the last)         | the model should know what is chosen, without a chat message for every tick                        |
+| a final action: `uvalib-confirm`                                                                                                                                | `app.callServerTool(…)`, then set the panel's `state` (and `message`); `app.sendMessage(…)` too when the conversation should go on  | the action is the server's; the panel shows its outcome; a message makes the model answer          |
+| a data request: `uvalib-data-request`, `uvalib-time-slots-day` (`available: false`), `uvalib-tree-load`                                                         | `app.callServerTool(…)`, then set `data`, `items` or `supply(…)` (a failure: `error = true`, `loading = false`, a rejected promise) | data the view needs and the model does not (mark such helper tools `_meta.ui.visibility: ['app']`) |
+| a link: `uvalib-navigate` (see the uvalib-navigate section, where your version has it), `uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-tree-activate` | cancel it (`preventDefault()`), then `app.openLink({ url: e.detail.href })`; a tree node without `href` is not a link: leave it     | the sandbox blocks navigation, `window.open` and `target="_blank"`                                 |
+
+```js
+const view = document.querySelector('main'); // made inert when superseded (5, above)
+const panel = document.querySelector('uvalib-confirm');
+const booking = { room: 'room-314', start: '2026-12-14T14:00', minutes: 60 };
+panel.addEventListener('uvalib-confirm', async () => {
+  let result;
+  try {
+    result = await app.callServerTool({ name: 'book_room', arguments: booking });
+  } catch {
+    panel.state = 'unknown'; // no answer: it may have gone through
+    return;
+  }
+  if (result.isError) {
+    // Have the tool return isError only when nothing was booked: Try again is then safe.
+    panel.message = result.content?.[0]?.text ?? '';
+    panel.state = 'failed';
+    return;
+  }
+  panel.message = `Booking reference ${result.structuredContent.id}.`;
+  panel.state = 'done';
+  if (view.inert) return; // superseded while it ran: the booking stands, no chat message
+  app
+    .sendMessage({ role: 'user', content: [{ type: 'text', text: 'I booked Room 314.' }] })
+    .catch(() => {}); // the outcome is shown either way
+});
+// One context for the whole view: each update replaces the last.
+const choice = { records: [], room: null };
+const tell = () =>
+  app
+    .updateModelContext({ content: [{ type: 'text', text: JSON.stringify(choice) }] })
+    .catch(() => {});
+document.addEventListener('uvalib-selection-change', (e) => {
+  choice.records = e.detail.selected;
+  tell();
+});
+document.querySelector('uvalib-time-slots').addEventListener('change', (e) => {
+  choice.room = e.detail.selection;
+  tell();
+});
+```
+
+A plain yes or no is not a widget: ask it with MCP elicitation, which needs no UI code and works in any host that supports it. `<uvalib-confirm>` is for a rich review (what, where, when, for whom, the rules) and an outcome the visitor has to see.
+
+**7. Size, one view per tool, and payload.**
+
+- **Height.** Create the App with `new App(info, capabilities, { autoResize: true })`, so the host's frame follows the content (with `data-uva-embedded`, above). Read `app.getHostContext()?.containerDimensions` (`height` or `maxHeight`, `width` or `maxWidth`, in px) and keep the view within it; for the connector directory, an inline view is at most 500px tall with no nested scrolling areas (a wide table's sideways region is fine): page long lists with `<uvalib-pager mode="load-more">` rather than a scrolling box.
+- **Safe areas.** Pad the view's root (not `<body>`, whose padding `base.css` uses for an open combobox list) by `hostContext.safeAreaInsets` (`top`, `right`, `bottom`, `left`, in px), which keeps it clear of notches and the message composer. One `onhostcontextchanged` handler for everything (assigning it again replaces the first):
+
+  ```js
+  const view = document.querySelector('main');
+  const apply = (ctx) => {
+    if (!ctx) return;
+    if ('theme' in ctx) setColorScheme(ctx.theme);
+    const i = ctx.safeAreaInsets;
+    if (i) view.style.padding = `${i.top}px ${i.right}px ${i.bottom}px ${i.left}px`;
+  };
+  app.onhostcontextchanged = apply;
+  await app.connect();
+  apply(app.getHostContext());
+  ```
+
+- **One focused view per tool.** A picker picks, a confirm panel confirms: one tool, one view, one result shape, which the model reasons about far better than a view that does everything. The server side (registering the tool and its `ui://` resource, app-only helper tools, annotations, the directory checklist) is in the build-mcp-app skill.
+- **Payload.** Hosts cap a tool result's text (about 150,000 characters in claude.ai and Claude Desktop, about 25,000 tokens in Claude Code); over the cap the host puts a file pointer in its place and `JSON.parse` in the App fails with no hint why. Pass the compact shapes, not raw upstream lists: `LibraryInfo[]` with only the libraries shown (rather than the website's full JSON:API list) and LibCal's hours for the week shown only (all calendars over a few weeks is easily 100 KB; the simple hours shape, where your version has it, is smaller still: see Library hours), events already filtered and limited on the server, and images as small `data:` thumbnails. Fetch more through `callServerTool` when the visitor asks (another week, Load more).
 
 ## Analytics
 
@@ -3048,7 +3169,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
-| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
 
 #### CSS custom properties
 
@@ -3799,6 +3920,7 @@ An editable text field that suggests values as you type, from a local list or a 
 
 | Property | Default | Description |
 |---|---|---|
+| `--uvalib-combobox-popup-max-block-size` | `min(18rem, 60vh)` | Tallest the suggestions list grows before it scrolls. `base.css` sets 18rem while it is open under `<html data-uva-embedded>` (a content-sized frame is short, so 60vh would be too). |
 | `--uva-color-surface-raised` |  | Dark-mode role token: field and popup background (else #fff). |
 | `--uva-color-control-border` |  | Dark-mode role token: field and popup border (else `--uva-grey`, #808080). |
 | `--uva-color-input-text` |  | Dark-mode role token: field and suggestion text (else #2b2b2b). |
@@ -3811,7 +3933,7 @@ An editable text field that suggests values as you type, from a local list or a 
 
 ### `<uvalib-confirm>`
 
-A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. The app must not set `failed` after `done`: Close would become Try again and could repeat an action that succeeded. A value that is not a state is ignored (one warning). Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too, even when the content has an `[autofocus]` control: a review starts at its title); Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. The app must not set `failed` after `done`: Close would become Try again and could repeat an action that succeeded. A value that is not a state is ignored (one warning). Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too, even when the content has an `[autofocus]` control: a review starts at its title); Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame. Inside an `inert` subtree (an MCP App view that a newer one superseded) it does nothing: Confirm, Cancel and Close cannot be pressed (by pointer, keyboard or a scripted `click()`), no event fires, and nothing is announced, even when the app still sets `state`.
 
 #### Attributes
 

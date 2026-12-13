@@ -55,6 +55,12 @@ export const resultList = css`
     content-visibility: auto;
     contain-intrinsic-block-size: auto 7rem;
   }
+  /* A frame the host sizes to its content (an MCP App, <html data-uva-embedded>) has no
+     off-screen rows once sized: skipping the rows below a short frame would make the
+     content's height depend on the frame's (a placeholder 7rem, then the real height). */
+  :root[data-uva-embedded] .uvalib-result {
+    content-visibility: visible;
+  }
   .uvalib-result > * {
     grid-column: 1;
     min-inline-size: 0;
