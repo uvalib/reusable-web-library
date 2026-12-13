@@ -1,5 +1,49 @@
 # Changelog
 
+## v1.17.0 — 2026-12-13
+
+### Features
+
+- <uvalib-copy> and Copy buttons on <uvalib-metadata> rows (issue #71)
+- one copy helper that checks the frame's permissions policy first (issue #71)
+- strictAxe and waitForUpgrade look inside an App's frame (issue #76)
+- one uvalib-navigate event for every link in an embedded view (issue #72)
+- applyHostStyles, an opt-in for an MCP host's neutral colours (issue #75)
+- accept a simple, documented hours shape as host data (issue #73)
+- availability badge states (issue #74)
+- catalog.js, catalog display helpers (issue #74)
+
+### Fixes
+
+- cap the combobox list at 18rem only while the room for it is held
+- inert through the flat tree (slotted panels); no dismissal from an inert modal
+- a week that ran out shows once covering data arrives, also after a reconnect
+- render every result row in a content-sized App frame
+- LibCal's free-text days show their text, not the word "text"
+- an inert (superseded) panel does nothing; document inert superseded App views
+- content-sized frames grow for the filter drawer, lightbox and combobox list
+- seal a wrapper's content, treat data-uva-link-base as a folder, middle-click on dialog openers (issue #72)
+- a host-data week that never comes gives up after 30s; Apps catch failed data requests
+- resolve the hours elements' links in srcdoc frames; route uvalib-qr's download() and cross-realm clicks (issue #72)
+- frame audits target the frame's document; SVG names ignored (issue #76)
+- applyHostStyles review fixes, no-argument form; App docs (issue #75)
+- simple shape review fixes (issue #73)
+- review fixes for catalog.js (issue #74)
+
+### Other
+
+- ignore .claude/settings.json (per-project Claude Code settings)
+- Merge branch 'integrate/mcp-round2': copy control (issue #71), uvalib-navigate (issue #72), simple hours shape (issue #73), catalog.js (issue #74), applyHostStyles (issue #75), strictAxe in frames (issue #76), and fixes from the build-mcp-app skill audit
+- Merge branch 'fix/mcp-audit': fixes from auditing the MCP App support against the build-mcp-app skill
+- the srcdoc test requires each storage/history control and checks its result
+- confirm, tree, time slots, selectable cards and result rows in App frames; srcdoc variant
+- size budgets for round 2's entries together (issues #71-#76)
+- Merge branch 'feat/navigate' (MCP Apps round 2)
+- Merge branch 'feat/copy' (MCP Apps round 2)
+- Merge branch 'feat/app-helpers' (MCP Apps round 2)
+- Merge branch 'feat/catalog' (MCP Apps round 2)
+- the example App uses catalog.js under the strict CSP (issue #74)
+
 ## v1.16.2 — 2026-12-13
 
 ### Fixes
