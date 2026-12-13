@@ -283,6 +283,7 @@ describe('host data: library-weekly-hours', () => {
       await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
       await el.updateComplete;
       expect(el.hasAttribute('loading')).to.equal(false);
+      expect(root(el).querySelector('[aria-busy="true"]')).to.equal(null);
       expect(text(root(el).querySelector('[role=status]'))).to.contain(
         'Hours are unavailable right now.',
       );
@@ -304,6 +305,32 @@ describe('host data: library-weekly-hours', () => {
       const { el } = await nextWeek();
       await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
       el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+      await el.updateComplete;
+      expect(el.state).to.equal('loading');
+      await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
+    });
+
+    it('data covering the week, set while it was detached after giving up, shows once back', async () => {
+      hoursTiming.hostWait = 60;
+      const { el } = await nextWeek();
+      await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
+      const parent = el.parentNode!;
+      el.remove();
+      el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+      await new Promise((r) => setTimeout(r));
+      parent.append(el);
+      await el.updateComplete;
+      expect(el.state).to.equal('ready');
+    });
+
+    it('detached while waiting: no timer runs; back, it waits again', async () => {
+      hoursTiming.hostWait = 60;
+      const { el } = await nextWeek();
+      const parent = el.parentNode!;
+      el.remove();
+      await new Promise((r) => setTimeout(r, 150));
+      expect(el.state).to.equal('loading');
+      parent.append(el);
       await el.updateComplete;
       expect(el.state).to.equal('loading');
       await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });

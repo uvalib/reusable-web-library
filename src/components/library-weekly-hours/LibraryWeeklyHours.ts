@@ -403,13 +403,8 @@ export class LibraryWeeklyHours extends UvalibElement {
     const days = this.days;
     const range = { from: days[0]!, to: days[6]! };
     const key = `${slug} ${range.from}/${range.to}`;
-    const gaveUp = this.gaveUp === key;
-    if (this.error || gaveUp) {
-      this.stopWait();
-      this.userInitiated = false;
-      if (this.view?.days[0] !== days[0]) this.view = undefined;
-      this.pending = undefined;
-      this._state = 'error';
+    if (this.error) {
+      this.showHostError(days);
       return;
     }
     if (!this.data) {
@@ -433,6 +428,11 @@ export class LibraryWeeklyHours extends UvalibElement {
     const spaces = libraries.filter((l) => l.parent === library.id);
     const ids = [library, ...spaces].map((l) => l.calId);
     if (!coversDates(hours, ids, range.from, range.to)) {
+      // Asked for and not given in time: the error state, until data covering it is set.
+      if (this.gaveUp === key) {
+        this.showHostError(days);
+        return;
+      }
       this._state = 'loading';
       this.announcement = '';
       if (!this.view) this.pending = { days, library, spaces };
@@ -452,6 +452,15 @@ export class LibraryWeeklyHours extends UvalibElement {
     if (this.userInitiated)
       this.announcement = `Showing hours for ${fullDate(days[0]!)} to ${fullDate(days[6]!)}`;
     this.userInitiated = false;
+  }
+
+  /** The error state with host data: the host's `error`, or a range that never came. */
+  private showHostError(days: string[]) {
+    this.stopWait();
+    this.userInitiated = false;
+    if (this.view?.days[0] !== days[0]) this.view = undefined;
+    this.pending = undefined;
+    this._state = 'error';
   }
 
   /** Give up on `key` (the error state) unless data covering it is set within `hostWait`. */
