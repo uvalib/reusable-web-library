@@ -19,12 +19,14 @@
  * app-shell.js, links.js and safe-area.js), ported with their tests.
  */
 import { setColorScheme } from './base/color-scheme.js';
+import { applyHostStyles, type HostStyles } from './base/host-styles.js';
 import { listenForLinks, type NavigateDetail } from './base/navigate.js';
 
 /** The host context fields this helper reads (the SDK's `McpUiHostContext` has more). */
 export interface McpHostContext {
   theme?: 'light' | 'dark' | string;
   safeAreaInsets?: { top: number; right: number; bottom: number; left: number };
+  styles?: unknown;
   [key: string]: unknown;
 }
 
@@ -92,6 +94,14 @@ export interface ConnectMcpAppOptions {
   status?: Element | null;
   /** Called with the whole host context, at first and on each change (after the theme is set). */
   onHostContext?: (ctx: McpHostContext) => void;
+  /**
+   * The host's styles, by `applyHostStyles` (base.js) with the host context's `styles`, at first
+   * and whenever the host's theme or styles change: `true` takes the host's neutral colours where
+   * they meet WCAG AA; `'check-only'` keeps UVA's colours (`{ colors: false }`). Either way, with
+   * `<html data-uva-transparent>` the page paints no background in each scheme where UVA's colours
+   * meet WCAG AA on the host's. Default: neither (the UVA look). `disconnect()` undoes it.
+   */
+  hostStyles?: boolean | 'check-only';
 }
 
 /** A `data:` URL's content: `{ mimeType, blob }` (base64) or `{ mimeType, text }` (UTF-8 text). */
@@ -312,10 +322,19 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
     cleanups.push(() => html.removeAttribute('data-uva-embedded'));
   }
 
+  const hostStyles = (ctx: McpHostContext) => {
+    if (!options.hostStyles) return;
+    applyHostStyles((ctx.styles ?? undefined) as HostStyles | undefined, {
+      document: doc,
+      colors: options.hostStyles !== 'check-only',
+    });
+  };
+  if (options.hostStyles) cleanups.push(() => applyHostStyles(null, { document: doc }));
   const applyContext = (ctx: McpHostContext | undefined | null) => {
     if (!live || !ctx) return;
     if ('theme' in ctx) setColorScheme(ctx.theme, doc);
     if ('safeAreaInsets' in ctx) applySafeArea(root, ctx.safeAreaInsets ?? null);
+    hostStyles(ctx);
     options.onHostContext?.(ctx);
   };
   // A change carries only what changed; the SDK merges it into getHostContext() first.
@@ -324,6 +343,8 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
     const whole = app.getHostContext?.() ?? changed;
     if ('theme' in changed) setColorScheme(changed.theme, doc);
     if ('safeAreaInsets' in changed) applySafeArea(root, changed.safeAreaInsets ?? null);
+    // The theme too: without the host's backgrounds, the shown scheme's backdrop is read.
+    if ('styles' in changed || 'theme' in changed) hostStyles(whole);
     options.onHostContext?.(whole);
   };
   if (app.addEventListener && app.removeEventListener) {

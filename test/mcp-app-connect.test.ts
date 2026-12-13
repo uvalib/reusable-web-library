@@ -405,6 +405,32 @@ describe('connectMcpApp', () => {
     expect(clicks).to.deep.equal([true, false, false]);
   });
 
+  it("hostStyles: the host's styles at first and on change; 'check-only' keeps UVA's colours", async () => {
+    const { doc, connect } = await appFrame();
+    const root = doc.documentElement;
+    root.setAttribute('data-uva-transparent', '');
+    const styles = (bg: string) => ({
+      variables: {
+        '--color-background-primary': bg,
+        '--color-text-primary': 'light-dark(#1f1f1f, #f5f5f5)',
+      },
+    });
+    const app = new FakeApp();
+    app.context = { theme: 'light', styles: styles('light-dark(#ffffff, #1f1f1f)') };
+    const disconnect = connect(app, { hostStyles: true });
+    const inline = (name: string) => root.style.getPropertyValue(name).trim();
+    expect(inline('--uva-color-text')).to.contain('31 31 31');
+    expect(inline('--uvalib-page-background')).to.contain('transparent');
+    // a change of styles is followed; 'check-only' takes no colours
+    app.change({ styles: styles('light-dark(#fafafa, #202020)') });
+    expect(inline('--uva-color-surface')).to.contain('250 250 250');
+    disconnect();
+    expect(inline('--uva-color-text')).to.equal('');
+    connect(app, { hostStyles: 'check-only' });
+    expect(inline('--uva-color-text')).to.equal('');
+    expect(inline('--uvalib-page-background')).to.contain('transparent');
+  });
+
   it('a second call on the same document replaces the first', async () => {
     const { doc, connect } = await appFrame();
     const first = new FakeApp();
