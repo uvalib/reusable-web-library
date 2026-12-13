@@ -161,17 +161,23 @@ export class UvalibBackToTop extends UvalibElement {
     sentinel.dataset.uvalibBackToTop = '';
     sentinel.style.cssText = `position:absolute;top:0;left:0;width:1px;height:${this.px}px;margin:0;padding:0;border:0;pointer-events:none;visibility:hidden`;
     doc.body.append(sentinel);
-    this.topObserver = new IntersectionObserver((entries) => {
-      const last = entries[entries.length - 1];
-      if (last) this.setShown(!last.isIntersecting);
-    });
+    // root: the element's own document. Without it the observer measures against the top-level
+    // window, so in a frame placed below its parent page's fold (an embedded or MCP App view)
+    // the sentinel counted as scrolled away and the button showed before any scrolling.
+    this.topObserver = new IntersectionObserver(
+      (entries) => {
+        const last = entries[entries.length - 1];
+        if (last) this.setShown(!last.isIntersecting);
+      },
+      { root: doc },
+    );
     this.topObserver.observe(sentinel);
     this.dockObserver = new IntersectionObserver(
       (entries) => {
         const last = entries[entries.length - 1];
         if (last) this.docked = last.intersectionRatio >= 0.99;
       },
-      { threshold: [0, 0.99, 1] },
+      { root: doc, threshold: [0, 0.99, 1] },
     );
     this.dockObserver.observe(this);
   }

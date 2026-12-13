@@ -218,3 +218,35 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
     });
   });
 }
+
+describe("uvalib-back-to-top in a frame below its parent page's fold", () => {
+  it('stays hidden until the frame itself scrolls (an embedded or MCP App view)', async () => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '3000px';
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'width: 400px; height: 300px; border: 0; display: block';
+    iframe.srcdoc = `<!doctype html><html lang="en"><head><title>Frame</title>
+      <script type="module" src="${location.origin}/dist-cdn/uvalib-back-to-top.js"></script>
+      </head><body><h1>Top</h1><div style="height: 3000px"></div>
+      <uvalib-back-to-top></uvalib-back-to-top></body></html>`;
+    document.body.append(spacer, iframe);
+    await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    try {
+      const win = iframe.contentWindow!;
+      await waitUntil(() => win.customElements.get('uvalib-back-to-top'), 'defined in the frame');
+      const el = iframe.contentDocument!.querySelector('uvalib-back-to-top') as UvalibBackToTop;
+      await el.updateComplete;
+      const btn = el.shadowRoot!.querySelector('button')!;
+      const shown = () => win.getComputedStyle(btn).visibility === 'visible';
+      // A few frames for the observer's first report.
+      for (let i = 0; i < 5; i++) await nextFrame();
+      await new Promise((r) => setTimeout(r, 100));
+      expect(shown(), 'hidden at the top of its own frame').to.equal(false);
+      win.scrollTo(0, 1500);
+      await waitUntil(shown, 'shown once the frame scrolls');
+    } finally {
+      iframe.remove();
+      spacer.remove();
+    }
+  });
+});
