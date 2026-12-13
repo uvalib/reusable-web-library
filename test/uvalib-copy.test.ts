@@ -413,15 +413,71 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
           const bare = await make('short-label="X000123456789"', 'X000123456789');
           expect(text(button(bare))).to.equal('Copy');
           expect(warnings.length).to.equal(1);
-          expect(warnings[0]).to.not.contain('X000123456789 is');
-          // nothing to say (punctuation, an icon): the label, no warning
+          expect(warnings[0]).to.not.contain('X000123456789');
+          // the value in the label and in a rejected short label: the warning has neither
           warnings.length = 0;
-          const dots = await make('short-label="…" label="Copy call number"');
-          expect(text(button(dots))).to.equal('Copy call number');
+          const inLabel = await make(
+            'short-label="X000123456789 now" label="Copy X000123456789"',
+            'X000123456789',
+          );
+          expect(text(button(inLabel))).to.equal('Copy X000123456789');
+          expect(warnings.length).to.equal(1);
+          expect(warnings[0]).to.not.contain('X000123456789');
+          // punctuation only is rejected (warned), not taken as "nothing to say"
+          for (const short of ['…', '!!']) {
+            warnings.length = 0;
+            const dots = await make(`short-label="${short}" label="Copy call number"`);
+            expect(text(button(dots)), short).to.equal('Copy call number');
+            expect(warnings.length, short).to.equal(1);
+          }
+          // whitespace only is no short label: no warning
+          warnings.length = 0;
+          const blank = await make('short-label="   " label="Copy call number"');
+          expect(text(button(blank))).to.equal('Copy call number');
           expect(warnings.length).to.equal(0);
         } finally {
           console.warn = warn;
         }
+      });
+
+      it('keeps symbols and combining marks: opposite operators differ, equivalent spellings match', async () => {
+        const warn = console.warn;
+        const warnings: string[] = [];
+        console.warn = (...args: unknown[]) => warnings.push(args.join(' '));
+        try {
+          const opposite = await make('short-label="A>B" label="Copy A<B"', 'x');
+          expect(text(button(opposite))).to.equal('Copy A<B');
+          expect(warnings.length).to.equal(1);
+          const same = await make('short-label="a<b" label="Copy A<B"', 'x');
+          expect(text(button(same))).to.equal('a<b');
+          // "café" composed in the label, decomposed (e + U+0301) in the short label
+          const cafe = await make('short-label="cafe\u0301" label="Copy caf\u00e9 code"', 'x');
+          expect(text(button(cafe)).normalize('NFC')).to.equal('caf\u00e9');
+          expect(button(cafe).getAttribute('aria-label')).to.equal('Copy caf\u00e9 code');
+          // a combining mark is not dropped: "cafe" is not "café"
+          warnings.length = 0;
+          const plain = await make('short-label="Copy cafe" label="Copy cafe\u0301 code"', 'x');
+          expect(text(button(plain)).normalize('NFC')).to.equal('Copy caf\u00e9 code');
+          expect(warnings.length).to.equal(1);
+        } finally {
+          console.warn = warn;
+        }
+      });
+
+      it('names a custom label (no "Copy" prefix) by the label alone', async () => {
+        const url = 'https://search.lib.virginia.edu/sources/uva_library/items/u4325362';
+        const el = await make(
+          `label="Get permalink" short-label="Get" value="${url}"`,
+          'Permalink',
+        );
+        expect(text(button(el))).to.equal('Get');
+        expect(button(el).getAttribute('aria-label')).to.equal('Get permalink');
+        const plain = await make(`label="Get permalink" value="${url}"`, 'Permalink');
+        expect(text(button(plain))).to.equal('Get permalink');
+        expect(button(plain).hasAttribute('aria-label')).to.equal(false);
+        // a bare "Copy" (any case) is still named with its value
+        const bare = await make('label="copy"', 'X1');
+        expect(button(bare).getAttribute('aria-label')).to.equal('copy X1');
       });
 
       it('keeps "Copy" on the row beside a long call number at 320px', async () => {

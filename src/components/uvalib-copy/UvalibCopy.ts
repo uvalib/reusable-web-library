@@ -113,7 +113,7 @@ export class UvalibCopy extends UvalibElement {
   /**
    * Shorter visible text for the button in a narrow frame ("Copy"), while `label` stays its
    * accessible name and names the status. It must be part of `label` ("Copy" or "call number"
-   * in "Copy call number"; case and punctuation aside), so that what is seen is in the name
+   * in "Copy call number"; case, spacing and the punctuation around words aside, symbols such as "<" kept), so that what is seen is in the name
    * (label in name, WCAG 2.5.3); otherwise it is ignored, the label is shown, and the console
    * says so.
    */
@@ -202,22 +202,30 @@ export class UvalibCopy extends UvalibElement {
   }
 
   /**
-   * `short-label`, when it is contained in `label` (case, punctuation and spacing aside: label
-   * in name, WCAG 2.5.3, as in ACT rule 2ee8b8); else ''. Checked against `label` alone, never
-   * the value, which a bare "Copy" adds to the name.
+   * `short-label`, when it is part of `label` (label in name, WCAG 2.5.3, as in ACT rule
+   * 2ee8b8): compared in Unicode NFC, case aside, whitespace collapsed, ignoring only the
+   * punctuation around each word; symbols ("<", "+") and combining marks count. Checked against
+   * `label` alone, never the value, which a bare "Copy" adds to the name. '' when there is no
+   * short label or it is not part of the label (then one console warning, which names neither).
    */
   private visibleLabel(label: string): string {
-    const short = normalize(this.shortLabel ?? '');
-    const words = (v: string) => (v.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
+    const short = normalize(this.shortLabel ?? '').normalize('NFC');
+    if (!short) return '';
+    const words = (v: string) =>
+      v
+        .normalize('NFC')
+        .toLowerCase()
+        .split(/\s+/)
+        .map((w) => w.replace(/^\p{P}+|\p{P}+$/gu, ''))
+        .filter(Boolean)
+        .join(' ');
     const want = words(short);
-    // nothing to say ("", "…", an icon): show the label
-    if (!want) return '';
-    if (` ${words(label)} `.includes(` ${want} `)) return short;
+    if (want && ` ${words(label)} `.includes(` ${want} `)) return short;
     const key = `${short}\u0000${label}`;
     if (this.warned !== key) {
       this.warned = key;
       console.warn(
-        `<${TAG}>: short-label "${short}" is not in its label "${label}" (WCAG 2.5.3, label in name); showing the label instead.`,
+        `<${TAG}>: short-label is not part of label (WCAG 2.5.3, label in name), so the label is shown instead.`,
       );
     }
     return '';
@@ -228,8 +236,8 @@ export class UvalibCopy extends UvalibElement {
     if (!text) return nothing;
     const label = normalize(this.label) || 'Copy';
     // A bare "Copy" is named with its value (the visible word first, WCAG 2.5.3), so that
-    // several are told apart.
-    const fullName = copyNoun(label) ? label : `${label} ${text}`;
+    // several are told apart; any other label is the name as it is.
+    const fullName = /^copy$/i.test(label) ? `${label} ${text}` : label;
     const shown = this.visibleLabel(label) || label;
     const name = fullName === shown ? nothing : fullName;
     return html`<span class="wrap">

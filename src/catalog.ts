@@ -204,27 +204,45 @@ const TONE: Record<AvailabilityState, AvailabilityTone> = {
 
 // "checked out", but not "can be checked out" or "not checked out"
 const CHECKED_OUT = /(?<!\b(?:be|been|not|can) )checked out/;
+const UNAVAILABLE = /not currently|not available|\bmissing\b|\blost\b|\bunavailable\b/;
+// "available online" or "online access", but not "no online access" or "not available online"
+const ONLINE = /\bavailable online\b|\bonline access\b/;
+const NOT_ONLINE = /\b(?:no|not|never)\b[^.;]*\bonline\b/;
+
+/** What one field (availability or status) says on its own, lower case; '' when nothing. */
+function said(value: string, field: 'availability' | 'status'): AvailabilityState | '' {
+  if (value === 'request' || CHECKED_OUT.test(value) || UNAVAILABLE.test(value))
+    return 'unavailable';
+  const onShelf =
+    value === 'on shelf' ||
+    /available now/.test(value) ||
+    (field === 'status' && /^on shelf\b/.test(value));
+  // a status that says the reading room, or the shelf in Special Collections, says it alone
+  if (
+    field === 'status' &&
+    (/reading room/.test(value) || (onShelf && /special collections/.test(value)))
+  )
+    return 'reading-room';
+  if (onShelf) return 'on-shelf';
+  if (value === 'online' || (ONLINE.test(value) && !NOT_ONLINE.test(value))) return 'online';
+  return '';
+}
 
 /**
  * The state, in order: the record's unavailable words win, then a location that says "checked out"
  * (unavailable, or online when the record says online), then the reading room (an item on the shelf
- * in Special Collections), then on the shelf, then online.
+ * in Special Collections), then on the shelf, then online. Each field is read on its own: words
+ * split between availability and status say nothing.
  */
 function availabilityState(input: AvailabilityInput): AvailabilityState {
   const a = text(input.availability).toLowerCase();
   const s = text(input.status).toLowerCase();
-  const said = `${a} ${s}`;
-  const is = (value: string) => a === value || s === value;
+  const says = [said(a, 'availability'), said(s, 'status')];
   const location = text(input.location).toLowerCase();
   const where = `${text(input.library)} ${location}`.toLowerCase();
-  if (
-    is('request') ||
-    CHECKED_OUT.test(said) ||
-    /not currently|not available|\bmissing\b|\blost\b|\bunavailable\b/.test(said)
-  )
-    return 'unavailable';
-  const onShelf = is('on shelf') || /available now|^on shelf\b/.test(s);
-  const online = is('online') || /available online|online access/.test(said);
+  if (says.includes('unavailable')) return 'unavailable';
+  const onShelf = says.includes('on-shelf');
+  const online = says.includes('online');
   // A location that says "checked out" is about a physical copy: it wins over the record's
   // physical availability ("On shelf", "Ask at desk"), but an item the record says is online is
   // still online (issue #82).
@@ -259,12 +277,17 @@ const WORDS: Record<AvailabilityState, string> = {
 export function availabilityStatus(input: AvailabilityInput): AvailabilityStatus {
   const record = input ?? {};
   const state = availabilityState(record);
-  // the record's words, unless the library or location changed the state they say (an item "On
-  // shelf" in Special Collections, or one whose location says it is checked out)
-  const words = text(record.status) || text(record.availability);
-  const own = availabilityState({ availability: record.availability, status: record.status });
-  let label = words;
-  if (own !== state)
+  // The record's own words (status first) when that field alone says the state, so the words
+  // never contradict the badge; else the state in words ("Checked out" for a location that
+  // says so). With no state, the record's words as they are ("Ask at desk").
+  const fields = [
+    [text(record.status), 'status'],
+    [text(record.availability), 'availability'],
+  ] as const;
+  const own = fields.find(([v, f]) => v && (said(v.toLowerCase(), f) || 'unknown') === state);
+  let label = own?.[0] ?? '';
+  if (!own && state === 'unknown') label = text(record.status) || text(record.availability);
+  else if (!own)
     label =
       state === 'unavailable' && CHECKED_OUT.test(text(record.location).toLowerCase())
         ? 'Checked out'
