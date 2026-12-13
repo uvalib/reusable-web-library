@@ -26,6 +26,7 @@ import {
   weekStart,
   type HoursByCalendar,
   type HoursData,
+  type SimpleHoursData,
   type HoursEndpoints,
   type LibraryInfo,
 } from '../library-hours/hours-data.js';
@@ -203,11 +204,13 @@ export class LibraryWeeklyHours extends UvalibElement {
    * Host data: the hours to show, instead of fetching them. `{ libraries, hours }`, the same
    * JSON the element would fetch: `libraries` the library website's JSON:API answer (or an
    * array of `LibraryInfo`), `hours` LibCal's hours answer for the library's calendars, with
-   * at least the week shown. Unset (the default), the element fetches. Set (even to `null`,
-   * meaning "not here yet": `loading`), it makes no request at all. Property only.
+   * at least the week shown. Or the simple shape, `{ libraries: [{ id, name, url, parent,
+   * days: [{ date, status, open, close }] }] }` (`SimpleHoursData`; `id` is the slug). Unset
+   * (the default), the element fetches. Set (even to `null`, meaning "not here yet":
+   * `loading`), it makes no request at all. Property only.
    */
   @property({ attribute: false })
-  data?: HoursData | null;
+  data?: HoursData | SimpleHoursData | null;
 
   /**
    * Host data from the start: no request is ever made; `loading` until `data` is set. Put it

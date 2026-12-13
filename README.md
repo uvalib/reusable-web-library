@@ -2505,12 +2505,45 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 
 **3. Data in, no fetching.** An App reaches data only through its host, so the elements that fetch take the same JSON they would have fetched as a `data` property, and then make no request at all (no fetch, no alerts script, no retry timer). The MCP server can pass the upstream answer straight through.
 
-| Element                  | `data`                                                                                                                                                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<library-weekly-hours>` | `{ libraries, hours }`: the library website's JSON:API answer (`/jsonapi/index/default_index?filter[type]=library&page[limit]=100`, or an array of `LibraryInfo`) and LibCal's `/api/1.0/hours/{ids}?from=…&to=…` answer for the week shown |
-| `<site-hours-section>`   | the same, with today in `hours`                                                                                                                                                                                                             |
-| `<events-section>`       | LibCal's events answer (`{ events: [...] }`, from `events` or `event_search`), or its `events` array; `limit` applies and ended events are left out, `category` and `query` are not applied (filter on the server)                          |
-| `<site-alerts>`          | the alerts project's `alerts.json` (`{ alerts, regional }`), or an array of `{ uuid, title, body, severity }`; regional alerts that are not `inactive` are all shown (there is no page URL to match: pass only those that apply)            |
+| Element                  | `data`                                                                                                                                                                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<library-weekly-hours>` | `{ libraries, hours }`: the library website's JSON:API answer (`/jsonapi/index/default_index?filter[type]=library&page[limit]=100`, or an array of `LibraryInfo`) and LibCal's `/api/1.0/hours/{ids}?from=…&to=…` answer for the week shown, or the simple hours shape below |
+| `<site-hours-section>`   | the same, with today in `hours`                                                                                                                                                                                                                                              |
+| `<events-section>`       | LibCal's events answer (`{ events: [...] }`, from `events` or `event_search`), or its `events` array; `limit` applies and ended events are left out, `category` and `query` are not applied (filter on the server)                                                           |
+| `<site-alerts>`          | the alerts project's `alerts.json` (`{ alerts, regional }`), or an array of `{ uuid, title, body, severity }`; regional alerts that are not `inactive` are all shown (there is no page URL to match: pass only those that apply)                                             |
+
+**The simple hours shape.** A server that returns its own records rather than the upstream answers can give either hours element this small shape instead, part of the API (`SimpleHoursData`, `SimpleHoursLibrary` and `SimpleHoursDay` in the types). The output, the states and `uvalib-data-request` are the same as with the upstream JSON.
+
+```json
+{
+  "libraries": [
+    {
+      "id": "clemons",
+      "name": "Clemons Library",
+      "url": "https://www.library.virginia.edu/libraries/clemons",
+      "days": [
+        { "date": "2026-12-14", "status": "open", "open": "07:00", "close": "02:00", "note": "" }
+      ]
+    }
+  ]
+}
+```
+
+| Field                  | Meaning                                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                   | The library's slug (`clemons`): what `library-slug` matches, and what a space's `parent` names. Unique.                                                                                                      |
+| `name`, `shortName`    | Its name; `<site-hours-section>` shows `shortName` when given.                                                                                                                                               |
+| `url`                  | Its page: links a space's row in the weekly table, and "See site" for a library without `days` in `<site-hours-section>`. Use absolute URLs in an App (a frame has no library site to resolve `/…` against). |
+| `parent`               | The `id` of the library this is a space in: `<library-weekly-hours>` shows each space as a row under Building hours.                                                                                         |
+| `priority`, `type`     | For `<site-hours-section>`: `priority` above 0 keeps a library in `limited` (lower first), `type` (`Library`, `space`, `other-professional`) is what `place-type` matches.                                   |
+| `hoursInfo`            | HTML about the hours of a library without `days`, reduced to links, paragraphs, line breaks, bold and italic.                                                                                                |
+| `days`                 | Its days. Leave it out for a library with no hours calendar; an empty array is a calendar with no days yet (the element asks for them).                                                                      |
+| `days[].date`          | `YYYY-MM-DD`, in America/New_York.                                                                                                                                                                           |
+| `days[].status`        | `open`, `closed`, `by appointment` or `24 hours` (any case), shown as "7am - 2am", "closed", "By Appt" and "24 Hours"; other text is shown as given.                                                         |
+| `days[].open`, `close` | `HH:MM` on a 24-hour clock, New York time; a close at or before the open is after midnight. `ranges: [{ open, close }, …]` instead for several spans in a day. An open day without valid times shows "open". |
+| `days[].note`          | Accepted, not shown (as LibCal's own notes are not).                                                                                                                                                         |
+
+`data.hours` is not read with the simple shape. A library missing a day the element shows is treated as LibCal data missing it: `<library-weekly-hours>` stays loading and asks for the week (`{ reason: 'range', from, to, library }`), `<site-hours-section>` asks for today.
 
 - **`no-fetch`** (attribute): host data from the start. Put it in the App's HTML, so an element never starts a fetch before the tool result arrives; it shows its loading state until `data` is set. `data = null` means the same. Clearing both (`data = undefined`, no `no-fetch`) goes back to fetching.
 - **`error`** (attribute or property, the hours and events elements): show the element's error state. Retry then fires `uvalib-data-request` with `{ reason: 'retry' }` instead of fetching; set `error = false` and new `data` when you have it.
