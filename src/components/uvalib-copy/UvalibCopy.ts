@@ -44,7 +44,9 @@ const LINK = unsafeCSS('var(--uva-color-link, var(--uva-brand-blue, #232d4b))');
  * 1982</uvalib-copy>` (readable before the script loads; inline elements such as `<code>` are
  * kept, others reduced to their text), or `value`. With both, the children are what is shown
  * and `value` what is copied ("Permalink" shown, its URL copied). `label` is the button's text
- * and name; "Copy call number" makes the status say "Call number copied".
+ * and name; "Copy call number" makes the status say "Call number copied". In a narrow frame,
+ * `short-label="Copy"` shows "Copy" while the name and the status still use `label` (the
+ * short label must be part of the label, WCAG 2.5.3).
  *
  * The status is a polite `role="status"` region next to the button, always in the page, in
  * the text colour; no toast. When the clipboard cannot be used (refused, missing, or blocked
@@ -105,8 +107,17 @@ export class UvalibCopy extends UvalibElement {
   /** What is copied. Default: the element's text, whitespace collapsed. */
   @property({ type: String }) value = '';
 
-  /** The button's text and accessible name: "Copy call number" (default "Copy"). */
+  /** The button's text and accessible name: "Copy call number" (default "Copy"). It names the status ("Call number copied"). */
   @property({ type: String }) label = 'Copy';
+
+  /**
+   * Shorter visible text for the button in a narrow frame ("Copy"), while `label` stays its
+   * accessible name and names the status. It must be part of `label` ("Copy" or "call number"
+   * in "Copy call number"; case, spacing and the punctuation around words aside, symbols such as "<" kept), so that what is seen is in the name
+   * (label in name, WCAG 2.5.3); otherwise it is ignored, the label is shown, and the console
+   * says so.
+   */
+  @property({ type: String, attribute: 'short-label' }) shortLabel = '';
 
   @state() private shown: Node[] = [];
   @state() private childText = '';
@@ -114,6 +125,7 @@ export class UvalibCopy extends UvalibElement {
   private lastText?: string;
   private readonly uid = `${TAG}-${++uid}`;
   private readonly copies = new CopyStatus(this);
+  private warned = '';
 
   constructor() {
     super();
@@ -189,17 +201,49 @@ export class UvalibCopy extends UvalibElement {
     });
   }
 
+  /**
+   * `short-label`, when it is part of `label` (label in name, WCAG 2.5.3, as in ACT rule
+   * 2ee8b8): compared in Unicode NFC, case aside, whitespace collapsed, ignoring only the
+   * punctuation around each word; symbols ("<", "+") and combining marks count. Checked against
+   * `label` alone, never the value, which a bare "Copy" adds to the name. '' when there is no
+   * short label or it is not part of the label (then one console warning, which names neither).
+   */
+  private visibleLabel(label: string): string {
+    const short = normalize(this.shortLabel ?? '').normalize('NFC');
+    if (!short) return '';
+    const words = (v: string) =>
+      v
+        .normalize('NFC')
+        .toLowerCase()
+        .split(/\s+/)
+        .map((w) => w.replace(/^\p{P}+|\p{P}+$/gu, ''))
+        .filter(Boolean)
+        .join(' ');
+    const want = words(short);
+    if (want && ` ${words(label)} `.includes(` ${want} `)) return short;
+    const key = `${short}\u0000${label}`;
+    if (this.warned !== key) {
+      this.warned = key;
+      console.warn(
+        `<${TAG}>: short-label is not part of label (WCAG 2.5.3, label in name), so the label is shown instead.`,
+      );
+    }
+    return '';
+  }
+
   protected override render() {
     const text = this.text;
     if (!text) return nothing;
     const label = normalize(this.label) || 'Copy';
     // A bare "Copy" is named with its value (the visible word first, WCAG 2.5.3), so that
-    // several are told apart.
-    const name = copyNoun(label) ? nothing : `${label} ${text}`;
+    // several are told apart; any other label is the name as it is.
+    const fullName = /^copy$/i.test(label) ? `${label} ${text}` : label;
+    const shown = this.visibleLabel(label) || label;
+    const name = fullName === shown ? nothing : fullName;
     return html`<span class="wrap">
       <span class="value">${this.shown.length ? this.shown : text}</span>
       <button type="button" class="uvalib-button" aria-label=${name} @click=${this.copy}>
-        ${label}
+        ${shown}
       </button>
       <span class="status" id=${this.statusId} role="status" aria-atomic="true"
         >${this.copies.message()}</span

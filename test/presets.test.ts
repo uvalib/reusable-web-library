@@ -926,7 +926,7 @@ describe('playground presets', function () {
     }
   });
 
-  it('copy: a call number and a link copy, a metadata row copies, and axe passes', async () => {
+  it('copy: a call number, a link and a short-label copy, a metadata row copies, and axe passes', async () => {
     const p = presets.find((x) => x.id === 'copy')!;
     const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
     iframe.style.width = '320px';
@@ -939,7 +939,7 @@ describe('playground presets', function () {
         value: { writeText: async (t: string) => void copied.push(t) },
         configurable: true,
       });
-      const [call, link] = [...doc.querySelectorAll('uvalib-copy')] as (HTMLElement & {
+      const [call, link, short] = [...doc.querySelectorAll('uvalib-copy')] as (HTMLElement & {
         updateComplete: Promise<unknown>;
       })[];
       await call!.updateComplete;
@@ -950,6 +950,15 @@ describe('playground presets', function () {
       expect(said(call!)).to.equal('Call number copied');
       link!.shadowRoot!.querySelector('button')!.click();
       await new Promise((r) => setTimeout(r, 50));
+      // short-label (issue #83): "Copy" shown, the label is the name and names the status
+      const shortButton = short!.shadowRoot!.querySelector('button')!;
+      expect(shortButton.textContent!.trim()).to.equal('Copy');
+      expect(shortButton.getAttribute('aria-label')).to.equal(
+        'Copy Special Collections call number',
+      );
+      shortButton.click();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(said(short!)).to.equal('Special Collections call number copied');
       const meta = doc.querySelector('uvalib-metadata')!;
       const buttons = [...meta.shadowRoot!.querySelectorAll<HTMLButtonElement>('.copy button')];
       expect(buttons.map((b) => b.textContent!.replace(/\s+/g, ' ').trim())).to.deep.equal([
@@ -961,6 +970,7 @@ describe('playground presets', function () {
       expect(copied).to.deep.equal([
         'PR6029.R8 N63 1982',
         'https://search.lib.virginia.edu/sources/uva_library/items/u4325362',
+        'MSS 6251-a Box 12 Folder 3',
         'https://search.lib.virginia.edu/sources/uva_library/items/u4325362',
       ]);
       expect(doc.documentElement.scrollWidth).to.be.at.most(320);

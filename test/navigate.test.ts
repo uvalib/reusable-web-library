@@ -277,10 +277,14 @@ describe('uvalib-navigate (embedded mode)', () => {
             const ev = a.seen[before];
             if (ev) {
               expect(ev.target).to.equal(link);
-              // A component's link resolves against the library site; the page's own as usual.
+              // A component's link, and any relative one, resolves against the library site;
+              // the page's own absolute links as usual (issue #79).
+              const written = link.getAttribute('href')!;
+              const relative = !/^[a-z][a-z\d+.-]*:/i.test(written.trim());
               expect(ev.detail.href).to.equal(
-                ev.detail.source === null ? link.href : resolveLink(link.getAttribute('href')!),
+                ev.detail.source === null && !relative ? link.href : resolveLink(written),
               );
+              expect(ev.detail.relative).to.equal(relative ? true : undefined);
               expect(ev.detail.download).to.equal(link.getAttribute('download'));
               if (ev.detail.source !== null)
                 expect(ev.detail.source).to.match(/^(site|uvalib|library|events|bento)-|-section$/);
@@ -327,6 +331,7 @@ describe('uvalib-navigate (embedded mode)', () => {
         href: 'https://www.library.virginia.edu/hours',
         download: null,
         source: 'site-hours-section',
+        relative: true,
       });
     } finally {
       a.stop();
@@ -426,7 +431,7 @@ describe('uvalib-navigate (embedded mode)', () => {
     }
   });
 
-  it("links in content site-page or a dialog wraps are the page's: source null, href as the browser resolves it", async () => {
+  it("links in content site-page or a dialog wraps are the page's: source null, a relative href on the link base", async () => {
     const page = await fixture<HTMLElement>(`<site-page><p><a id="mine" href="/mine">Mine</a></p>
       <uvalib-card-grid><uvalib-card href="/c"><span slot="heading">C</span>x</uvalib-card></uvalib-card-grid>
       </site-page>`);
@@ -440,8 +445,8 @@ describe('uvalib-navigate (embedded mode)', () => {
       page.querySelector<HTMLAnchorElement>('#mine')!.click();
       links(card)[0].click();
       expect(a.seen.map((s) => s.detail)).to.deep.equal([
-        { href: new URL('/mine', location.href).href, download: null, source: null },
-        { href: `${LINK_BASE}c`, download: null, source: 'uvalib-card' },
+        { href: `${LINK_BASE}mine`, download: null, source: null, relative: true },
+        { href: `${LINK_BASE}c`, download: null, source: 'uvalib-card', relative: true },
       ]);
       expect(g.clicks).to.deep.equal([true, true]);
     } finally {
@@ -568,8 +573,13 @@ describe('uvalib-navigate (embedded mode)', () => {
         .click();
       expect(a.seen.map((s) => s.detail)).to.deep.equal([
         { href: PNG, download: null, source: 'uvalib-lightbox' },
-        { href: `${LINK_BASE}files/x.pdf`, download: 'x.pdf', source: 'uvalib-metadata' },
-        { href: `${LINK_BASE}x.ris`, download: '', source: 'uvalib-citation' },
+        {
+          href: `${LINK_BASE}files/x.pdf`,
+          download: 'x.pdf',
+          source: 'uvalib-metadata',
+          relative: true,
+        },
+        { href: `${LINK_BASE}x.ris`, download: '', source: 'uvalib-citation', relative: true },
       ]);
       expect(g.clicks.slice(1)).to.deep.equal([true, true, true]);
     } finally {
@@ -673,11 +683,103 @@ describe('uvalib-navigate (embedded mode)', () => {
     try {
       wrap.querySelector<HTMLAnchorElement>('#in')!.click();
       expect(a.seen.map((s) => s.detail)).to.deep.equal([
-        { href: new URL('/more', location.href).href, download: null, source: null },
+        { href: `${LINK_BASE}more`, download: null, source: null, relative: true },
       ]);
     } finally {
       a.stop();
       g.stop();
+    }
+  });
+
+  // Issue #79: the App's own relative links resolve against the link base, as components' do, and
+  // say they were relative; absolute ones are unchanged (no `relative` key).
+  it("the App's own relative links: on the link base, relative: true; absolute ones as written", async () => {
+    const wrap = await fixture<HTMLElement>(`<p>
+      <a id="root" href="/help">Help</a><a id="bare" href="faq">FAQ</a><a id="query" href="?q=x">Q</a>
+      <a id="scheme" href="//example.edu/x">S</a><a id="same" href="https:faq">F</a><a id="abs" href="https://search.lib.virginia.edu/x">Virgo</a>
+      <a id="mail" href="mailto:lib@virginia.edu">Mail</a></p>`);
+    const a = app();
+    const g = guard();
+    const click = (id: string) => wrap.querySelector<HTMLAnchorElement>(`#${id}`)!.click();
+    try {
+      for (const id of ['root', 'bare', 'query', 'scheme', 'same', 'abs', 'mail']) click(id);
+      root.setAttribute('data-uva-link-base', 'https://staging.example.edu/lib/');
+      click('root');
+      click('bare');
+      expect(a.seen.map((s) => s.detail)).to.deep.equal([
+        { href: `${LINK_BASE}help`, download: null, source: null, relative: true },
+        { href: `${LINK_BASE}faq`, download: null, source: null, relative: true },
+        { href: `${LINK_BASE}?q=x`, download: null, source: null, relative: true },
+        { href: 'https://example.edu/x', download: null, source: null, relative: true },
+        // a special scheme without "//" is relative to a base of the same scheme
+        { href: `${LINK_BASE}faq`, download: null, source: null, relative: true },
+        { href: 'https://search.lib.virginia.edu/x', download: null, source: null },
+        { href: 'mailto:lib@virginia.edu', download: null, source: null },
+        { href: 'https://staging.example.edu/help', download: null, source: null, relative: true },
+        {
+          href: 'https://staging.example.edu/lib/faq',
+          download: null,
+          source: null,
+          relative: true,
+        },
+      ]);
+      expect(g.clicks.every(Boolean)).to.equal(true);
+      // Canceled: the links are left as written.
+      expect(wrap.querySelector('#root')!.getAttribute('href')).to.equal('/help');
+    } finally {
+      a.stop();
+      g.stop();
+    }
+  });
+
+  it("not canceled, the App's own relative link is pointed at the link base first", async () => {
+    const wrap = await fixture<HTMLElement>('<p><a id="own" href="/help">Help</a></p>');
+    const g = guard();
+    try {
+      wrap.querySelector<HTMLAnchorElement>('#own')!.click();
+      expect(wrap.querySelector('#own')!.getAttribute('href')).to.equal(`${LINK_BASE}help`);
+    } finally {
+      g.stop();
+    }
+  });
+
+  it("in a srcdoc frame, the App's own relative links are the library's, not the parent page's", async function () {
+    this.timeout(20000);
+    const o = location.origin;
+    const iframe = document.createElement('iframe');
+    iframe.srcdoc = `<!doctype html><html lang="en" data-uva-embedded><body>
+      <a id="own" href="/help">Help</a>
+      <script type="module" src="${o}/src/base/navigate.ts"></script></body></html>`;
+    document.body.append(iframe);
+    try {
+      await waitUntil(() => iframe.contentDocument?.querySelector('#own'), 'no frame', {
+        timeout: 5000,
+      });
+      const doc = iframe.contentDocument!;
+      const seen: NavigateDetail[] = [];
+      doc.addEventListener('uvalib-navigate', (e) => {
+        e.preventDefault();
+        seen.push(e.detail);
+      });
+      const own = doc.querySelector<HTMLAnchorElement>('#own')!;
+      // The browser would resolve it against the parent page.
+      expect(own.href.startsWith(o)).to.equal(true);
+      await waitUntil(
+        () => {
+          own.click();
+          return seen.length > 0;
+        },
+        'no uvalib-navigate',
+        { timeout: 5000 },
+      );
+      expect(seen[0]).to.deep.equal({
+        href: `${LINK_BASE}help`,
+        download: null,
+        source: null,
+        relative: true,
+      });
+    } finally {
+      iframe.remove();
     }
   });
 });

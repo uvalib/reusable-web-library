@@ -272,6 +272,55 @@ for (const engine of await launchers()) {
     await page.emulateMedia({ colorScheme: 'light' });
     await settlesTo('rgb(255, 255, 255)');
 
+    // Links through connectMcpApp (issue #77), here with no host answering: a card's link shows
+    // its address, a file the App holds says it couldn't be saved, a javascript: link does
+    // nothing, and the frame never navigates. (test/mcp-app-host.test.mjs has a host.)
+    const linkStatus = () =>
+      frame.evaluate(() =>
+        (document.querySelector('[data-uva-link-status]')?.textContent ?? '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      );
+    assert.equal(
+      await frame.evaluate(() =>
+        document.querySelector('[data-uva-link-status]').getAttribute('role'),
+      ),
+      'status',
+    );
+    await frame.locator('uvalib-card a[href]').first().click();
+    await frame.waitForFunction(() =>
+      document.querySelector('[data-uva-link-status]').textContent.includes('Its address'),
+    );
+    assert.equal(
+      await linkStatus(),
+      "The link couldn't be opened from here. Its address: https://search.lib.virginia.edu/sources/uva_library/items/u1",
+    );
+    await frame.evaluate(() => {
+      const add = (id, href, download) => {
+        const a = document.createElement('a');
+        a.id = id;
+        a.setAttribute('href', href);
+        if (download !== undefined) a.download = download;
+        a.textContent = id;
+        document.querySelector('main').append(a);
+      };
+      add('ris', 'data:text/plain;charset=utf-8,TY%20-%20BOOK', 'citation.ris');
+      add('js', "javascript:document.title='ran'");
+    });
+    await frame.click('#ris');
+    await frame.waitForFunction(() =>
+      document.querySelector('[data-uva-link-status]').textContent.includes('file'),
+    );
+    assert.equal(await linkStatus(), "The file couldn't be saved from here.");
+    const title = await frame.evaluate(() => document.title);
+    await frame.click('#js');
+    assert.equal(await frame.evaluate(() => document.title), title);
+    assert.equal(frame.url(), 'https://app.test/', 'the frame never navigated');
+    await frame.evaluate(() => {
+      document.getElementById('ris').remove();
+      document.getElementById('js').remove();
+    });
+
     // Auto-height: the content's height does not follow the frame's.
     const height = () => frame.evaluate(() => document.body.scrollHeight);
     const setFrame = (h) =>

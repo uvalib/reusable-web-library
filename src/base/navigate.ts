@@ -10,6 +10,9 @@
  *     app.openLink({ url: e.detail.href });
  *   });
  *
+ * (`connectMcpApp` in `@uvalib/web-components/mcp-app.js` is that listener, with files, refusals
+ * and `javascript:` links handled.)
+ *
  * One click listener per document (bubble phase), so a component's own click handling (a card's
  * or the pager's navigate event, a lightbox opening its image) runs first, and a click already
  * canceled is left alone.
@@ -20,7 +23,11 @@ export const LINK_BASE = 'https://www.library.virginia.edu/';
 
 /** `detail` of `uvalib-navigate`. */
 export interface NavigateDetail {
-  /** The link's URL, absolute: the href as written, resolved against the link base (not the frame). */
+  /**
+   * The link's URL, absolute. A relative href as written (`/hours`, `help`, `?q=x`) is resolved
+   * against the link base (`<html data-uva-link-base>`, else the library site), not the frame,
+   * whether it is a component's link or the page's own (issue #79).
+   */
   href: string;
   /**
    * The link's `download` attribute (a file to save rather than a page to show): `null` when it
@@ -32,6 +39,12 @@ export interface NavigateDetail {
    * in the page's own markup (outside every component, or in content `<site-page>` wraps).
    */
   source: string | null;
+  /**
+   * `true` when the href as written was relative (no scheme), so `href` is that path on the link
+   * base: an App can tell such links apart (and choose not to open them). Absent for an absolute
+   * href.
+   */
+  relative?: true;
 }
 
 declare global {
@@ -77,6 +90,16 @@ export function resolveLink(href: string, doc: Document = document): string {
     return raw;
   }
 }
+
+/**
+ * Whether an href as written is relative: no scheme (`/x`, `x`, `?q`, `//host/x`). Tabs and line
+ * breaks are dropped first, as the URL parser drops them.
+ */
+const isRelative = (raw: string): boolean => {
+  const s = raw.replace(/[\t\n\r]/g, '');
+  // "https:help" (a special scheme without "//") is relative to a base of the same scheme.
+  return !/^[a-z][a-z\d+.-]*:/i.test(s) || /^https?:(?![\\/]{2})/i.test(s);
+};
 
 /** Whether `doc` is an embedded view (`<html data-uva-embedded>`). */
 export function isEmbedded(doc: Document = document): boolean {
@@ -146,11 +169,20 @@ function onClick(e: Event): void {
   // nowhere.
   if (!raw || raw.startsWith('#') || /^javascript:/i.test(raw)) return;
   const owner = ownerOf(path, at, a);
-  // A component's relative link is the library site's ("/hours"); the page's own resolve as
-  // the browser would resolve them.
-  const href = owner ? resolveLink(raw, doc) : a.href;
+  // A relative link (a component's "/hours", or the App's own "/help") is the link base's: in a
+  // frame the browser would resolve it against the sandbox's own address, or the host's page in
+  // an about:srcdoc frame (issue #79). A component's absolute link is resolved the same way; the
+  // page's own as the browser resolves it.
+  const relative = isRelative(raw);
+  const href = owner || relative ? resolveLink(raw, doc) : a.href;
+  const detail: NavigateDetail = {
+    href,
+    download: a.getAttribute('download'),
+    source: owner?.localName ?? null,
+  };
+  if (relative) detail.relative = true;
   const go = new CustomEvent<NavigateDetail>('uvalib-navigate', {
-    detail: { href, download: a.getAttribute('download'), source: owner?.localName ?? null },
+    detail,
     bubbles: true,
     composed: true,
     cancelable: true,
@@ -159,9 +191,9 @@ function onClick(e: Event): void {
     e.preventDefault();
     return;
   }
-  // Not canceled: the browser follows the link. A component's relative one would resolve
-  // against the frame's own URL; point it at the link base first.
-  if (owner && a.href !== href) a.setAttribute('href', href);
+  // Not canceled: the browser follows the link. A relative one would resolve against the
+  // frame's own URL; point it at the link base first.
+  if ((owner || relative) && a.href !== href) a.setAttribute('href', href);
 }
 
 if (typeof document !== 'undefined') listenForLinks(document);

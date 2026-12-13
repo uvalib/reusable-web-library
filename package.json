@@ -43,6 +43,10 @@
       "types": "./dist/catalog.d.ts",
       "default": "./dist/catalog.js"
     },
+    "./mcp-app.js": {
+      "types": "./dist/mcp-app.d.ts",
+      "default": "./dist/mcp-app.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"

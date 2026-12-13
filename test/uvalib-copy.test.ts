@@ -342,6 +342,173 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       }
     });
 
+    describe('short-label (issue #83)', () => {
+      const SHORT = 'short-label="Copy" label="Copy call number"';
+
+      it('shows the short label; the label stays the name and names the statuses', async () => {
+        const clip = stubClipboard();
+        try {
+          const el = await make(SHORT);
+          expect(text(button(el))).to.equal('Copy');
+          expect(button(el).getAttribute('aria-label')).to.equal('Copy call number');
+          button(el).click();
+          await waitUntil(() => status(el).textContent!.trim() !== '');
+          expect(status(el).textContent!.trim()).to.equal('Call number copied');
+        } finally {
+          clip.restore();
+        }
+        const failing = stubClipboard({ fail: true });
+        try {
+          const el = await make(SHORT);
+          button(el).click();
+          await waitUntil(() => status(el).textContent!.trim() !== '');
+          expect(text(status(el))).to.equal(FAILED);
+          expect(selected()).to.equal(CALL);
+        } finally {
+          failing.restore();
+        }
+      });
+
+      it('follows the property, and an empty short label shows the label', async () => {
+        const el = await make('label="Copy call number"');
+        el.shortLabel = 'copy';
+        await el.updateComplete;
+        expect(text(button(el))).to.equal('copy');
+        expect(button(el).getAttribute('aria-label')).to.equal('Copy call number');
+        el.shortLabel = '  ';
+        await el.updateComplete;
+        expect(text(button(el))).to.equal('Copy call number');
+        expect(button(el).hasAttribute('aria-label')).to.equal(false);
+      });
+
+      it('accepts any part of the label; with a bare "Copy" the name keeps the value', async () => {
+        const el = await make('short-label="CALL number." label="Copy call number"');
+        expect(text(button(el))).to.equal('CALL number.');
+        expect(button(el).getAttribute('aria-label')).to.equal('Copy call number');
+        await expectNoAxeViolations(el, undefined, { rules: ['label-content-name-mismatch'] });
+        const bare = await make('short-label="Copy"', 'X000123456789');
+        expect(text(button(bare))).to.equal('Copy');
+        expect(button(bare).getAttribute('aria-label')).to.equal('Copy X000123456789');
+      });
+
+      it('ignores a short label whose words are not in the name, with one warning', async () => {
+        const warn = console.warn;
+        const warnings: string[] = [];
+        console.warn = (...args: unknown[]) => warnings.push(args.join(' '));
+        try {
+          // not contiguous, not in order, not there, or only in the value (never the value)
+          for (const short of ['Copy number', 'Number copy', 'Copy it', 'Grab', 'N63']) {
+            warnings.length = 0;
+            const el = await make(`short-label="${short}" label="Copy call number"`);
+            expect(text(button(el)), short).to.equal('Copy call number');
+            expect(button(el).hasAttribute('aria-label'), short).to.equal(false);
+            el.requestUpdate();
+            await el.updateComplete;
+            expect(warnings.length, short).to.equal(1);
+            expect(warnings[0]).to.contain('WCAG 2.5.3');
+            expect(warnings[0]).to.not.contain('N63 1982');
+          }
+          // a bare "Copy" is checked against the label, not its value
+          warnings.length = 0;
+          const bare = await make('short-label="X000123456789"', 'X000123456789');
+          expect(text(button(bare))).to.equal('Copy');
+          expect(warnings.length).to.equal(1);
+          expect(warnings[0]).to.not.contain('X000123456789');
+          // the value in the label and in a rejected short label: the warning has neither
+          warnings.length = 0;
+          const inLabel = await make(
+            'short-label="X000123456789 now" label="Copy X000123456789"',
+            'X000123456789',
+          );
+          expect(text(button(inLabel))).to.equal('Copy X000123456789');
+          expect(warnings.length).to.equal(1);
+          expect(warnings[0]).to.not.contain('X000123456789');
+          // punctuation only is rejected (warned), not taken as "nothing to say"
+          for (const short of ['…', '!!']) {
+            warnings.length = 0;
+            const dots = await make(`short-label="${short}" label="Copy call number"`);
+            expect(text(button(dots)), short).to.equal('Copy call number');
+            expect(warnings.length, short).to.equal(1);
+          }
+          // whitespace only is no short label: no warning
+          warnings.length = 0;
+          const blank = await make('short-label="   " label="Copy call number"');
+          expect(text(button(blank))).to.equal('Copy call number');
+          expect(warnings.length).to.equal(0);
+        } finally {
+          console.warn = warn;
+        }
+      });
+
+      it('keeps symbols and combining marks: opposite operators differ, equivalent spellings match', async () => {
+        const warn = console.warn;
+        const warnings: string[] = [];
+        console.warn = (...args: unknown[]) => warnings.push(args.join(' '));
+        try {
+          const opposite = await make('short-label="A>B" label="Copy A<B"', 'x');
+          expect(text(button(opposite))).to.equal('Copy A<B');
+          expect(warnings.length).to.equal(1);
+          const same = await make('short-label="a<b" label="Copy A<B"', 'x');
+          expect(text(button(same))).to.equal('a<b');
+          // "café" composed in the label, decomposed (e + U+0301) in the short label
+          const cafe = await make('short-label="cafe\u0301" label="Copy caf\u00e9 code"', 'x');
+          expect(text(button(cafe)).normalize('NFC')).to.equal('caf\u00e9');
+          expect(button(cafe).getAttribute('aria-label')).to.equal('Copy caf\u00e9 code');
+          // a combining mark is not dropped: "cafe" is not "café"
+          warnings.length = 0;
+          const plain = await make('short-label="Copy cafe" label="Copy cafe\u0301 code"', 'x');
+          expect(text(button(plain)).normalize('NFC')).to.equal('Copy caf\u00e9 code');
+          expect(warnings.length).to.equal(1);
+        } finally {
+          console.warn = warn;
+        }
+      });
+
+      it('names a custom label (no "Copy" prefix) by the label alone', async () => {
+        const url = 'https://search.lib.virginia.edu/sources/uva_library/items/u4325362';
+        const el = await make(
+          `label="Get permalink" short-label="Get" value="${url}"`,
+          'Permalink',
+        );
+        expect(text(button(el))).to.equal('Get');
+        expect(button(el).getAttribute('aria-label')).to.equal('Get permalink');
+        const plain = await make(`label="Get permalink" value="${url}"`, 'Permalink');
+        expect(text(button(plain))).to.equal('Get permalink');
+        expect(button(plain).hasAttribute('aria-label')).to.equal(false);
+        // a bare "Copy" (any case) is still named with its value
+        const bare = await make('label="copy"', 'X1');
+        expect(button(bare).getAttribute('aria-label')).to.equal('copy X1');
+      });
+
+      it('keeps "Copy" on the row beside a long call number at 320px', async () => {
+        await setViewport({ width: 320, height: 640 });
+        try {
+          const long = 'PS3545.I345 Z459 2003 v.2 c.3 Special Collections';
+          const el = await make(SHORT, long);
+          el.style.margin = '0';
+          await nextFrame();
+          const b = button(el).getBoundingClientRect();
+          // one line of text in the 44px button: the short label does not wrap
+          expect(b.height).to.be.below(60);
+          const right = el.getBoundingClientRect().right;
+          for (const n of [shownValue(el), button(el), status(el)])
+            expect(n.getBoundingClientRect().right, n.className).to.be.at.most(right + 0.5);
+          expect(document.documentElement.scrollWidth).to.be.at.most(320);
+        } finally {
+          await setViewport({ width: 800, height: 600 });
+        }
+      });
+
+      it('passes axe (label in name) in light and dark', async () => {
+        const el = await make(SHORT);
+        await expectNoAxeViolations(el);
+        await expectNoAxeViolations(el, undefined, { rules: ['label-content-name-mismatch'] });
+        await inDarkMode(async () => {
+          await expectNoAxeViolations(el);
+        });
+      });
+    });
+
     it('keeps the 44px button and the row with no-style', async () => {
       const el = await make('no-style label="Copy call number"');
       expect(button(el).getBoundingClientRect().height).to.be.at.least(44);

@@ -341,3 +341,78 @@ test('the fake host flags what a real host would reject', async (t) => {
     await context.close();
   }
 });
+
+// connectMcpApp (issues #77-#79) through the fake host: a file the host won't save, the App's own
+// relative link on the library site, and links that never reach the host.
+test("a file the host won't save says so, never with its data: URL", async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({ refuse: 'declined' });
+  try {
+    await host.ready();
+    await host.frame.evaluate(() => {
+      const a = document.createElement('a');
+      a.download = 'citation.ris';
+      a.href = 'data:text/plain;charset=utf-8,TY%20-%20BOOK';
+      a.textContent = 'RIS';
+      document.querySelector('main').append(a);
+      a.click();
+    }, null);
+    await page.waitForFunction(() => window.__fakeMcpHost.downloads.length > 0, null, {
+      timeout: 5000,
+    });
+    await host.frame.waitForFunction(
+      () => /file couldn't be saved/.test(document.getElementById('app-status').textContent),
+      null,
+      { timeout: 5000 },
+    );
+    const said = await host.frame.evaluate(
+      () => document.getElementById('app-status').textContent,
+      null,
+    );
+    assert.doesNotMatch(said, /data:/);
+    const state = await host.state();
+    assert.deepEqual(state.badDownloads, []);
+    assert.deepEqual(state.downloads, [
+      {
+        contents: [
+          {
+            type: 'resource',
+            resource: { uri: 'file:///citation.ris', mimeType: 'text/plain', text: 'TY - BOOK' },
+          },
+        ],
+      },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the App's own relative link opens on the library site; mailto: and javascript: never reach the host", async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({});
+  try {
+    await host.ready();
+    const title = await host.frame.evaluate(() => document.title, null);
+    await host.frame.evaluate(() => {
+      for (const [id, href] of [
+        ['js', "javascript:document.title='ran'"],
+        ['mail', 'mailto:lib@virginia.edu'],
+        ['help', '/help'],
+      ]) {
+        const a = document.createElement('a');
+        a.id = id;
+        a.setAttribute('href', href);
+        a.textContent = id;
+        document.querySelector('main').append(a);
+      }
+    }, null);
+    for (const id of ['js', 'mail', 'help']) await host.frame.click(`#${id}`);
+    await page.waitForFunction(() => window.__fakeMcpHost.links.length > 0, null, {
+      timeout: 5000,
+    });
+    assert.deepEqual((await host.state()).links, ['https://www.library.virginia.edu/help']);
+    assert.equal(await host.frame.evaluate(() => document.title, null), title);
+  } finally {
+    await context.close();
+  }
+});

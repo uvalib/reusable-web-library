@@ -133,6 +133,167 @@ test('availabilityStatus: the words always say the state (review)', () => {
   );
 });
 
+test('availabilityStatus: an online record stays online whatever its location says (#82)', () => {
+  const pick = (input) => {
+    const r = availabilityStatus(input);
+    return [r.state, r.tone, r.label, r.className];
+  };
+  const ONLINE = [
+    'online',
+    'success',
+    'Available online',
+    'uvalib-badge uvalib-badge--status uvalib-badge--online',
+  ];
+  // the issue's case: a stale or physical-copy location does not say "Checked out"
+  assert.deepEqual(
+    pick({ availability: 'Online', status: 'Available online', location: 'Checked Out' }),
+    ONLINE,
+  );
+  // neighbours: Online alone, an "available online" status alone, both with the location
+  assert.deepEqual(pick({ availability: 'Online', location: 'Checked out' }), [
+    'online',
+    'success',
+    'Online',
+    'uvalib-badge uvalib-badge--status uvalib-badge--online',
+  ]);
+  assert.deepEqual(pick({ status: 'Available online', location: 'Checked out' }), ONLINE);
+  assert.equal(
+    availabilityStatus({ status: 'Online access', location: 'CHECKED OUT' }).state,
+    'online',
+  );
+  // the longer words given as the availability value
+  assert.deepEqual(pick({ availability: 'Available online', location: 'Checked out' }), ONLINE);
+  assert.equal(
+    availabilityStatus({ availability: 'Online access', location: 'Checked out' }).state,
+    'online',
+  );
+  // a physical copy on the shelf that is checked out, but the record is also online: online
+  assert.deepEqual(
+    pick({ availability: 'On shelf', status: 'Available online', location: 'Checked out' }),
+    ONLINE,
+  );
+  // physical availability keeps the location rule
+  assert.deepEqual(pick({ availability: 'On shelf', location: 'Checked out' }), [
+    'unavailable',
+    'warning',
+    'Checked out',
+    'uvalib-badge uvalib-badge--status uvalib-badge--unavailable',
+  ]);
+  assert.deepEqual(pick({ availability: 'Ask at desk', location: 'Checked out' }).slice(0, 3), [
+    'unavailable',
+    'warning',
+    'Checked out',
+  ]);
+  assert.deepEqual(
+    pick({
+      availability: 'On shelf',
+      library: 'Special Collections',
+      location: 'Checked out',
+    }).slice(0, 3),
+    ['unavailable', 'warning', 'Checked out'],
+  );
+  // the record's own words still win over online
+  assert.deepEqual(
+    pick({ availability: 'Online', status: 'Checked out', location: 'Checked out' }).slice(0, 3),
+    ['unavailable', 'warning', 'Checked out'],
+  );
+  assert.deepEqual(
+    pick({
+      availability: 'Online',
+      status: 'Not currently available online',
+      location: 'Checked out',
+    }).slice(0, 3),
+    ['unavailable', 'warning', 'Not currently available online'],
+  );
+  // a location that can be (or has not been) checked out is not checked out
+  for (const location of ['Can be checked out', 'Not checked out'])
+    assert.equal(availabilityStatus({ availability: 'On shelf', location }).state, 'on-shelf');
+  // a location that can be checked out is not checked out
+  assert.deepEqual(pick({ availability: 'Online', location: 'Can be checked out' }).slice(0, 3), [
+    'online',
+    'success',
+    'Online',
+  ]);
+  // an online item in Special Collections is online, not reading-room use
+  assert.deepEqual(
+    pick({ availability: 'Online', library: 'Special Collections', location: 'Checked out' }).slice(
+      0,
+      3,
+    ),
+    ['online', 'success', 'Online'],
+  );
+});
+
+test('availabilityStatus: online means affirmative words within one field (review)', () => {
+  const state = (input) => availabilityStatus(input).state;
+  // negations are not online, so a checked-out location still wins
+  for (const words of ['No online access', 'Not available online', 'No online access available'])
+    for (const field of ['availability', 'status'])
+      assert.equal(
+        state({ [field]: words, location: 'Checked out' }),
+        'unavailable',
+        `${field}: ${words}`,
+      );
+  assert.notEqual(state({ status: 'No online access' }), 'online');
+  assert.notEqual(state({ availability: 'No online access' }), 'online');
+  // a phrase split across the two fields is said by neither
+  assert.equal(
+    state({ availability: 'Ask: available', status: 'online soon', location: 'Checked out' }),
+    'unavailable',
+  );
+  assert.equal(state({ availability: 'Ask: available', status: 'online soon' }), 'unknown');
+  assert.equal(state({ availability: 'Item not', status: 'available here' }), 'unknown');
+  assert.equal(state({ availability: 'Ask at desk, checked', status: 'out later' }), 'unknown');
+});
+
+test('availabilityStatus: the label never contradicts the state, in either field order (review)', () => {
+  const pick = (input) => {
+    const r = availabilityStatus(input);
+    return [r.state, r.label];
+  };
+  // online wins: the words that say online, not "Ask at desk"
+  assert.deepEqual(
+    pick({ availability: 'Online', status: 'Ask at desk', location: 'Checked out' }),
+    ['online', 'Online'],
+  );
+  assert.deepEqual(
+    pick({ availability: 'Ask at desk', status: 'Online', location: 'Checked out' }),
+    ['online', 'Online'],
+  );
+  // unavailable wins: not "Available online"
+  assert.deepEqual(pick({ availability: 'Missing', status: 'Available online' }), [
+    'unavailable',
+    'Missing',
+  ]);
+  assert.deepEqual(pick({ availability: 'Available online', status: 'Missing' }), [
+    'unavailable',
+    'Missing',
+  ]);
+  // on the shelf and online: the shelf wins, so the label says it
+  assert.deepEqual(pick({ availability: 'On shelf', status: 'Available online' }), [
+    'on-shelf',
+    'On shelf',
+  ]);
+  assert.deepEqual(pick({ availability: 'Available online', status: 'On shelf' }), [
+    'on-shelf',
+    'On shelf',
+  ]);
+  // a status that says the reading room keeps its own words
+  assert.deepEqual(
+    pick({ availability: 'On shelf', status: 'On shelf (Special Collections — Small)' }),
+    ['reading-room', 'On shelf (Special Collections — Small)'],
+  );
+  // no field says the state: the state in words
+  assert.deepEqual(pick({ availability: 'Ask at desk', location: 'Checked out' }), [
+    'unavailable',
+    'Checked out',
+  ]);
+  assert.deepEqual(pick({ availability: 'On shelf', library: 'Special Collections' }), [
+    'reading-room',
+    'Special Collections, reading room use',
+  ]);
+});
+
 test('each person once: inverted and direct order, dates and trailing punctuation are the same name', () => {
   assert.deepEqual(uniqueAuthors({ author: 'Lange, Bernd-Peter; Bernd-Peter Lange.' }), [
     'Lange, Bernd-Peter',
