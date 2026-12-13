@@ -74,10 +74,12 @@ export interface WaitForUpgradeOptions {
 
 /** Elements matching `sel` (`null`: every custom element, open shadow roots included). Runs in the page. */
 function pending(arg: { sel: string | null; atLeastOne: boolean }): boolean {
+  const XHTML = 'http://www.w3.org/1999/xhtml'; // inline: the function runs in the page
   const found: Element[] = [];
   const walk = (root: Document | ShadowRoot) => {
     for (const el of root.querySelectorAll(arg.sel ?? '*')) {
-      if (arg.sel !== null || el.localName.includes('-')) found.push(el);
+      if (arg.sel !== null || (el.localName.includes('-') && el.namespaceURI === XHTML))
+        found.push(el);
       if (arg.sel === null && el.shadowRoot) walk(el.shadowRoot);
     }
   };
@@ -89,10 +91,12 @@ function pending(arg: { sel: string | null; atLeastOne: boolean }): boolean {
 
 /** Wait for every matching element's `updateComplete`. Runs in the page. */
 function rendered(arg: { sel: string | null }): Promise<undefined> {
+  const XHTML = 'http://www.w3.org/1999/xhtml'; // inline: the function runs in the page
   const found: Element[] = [];
   const walk = (root: Document | ShadowRoot) => {
     for (const el of root.querySelectorAll(arg.sel ?? '*')) {
-      if (arg.sel !== null || el.localName.includes('-')) found.push(el);
+      if (arg.sel !== null || (el.localName.includes('-') && el.namespaceURI === XHTML))
+        found.push(el);
       if (arg.sel === null && el.shadowRoot) walk(el.shadowRoot);
     }
   };
@@ -104,10 +108,12 @@ function rendered(arg: { sel: string | null }): Promise<undefined> {
 
 /** The names of the custom elements still undefined. Runs in the page. */
 function undefinedNames(arg: { sel: string | null }): string[] {
+  const XHTML = 'http://www.w3.org/1999/xhtml'; // inline: the function runs in the page
   const names = new Set<string>();
   const walk = (root: Document | ShadowRoot) => {
     for (const el of root.querySelectorAll(arg.sel ?? '*')) {
-      if ((arg.sel !== null || el.localName.includes('-')) && !customElements.get(el.localName))
+      const custom = el.localName.includes('-') && el.namespaceURI === XHTML;
+      if ((arg.sel !== null || custom) && !customElements.get(el.localName))
         names.add(el.localName);
       if (arg.sel === null && el.shadowRoot) walk(el.shadowRoot);
     }
@@ -249,7 +255,8 @@ export async function strictAxe(
   // Inside a frame, each selector is a frame path: [the iframe, the element in it].
   const inFrame = (s: string): string | string[] => (frame ? [frame, s] : s);
   const includes = list(include).map(inFrame);
-  if (frame && !includes.length) includes.push(frame);
+  // The frame's own document, not the <iframe> element in the host page.
+  if (frame && !includes.length) includes.push([frame, 'html']);
   for (const s of includes) builder = builder.include(s);
   for (const s of list(exclude)) builder = builder.exclude(inFrame(s));
   return builder.analyze();
@@ -258,7 +265,8 @@ export async function strictAxe(
 /** Violations as one line each, `<impact> <rule>: <targets>`, for a readable failure. */
 export function formatViolations(violations: AxeViolation[]): string[] {
   return violations.map(
-    (v) => `${v.impact ?? 'unknown'} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+    (v) =>
+      `${v.impact ?? 'unknown'} ${v.id}: ${v.nodes.map((n) => (n.target as unknown[]).flat(Infinity).join(' ')).join(', ')}`,
   );
 }
 

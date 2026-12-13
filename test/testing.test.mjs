@@ -327,7 +327,7 @@ test('strictAxe with a frame (issue #76): include and exclude inside it, the wai
     { sel: 'uvalib-card', atLeastOne: true },
     { timeout: 900 },
   ]);
-  assert.deepEqual(log2.slice(2), [['include', 'iframe'], ['analyze']]);
+  assert.deepEqual(log2.slice(2), [['include', ['iframe', 'html']], ['analyze']]);
   const page3 = fakePage();
   const log3 = [];
   await strictAxe(page3, { AxeBuilder: fakeBuilder(log3), upgrade: false });
