@@ -14,6 +14,7 @@ import '@uvalib/web-components/uvalib-pager.js';
 import '@uvalib/web-components/uvalib-metadata.js';
 import '@uvalib/web-components/uvalib-citation.js';
 import '@uvalib/web-components/uvalib-dialog.js';
+import { availabilityStatus, uniqueAuthors } from '@uvalib/web-components/catalog.js';
 import { demoData } from './demo-data.js';
 
 /**
@@ -21,8 +22,20 @@ import { demoData } from './demo-data.js';
  * the library website's JSON:API library list and LibCal's hours, LibCal's events), and each
  * element takes it as its `data`.
  */
-export function render({ alerts, hours, events, citations }) {
+export function render({ alerts, hours, events, citations, record }) {
   const $ = (selector) => document.querySelector(selector);
+  if (record !== undefined) {
+    // a catalog record (Virgo's fields): each person once, and the availability as a badge,
+    // always set as text
+    const authors = $('#record-authors');
+    authors.textContent = uniqueAuthors(record).join('; ');
+    authors.hidden = !authors.textContent;
+    const { label, className } = availabilityStatus(record);
+    const badge = $('#record-availability > .uvalib-badge');
+    badge.className = className;
+    badge.textContent = label;
+    $('#record-availability').hidden = !label;
+  }
   if (alerts !== undefined) $('site-alerts').data = alerts;
   if (hours !== undefined) $('library-weekly-hours').data = hours;
   if (events !== undefined) $('events-section').data = events;
