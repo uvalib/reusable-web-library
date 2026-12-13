@@ -74,13 +74,16 @@ test('manifest lists every element and style, and each file exists', () => {
   for (const file of m.styles) assert.ok(existsSync(join(cdn, file)), `missing ${file}`);
 });
 
-test('manifest lists the plain modules (analytics.js), each built with its helpers', () => {
+test('manifest lists the plain modules (analytics.js, catalog.js), each built with its helpers', () => {
   const m = manifest();
-  assert.deepEqual(m.modules, ['analytics.js']);
+  assert.deepEqual(m.modules, ['analytics.js', 'catalog.js']);
   for (const file of m.modules) assert.ok(existsSync(join(cdn, file)), `missing ${file}`);
   const text = readFileSync(join(cdn, 'analytics.js'), 'utf8');
   assert.match(text, /export\s*\{[^}]*createSearchTracker/);
   assert.match(text, /export\s*\{[^}]*trackSearch/);
+  const catalog = readFileSync(join(cdn, 'catalog.js'), 'utf8');
+  assert.match(catalog, /export\s*\{[^}]*uniqueAuthors/);
+  assert.deepEqual(m.dependencies['catalog.js'], []);
 });
 
 test('manifest version equals the package.json version', () => {

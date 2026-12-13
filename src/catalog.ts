@@ -1,0 +1,241 @@
+/**
+ * Catalog display helpers for library records (Virgo and the catalog in MCP Apps): each person once,
+ * MARC title punctuation tidied, and an item's availability as a status badge. Pure functions: no
+ * DOM, no Lit, no requests. Their own entry (`@uvalib/web-components/catalog.js`, CDN
+ * `…/web-components/v1/catalog.js`), not in the package root.
+ *
+ * Contributed by the UVA Library MCP server team (uvalib/mcp-server, the item-details App), with
+ * their tests.
+ */
+
+const text = (v: unknown): string =>
+  typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
+const texts = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map(text).filter(Boolean) : text(v) ? [text(v)] : [];
+
+/**
+ * A MARC title tidied for display: single spaces, no space before a colon, semicolon or comma, and
+ * no trailing separator after a space (" /", " :", " ;", " ,", " ="). A separator inside a word or a
+ * URL is kept. Keep the record's own form for citations and searches; this is for showing it.
+ *
+ * `tidyTitle('George Orwell : 1984')` is `'George Orwell: 1984'`.
+ */
+export function tidyTitle(title: unknown): string {
+  return text(title)
+    .replace(/\s+/g, ' ')
+    .replace(/\s+[/:;,=]+$/, '')
+    .replace(/\s+([:;,])/g, '$1')
+    .trim();
+}
+
+/** A record's name fields, as Virgo gives them. Any of them may be missing; other types are ignored. */
+export interface CatalogNames {
+  /** The author fields: the named list ("Lange, Bernd-Peter"). */
+  authors?: string | readonly string[] | null;
+  /** A joined field, "A; B", which may end with the statement of responsibility. */
+  author?: string | null;
+  /** The statement of responsibility ("edited by Ann Smith."). */
+  responsibility?: string | null;
+}
+
+// a final period that belongs to the name: an initial ("J. K.") or an abbreviation ("Jr.", "Inc.")
+const KEEPS_PERIOD =
+  /(?:^|[\s,])(?:\p{L}|jr|sr|inc|ltd|co|corp|bros|dept|esq|st|ed|eds|comp|trans)\.$/iu;
+
+/** The name as shown: no trailing separator, and no trailing period unless it ends an initial or abbreviation. */
+function cleanName(raw: string): string {
+  let name = raw.trim().replace(/[,;:\s]+$/, '');
+  if (name.endsWith('.') && !KEEPS_PERIOD.test(name)) name = name.replace(/\.+$/, '');
+  return name.trim();
+}
+
+const SUFFIX = /^(jr|sr|i{2,3}|iv|esq)$/;
+const DATES = /\b\d{3,4}(?:-\d{0,4})?(?=\D|$)/g;
+const wordsOf = (segment: string): string[] =>
+  segment
+    .split(/[^\p{L}\p{M}\p{N}'-]+/u)
+    .map((w) => w.replace(/^[-']+|[-']+$/g, ''))
+    .filter(Boolean);
+
+interface NameParts {
+  words: string;
+  dates: string;
+}
+
+/**
+ * A name in direct order without its life dates ("Lange, Bernd-Peter" and "Bernd-Peter Lange." are
+ * both "bernd-peter lange"; "King, Martin Luther, Jr." and "Martin Luther King, Jr." both "martin
+ * luther king jr"), and those dates ("1802-1870"). Only an inverted form is reordered: two inverted
+ * names with the same words ("Li, Wei", "Wei, Li") stay different.
+ */
+function nameParts(name: string): NameParts {
+  const lower = name.toLowerCase();
+  const dates = (lower.match(DATES) || []).join(' ');
+  const segments = lower
+    .replace(DATES, ' ')
+    .split(',')
+    .map(wordsOf)
+    .filter((w) => w.length);
+  let ordered: string[];
+  if (segments.length >= 2 && !(segments[1].length === 1 && SUFFIX.test(segments[1][0]))) {
+    ordered = [...segments[1], ...segments[0], ...segments.slice(2).flat()]; // "Last, First[, Jr.]"
+  } else {
+    ordered = segments.flat(); // direct order, or "Name, Jr."
+  }
+  return { words: ordered.join(' ') || lower.trim(), dates };
+}
+
+/** Same person: the same words, and the same dates unless one form has none. */
+const samePerson = (a: NameParts, b: NameParts): boolean =>
+  a.words === b.words && (!a.dates || !b.dates || a.dates === b.dates);
+
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The record's people, each once, in order, as display names: the named list (`authors`) first,
+ * then any other name in the joined field (`author`, "A; B"). The statement of responsibility is a
+ * phrase, not a name, so it is left out of the joined field whole (only where it stands as its own
+ * part, never inside a longer name). Inverted and direct order, life dates and trailing
+ * punctuation are the same person ("Jefferson, Thomas, 1743-1826" and "Thomas Jefferson"); a period
+ * after an initial or abbreviation is kept ("Rowling, J. K.", "King, Martin Luther, Jr."). The same
+ * name with different dates is two people (Dumas, 1802-1870 and 1824-1895); a form without dates
+ * then names one of them, and is left out. The first form of each person is the one returned.
+ */
+export function uniqueAuthors(record: CatalogNames): string[] {
+  const statement = text(record?.responsibility);
+  let joined = text(record?.author);
+  if (statement) {
+    // the joined field ends with the statement (Virgo joins the author-display fields too); a
+    // statement may itself contain "; ", so take it out whole before splitting
+    const whole = new RegExp(`(^|;)\\s*${escapeRegExp(statement)}\\s*(?=;|$)`, 'g');
+    joined = joined.replace(whole, '$1');
+  }
+  const people: { name: string; parts: NameParts }[] = [];
+  for (const raw of [...texts(record?.authors), ...joined.split(/;\s*/)]) {
+    const name = cleanName(raw);
+    if (!name) continue;
+    const parts = nameParts(name);
+    if (parts.words) people.push({ name, parts });
+  }
+  // the life dates each name is seen with: a form without dates is one person only when there is
+  // at most one set of dates for those words
+  const datesOf = new Map<string, Set<string>>();
+  for (const { parts } of people) {
+    if (!parts.dates) continue;
+    const set = datesOf.get(parts.words) ?? new Set<string>();
+    set.add(parts.dates);
+    datesOf.set(parts.words, set);
+  }
+  const out: string[] = [];
+  const seen: NameParts[] = [];
+  for (const { name, parts } of people) {
+    if (!parts.dates && (datesOf.get(parts.words)?.size ?? 0) > 1) continue; // which one? left out
+    const same = seen.find((p) => samePerson(p, parts));
+    if (same) {
+      if (!same.dates) same.dates = parts.dates; // an undated first form takes the person's dates
+      continue;
+    }
+    seen.push({ ...parts });
+    out.push(name);
+  }
+  return out;
+}
+
+/**
+ * The statement of responsibility when it says more than the names shown ("Ann Smith ; translated
+ * by Jane Doe."), else `''`. One that only repeats a name `uniqueAuthors` shows ("Bernd-Peter
+ * Lange.") is left out. Show it as, for example, "Credits".
+ */
+export function extraCredits(record: CatalogNames): string {
+  const statement = text(record?.responsibility);
+  if (!statement) return '';
+  const parts = nameParts(cleanName(statement));
+  const shown = uniqueAuthors(record).map((n) => nameParts(n));
+  return shown.some((p) => samePerson(p, parts)) ? '' : statement;
+}
+
+/**
+ * An item's availability: `on-shelf` (can be taken out now), `online`, `reading-room` (on the shelf
+ * in Special Collections: used in the reading room, not checked out), `unavailable` (checked out,
+ * missing, or to be requested) or `unknown`.
+ */
+export type AvailabilityState = 'on-shelf' | 'online' | 'reading-room' | 'unavailable' | 'unknown';
+
+/** The base.css status badge tone for a state; `''` is the neutral badge. */
+export type AvailabilityTone = 'success' | 'info' | 'warning' | '';
+
+/** What a record says about availability. Any field may be missing; other types are ignored. */
+export interface AvailabilityInput {
+  /** Virgo's availability value: "On shelf", "Online", "Request", … */
+  availability?: string | null;
+  /** The availability in words, when there is a longer form ("Checked out", "On shelf (Special Collections — …)"). */
+  status?: string | null;
+  /** The holding library: "Special Collections" makes an item on the shelf `reading-room`. */
+  library?: string | null;
+  /** The shelf location: "Special Collections" as for `library`; "checked out" makes it `unavailable`. */
+  location?: string | null;
+}
+
+/** An availability, ready to show as a badge. */
+export interface AvailabilityStatus {
+  state: AvailabilityState;
+  /** The status badge tone (also usable as a `{ label, tone }` badge for `<uvalib-tree>`). */
+  tone: AvailabilityTone;
+  /** The words to show: `status`, else `availability`. `''` when the record says nothing: show no badge. */
+  label: string;
+  /** The base.css classes: `uvalib-badge uvalib-badge--status uvalib-badge--<state>` (no state class for `unknown`). */
+  className: string;
+}
+
+const TONE: Record<AvailabilityState, AvailabilityTone> = {
+  'on-shelf': 'success',
+  online: 'success',
+  'reading-room': 'info',
+  unavailable: 'warning',
+  unknown: '',
+};
+
+/** The state, in order: unavailable words win, then the reading room, then on the shelf, then online. */
+function availabilityState(input: AvailabilityInput): AvailabilityState {
+  const a = text(input.availability).toLowerCase();
+  const s = text(input.status).toLowerCase();
+  const location = text(input.location).toLowerCase();
+  const where = `${text(input.library)} ${location}`.toLowerCase();
+  if (
+    a === 'request' ||
+    /checked out|not currently|not available|missing|\blost\b|unavailable/.test(`${a} ${s}`) ||
+    location.includes('checked out')
+  )
+    return 'unavailable';
+  const onShelf = a === 'on shelf' || /available now/.test(s);
+  if (
+    /special collections|reading room/.test(s) ||
+    (onShelf && where.includes('special collections'))
+  )
+    return 'reading-room';
+  if (onShelf) return 'on-shelf';
+  if (a === 'online' || /available online/.test(s)) return 'online';
+  return 'unknown';
+}
+
+/**
+ * An item's availability as a status badge, from Virgo's availability value and, when there is one,
+ * the longer status text and the library and location. The badge always says the state in words
+ * (`label`); its colour only repeats it.
+ *
+ * ```js
+ * const { label, className } = availabilityStatus({ availability: 'On shelf', library: 'Clemons' });
+ * badge.className = className; // uvalib-badge uvalib-badge--status uvalib-badge--on-shelf
+ * badge.textContent = label; // On shelf
+ * ```
+ */
+export function availabilityStatus(input: AvailabilityInput): AvailabilityStatus {
+  const record = input ?? {};
+  const state = availabilityState(record);
+  return {
+    state,
+    tone: TONE[state],
+    label: text(record.status) || text(record.availability),
+    className: `uvalib-badge uvalib-badge--status${state === 'unknown' ? '' : ` uvalib-badge--${state}`}`,
+  };
+}

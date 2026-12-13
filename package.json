@@ -39,6 +39,10 @@
       "types": "./dist/analytics.d.ts",
       "default": "./dist/analytics.js"
     },
+    "./catalog.js": {
+      "types": "./dist/catalog.d.ts",
+      "default": "./dist/catalog.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
