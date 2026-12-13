@@ -75,6 +75,7 @@ describe('playground presets', function () {
       'contents-sidebar',
       'contents-headings',
       'contents-window',
+      'finding-aid-tree',
       'record-metadata',
       'citation',
       'tables',
@@ -167,7 +168,7 @@ describe('playground presets', function () {
         'load-more-unknown-total',
       ],
       Chips: ['chip-groups'],
-      Contents: ['contents-sidebar', 'contents-headings', 'contents-window'],
+      Contents: ['contents-sidebar', 'contents-headings', 'contents-window', 'finding-aid-tree'],
       Metadata: ['record-metadata', 'citation'],
       Tables: ['tables'],
       Texts: ['edition', 'audiobook'],
@@ -1085,6 +1086,53 @@ describe('playground presets', function () {
       expect(el.shadowRoot!.querySelector('.visually-hidden')!.textContent).to.equal(
         'Showing 8 of 243 sections.',
       );
+      expect(countMain(doc)).to.equal(1);
+      await auditPage(doc);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('finding-aid-tree: boxes load on demand, a failure retries, checked folders fill the request list; axe passes', async function () {
+    this.timeout(15000);
+    const p = presets.find((x) => x.id === 'finding-aid-tree')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    iframe.style.height = '900px';
+    try {
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(win, ['site-page', 'uvalib-tree']);
+      type Tree = HTMLElement & { updateComplete: Promise<unknown>; selected: string[] };
+      const el = doc.querySelector('uvalib-tree') as Tree;
+      await el.updateComplete;
+      const row = (label: string) =>
+        [...el.shadowRoot!.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+          (r) => r.querySelector('.name')!.textContent!.trim() === label,
+        )!;
+      expect(row('Series I: Correspondence').getAttribute('aria-expanded')).to.equal('true');
+      expect(row('Box 1').getAttribute('aria-expanded')).to.equal('false');
+      await auditPage(doc);
+      row('Box 2').querySelector<HTMLElement>('.caret')!.click();
+      await waitUntil(() => row('Folder 5: Letters'), 'Box 2 did not load', { timeout: 4000 });
+      row('Box 3').querySelector<HTMLElement>('.caret')!.click();
+      await waitUntil(() => el.shadowRoot!.querySelector('.error'), 'no error', { timeout: 4000 });
+      row('Box 3').querySelector<HTMLElement>('.caret')!.click();
+      await waitUntil(() => row('Folder 9: Letters'), 'Box 3 did not retry', { timeout: 4000 });
+      row('Folder 6: Letters').querySelector<HTMLElement>('.box')!.click();
+      row('Folder 9: Letters').querySelector<HTMLElement>('.box')!.click();
+      await el.updateComplete;
+      expect(el.selected).to.deep.equal(['b2-f2', 'b3-f1']);
+      expect([...doc.querySelectorAll('#request li')].map((li) => li.textContent)).to.deep.equal([
+        'Folder 6: Letters (1801)',
+        'Folder 9: Letters (1810)',
+      ]);
+      expect(doc.querySelector<HTMLElement>('#empty')!.hidden).to.equal(true);
+      expect(el.shadowRoot!.querySelector('[part="count"]')!.textContent!.trim()).to.equal(
+        '2 folders selected',
+      );
+      expect(doc.documentElement.scrollWidth).to.be.at.most(400);
       expect(countMain(doc)).to.equal(1);
       await auditPage(doc);
       expect(errors).to.deep.equal([]);

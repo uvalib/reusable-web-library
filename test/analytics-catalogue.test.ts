@@ -31,6 +31,7 @@ import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
+import '../src/components/uvalib-tree/uvalib-tree.js';
 import * as Leaflet from 'leaflet/dist/leaflet-src.esm.js';
 import '../src/components/bento-box/bento-box.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
@@ -62,6 +63,7 @@ import {
 } from '../src/components/uvalib-list-filter/UvalibListFilter.js';
 import type { UvalibAudio } from '../src/components/uvalib-audio/UvalibAudio.js';
 import type { UvalibQr } from '../src/components/uvalib-qr/UvalibQr.js';
+import type { UvalibTree } from '../src/components/uvalib-tree/UvalibTree.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -918,6 +920,48 @@ describe('analytics catalogue', () => {
         root(el).querySelector<HTMLAnchorElement>('.qr-link a')!.click();
         expect(events()).to.deep.equal([['uvalib-qr', 'link-click']]);
         expect(JSON.stringify(rec.events)).to.not.match(/secret|example/);
+      });
+    });
+
+    describe(`uvalib-tree (${mode})`, () => {
+      it('open, close, check, a link and a failed load report the level only, never labels or URLs', async () => {
+        const el = await fixture<UvalibTree>(
+          `<uvalib-tree ${attr(mode)} checkboxes></uvalib-tree>`,
+        );
+        el.nodes = [
+          {
+            id: 'secret-1',
+            label: 'Secret papers',
+            children: [{ id: 'secret-2', label: 'Secret folder', href: '/secret/' }],
+          },
+          { id: 'secret-3', label: 'Secret box', hasChildren: true },
+        ];
+        el.addEventListener('uvalib-tree-load', (e) =>
+          (e as CustomEvent<{ supply: (p: Promise<never>) => void }>).detail.supply(
+            Promise.reject(new Error('secret error')),
+          ),
+        );
+        await quietRender(el);
+        const row = (label: string) =>
+          [...root(el).querySelectorAll<HTMLElement>('[role="treeitem"]')].find((r) =>
+            r.textContent!.includes(label),
+          )!;
+        row('Secret papers').querySelector<HTMLElement>('.caret')!.click();
+        await el.updateComplete;
+        row('Secret folder').querySelector<HTMLElement>('.box')!.click();
+        row('Secret folder').querySelector<HTMLElement>('.name')!.click();
+        row('Secret papers').querySelector<HTMLElement>('.caret')!.click();
+        row('Secret box').querySelector<HTMLElement>('.caret')!.click();
+        await new Promise((r) => setTimeout(r));
+        expect(events()).to.deep.equal([
+          ['uvalib-tree', 'expand', 'level 1', 1],
+          ['uvalib-tree', 'check', 'level 2', 2],
+          ['uvalib-tree', 'link-click', 'level 2', 2],
+          ['uvalib-tree', 'collapse', 'level 1', 1],
+          ['uvalib-tree', 'expand', 'level 1', 1],
+          ['uvalib-tree', 'error', 'children-load'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
       });
     });
 

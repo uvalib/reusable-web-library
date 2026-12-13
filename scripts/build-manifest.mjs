@@ -50,6 +50,7 @@ const TAGS = [
   'uvalib-list-filter',
   'uvalib-audio',
   'uvalib-qr',
+  'uvalib-tree',
   'uvalib-slides',
 ];
 

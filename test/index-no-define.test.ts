@@ -92,6 +92,7 @@ describe('index', () => {
       'uvalib-list-filter',
       'uvalib-audio',
       'uvalib-qr',
+      'uvalib-tree',
       'uvalib-slides',
     ]) {
       expect(customElements.get(tag) === undefined, `${tag} is defined`).to.equal(true);

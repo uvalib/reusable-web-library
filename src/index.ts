@@ -98,3 +98,13 @@ export type { ListFilterChangeDetail } from './components/uvalib-list-filter/Uva
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';
 export type { QrCode, QrErrorCorrection } from './components/uvalib-qr/UvalibQr.js';
+export { UvalibTree } from './components/uvalib-tree/UvalibTree.js';
+export type {
+  TreeActivateDetail,
+  TreeBadge,
+  TreeBadgeTone,
+  TreeLoadDetail,
+  TreeNode,
+  TreeSelectionDetail,
+  TreeToggleDetail,
+} from './components/uvalib-tree/UvalibTree.js';
