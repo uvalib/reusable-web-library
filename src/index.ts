@@ -133,32 +133,3 @@ export type {
   TimeSlotsDayDetail,
 } from './components/uvalib-time-slots/UvalibTimeSlots.js';
 export { UvalibCopy } from './components/uvalib-copy/UvalibCopy.js';
-export {
-  UvalibFloorplan,
-  floorplanTiming,
-  parseCallNumber,
-  compareCallNumbers,
-  isCallNumberQuery,
-  matchCallNumberRange,
-  findCallNumberLocations,
-  computeFloorplanRoute,
-  resolvePresetRoute,
-} from './components/uvalib-floorplan/UvalibFloorplan.js';
-export type {
-  CallNumberMatch,
-  CallNumberRange,
-  FloorplanComputedRoute,
-  FloorplanConnection,
-  FloorplanData,
-  FloorplanEdge,
-  FloorplanFloor,
-  FloorplanFloorPath,
-  FloorplanLocation,
-  FloorplanLocationKind,
-  FloorplanNode,
-  FloorplanRoutePreset,
-  FloorplanRouteStep,
-  FloorplanStatus,
-  FloorplanTourStop,
-  FloorplanWall,
-} from './components/uvalib-floorplan/types.js';

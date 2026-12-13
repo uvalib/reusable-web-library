@@ -51,7 +51,6 @@ const TAGS = [
   'uvalib-confirm',
   'uvalib-time-slots',
   'uvalib-copy',
-  'uvalib-floorplan',
   'uvalib-slides',
 ];
 
