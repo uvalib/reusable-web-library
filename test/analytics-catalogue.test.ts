@@ -302,7 +302,7 @@ describe('analytics catalogue', () => {
         await nextFrame();
         expect(rec.events, 'reported on render').to.deep.equal([]);
         const box = (c: Element) =>
-          (c.shadowRoot ?? c).querySelector<HTMLInputElement>('input.select-input')!;
+          (c.shadowRoot ?? c).querySelector<HTMLInputElement>('input.card-select-input')!;
         box(cards[1]!).click();
         box(cards[1]!).click();
         box(cards[0]!).click();

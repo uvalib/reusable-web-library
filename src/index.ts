@@ -29,6 +29,7 @@ export { UvalibBreadcrumbs } from './components/uvalib-breadcrumbs/UvalibBreadcr
 export type { BreadcrumbItem } from './components/uvalib-breadcrumbs/UvalibBreadcrumbs.js';
 export { UvalibCard } from './components/uvalib-card/UvalibCard.js';
 export { UvalibCardGrid } from './components/uvalib-card-grid/UvalibCardGrid.js';
+export type { SelectionChangeDetail } from './components/uvalib-card-grid/UvalibCardGrid.js';
 export { UvalibPager } from './components/uvalib-pager/UvalibPager.js';
 export { UvalibContents } from './components/uvalib-contents/UvalibContents.js';
 export type { ContentsItem } from './components/uvalib-contents/UvalibContents.js';

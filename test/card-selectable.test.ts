@@ -15,7 +15,7 @@ import { inDarkMode } from './helpers/dark.js';
 import { focusFromTop, TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
-const boxOf = (el: Element) => root(el).querySelector<HTMLInputElement>('input.select-input');
+const boxOf = (el: Element) => root(el).querySelector<HTMLInputElement>('input.card-select-input');
 const linkOf = (el: Element) => root(el).querySelector<HTMLAnchorElement>('a.title-link');
 const cardBox = (el: Element) => root(el).querySelector<HTMLElement>('.card')!;
 
@@ -95,7 +95,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
 
     it('the visible label toggles it too', async () => {
       const el = await make('selectable id="b2"');
-      root(el).querySelector<HTMLElement>('.select-text')!.click();
+      root(el).querySelector<HTMLElement>('.card-select-text')!.click();
       await el.updateComplete;
       expect(el.selected).to.equal(true);
       expect(el.selectionId).to.equal('b2');
@@ -335,6 +335,34 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await grid.updateComplete;
       await Promise.all(cards.map((c) => c.updateComplete));
       expect(cards.every((c) => !c.selectable && !boxOf(c))).to.equal(true);
+    });
+
+    it('a card moved out of the grid goes back to how it was; one appended joins', async () => {
+      const { grid, cards } = await makeGrid();
+      const out = document.createElement('div');
+      grid.parentElement!.append(out);
+      out.append(cards[0]!);
+      await new Promise((r) => setTimeout(r));
+      await cards[0]!.updateComplete;
+      expect(cards[0]!.selectable).to.equal(false);
+      const added = document.createElement('uvalib-card') as UvalibCard;
+      if (attr) added.setAttribute('no-shadow-dom', '');
+      added.setAttribute('item-id', 'd');
+      added.innerHTML = '<span slot="heading">Delta</span>';
+      grid.append(added);
+      grid.selectedIds = ['b', 'd'];
+      expect(grid.selectedIds).to.deep.equal(['b', 'd']);
+      await new Promise((r) => setTimeout(r));
+      await grid.updateComplete;
+      expect(added.selectable).to.equal(true);
+    });
+
+    it('removing item-id falls back to the id without an error', async () => {
+      const { cards } = await makeGrid();
+      cards[0]!.id = 'fallback';
+      cards[0]!.removeAttribute('item-id');
+      await cards[0]!.updateComplete;
+      expect(cards[0]!.selectionId).to.equal('fallback');
     });
 
     it('reports Clear to analytics without ids', async () => {

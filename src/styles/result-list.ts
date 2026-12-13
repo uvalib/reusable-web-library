@@ -128,7 +128,7 @@ export const resultList = css`
      area; the row itself is not a click target. A selected row (its box ticked, or
      .uvalib-result--selected) has a 4px accent bar at the start as well as the tick. */
   .uvalib-result:has(> .uvalib-result__select) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(min(100%, 12rem), 1fr) auto;
   }
   .uvalib-result:has(> .uvalib-result__select) > * {
     grid-column: 2;
@@ -171,9 +171,13 @@ export const resultList = css`
     }
   }
   @media (forced-colors: active) {
+    /* A real border, reserved on every selectable row so ticking one does not rewrap it. */
+    .uvalib-result:has(> .uvalib-result__select) {
+      border-inline-start: 4px solid Canvas;
+    }
     .uvalib-result:is(.uvalib-result--selected, :has(> .uvalib-result__select :checked)) {
       box-shadow: none;
-      border-inline-start: 4px solid Highlight;
+      border-inline-start-color: Highlight;
     }
     .uvalib-result__snippet mark {
       forced-color-adjust: none;

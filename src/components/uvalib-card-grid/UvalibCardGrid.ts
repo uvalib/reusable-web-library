@@ -178,7 +178,7 @@ export class UvalibCardGrid extends UvalibElement {
   /** How many cards are selected, for the bar. */
   @state() private count = 0;
   /** Cards this grid made selectable, so turning `selectable` off undoes only those. */
-  private madeSelectable = new WeakSet<Element>();
+  private madeSelectable = new Set<SelectableCard>();
   private selectionObserver?: MutationObserver;
 
   /** The selected cards' ids, in grid order. Set it to select exactly those cards (no event). */
@@ -201,11 +201,10 @@ export class UvalibCardGrid extends UvalibElement {
 
   /** This grid's cards in order: its direct children, or (light DOM, laid out) in its list. */
   private cards(): SelectableCard[] {
-    const direct = [...this.querySelectorAll(':scope > uvalib-card')];
-    const list = direct.length
-      ? direct
-      : [...this.querySelectorAll(':scope > ul > li > uvalib-card')];
-    return list as SelectableCard[];
+    // Light DOM: laid-out cards are in the list, and a card just appended is still a child.
+    return [
+      ...this.querySelectorAll(':scope > uvalib-card, :scope > ul > li > uvalib-card'),
+    ] as SelectableCard[];
   }
 
   private recount(): void {
@@ -215,6 +214,12 @@ export class UvalibCardGrid extends UvalibElement {
 
   /** Make the cards selectable (or undo it) to match the grid. */
   private syncSelectable(): void {
+    // A card this grid made selectable that has left it goes back to how it was.
+    for (const c of this.madeSelectable) {
+      if (this.contains(c)) continue;
+      c.selectable = false;
+      this.madeSelectable.delete(c);
+    }
     for (const c of this.cards()) {
       if (this.selectable && !c.selectable) {
         c.selectable = true;
@@ -231,6 +236,8 @@ export class UvalibCardGrid extends UvalibElement {
   private readonly onCardSelect = (e: Event): void => {
     if (!this.selectable) return;
     const card = e.target as SelectableCard;
+    // Only this grid's own cards (not those of a grid inside one of them).
+    if (!this.cards().includes(card)) return;
     queueMicrotask(() => {
       this.recount();
       if (e.defaultPrevented) return;
@@ -495,7 +502,7 @@ export class UvalibCardGrid extends UvalibElement {
         aria-disabled=${off ? 'true' : 'false'}
         @click=${this.onClear}
       >
-        ${this.clearLabel.trim() || 'Clear selection'}
+        ${(this.clearLabel ?? '').trim() || 'Clear selection'}
       </button>
     </div>`;
   }

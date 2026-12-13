@@ -1,4 +1,4 @@
-import { css, html, nothing, unsafeCSS } from 'lit';
+import { css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -53,7 +53,7 @@ const structuralRules = (host: string) => `
   ${host} .title-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
   ${host} .card.selectable .title-link { display: inline; width: auto; }
   ${host} .card.selectable .title-link::after { content: none; }
-  ${host} .select {
+  ${host} .card-select {
     display: inline-flex;
     align-items: center;
     align-self: flex-start;
@@ -62,7 +62,7 @@ const structuralRules = (host: string) => `
     min-height: 44px;
     cursor: pointer;
   }
-  ${host} .select-input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; cursor: pointer; }
+  ${host} .card-select-input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; cursor: pointer; }
   ${host} .title-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   ${host} .arrow { flex: none; }
   ${hostFn(host, ':dir(rtl)')} .arrow,
@@ -271,7 +271,7 @@ export class UvalibCard extends UvalibElement {
         outline: none;
       }
       :host([selectable]) .title-link:focus-visible,
-      .select-input:focus-visible {
+      .card-select-input:focus-visible {
         outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
         outline-offset: 2px;
       }
@@ -286,10 +286,10 @@ export class UvalibCard extends UvalibElement {
       :host([selectable]) .title-link:hover .title-text {
         text-decoration: none;
       }
-      .select-input {
+      .card-select-input {
         accent-color: var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
       }
-      .select-text {
+      .card-select-text {
         font-size: 0.875rem;
         font-weight: 600;
       }
@@ -360,7 +360,7 @@ export class UvalibCard extends UvalibElement {
         }
         .card:has(.title-link:focus-visible),
         :host([selectable]) .title-link:focus-visible,
-        .select-input:focus-visible {
+        .card-select-input:focus-visible {
           outline-color: Highlight;
         }
         :host([selectable][selected]) .card {
@@ -446,7 +446,11 @@ export class UvalibCard extends UvalibElement {
 
   /** The id selection events report: `item-id`, else the element's `id`, else empty. */
   get selectionId(): string {
-    return this.itemId.trim() || this.id;
+    return (this.itemId ?? '').trim() || this.id;
+  }
+
+  private get selectText(): string {
+    return (this.selectLabel ?? '').trim() || 'Select';
   }
 
   private readonly uid = `uvalib-card-${++cards}`;
@@ -693,10 +697,12 @@ export class UvalibCard extends UvalibElement {
   }
 
   private warnEmptyHeading(): void {
-    if (!this.linkHref || this.warnedHeading || this.headingPending()) return;
+    if (!(this.linkHref || this.selectable) || this.warnedHeading || this.headingPending()) return;
     this.warnedHeading = true;
     console.warn(
-      `${this.localName}: a clickable card (one with href) has a heading with no accessible name, so its link is hidden.`,
+      this.selectable
+        ? `${this.localName}: a selectable card has a heading with no accessible name, so its checkbox is named only "${this.selectText}".`
+        : `${this.localName}: a clickable card (one with href) has a heading with no accessible name, so its link is hidden.`,
     );
   }
 
@@ -753,7 +759,9 @@ export class UvalibCard extends UvalibElement {
       ...this.querySelectorAll(
         'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"])',
       ),
-    ].filter((n) => !n.classList.contains('title-link') && !n.classList.contains('select-input'));
+    ].filter(
+      (n) => !n.classList.contains('title-link') && !n.classList.contains('card-select-input'),
+    );
     if (!nested.length) return;
     this.warnedNested = true;
     console.warn(
@@ -788,11 +796,13 @@ export class UvalibCard extends UvalibElement {
     }
   }
 
-  protected override willUpdate(): void {
+  protected override willUpdate(changed: PropertyValues<this>): void {
     this.infer();
     this.warnShape();
     this.warnId();
-    if (this.lightDom && this.hasUpdated && !this.placing) {
+    // Only the checkbox changes with `selected`: leave the author's nodes (and focus) in place.
+    const onlySelected = changed.size === 1 && changed.has('selected');
+    if (this.lightDom && this.hasUpdated && !this.placing && !onlySelected) {
       this.observer?.disconnect();
       this.reclaim();
     }
@@ -832,14 +842,14 @@ export class UvalibCard extends UvalibElement {
   /** A real checkbox, named by its visible text and the title (“Select Rotunda”). */
   private renderSelect() {
     const textId = `${this.uid}-select`;
-    return html`<label class="select"
+    return html`<label class="card-select"
       ><input
         type="checkbox"
-        class="select-input"
+        class="card-select-input"
         .checked=${live(this.selected)}
         aria-labelledby=${`${textId} ${this.uid}-title`}
         @change=${this.onToggle}
-      /><span class="select-text" id=${textId}>${this.selectLabel.trim() || 'Select'}</span></label
+      /><span class="card-select-text" id=${textId}>${this.selectText}</span></label
     >`;
   }
 
