@@ -206,7 +206,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
-| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
 
 ### CSS custom properties
 
@@ -957,6 +957,7 @@ An editable text field that suggests values as you type, from a local list or a 
 
 | Property | Default | Description |
 |---|---|---|
+| `--uvalib-combobox-popup-max-block-size` | `min(18rem, 60vh)` | Tallest the suggestions list grows before it scrolls. `base.css` sets 18rem under `<html data-uva-embedded>` (a content-sized frame is short, so 60vh would be too). |
 | `--uva-color-surface-raised` |  | Dark-mode role token: field and popup background (else #fff). |
 | `--uva-color-control-border` |  | Dark-mode role token: field and popup border (else `--uva-grey`, #808080). |
 | `--uva-color-input-text` |  | Dark-mode role token: field and suggestion text (else #2b2b2b). |

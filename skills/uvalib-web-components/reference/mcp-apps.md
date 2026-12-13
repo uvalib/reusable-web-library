@@ -17,7 +17,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 2. **No page chrome.** Do not use `<site-page>`, `<site-header>`, `<site-footer>` or `<site-analytics>` in an App: they load Adobe Fonts, the alerts script, Matomo and the dark-mode logo from other hosts. Use the content components (cards, pager, chips, filter, metadata, citation, dialog, tags, results count) and the `base.css` classes (buttons, badges, messages, tables, toolbar).
 
-3. **Root attributes.** `<html lang="en" data-uva-embedded data-uva-color-scheme="system">`. `data-uva-embedded` drops `body { min-height: 100vh }` (a content-sized frame could otherwise never shrink) and holds `--uvalib-embedded-dialog-min-height` (default 32rem) on the body while a `<uvalib-dialog>` in the document is open, so the host grows the frame to show the modal.
+3. **Root attributes.** `<html lang="en" data-uva-embedded data-uva-color-scheme="system">`. `data-uva-embedded` drops `body { min-height: 100vh }` (a content-sized frame could otherwise never shrink) and holds `--uvalib-embedded-dialog-min-height` (default 32rem) on the body while a `<uvalib-dialog>`, `<uvalib-filter-drawer>` panel or `<uvalib-lightbox>` viewer in the document is open, so the host grows the frame to show the modal; an open `<uvalib-combobox>` list adds `--uvalib-embedded-popup-room` (19rem) below the content and is capped at 18rem (not 60vh). Keep these elements in the document, not inside another shadow root.
 
 4. **The host's theme.** Call `setColorScheme(theme)` whenever the host gives it; it maps `'light'` and `'dark'`, and anything else (`undefined`, `'system'`) follows `prefers-color-scheme`. It stores nothing. With `@modelcontextprotocol/ext-apps`:
 

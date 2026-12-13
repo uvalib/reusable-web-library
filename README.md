@@ -2538,7 +2538,7 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 
 `<bento-box>` is not for Apps: it reads and pushes the page URL and its "See all" buttons submit forms to Virgo. Show search results as a list of `<uvalib-card>`s instead.
 
-**4. Narrow frames whose height follows the content.** Put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>` in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put the dialog in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). Cards, the pager, filters, chips, metadata, citations, dialogs, badges, the results toolbar and `base.css` tables reflow at 320px edge to edge with no sideways scroll (tested). Two things to do yourself:
+**4. Narrow frames whose height follows the content.** Put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>`, `<uvalib-filter-drawer>`'s panel or `<uvalib-lightbox>`'s viewer in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put these elements in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). While a `<uvalib-combobox>`'s suggestions are open, the body gets `padding-block-end: var(--uvalib-embedded-popup-room, 19rem)` and the list is capped at 18rem rather than 60% of the (short) frame (`--uvalib-combobox-popup-max-block-size`), so the list fits under the field even at the end of the content; the frame shrinks back when it closes. All four are tested in a 320px frame that starts 120px tall. Cards, the pager, filters, chips, metadata, citations, dialogs, badges, the results toolbar and `base.css` tables reflow at 320px edge to edge with no sideways scroll (tested). Two things to do yourself:
 
 - `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
 - Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. Cancel `uvalib-card-navigate` and `uvalib-pager-navigate` and ask the host to open the URL (`app.openLink({ url })` in the SDK). `<site-hours-section>`'s "See all hours" links are relative (`/hours`) and so do not work inside a frame.
@@ -2899,7 +2899,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
-| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
 
 #### CSS custom properties
 
@@ -3650,6 +3650,7 @@ An editable text field that suggests values as you type, from a local list or a 
 
 | Property | Default | Description |
 |---|---|---|
+| `--uvalib-combobox-popup-max-block-size` | `min(18rem, 60vh)` | Tallest the suggestions list grows before it scrolls. `base.css` sets 18rem under `<html data-uva-embedded>` (a content-sized frame is short, so 60vh would be too). |
 | `--uva-color-surface-raised` |  | Dark-mode role token: field and popup background (else #fff). |
 | `--uva-color-control-border` |  | Dark-mode role token: field and popup border (else `--uva-grey`, #808080). |
 | `--uva-color-input-text` |  | Dark-mode role token: field and suggestion text (else #2b2b2b). |

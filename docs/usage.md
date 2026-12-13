@@ -99,7 +99,7 @@ An MCP App (a view an AI assistant shows in the conversation, in a sandboxed ifr
 
 - **Theme:** `import { setColorScheme } from '@uvalib/web-components/base.js'` and call `setColorScheme(hostContext.theme)` (`'light'`, `'dark'`, or anything else to follow `prefers-color-scheme`) whenever the host gives its theme. Nothing is stored.
 - **Data:** `<library-weekly-hours>`, `<site-hours-section>`, `<events-section>` and `<site-alerts>` take the JSON they would have fetched as `data`, with `no-fetch` in the HTML so they never fetch before it arrives; `error` shows the error state and `uvalib-data-request` asks for more (another week, Retry). Wrap the server call in `try`/`catch`, treat a result with `isError` as a failure, and set `error = true` on the element that asked when it fails (`<library-weekly-hours>` gives up by itself after 30 seconds otherwise).
-- **Frames:** put `data-uva-embedded` on `<html>` when the host sizes the frame to the content (base.css drops `body`'s 100vh minimum and holds room for an open `<uvalib-dialog>`); wrap `<library-weekly-hours>` in a `.uvalib-table-scroll` region at 320px.
+- **Frames:** put `data-uva-embedded` on `<html>` when the host sizes the frame to the content (base.css drops `body`'s 100vh minimum and holds room for an open `<uvalib-dialog>`, filter drawer panel, lightbox or combobox list); wrap `<library-weekly-hours>` in a `.uvalib-table-scroll` region at 320px.
 
 See the README's "Inside an MCP App (sandboxed frames)" section and the skill's `reference/mcp-apps.md`.
 

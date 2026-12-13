@@ -16,7 +16,14 @@ const MODULES = [
   'uvalib-dialog',
   'uvalib-results-count',
   'uvalib-tag-list',
+  'uvalib-combobox',
+  'uvalib-filter-drawer',
+  'uvalib-lightbox',
 ];
+
+/** A 2×1 PNG, as an App would pass an image (the CSP allows only data: URLs). */
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4AWP4z8Dwn4Hh/38AD/kD/dtv74kAAAAASUVORK5CYII=';
 
 const LONG = 'Proceedings of the Board of Visitors of the University of Virginia, 1817–1828';
 
@@ -48,6 +55,12 @@ const CASES: Record<string, string> = {
       <p data-format="MLA">${LONG}. https://search.lib.virginia.edu/sources/uva_library/items/u0000000000000000000000000001</p>
       <p data-format="APA">${LONG}.</p><p data-format="Chicago">${LONG}.</p><p data-format="RIS">TY - BOOK</p>
     </uvalib-citation>`,
+  combobox: `<p>Choose a library.</p><uvalib-combobox id="cb" label="Library"></uvalib-combobox>`,
+  drawer: `<uvalib-filter-drawer id="fd" label="Search and filters">
+      <label for="q">Search</label><input id="q" type="search" />
+      <fieldset><legend>Format</legend>${Array.from({ length: 12 }, (_, i) => `<label><input type="checkbox" /> Format ${i}</label>`).join('')}</fieldset>
+    </uvalib-filter-drawer>`,
+  lightbox: `<uvalib-lightbox id="lb"><a href="${PIXEL}" data-caption="${LONG}"><img alt="${LONG}" src="${PIXEL}" width="80" height="48" /></a></uvalib-lightbox>`,
   dialog: `<button type="button" class="uvalib-button" data-uvalib-dialog="d">Open</button>
     <uvalib-dialog id="d" label="${LONG}"><p>${LONG}</p></uvalib-dialog>`,
   badges: `<p><span class="uvalib-badge uvalib-badge--category">${LONG}</span>
@@ -149,5 +162,86 @@ describe('narrow, auto-height frames (issue #66)', function () {
     const box = dialog.shadowRoot!.querySelector('dialog')!.getBoundingClientRect();
     expect(box.top).to.be.at.least(0);
     expect(box.bottom).to.be.at.most(doc.body.scrollHeight);
+  });
+
+  /** Grow the frame to its content, as a host with auto-height does, and let it lay out. */
+  async function hostResize(f: HTMLIFrameElement) {
+    f.style.height = `${f.contentDocument!.body.scrollHeight}px`;
+    await new Promise((r) => setTimeout(r, 100));
+    return f.contentDocument!.body.scrollHeight;
+  }
+  const remOf = (f: HTMLIFrameElement) =>
+    parseFloat(getComputedStyle(f.contentDocument!.documentElement).fontSize);
+
+  it('combobox: open suggestions add their height below the content, and fit under the field', async () => {
+    const f = await frame(CASES.combobox!, 120);
+    frames.push(f);
+    const doc = f.contentDocument!;
+    const cb = doc.querySelector('#cb') as HTMLElement & { items: string[] };
+    cb.items = Array.from({ length: 30 }, (_, i) => `Library number ${i + 1}`);
+    await new Promise((r) => setTimeout(r, 50));
+    const before = doc.body.scrollHeight;
+    const field = cb.shadowRoot!.querySelector('input')!;
+    field.focus();
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true }),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    const popup = cb.shadowRoot!.querySelector<HTMLElement>('.popup')!;
+    expect(popup.hidden).to.equal(false);
+    const rem = remOf(f);
+    expect(doc.body.scrollHeight).to.be.at.least(before + 19 * rem - 1);
+    const height = await hostResize(f);
+    const box = popup.getBoundingClientRect();
+    const fieldBox = field.getBoundingClientRect();
+    // Under the field, inside the frame, and not cut down to a sliver by the short frame.
+    expect(box.top).to.be.at.least(fieldBox.bottom - 1);
+    expect(box.bottom).to.be.at.most(height + 1);
+    expect(box.height).to.be.at.least(Math.min(17 * rem, popup.scrollHeight));
+    // Closed: the room goes again, so the frame can shrink back.
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(doc.body.scrollHeight).to.equal(before);
+  });
+
+  it('filter drawer: the open panel holds room in the body; the whole panel is in the frame', async () => {
+    const f = await frame(CASES.drawer!, 120);
+    frames.push(f);
+    const doc = f.contentDocument!;
+    const drawer = doc.querySelector('#fd') as HTMLElement & { show(): void; open: boolean };
+    const before = doc.body.scrollHeight;
+    drawer.show();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(drawer.open).to.equal(true);
+    const rem = remOf(f);
+    expect(doc.body.scrollHeight).to.be.at.least(32 * rem - 1);
+    expect(doc.body.scrollHeight).to.be.above(before);
+    const height = await hostResize(f);
+    const panel = drawer.shadowRoot!.querySelector('dialog')!.getBoundingClientRect();
+    expect(panel.top).to.be.at.least(0);
+    expect(panel.bottom).to.be.at.most(height + 1);
+    expect(panel.height).to.be.at.least(32 * rem - 1);
+  });
+
+  it('lightbox: the open viewer holds room in the body; the image is in the frame', async () => {
+    const f = await frame(CASES.lightbox!, 120);
+    frames.push(f);
+    const doc = f.contentDocument!;
+    const lb = doc.querySelector('#lb') as HTMLElement & { open(i: number): boolean };
+    expect(lb.open(0)).to.equal(true);
+    await new Promise((r) => setTimeout(r, 100));
+    const rem = remOf(f);
+    expect(doc.body.scrollHeight).to.be.at.least(32 * rem - 1);
+    const height = await hostResize(f);
+    const dialog = lb.shadowRoot!.querySelector('dialog')!;
+    expect(dialog.open).to.equal(true);
+    const box = dialog.getBoundingClientRect();
+    expect(box.top).to.be.at.least(0);
+    expect(box.bottom).to.be.at.most(height + 1);
+    const img = dialog.querySelector('img')!.getBoundingClientRect();
+    expect(img.height).to.be.above(0);
+    expect(img.bottom).to.be.at.most(height);
   });
 });
