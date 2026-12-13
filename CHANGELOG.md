@@ -1,5 +1,44 @@
 # Changelog
 
+## v1.16.0 — 2026-12-13
+
+### Features
+
+- <uvalib-confirm>, a review-and-confirm panel for consequential actions (issue #70)
+- <uvalib-tree>, an ARIA tree for finding aids with lazy children and checkboxes (issue #68)
+- selectable cards, card grids and result rows for choosing several results (issue #69)
+- an MCP App example bundled into one HTML file, tested in a sandboxed frame under a strict CSP, and 320px fixes (issue #66)
+- <uvalib-time-slots>, a booking availability grid with a compact list view (issue #67)
+- host data for the hours, events and alerts elements, and setColorScheme for a host's theme (issue #66)
+
+### Fixes
+
+- review fixes from grok's code review (issue #70)
+- the grid's scroll box is no tab stop of its own in Firefox
+- review fixes: repeated refusals, day keys at the ends, DST times, focus ring
+- the roving tab stop is set after each render and by the keys, not bound in the template
+- review fixes: one tab stop after new nodes, repeated sibling ids, light no-style structure, RTL padding
+- hidden hides the selectable row's checkbox label and the selection bar (issue #69)
+- selectable mode review fixes (issue #69)
+- host data review fixes (issue #66)
+
+### Other
+
+- Merge branch 'integrate/mcp-apps': MCP App frames (issue #66), uvalib-time-slots (issue #67), uvalib-tree (issue #68), selectable cards and rows (issue #69), uvalib-confirm (issue #70)
+- one engine-helper import in uvalib-confirm's tests (both branches added it)
+- Merge branch 'feat/select-confirm': uvalib-confirm review fixes (issue #70)
+- uvalib-tree's mouse test clicks whole pixels (Linux rows land on half pixels)
+- Merge branch 'feat/time-slots': uvalib-time-slots (issue #67)
+- uvalib-confirm's keyboard test uses the engine's Tab (Option+Tab in WebKit)
+- one description for the tree, confirm, selectable cards and MCP App frames
+- Merge branch 'feat/select-confirm': selectable cards and result rows (issue #69), uvalib-confirm (issue #70)
+- Merge branch 'feat/tree': uvalib-tree (issue #68)
+- Merge branch 'feat/mcp-apps': components inside MCP App frames (issue #66)
+- Finding aid tree with a request list example (lazy boxes, a retried failure, checked folders)
+- register uvalib-tree (vite, manifest, exports, index, size budget, base.css pre-upgrade rows, catalogue tests)
+- a Time slots example, booking a study room (today and tomorrow in New York)
+- register uvalib-time-slots (vite, manifest, exports, index, size budget, base.css, catalogue tests)
+
 ## v1.15.6 — 2026-12-06
 
 ### Other
