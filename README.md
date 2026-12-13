@@ -2539,13 +2539,26 @@ setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 **5. Links: one `uvalib-navigate` event.** With `data-uva-embedded` on `<html>`, every link click in the document (a primary click, Enter on a link, a modified or a middle click) fires `uvalib-navigate` on the link before the browser follows it: cancelable, bubbling and composed, so one listener on `document` gets the links inside every component's shadow root as well as your own. `detail` is `{ href, download, source }`: `href` the absolute URL to open; `download` the link's `download` attribute (`null` when it has none, else a file name or `''`); `source` the tag of the component the link belongs to (`uvalib-metadata`, …), or `null` for a link in your own markup. Cancel it and the frame does not navigate:
 
 ```js
+import { App } from '@modelcontextprotocol/ext-apps';
+
+const app = new App({ name: 'UVA Library: Item details', version: '1.0.0' });
 document.addEventListener('uvalib-navigate', (e) => {
-  e.preventDefault();
-  const { href } = e.detail;
-  if (/^https?:/.test(href)) app.openLink({ url: href });
-  else showAddress(href); // mailto:, tel:, data:… — show it so the person can copy it
+  e.preventDefault(); // the frame stays put
+  const { href, download } = e.detail;
+  const data = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(href);
+  if (download !== null && data) {
+    // A file the App holds: the host saves it (the sandbox blocks <a download>).
+    const [, mimeType = 'application/octet-stream', b64, body] = data;
+    const content = b64 ? body : btoa(unescape(encodeURIComponent(decodeURIComponent(body))));
+    app.downloadFile({ name: download || 'download', mimeType, content });
+  } else if (/^https?:/.test(href)) {
+    // A page, a target="_blank" link or a file on a server: the host opens it in a new tab.
+    app.openLink({ url: href });
+  } else showAddress(href); // mailto:, tel:… — show it so the person can copy it
 });
 ```
+
+The sandbox blocks `window.open()`, `<a target="_blank">` and `<a download>`, so those links fire the event like any other (the lightbox's "Full size", metadata's and the citation's download links); `download` tells an App which ones are files.
 
 - A component's relative links resolve against the library site, not the frame: `<site-hours-section>`'s `/hours` is `https://www.library.virginia.edu/hours`. Put `data-uva-link-base="https://…/"` on `<html>` for another base (an absolute URL; anything else is ignored); `resolveLink(href)` from `@uvalib/web-components/base.js` gives the same answer. Links in your own markup, and in content you put in `<site-page>`, `<site-style>`, `<uvalib-dialog>`, `<uvalib-confirm>`, `<uvalib-tabs>`, `<uvalib-slides>`, `<uvalib-filter-drawer>` or `<uvalib-list-filter>`, are yours: their `href` is what the browser would follow. Links you give the components that draw them (breadcrumbs, contents, tags, chips, cards, metadata, map, photo grid, tree…) are the component's.
 - Not fired for in-page links (`#…`), empty and `javascript:` hrefs, `data-uvalib-dialog` openers (they open their dialog), or a click already canceled: a component's own event (`uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-breadcrumbs-navigate`, `uvalib-contents-navigate`, `uvalib-tag-list-navigate`, `uvalib-tree-activate`) fires first, and canceling it (to route inside the App, as for paging) means no `uvalib-navigate`. A lightbox thumbnail opens the lightbox and is not a navigation.

@@ -531,4 +531,46 @@ describe('uvalib-navigate (embedded mode)', () => {
       g.stop();
     }
   });
+
+  it('target="_blank" and download links fire it too: openLink for one, downloadFile for the other', async () => {
+    const wrap = await fixture<HTMLElement>(`<div>
+      <uvalib-lightbox><a href="${PNG}" data-caption="One"><img alt="One" width="80" height="48"></a></uvalib-lightbox>
+      <uvalib-metadata></uvalib-metadata>
+      <uvalib-citation ris-href="/x.ris"><p data-format="MLA">A citation.</p></uvalib-citation></div>`);
+    const box = wrap.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
+      'uvalib-lightbox',
+    )!;
+    const meta = wrap.querySelector<
+      HTMLElement & { items: MetadataItem[]; updateComplete: Promise<unknown> }
+    >('uvalib-metadata')!;
+    const cite = wrap.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
+      'uvalib-citation',
+    )!;
+    meta.items = ITEMS;
+    await Promise.all([box.updateComplete, meta.updateComplete, cite.updateComplete]);
+    const a = app();
+    const g = guard();
+    try {
+      box.querySelector('a')!.click(); // opens the viewer (a control, no event)
+      await waitUntil(() => links(box).some((l) => l.target === '_blank'), 'no full-size link');
+      links(box)
+        .find((l) => l.target === '_blank')!
+        .click();
+      links(meta)
+        .find((l) => l.hasAttribute('download'))!
+        .click();
+      links(cite)
+        .find((l) => l.hasAttribute('download'))!
+        .click();
+      expect(a.seen.map((s) => s.detail)).to.deep.equal([
+        { href: PNG, download: null, source: 'uvalib-lightbox' },
+        { href: `${LINK_BASE}files/x.pdf`, download: 'x.pdf', source: 'uvalib-metadata' },
+        { href: `${LINK_BASE}x.ris`, download: '', source: 'uvalib-citation' },
+      ]);
+      expect(g.clicks.slice(1)).to.deep.equal([true, true, true]);
+    } finally {
+      a.stop();
+      g.stop();
+    }
+  });
 });
