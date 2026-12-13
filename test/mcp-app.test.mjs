@@ -1,0 +1,221 @@
+// Issue #66: an MCP App view built from the package. examples/mcp-app is bundled with Vite into
+// one HTML file and loaded in a sandboxed, 320px-wide iframe (no allow-same-origin, so storage
+// throws) under the strict CSP of an MCP App frame. Nothing may be requested or blocked, every
+// component must upgrade and render its data, the font fallback must be what renders, the
+// host theme must apply, and the content's height must not depend on the frame's.
+// Needs `pnpm build` first (the example imports the package's dist through its exports).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CSP =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:";
+const TAGS = [
+  'site-alerts',
+  'library-weekly-hours',
+  'events-section',
+  'uvalib-chip-group',
+  'uvalib-card',
+  'uvalib-card-grid',
+  'uvalib-pager',
+  'uvalib-metadata',
+  'uvalib-citation',
+  'uvalib-dialog',
+];
+
+let built;
+/** The example, built once into a temporary folder: the single HTML file's text. */
+async function buildExample() {
+  if (built) return built;
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-app-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    built = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  return built;
+}
+
+test('the example builds to one HTML file that references nothing outside it', async () => {
+  const html = await buildExample();
+  assert.doesNotMatch(html, /<script[^>]+\bsrc=/i, 'an external script');
+  assert.doesNotMatch(html, /<link\b/i, 'a link element (stylesheet, preload, icon)');
+  assert.doesNotMatch(html, /@import\b/, 'a CSS @import');
+  assert.doesNotMatch(html, /url\(\s*['"]?(https?:)?\/\//i, 'a CSS url() off the page');
+  assert.doesNotMatch(html, /typekit|static\.lib\.virginia\.edu/, 'Adobe Fonts or the logo host');
+  // The library's own stylesheets are inline: the font fallback faces and the role tokens.
+  assert.match(html, /UVA Franklin Fallback/);
+  assert.match(html, /--uva-color-surface:\s*light-dark/);
+});
+
+/** Chromium (the bundled build, else the installed Chrome), Firefox and WebKit if asked for. */
+async function launchers() {
+  const pw = await import('playwright');
+  const wanted = (process.env.UVALIB_BROWSERS || 'chromium').toLowerCase();
+  const engines = wanted.includes('all') ? ['chromium', 'firefox', 'webkit'] : wanted.split(',');
+  return engines.map((name) => ({
+    name,
+    async launch() {
+      try {
+        return await pw[name].launch();
+      } catch (err) {
+        if (name !== 'chromium') throw err;
+        return pw.chromium.launch({ channel: 'chrome' });
+      }
+    },
+  }));
+}
+
+for (const engine of await launchers()) {
+  test(`${engine.name}: the built App runs in a sandboxed 320px frame under the strict CSP`, async (t) => {
+    const html = await buildExample();
+    let browser;
+    try {
+      browser = await engine.launch();
+    } catch (err) {
+      return t.skip(`${engine.name} is not available: ${err.message.split('\n')[0]}`);
+    }
+    t.after(() => browser.close());
+    const context = await browser.newContext({ viewport: { width: 800, height: 900 } });
+    const page = await context.newPage();
+    const host = `<!doctype html><html lang="en"><head><title>Host</title></head><body style="margin:0">
+      <iframe title="UVA Library" sandbox="allow-scripts" src="https://app.test/"
+        style="width:320px;height:600px;border:0;display:block"></iframe></body></html>`;
+    const requests = [];
+    await page.route('**/*', (route) => {
+      const url = route.request().url();
+      if (url === 'https://host.test/')
+        return route.fulfill({ status: 200, contentType: 'text/html', body: host });
+      if (url === 'https://app.test/')
+        return route.fulfill({
+          status: 200,
+          contentType: 'text/html',
+          headers: { 'content-security-policy': CSP },
+          body: html.replace(
+            '<head>',
+            // Before any other script: record every CSP violation the App meets.
+            `<head><script>window.__violations=[];document.addEventListener('securitypolicyviolation',e=>__violations.push(e.violatedDirective+' '+e.blockedURI))</script>`,
+          ),
+        });
+      requests.push(url);
+      return route.abort();
+    });
+    page.on('request', (r) => {
+      if (!['https://host.test/', 'https://app.test/'].includes(r.url())) requests.push(r.url());
+    });
+    const errors = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto('https://host.test/');
+    const frame = await (await page.waitForSelector('iframe')).contentFrame();
+    await frame.waitForFunction((tags) => tags.every((t) => customElements.get(t)), TAGS, {
+      timeout: 10_000,
+    });
+    await frame.waitForFunction(
+      () =>
+        document.querySelector('library-weekly-hours').state === 'ready' &&
+        document.querySelector('events-section').state === 'ready',
+      null,
+      { timeout: 10_000 },
+    );
+
+    const state = await frame.evaluate(() => {
+      const r = (sel) => {
+        const el = document.querySelector(sel);
+        return el.shadowRoot ?? el;
+      };
+      const text = (n) => (n?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      let storage = 'available';
+      try {
+        localStorage.getItem('x');
+      } catch {
+        storage = 'blocked';
+      }
+      return {
+        storage,
+        alerts: [...r('site-alerts').querySelectorAll('.list > .alert .title')].map(text),
+        hoursRows: r('library-weekly-hours').querySelectorAll('tbody tr').length,
+        events: r('events-section').querySelectorAll('.event:not(.event-placeholder)').length,
+        cards: [...document.querySelectorAll('uvalib-card')].map(
+          (c) => !!c.shadowRoot?.querySelector('a[href]'),
+        ),
+        pager: text(r('uvalib-pager')),
+        citation: text(
+          r('uvalib-citation').querySelector('.citation, [part~=citation]') ?? r('uvalib-citation'),
+        ),
+        chips: r('uvalib-chip-group').querySelectorAll('input[type=radio]').length,
+        violations: window.__violations,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        bodyFont: getComputedStyle(document.body).fontFamily,
+        fallback: [...document.fonts]
+          .filter((f) => f.family.replace(/["']/g, '') === 'UVA Franklin Fallback')
+          .map((f) => f.status),
+        franklin: [...document.fonts].some((f) => /franklin-gothic-urw/i.test(f.family)),
+      };
+    });
+    assert.equal(state.storage, 'blocked', 'the frame is sandboxed without same-origin');
+    assert.deepEqual(state.alerts, ['Information: Clemons Library']);
+    assert.ok(state.hoursRows >= 1, 'the week has its Building hours row');
+    assert.equal(state.events, 2);
+    assert.deepEqual(state.cards, [true, true]);
+    assert.match(state.pager, /Showing 2 of 40/);
+    assert.match(state.citation, /Actress of Padua/);
+    assert.equal(state.chips, 2);
+    assert.equal(state.overflow, 0, 'nothing scrolls sideways at 320px');
+    // Franklin Gothic is never loaded: the metric-matched fallback is what renders.
+    assert.match(state.bodyFont, /^franklin-gothic-urw, "?UVA Franklin Fallback"?/);
+    assert.equal(state.franklin, false);
+    assert.ok(state.fallback.includes('loaded'), `fallback faces: ${state.fallback}`);
+
+    // The host's theme: system follows prefers-color-scheme, live.
+    const surface = () => frame.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await frame.waitForFunction(
+      () => getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)',
+    );
+    assert.equal(await surface(), 'rgb(16, 23, 43)');
+    await page.emulateMedia({ colorScheme: 'light' });
+    assert.equal(await surface(), 'rgb(255, 255, 255)');
+
+    // Auto-height: the content's height does not follow the frame's.
+    const height = () => frame.evaluate(() => document.body.scrollHeight);
+    const setFrame = (h) =>
+      page.evaluate((h) => (document.querySelector('iframe').style.height = `${h}px`), h);
+    await setFrame(200);
+    const short = await height();
+    await setFrame(4000);
+    const tall = await height();
+    assert.ok(short > 200, 'the content is taller than a 200px frame');
+    assert.equal(tall, short, 'the body does not stretch to a frame taller than its content');
+    await setFrame(short);
+    assert.equal(await height(), short, 'sized to its content, the frame is stable');
+
+    // A dialog opened in a short frame asks for room (the body holds its minimum height).
+    await setFrame(300);
+    await frame.click('[data-uvalib-dialog="cite-help"]');
+    await frame.waitForFunction(() => document.querySelector('uvalib-dialog').open);
+    const bodyMin = await frame.evaluate(() => getComputedStyle(document.body).minHeight);
+    assert.notEqual(bodyMin, '0px');
+
+    assert.deepEqual(requests, [], 'no request beyond the App document');
+    assert.deepEqual(await frame.evaluate(() => window.__violations), [], 'no CSP violation');
+    assert.deepEqual(state.violations, []);
+    assert.deepEqual(
+      errors.filter((e) => !/Lit is in dev mode/.test(e)),
+      [],
+      'no console error',
+    );
+  });
+}

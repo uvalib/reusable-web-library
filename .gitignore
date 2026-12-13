@@ -19,3 +19,6 @@ reports/
 
 # modern-web-guidance local settings (e.g. the volatile-features opt-in): per developer
 .mwgrc
+
+# The MCP App example's build output (pnpm exec vite build -c examples/mcp-app/vite.config.mjs)
+examples/*/dist/

@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- An MCP App view built with @uvalib/web-components: `pnpm build`, then
+     `node examples/mcp-app/build.mjs` writes examples/mcp-app/dist/index.html, one file with
+     every script and style inline, that loads nothing at run time. data-uva-embedded: the host
+     sizes the frame to the content (base.css then drops body's 100vh minimum). -->
+<html lang="en" data-uva-embedded data-uva-color-scheme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UVA Library</title>
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <site-alerts no-fetch show="list"></site-alerts>
+
+      <h1>Clemons Library</h1>
+      <p>
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--success">Open now</span>
+        <span class="uvalib-badge uvalib-badge--category">Study spaces</span>
+      </p>
+
+      <h2 id="hours-heading">Hours this week</h2>
+      <!-- The week's table is wider than 320px: it scrolls sideways in its own region. -->
+      <div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="hours-heading">
+        <library-weekly-hours library-slug="clemons" no-fetch></library-weekly-hours>
+      </div>
+
+      <h2>Upcoming events</h2>
+      <events-section no-fetch limit="2" heading-level="3"></events-section>
+
+      <h2>Results</h2>
+      <uvalib-chip-group label="Sort by" segmented value="relevance">
+        <button value="relevance">Relevance</button>
+        <button value="date">Date</button>
+      </uvalib-chip-group>
+      <uvalib-card-grid>
+        <uvalib-card href="https://search.lib.virginia.edu/sources/uva_library/items/u1">
+          <span slot="heading">The actress of Padua, and other tales</span>
+          Smith, Richard Penn · 1836 · Book
+        </uvalib-card>
+        <uvalib-card href="https://search.lib.virginia.edu/sources/uva_library/items/u2">
+          <span slot="heading">Notes on the State of Virginia</span>
+          Jefferson, Thomas · 1787 · Book
+        </uvalib-card>
+      </uvalib-card-grid>
+      <uvalib-pager mode="load-more" shown="2" total="40"></uvalib-pager>
+
+      <h2>Record</h2>
+      <uvalib-metadata creator="Smith, Richard Penn">
+        <dl>
+          <dt>Date</dt>
+          <dd>1836</dd>
+          <dt>Call number</dt>
+          <dd>PS2863 .A3 1836</dd>
+        </dl>
+      </uvalib-metadata>
+      <uvalib-citation hide-label></uvalib-citation>
+      <button type="button" class="uvalib-button" data-uvalib-dialog="cite-help">
+        Citing help
+      </button>
+      <uvalib-dialog id="cite-help" label="Citing help">
+        <p>Check every citation against your style guide before you use it.</p>
+      </uvalib-dialog>
+
+      <div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="holdings">
+        <table class="uvalib-table uvalib-table--striped">
+          <caption id="holdings">
+            Holdings
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Location</th>
+              <th scope="col">Call number</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Clemons Stacks</td>
+              <td>PS2863 .A3 1836</td>
+              <td>Available</td>
+            </tr>
+            <tr>
+              <td>Special Collections</td>
+              <td>A 1836 .S65</td>
+              <td>In library use</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </body>
+</html>
