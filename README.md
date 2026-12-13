@@ -2503,6 +2503,32 @@ await app.connect();
 setColorScheme(app.getHostContext()?.theme); // undefined: follow the system
 ```
 
+**The UVA look, or the host's colours (decided, issue #75).** By default an App keeps the UVA look: the library's role tokens, accents and Franklin fallback font, whatever the host's own palette. That is intended: it is how people recognise the library's answers, and it follows the library's design rules. An App that would rather sit closer to the host can opt in with `applyHostStyles(styles)` from `@uvalib/web-components/base.js` (or the package root), which takes only the host's neutral colours from `hostContext.styles.variables`:
+
+| Host variable                  | Role tokens                                      | Used only when                                                       |
+| ------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------- |
+| `--color-background-primary`   | `--uva-color-surface`                            | every colour on it still passes (below), UVA's kept ones included    |
+| `--color-background-secondary` | `--uva-color-surface-raised`                     | the same                                                             |
+| `--color-text-primary`         | `--uva-color-text`, `--uva-color-input-text`     | 4.5:1 on the surface, raised surface, hover and table-stripe colours |
+| `--color-text-secondary`       | `--uva-color-text-muted`                         | the same                                                             |
+| `--color-border-primary`       | `--uva-color-control-border`                     | 3:1 on the surface and raised surface (WCAG 1.4.11)                  |
+| `--color-border-secondary`     | `--uva-color-border`, `--uva-color-table-border` | given for both schemes (decorative rules: no contrast minimum)       |
+
+Everything else stays UVA's: links (which must keep 4.5:1 on a host surface, or that surface is not used), the focus ring and current-item marker (3:1; on a light host surface where the brand orange falls under 3:1 they take UVA's darker orange, #B35900), the accent, button, alert, badge and brand colours, and the font (`--font-sans` is ignored). Values may be any CSS colour, `light-dark()` pairs and `var()` of the host's other variables included; the light and dark schemes are checked separately. A host colour that would fail WCAG AA keeps UVA's for that scheme, with one console warning naming the pair and its contrast; the call returns `{ applied, skipped }`. The tokens are set as inline custom properties on `<html>` (allowed under the App's CSP), as `light-dark()` pairs, so `setColorScheme` still picks the scheme. Each call replaces the last; `applyHostStyles(null)` goes back to the UVA look. It does nothing where the browser has no `light-dark()`.
+
+```js
+import { applyHostStyles, setColorScheme } from '@uvalib/web-components/base.js';
+
+app.onhostcontextchanged = (ctx) => {
+  if ('theme' in ctx) setColorScheme(ctx.theme);
+  if ('styles' in ctx) applyHostStyles(ctx.styles); // opt-in: the host's neutral colours
+};
+await app.connect();
+const ctx = app.getHostContext();
+setColorScheme(ctx?.theme);
+applyHostStyles(ctx?.styles);
+```
+
 **3. Data in, no fetching.** An App reaches data only through its host, so the elements that fetch take the same JSON they would have fetched as a `data` property, and then make no request at all (no fetch, no alerts script, no retry timer). The MCP server can pass the upstream answer straight through.
 
 | Element                  | `data`                                                                                                                                                                                                                                                                       |

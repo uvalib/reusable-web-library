@@ -31,6 +31,8 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
    Your own CSS reads the `--uva-color-*` role tokens with light fallbacks, as for dark mode on a site.
 
+   **Keep the UVA look** (decided, issue #75): it is the default and the intended look (brand recognition, the library's design rules). Do not restyle components with the host's variables yourself. If an App should sit closer to the host, opt in with `applyHostStyles(ctx.styles)` from the same module, called with `setColorScheme` on connect and on every host-context change: it maps only the host's neutral colours (`--color-background-primary`/`-secondary` → surface, raised surface; `--color-text-primary`/`-secondary` → text, muted text; `--color-border-primary` → control borders; `--color-border-secondary` → decorative borders) onto the `--uva-color-*` role tokens, keeps UVA's links, focus ring, accents, buttons, alerts and font, and skips any host colour that would fail WCAG AA in that scheme (4.5:1 text, 3:1 control borders, UVA's kept links and focus on a host surface) with a console warning. `applyHostStyles(null)` undoes it.
+
 5. **Data in, events out.** The hours, events and alerts elements take the upstream JSON as `data` and then never fetch. Put `no-fetch` in the HTML so they wait (loading) for the tool result:
 
    | Element                  | `data`                                                                                                                |
