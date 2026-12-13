@@ -1977,6 +1977,51 @@ Analytics: `toggle` (1 open, 0 closed), `sort` (`Subject: name`), `clear` and `a
 - **Before the script loads.** `base.css` hides `uvalib-dialog:not(:defined)`, so the content never shows in the page; once defined, a closed dialog renders nothing.
 - **Analytics.** `['uvalib-dialog', 'open', '<label>']` when a visitor's button opens it and `['uvalib-dialog', 'close', '<label>']` when the visitor closes it; nothing for `show()`, `close()` or `open` from script, and never the content or what was typed.
 
+## Confirm
+
+`<uvalib-confirm>` is a review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen, the rules that apply, and Confirm and Cancel; then a busy state while the app does it, and the outcome: done, failed (with the reason), or “may have gone through” when the system did not answer in time (with what to check). The app does the action; the panel only presents it. Entry: `uvalib-confirm.js` on the CDN, `@uvalib/web-components/uvalib-confirm.js` on npm (it loads `<uvalib-dialog>` for the modal case). See the [Confirm](https://uvalib.github.io/reusable-web-library/#confirm) example.
+
+```html
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/v1/uvalib-confirm.js"
+></script>
+<uvalib-confirm id="book" heading="Book this room">
+  <span slot="item">Group study room 301</span>
+  <span slot="place">Clemons Library, third floor</span>
+  <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+  <span slot="for">Jane Doe</span>
+  <ul slot="rules">
+    <li>Cancel by noon if you cannot come.</li>
+  </ul>
+  <p slot="unknown">
+    <a href="https://www.library.virginia.edu/my-account">Check your bookings</a>
+  </p>
+</uvalib-confirm>
+<script type="module">
+  const panel = document.querySelector('#book');
+  panel.addEventListener('uvalib-confirm', async () => {
+    // state is already "busy": a second press does nothing.
+    try {
+      const r = await bookRoom({ timeout: 15000 });
+      panel.message = `Booking reference ${r.id}.`;
+      panel.state = 'done';
+    } catch (err) {
+      panel.message = err.timedOut ? '' : err.reason;
+      panel.state = err.timedOut ? 'unknown' : 'failed';
+    }
+  });
+</script>
+```
+
+- **Summary.** `item`, `place`, `time` and `for` are shown as a list of terms (“What”, “Where”, “When”, “For”; `item-label`, `place-label`, `time-label`, `for-label`), stacked on a narrow panel and side by side from 28rem; empty ones are left out. Any other markup goes in the default slot, under the list; `slot="rules"` holds the rules or obligations, before the buttons. `heading` (“Review and confirm”) is an `<h2>` unless `heading-level` says otherwise.
+- **The app drives it with events and `state`.** Confirm sets `state="busy"` at once and fires `uvalib-confirm` (`detail: { attempt, retry }`); do the action and set `state` to `done`, `failed` or `unknown`, with `message` (plain text) for the confirmation, the reason, or what to check. Cancel the event to go back. Events, not an async callback: they work from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows an answer is `unknown`), and a panel rebuilt from saved data can be put straight into its outcome. Nothing is announced on the first render.
+- **Buttons.** Confirm and Cancel; both inert while busy (focusable, `aria-disabled`), so Confirm cannot be pressed twice; Try again and Cancel after a failure; Close after done or unknown (trying again then could do it twice). Labels: `confirm-label`, `cancel-label`, `retry-label`, `close-label`, `busy-label` (“Working…”).
+- **Outcome.** A `.uvalib-message` box (success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), that says what happened in words: `done-label` (“Done.”), `failed-label` (“That did not go through.”) or `unknown-label` (“We could not tell whether that went through.”), then `message` (or, for unknown, `unknown-hint`, “Check before you try again, so it is not done twice.”), then the `done`, `failed` or `unknown` slot (a link to My Account, say).
+- **Focus and announcements.** `show(opener)` shows the panel and focuses its heading; Cancel and Close fire `uvalib-confirm-cancel` and `uvalib-confirm-close` (`detail: { reason }`) and, unless you cancel those, hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome (read there; a stray Enter cannot press Close), except failed, which keeps focus on Try again and is announced assertively. With focus elsewhere, done is announced politely and failed and unknown assertively, even when the panel is hidden.
+- **Modal.** `modal` shows the same panel in a `<uvalib-dialog>` named by the heading (`show(opener)`, `hide()`, `open`); Escape and the backdrop act as Cancel or Close. While busy the backdrop does nothing and Escape only hides it: the action goes on and its outcome is still announced. Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+- **Analytics:** `confirm`, `retry` and `cancel`, never the heading, summary or message.
+
 ## Results, badges and tags
 
 For search pages, Virgo-like result lists and digital collections: badges and labels, a toolbar above the results, a results count that screen readers hear, keyword lists, an empty state and loading placeholders. The classes are in `base.css` (no script); `<uvalib-tag-list>` and `<uvalib-results-count>` are elements with their own entries (`uvalib-tag-list.js`, `uvalib-results-count.js`; npm `@uvalib/web-components/uvalib-tag-list.js`, `…/uvalib-results-count.js`). See the [Results toolbar & badges](https://uvalib.github.io/reusable-web-library/#results-toolbar) example.
@@ -2422,6 +2467,7 @@ Static sites that search with [Pagefind](https://pagefind.app) (such as Electron
   | `uvalib-card`                                | `card-click`                                                                                                                      | `single`, or the card's place in its grid (`1`, `2`, …); never the title or URL                                                           | that place, from 1, in a grid      |
   | `uvalib-card`                                | `card-select`, `card-unselect` (a visitor ticks or clears a selectable card)                                                      | `single`, or the card's place in its grid; never the title, id or URL                                                                     | that place, from 1, in a grid      |
   | `uvalib-card-grid`                           | `selection-clear` (Clear selection)                                                                                               | (empty)                                                                                                                                   |                                    |
+  | `uvalib-confirm`                             | `confirm`, `retry` (Try again), `cancel`                                                                                          | (empty); never the heading, summary or message                                                                                            |                                    |
   | `uvalib-pager`                               | `page-change`                                                                                                                     | `next`, `previous` or `number` (never the label or URL)                                                                                   | the page, for `number` only        |
   | `uvalib-pager`                               | `load-more`                                                                                                                       | (empty)                                                                                                                                   | the next page                      |
   | `uvalib-tabs`                                | `change`                                                                                                                          | the tab's label (capped at 100 characters; not a URL)                                                                                     |                                    |
@@ -3441,6 +3487,97 @@ An editable text field that suggests values as you type, from a local list or a 
 | `--uva-color-accent-bg` |  | Dark-mode role token: the active suggestion's bar and outline (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 | `--uva-color-shadow` |  | Dark-mode role token: popup shadow. |
+
+### `<uvalib-confirm>`
+
+A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. Focus and announcements: `show(opener)` shows the panel and focuses its heading; Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `heading` | `string` | `'Review and confirm'` | The panel's heading (and, modal, the dialog's name). |
+| `heading-level` | `number` | `2` | The heading's level, 1 to 6 (default 2). |
+| `state` | `ConfirmState` | `'idle'` | `idle`, `busy`, `done`, `failed` or `unknown`. Reflected. The app sets the outcome. |
+| `message` | `string` | `''` | The outcome's detail: why it failed, what to check, or what was done (a confirmation number). Plain text. |
+| `modal` | `boolean` | `false` | Show the panel in a modal `<uvalib-dialog>`. Read once, at the first render. |
+| `open` | `boolean` | `false` | Modal: whether the dialog is open (as `show()` and `hide()`). Reflected. |
+| `return-focus` | `string \| HTMLElement \| null` | `null` | Where focus goes when the panel hides and the opener is gone: a selector or an element. |
+| `confirm-label` | `string` | `'Confirm'` |  |
+| `cancel-label` | `string` | `'Cancel'` |  |
+| `retry-label` | `string` | `'Try again'` |  |
+| `close-label` | `string` | `'Close'` |  |
+| `busy-label` | `string` | `'Working…'` | Shown and announced while busy. |
+| `item-label` | `string` | `'What'` |  |
+| `place-label` | `string` | `'Where'` |  |
+| `time-label` | `string` | `'When'` |  |
+| `for-label` | `string` | `'For'` |  |
+| `done-label` | `string` | `'Done.'` | The done outcome's first line. |
+| `failed-label` | `string` | `'That did not go through.'` | The failed outcome's first line. |
+| `unknown-label` | `string` | `'We could not tell whether that went through.'` | The unknown outcome's first line. |
+| `unknown-hint` | `string` | `'Check before you try again, so it is not done twice.'` | The unknown outcome's second line when there is no `message`. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### Slots
+
+| Slot | Description |
+|---|---|
+| `item` | What it is: the room, the item, the event. |
+| `place` | Where: a library, a branch, a pickup location. |
+| `time` | When: a date and time range (in `<time>`). |
+| `for` | For whom: the person's name, or a group. |
+| `rules` | Rules or obligations that apply (a list, or a short paragraph), shown before the buttons. |
+| `done` | More for the done outcome, after its line (a link to My Account, say). |
+| `failed` | More for the failed outcome, after its line. |
+| `unknown` | More for the unknown outcome: where to check. |
+| (default) | Any other summary markup, under the list of terms. |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `panel` | The panel. |
+| `heading` | The heading (inline only; modal, the dialog's heading). |
+| `summary` | The list of terms. |
+| `rules` | The rules box. |
+| `outcome` | Each outcome box. |
+| `actions` | The button row. |
+| `confirm` | The primary button (Confirm, Try again, Close). |
+| `cancel` | Cancel. |
+
+#### CSS states
+
+| State | Description |
+|---|---|
+| `:state(busy)` | The action is running. |
+| `:state(done)` | The outcome is done. |
+| `:state(failed)` | The outcome is failed. |
+| `:state(unknown)` | The outcome is unknown. |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `type` |  |
+| `uvalib-confirm` | The visitor pressed Confirm (or Try again): `detail` is `{ attempt, retry }`. `state` is already `busy`. Do the action, then set `state`. Cancel it (`preventDefault()`) to go back to the state before. Bubbles, is composed and cancelable. |
+| `uvalib-confirm-cancel` | Cancel (or, modal, Escape or the backdrop) before the action ran or after it failed: `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it (a modal already closed by Escape stays closed). Bubbles and is composed. |
+| `uvalib-confirm-close` | Close after done or unknown (or, modal, Escape or the backdrop then): `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-confirm', 'confirm']`, `['uvalib-confirm', 'retry']` or `['uvalib-confirm', 'cancel']` when a visitor does that (not when the page cancels the event). Never the heading, summary or message. Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-surface-raised` |  | Dark-mode role token: panel background (else #fff). |
+| `--uva-color-border` |  | Dark-mode role token: panel edge (else #dadada). |
+| `--uva-color-text` |  | Dark-mode role token: text (else `--uva-grey-darkest`). |
+| `--uva-color-text-muted` |  | Dark-mode role token: the terms and the busy line (else #4b5563, 7.5:1 on white). |
+| `--uva-color-button-bg` |  | Dark-mode role token: the primary button and Cancel's outline (else `--uva-blue-alt`). |
+| `--uva-color-button-text` |  | Dark-mode role token: the primary button's text (else #fff). |
+| `--uva-color-button-hover-bg` |  | Dark-mode role token: hovered buttons (else `--uva-blue-alt-A`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+| `--uva-color-alert-text` |  | Dark-mode role token: outcome text (else `--uva-grey-darkest`; 7:1 or more on each outcome background). |
 
 ### `<uvalib-contents>`
 

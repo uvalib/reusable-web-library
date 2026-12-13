@@ -3244,6 +3244,117 @@ uvalib-filter-drawer uvalib-filter {
     },
   },
   {
+    id: 'confirm',
+    group: 'Search',
+    title: 'Confirm',
+    description:
+      'uvalib-confirm, a review-and-confirm panel for a booking: what, where, when and for whom as a list of terms, the rules, then Confirm and Cancel. Confirm goes busy at once (a second press does nothing; “Working…” is announced) and fires uvalib-confirm; this page answers after 1.5s with done, then failed (with the reason), then “may have gone through” (with what to check). The outcome is a base.css message box in AAA contrast that says what happened in words; focus moves to it, or stays on Try again after a failure.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a room',
+          components: ['uvalib-confirm'],
+          body: `    <site-page>
+      <h1>Book a room</h1>
+      <uvalib-confirm heading="Book this room" confirm-label="Book">
+        <span slot="item">Group study room 301 (seats 6, screen)</span>
+        <span slot="place">Clemons Library, third floor</span>
+        <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+        <span slot="for">Jane Doe</span>
+        <ul slot="rules">
+          <li>Cancel by noon if you cannot come; the room is released after 15 minutes.</li>
+          <li>Groups of two or more only.</li>
+        </ul>
+        <p slot="done"><a href="#my-bookings">See your bookings</a></p>
+        <p slot="unknown"><a href="#my-bookings">Check your bookings</a> before you book again.</p>
+      </uvalib-confirm>
+      <p id="log" role="status"></p>
+    </site-page>
+    <script type="module">
+      // A stand-in for the app's own request: done, failed, then "may have gone through".
+      const panel = document.querySelector('uvalib-confirm');
+      const outcomes = [
+        ['done', 'Booking reference 4417.'],
+        ['failed', 'Someone else booked the room a moment ago.'],
+        ['unknown', ''],
+      ];
+      let n = 0;
+      panel.addEventListener('uvalib-confirm', () => {
+        const [state, message] = outcomes[n++ % outcomes.length];
+        setTimeout(() => {
+          panel.message = message;
+          panel.state = state;
+        }, 1500);
+      });
+      panel.addEventListener('uvalib-confirm-cancel', () => (document.querySelector('#log').textContent = 'Cancelled.'));
+      panel.addEventListener('uvalib-confirm-close', () => {
+        panel.state = 'idle';
+        panel.message = '';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
+    id: 'confirm-modal',
+    group: 'Search',
+    title: 'Confirm in a dialog',
+    description:
+      'The same uvalib-confirm with modal: shown in a uvalib-dialog named by its heading (the page is inert behind it). The button opens it with show(opener); Cancel, Close, Escape and the backdrop close it and focus returns to the button. While busy the backdrop does nothing and Escape only hides it; the outcome is still announced.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Book a room (dialog)',
+          components: ['uvalib-confirm'],
+          body: `    <site-page>
+      <h1>Book a room</h1>
+      <p><button type="button" class="uvalib-button" id="open">Book group study room 301</button></p>
+      <uvalib-confirm modal heading="Book this room" confirm-label="Book">
+        <span slot="item">Group study room 301 (seats 6, screen)</span>
+        <span slot="place">Clemons Library, third floor</span>
+        <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
+        <span slot="for">Jane Doe</span>
+        <ul slot="rules">
+          <li>Cancel by noon if you cannot come; the room is released after 15 minutes.</li>
+          <li>Groups of two or more only.</li>
+        </ul>
+        <p slot="done"><a href="#my-bookings">See your bookings</a></p>
+        <p slot="unknown"><a href="#my-bookings">Check your bookings</a> before you book again.</p>
+      </uvalib-confirm>
+      <p id="log" role="status"></p>
+    </site-page>
+    <script type="module">
+      // A stand-in for the app's own request: done, failed, then "may have gone through".
+      const panel = document.querySelector('uvalib-confirm');
+      const outcomes = [
+        ['done', 'Booking reference 4417.'],
+        ['failed', 'Someone else booked the room a moment ago.'],
+        ['unknown', ''],
+      ];
+      let n = 0;
+      panel.addEventListener('uvalib-confirm', () => {
+        const [state, message] = outcomes[n++ % outcomes.length];
+        setTimeout(() => {
+          panel.message = message;
+          panel.state = state;
+        }, 1500);
+      });
+      panel.addEventListener('uvalib-confirm-cancel', () => (document.querySelector('#log').textContent = 'Cancelled.'));
+      panel.addEventListener('uvalib-confirm-close', () => {
+        panel.state = 'idle';
+        panel.message = '';
+      });
+    </script>
+    <script type="module">
+      const open = document.querySelector('#open');
+      open.addEventListener('click', () => document.querySelector('uvalib-confirm').show(open));
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'list-filter',
     group: 'Search',
     title: 'List filter: a collection’s texts',

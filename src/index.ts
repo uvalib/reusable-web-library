@@ -98,3 +98,9 @@ export type { ListFilterChangeDetail } from './components/uvalib-list-filter/Uva
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';
 export type { QrCode, QrErrorCorrection } from './components/uvalib-qr/UvalibQr.js';
+export { UvalibConfirm } from './components/uvalib-confirm/UvalibConfirm.js';
+export type {
+  ConfirmDetail,
+  ConfirmDismissDetail,
+  ConfirmState,
+} from './components/uvalib-confirm/UvalibConfirm.js';

@@ -27,6 +27,7 @@ import '../src/components/uvalib-map/uvalib-map.js';
 import '../src/components/uvalib-filter-drawer/uvalib-filter-drawer.js';
 import '../src/components/uvalib-back-to-top/uvalib-back-to-top.js';
 import '../src/components/uvalib-dialog/uvalib-dialog.js';
+import '../src/components/uvalib-confirm/uvalib-confirm.js';
 import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
@@ -830,6 +831,31 @@ describe('analytics catalogue', () => {
         ]);
         expect(JSON.stringify(rec.events)).to.not.include('ada');
         (document.activeElement as HTMLElement | null)?.blur();
+      });
+    });
+
+    describe(`uvalib-confirm (${mode})`, () => {
+      it('confirm, retry and cancel; never the heading, summary or message', async () => {
+        const el = await fixture<HTMLElement & { updateComplete: Promise<unknown>; state: string }>(
+          `<uvalib-confirm ${attr(mode)} heading="Book Room 301 for Ada" message="Ada's card"><span slot="item">Room 301</span></uvalib-confirm>`,
+        );
+        await quietRender(el);
+        const btn = (sel: string) => root(el).querySelector<HTMLButtonElement>(sel)!;
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.state = 'failed'; // set by the app: not reported
+        await el.updateComplete;
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.state = 'failed';
+        await el.updateComplete;
+        btn('.btn.secondary').click();
+        expect(events()).to.deep.equal([
+          ['uvalib-confirm', 'confirm'],
+          ['uvalib-confirm', 'retry'],
+          ['uvalib-confirm', 'cancel'],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/Ada|Room 301/);
       });
     });
 
