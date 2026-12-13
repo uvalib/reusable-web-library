@@ -206,7 +206,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
-| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
 
 ### CSS custom properties
 
@@ -957,6 +957,7 @@ An editable text field that suggests values as you type, from a local list or a 
 
 | Property | Default | Description |
 |---|---|---|
+| `--uvalib-combobox-popup-max-block-size` | `min(18rem, 60vh)` | Tallest the suggestions list grows before it scrolls. `base.css` sets 18rem while it is open under `<html data-uva-embedded>` (a content-sized frame is short, so 60vh would be too). |
 | `--uva-color-surface-raised` |  | Dark-mode role token: field and popup background (else #fff). |
 | `--uva-color-control-border` |  | Dark-mode role token: field and popup border (else `--uva-grey`, #808080). |
 | `--uva-color-input-text` |  | Dark-mode role token: field and suggestion text (else #2b2b2b). |
@@ -969,7 +970,7 @@ An editable text field that suggests values as you type, from a local list or a 
 
 ## `<uvalib-confirm>`
 
-A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. The app must not set `failed` after `done`: Close would become Try again and could repeat an action that succeeded. A value that is not a state is ignored (one warning). Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too, even when the content has an `[autofocus]` control: a review starts at its title); Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame.
+A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. The app must not set `failed` after `done`: Close would become Try again and could repeat an action that succeeded. A value that is not a state is ignored (one warning). Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too, even when the content has an `[autofocus]` control: a review starts at its title); Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame. Inside an `inert` subtree (an MCP App view that a newer one superseded) it does nothing: Confirm, Cancel and Close cannot be pressed (by pointer, keyboard or a scripted `click()`), no event fires, and nothing is announced, even when the app still sets `state`.
 
 ### Attributes
 
@@ -1109,6 +1110,34 @@ Sub-navigation or a table of contents, as library.virginia.edu's sub-navigation:
 | `--uva-color-border` |  | Dark-mode role token: dividers (else #dadada). |
 | `--uva-color-control-border` |  | Dark-mode role token: the button's border (else #808080). |
 | `--uva-color-surface-raised` |  | Dark-mode role token: the button's background (else #fff). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
+## `<uvalib-copy>`
+
+A short value (a call number, a record ID, an ISBN, a permalink) with a button that copies it, for record pages and MCP App views. The value is the element's text, `<uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>` (readable before the script loads; inline elements such as `<code>` are kept, others reduced to their text), or `value`. With both, the children are what is shown and `value` what is copied ("Permalink" shown, its URL copied). `label` is the button's text and name; "Copy call number" makes the status say "Call number copied". The status is a polite `role="status"` region next to the button, always in the page, in the text colour; no toast. When the clipboard cannot be used (refused, missing, or blocked by the frame's permissions policy, which is checked first so that Chromium logs no violation in an MCP App frame without `allow="clipboard-write"`), the value is written in the status and selected there, and the status says how to copy it: "Could not copy. The call number, PR6029.R8 N63 1982, is selected: press Ctrl+C (Command+C on a Mac) to copy it."
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `value` | `string` | `''` | What is copied. Default: the element's text, whitespace collapsed. |
+| `label` | `string` | `'Copy'` | The button's text and accessible name: "Copy call number" (default "Copy"). |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-analytics-event` | For `<site-analytics>`, on a press of the button: `['uvalib-copy', 'copy']`. Never the value or the label. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-text` |  | Dark-mode role token: value and status colour (else `--uva-grey-darkest`). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: the button's background (else #fff). |
+| `--uva-color-link` |  | Dark-mode role token: the button's text and border (else `--uva-brand-blue`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
 ## `<uvalib-date-histogram>`

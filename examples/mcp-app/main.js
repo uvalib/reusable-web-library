@@ -14,6 +14,8 @@ import '@uvalib/web-components/uvalib-pager.js';
 import '@uvalib/web-components/uvalib-metadata.js';
 import '@uvalib/web-components/uvalib-citation.js';
 import '@uvalib/web-components/uvalib-dialog.js';
+import { availabilityStatus, uniqueAuthors } from '@uvalib/web-components/catalog.js';
+import '@uvalib/web-components/uvalib-copy.js';
 import { demoData } from './demo-data.js';
 
 /**
@@ -21,8 +23,20 @@ import { demoData } from './demo-data.js';
  * the library website's JSON:API library list and LibCal's hours, LibCal's events), and each
  * element takes it as its `data`.
  */
-export function render({ alerts, hours, events, citations }) {
+export function render({ alerts, hours, events, citations, record }) {
   const $ = (selector) => document.querySelector(selector);
+  if (record !== undefined) {
+    // a catalog record (Virgo's fields): each person once, and the availability as a badge,
+    // always set as text
+    const authors = $('#record-authors');
+    authors.textContent = uniqueAuthors(record).join('; ');
+    authors.hidden = !authors.textContent;
+    const { label, className } = availabilityStatus(record);
+    const badge = $('#record-availability > .uvalib-badge');
+    badge.className = className;
+    badge.textContent = label;
+    $('#record-availability').hidden = !label;
+  }
   if (alerts !== undefined) $('site-alerts').data = alerts;
   if (hours !== undefined) $('library-weekly-hours').data = hours;
   if (events !== undefined) $('events-section').data = events;
@@ -37,13 +51,30 @@ setColorScheme('system');
 //   const app = new App({ name: 'UVA Library', version: '1.0.0' });
 //   app.onhostcontextchanged = (ctx) => { if ('theme' in ctx) setColorScheme(ctx.theme); };
 //   app.ontoolresult = (result) => render(result.structuredContent);
-//   // An element needs data it was not given (another week, Retry): ask the server.
+//   // An element needs data it was not given (another week, Retry): ask the server. If the
+//   // call fails (it throws, or the result has isError), show the element's error state:
+//   // its Retry asks again. Without that, the week would wait 30 seconds before giving up.
+//   // An answer to an older request (the visitor paged on meanwhile) is dropped.
+//   const latest = new WeakMap();
 //   document.addEventListener('uvalib-data-request', async (e) => {
-//     const result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
-//     render(result.structuredContent);
+//     const el = e.target;
+//     latest.set(el, e.detail);
+//     let result;
+//     try {
+//       result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
+//     } catch {
+//       result = { isError: true };
+//     }
+//     if (latest.get(el) !== e.detail) return;
+//     if (result.isError || !result.structuredContent) el.error = true;
+//     else {
+//       el.error = false;
+//       render(result.structuredContent);
+//     }
 //   });
-//   // Links: let the host open them (a sandboxed frame may not navigate).
-//   document.addEventListener('uvalib-card-navigate', (e) => {
+//   // Links: let the host open them (a sandboxed frame may not navigate). With
+//   // <html data-uva-embedded>, every link fires uvalib-navigate, its href absolute.
+//   document.addEventListener('uvalib-navigate', (e) => {
 //     e.preventDefault();
 //     app.openLink({ url: e.detail.href });
 //   });

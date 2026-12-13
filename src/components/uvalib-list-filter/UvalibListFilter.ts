@@ -179,6 +179,8 @@ const RAISED = unsafeCSS('var(--uva-color-surface-raised, #ffffff)');
  * @cssprop --uva-color-focus - Dark-mode role token: focus ring (else `--uva-brand-orange`).
  */
 export class UvalibListFilter extends UvalibElement {
+  // Embedded mode: links in the content it holds are the page's (`source: null`), not its own.
+  protected static override childLinks = false;
   static styles = [
     accessible,
     shadowStructure,

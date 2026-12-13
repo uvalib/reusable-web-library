@@ -95,9 +95,11 @@ const structuralRules = (host: string) => `
 const shadowStructure = unsafeCSS(structuralRules(':host'));
 
 /**
- * Whether `href` may be a link: http(s), mailto, tel or relative. In a frame whose base is not
- * hierarchical (an MCP App's `about:srcdoc`) a relative href cannot be resolved; it is kept,
- * as the host's own link handling (or `uvalib-tree-activate`) decides what it opens.
+ * Whether `href` may be a link: http(s), mailto, tel or relative. A relative href is kept as
+ * written. In an `about:srcdoc` frame (an MCP App) the browser resolves it against the parent
+ * document's base, which is not the library's; in embedded mode `uvalib-navigate` resolves it
+ * against the library site instead (base/navigate.ts), and `uvalib-tree-activate` lets an app
+ * decide what it opens.
  */
 const linkable = (href: string): boolean =>
   safeHref(href, document.baseURI) || !/^\s*([a-z][\w+.-]*:|\/\/)/i.test(href);

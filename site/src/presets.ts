@@ -1967,6 +1967,45 @@ ${Array.from({ length: 10 }, (_, i) => {
     },
   },
   {
+    id: 'copy',
+    group: 'Metadata',
+    title: 'Copy',
+    description:
+      'uvalib-copy shows a short value with one button that copies it: a call number, and "Link to this record" whose full URL is copied (value). The status next to the button, always in the page, says "Call number copied" politely (no toast). When the clipboard is refused, missing, or blocked by a frame (an MCP App without clipboard permission, checked before calling it so Chromium logs nothing), the value is written in the status and selected, with "press Ctrl+C (Command+C on a Mac) to copy it". The record\'s details below put a Copy button on single rows instead: copy on an items row, or data-copy on a <dd> (a link copies its URL).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Copy',
+          components: ['uvalib-copy', 'uvalib-metadata'],
+          body: `    <site-page>
+      <h1>Nineteen eighty-four</h1>
+      <uvalib-copy label="Copy call number">PR6029.R8 N63 1982</uvalib-copy>
+      <uvalib-copy
+        label="Copy link to this record"
+        value="https://search.lib.virginia.edu/sources/uva_library/items/u4325362"
+        >Link to this record</uvalib-copy
+      >
+      <h2>Details</h2>
+      <uvalib-metadata>
+        <dl>
+          <dt>Author</dt>
+          <dd>Orwell, George, 1903-1950</dd>
+          <dt>ISBN</dt>
+          <dd data-copy>9780452284234</dd>
+          <dt>Permalink</dt>
+          <dd data-copy="Copy permalink">
+            <a href="https://search.lib.virginia.edu/sources/uva_library/items/u4325362"
+              >search.lib.virginia.edu/sources/uva_library/items/u4325362</a
+            >
+          </dd>
+        </dl>
+      </uvalib-metadata>
+    </site-page>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'tables',
     group: 'Tables',
     title: 'Tables',
@@ -2567,7 +2606,7 @@ pre {
     group: 'Search',
     title: 'Results toolbar & badges',
     description:
-      "A results page from base.css's classes and two small elements: .uvalib-toolbar (a filter box, a category select and a decade chip group), <uvalib-results-count> (“Showing 3 of 6 shoots”, announced politely once it settles, never on load), count badges over images (.uvalib-media, .uvalib-badge--count), category and status badges (never colour alone), <uvalib-tag-list> with Show all, .uvalib-empty-state when nothing matches, and .uvalib-skeleton placeholders while loading (no shimmer with reduced motion). Type snow, pick a category or a decade, or Reload.",
+      "A results page from base.css's classes and two small elements: .uvalib-toolbar (a filter box, a category select and a decade chip group), <uvalib-results-count> (“Showing 3 of 6 shoots”, announced politely once it settles, never on load), count badges over images (.uvalib-media, .uvalib-badge--count), category, status and availability badges (never colour alone; catalog.js's availabilityStatus picks the availability one), <uvalib-tag-list> with Show all, .uvalib-empty-state when nothing matches, and .uvalib-skeleton placeholders while loading (no shimmer with reduced motion). Type snow, pick a category or a decade, or Reload.",
     files: {
       'index.html': {
         content: page({
@@ -2632,6 +2671,13 @@ ${SKELETONS}
         <span class="uvalib-badge uvalib-badge--status uvalib-badge--info">Largest</span>
         <span class="uvalib-badge uvalib-badge--new">New</span>
         <span class="uvalib-badge uvalib-badge--body">Body size</span>
+      </p>
+      <h2>Availability</h2>
+      <p class="badges">
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--on-shelf">On shelf</span>
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--online">Available online</span>
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--reading-room">Special Collections reading room</span>
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--unavailable">Checked out</span>
       </p>
       <script type="module">
         const filter = document.querySelector('#filter');

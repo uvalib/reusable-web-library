@@ -97,6 +97,7 @@ describe('index', () => {
       'uvalib-tree',
       'uvalib-confirm',
       'uvalib-time-slots',
+      'uvalib-copy',
       'uvalib-slides',
     ]) {
       expect(customElements.get(tag) === undefined, `${tag} is defined`).to.equal(true);

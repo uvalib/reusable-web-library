@@ -79,6 +79,7 @@ describe('playground presets', function () {
       'finding-aid-tree',
       'record-metadata',
       'citation',
+      'copy',
       'tables',
       'edition',
       'audiobook',
@@ -175,7 +176,7 @@ describe('playground presets', function () {
       ],
       Chips: ['chip-groups'],
       Contents: ['contents-sidebar', 'contents-headings', 'contents-window', 'finding-aid-tree'],
-      Metadata: ['record-metadata', 'citation'],
+      Metadata: ['record-metadata', 'citation', 'copy'],
       Tables: ['tables'],
       Texts: ['edition', 'audiobook'],
       Images: ['photo-grid', 'photo-grid-badges', 'page-images', 'image-regions', 'image-versions'],
@@ -921,6 +922,53 @@ describe('playground presets', function () {
       await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
+      iframe.remove();
+    }
+  });
+
+  it('copy: a call number and a link copy, a metadata row copies, and axe passes', async () => {
+    const p = presets.find((x) => x.id === 'copy')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '320px';
+    try {
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(win, ['site-page', 'uvalib-copy', 'uvalib-metadata']);
+      const copied: string[] = [];
+      Object.defineProperty(win.navigator, 'clipboard', {
+        value: { writeText: async (t: string) => void copied.push(t) },
+        configurable: true,
+      });
+      const [call, link] = [...doc.querySelectorAll('uvalib-copy')] as (HTMLElement & {
+        updateComplete: Promise<unknown>;
+      })[];
+      await call!.updateComplete;
+      const said = (el: Element) =>
+        el.shadowRoot!.querySelector('[role="status"]')!.textContent!.trim();
+      call!.shadowRoot!.querySelector('button')!.click();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(said(call!)).to.equal('Call number copied');
+      link!.shadowRoot!.querySelector('button')!.click();
+      await new Promise((r) => setTimeout(r, 50));
+      const meta = doc.querySelector('uvalib-metadata')!;
+      const buttons = [...meta.shadowRoot!.querySelectorAll<HTMLButtonElement>('.copy button')];
+      expect(buttons.map((b) => b.textContent!.replace(/\s+/g, ' ').trim())).to.deep.equal([
+        'Copy ISBN',
+        'Copy permalink',
+      ]);
+      buttons[1]!.click();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(copied).to.deep.equal([
+        'PR6029.R8 N63 1982',
+        'https://search.lib.virginia.edu/sources/uva_library/items/u4325362',
+        'https://search.lib.virginia.edu/sources/uva_library/items/u4325362',
+      ]);
+      expect(doc.documentElement.scrollWidth).to.be.at.most(320);
+      expect(countMain(doc)).to.equal(1);
+      await auditPage(doc);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      delete (iframe.contentWindow!.navigator as { clipboard?: unknown }).clipboard;
       iframe.remove();
     }
   });

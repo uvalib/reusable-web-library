@@ -39,6 +39,10 @@
       "types": "./dist/analytics.d.ts",
       "default": "./dist/analytics.js"
     },
+    "./catalog.js": {
+      "types": "./dist/catalog.d.ts",
+      "default": "./dist/catalog.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
@@ -210,6 +214,10 @@
     "./uvalib-time-slots.js": {
       "types": "./dist/components/uvalib-time-slots/uvalib-time-slots.d.ts",
       "default": "./dist/components/uvalib-time-slots/uvalib-time-slots.js"
+    },
+    "./uvalib-copy.js": {
+      "types": "./dist/components/uvalib-copy/uvalib-copy.d.ts",
+      "default": "./dist/components/uvalib-copy/uvalib-copy.js"
     },
     "./uvalib-slides.js": {
       "types": "./dist/components/uvalib-slides/uvalib-slides.d.ts",

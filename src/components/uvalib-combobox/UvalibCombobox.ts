@@ -159,7 +159,7 @@ const structuralRules = (host: string) => `
     inset-block-start: calc(100% + 2px);
     z-index: 20;
     box-sizing: border-box;
-    max-block-size: min(18rem, 60vh);
+    max-block-size: var(--uvalib-combobox-popup-max-block-size, min(18rem, 60vh));
     margin: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -276,6 +276,7 @@ const CLEAR_ICON = svg`<svg viewBox="0 0 16 16" width="16" height="16" aria-hidd
  * @cssstate open - The popup is showing (suggestions or a note such as “No suggestions”).
  * @cssstate invalid - The text was shown as invalid (`aria-invalid="true"`: `must-choose` text that is not a suggestion, after leaving the field or pressing Enter).
  * @cssstate loading - Suggestions from `src` are loading.
+ * @cssprop [--uvalib-combobox-popup-max-block-size=min(18rem, 60vh)] - Tallest the suggestions list grows before it scrolls. `base.css` sets 18rem while it is open under `<html data-uva-embedded>` (a content-sized frame is short, so 60vh would be too).
  * @cssprop --uva-color-surface-raised - Dark-mode role token: field and popup background (else #fff).
  * @cssprop --uva-color-control-border - Dark-mode role token: field and popup border (else `--uva-grey`, #808080).
  * @cssprop --uva-color-input-text - Dark-mode role token: field and suggestion text (else #2b2b2b).

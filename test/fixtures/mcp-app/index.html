@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Test fixture (test/mcp-app.test.mjs): the App components that examples/mcp-app leaves out
+     (a real App shows one focused view per tool), plus the components that touch storage or
+     history, built into one file with the example's Vite config. Not an example to copy. -->
+<html lang="en" data-uva-embedded data-uva-color-scheme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UVA Library (test fixture)</title>
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <p id="superseded" class="uvalib-message uvalib-message--info" hidden>
+      A newer version of this view is further down the conversation.
+    </p>
+    <main class="app">
+      <site-alerts no-fetch show="list"></site-alerts>
+
+      <h1>Choose and book</h1>
+      <uvalib-tabs url-param="tab">
+        <section data-tab="Records" id="records">
+          <uvalib-chip-group label="Sort by" segmented value="relevance" url-param="sort">
+            <button value="relevance">Relevance</button>
+            <button value="date">Date</button>
+          </uvalib-chip-group>
+          <uvalib-card-grid selectable>
+            <uvalib-card
+              item-id="u1"
+              href="https://search.lib.virginia.edu/sources/uva_library/items/u1"
+            >
+              <span slot="heading">The actress of Padua, and other tales</span>
+              Smith, Richard Penn · 1836 · Book
+            </uvalib-card>
+            <uvalib-card
+              item-id="u2"
+              href="https://search.lib.virginia.edu/sources/uva_library/items/u2"
+            >
+              <span slot="heading">Notes on the State of Virginia</span>
+              Jefferson, Thomas · 1787 · Book
+            </uvalib-card>
+          </uvalib-card-grid>
+
+          <h2 id="sel">Select</h2>
+          <ul class="uvalib-result-list" role="list">
+            <li class="uvalib-result">
+              <label class="uvalib-result__select">
+                <input type="checkbox" value="u3" aria-labelledby="sel t3" />
+              </label>
+              <p class="uvalib-result__meta">
+                <span class="uvalib-badge uvalib-badge--category">Book</span><span>1785</span>
+              </p>
+              <h3 class="uvalib-result__title">
+                <a id="t3" href="https://search.lib.virginia.edu/sources/uva_library/items/u3"
+                  >Proceedings of the Board of Visitors of the University of Virginia, 1817–1828</a
+                >
+              </h3>
+              <p class="uvalib-result__snippet">
+                A snippet that runs on so that it wraps at 320px.
+              </p>
+            </li>
+          </ul>
+          <uvalib-citation remember hide-label></uvalib-citation>
+        </section>
+        <section data-tab="Finding aid" id="aid">
+          <uvalib-tree checkboxes label="Papers of the Carr family"></uvalib-tree>
+        </section>
+      </uvalib-tabs>
+
+      <h2>Study rooms</h2>
+      <uvalib-time-slots label="Study room availability" item-label="Room"></uvalib-time-slots>
+
+      <uvalib-confirm heading="Book this room" heading-level="2">
+        <span slot="item">Group study room 301</span>
+        <span slot="place">Clemons Library, third floor</span>
+        <ul slot="rules">
+          <li>Cancel by noon if you cannot come.</li>
+        </ul>
+      </uvalib-confirm>
+    </main>
+  </body>
+</html>

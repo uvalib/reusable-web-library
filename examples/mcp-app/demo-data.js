@@ -69,6 +69,13 @@ export function demoData() {
         event(2, '3D Printing Training', 2, 14),
       ],
     },
+    record: {
+      authors: ['Smith, Richard Penn, 1799-1854'],
+      author: 'Smith, Richard Penn, 1799-1854; Richard Penn Smith.',
+      responsibility: 'Richard Penn Smith.',
+      availability: 'On shelf',
+      library: 'Clemons',
+    },
     citations: [
       {
         format: 'MLA',

@@ -43,12 +43,14 @@ const tags = [
   'uvalib-tree',
   'uvalib-confirm',
   'uvalib-time-slots',
+  'uvalib-copy',
   // Its own import only (not in src/index.ts); its 3D stage is a lazy chunk (import()).
   'uvalib-slides',
 ];
 
-/** Plain modules a page's own scripts import (no element): analytics.js, the track* helpers. */
-const modules = { analytics: 'src/analytics.ts' };
+/** Plain modules a page's own scripts import (no element): analytics.js, the track* helpers;
+ * catalog.js, the catalog display helpers (issue #74). */
+const modules = { analytics: 'src/analytics.ts', catalog: 'src/catalog.ts' };
 
 // Library mode, ES output: one self-contained entry per component, with Lit and shared
 // code split into hashed chunks. Nothing is external, so a page needs no import map.

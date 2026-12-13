@@ -25,26 +25,49 @@ const TAGS = [
   'uvalib-metadata',
   'uvalib-citation',
   'uvalib-dialog',
+  'uvalib-copy',
 ];
 
-let built;
-/** The example, built once into a temporary folder: the single HTML file's text. */
-async function buildExample() {
-  if (built) return built;
+/**
+ * The components the test fixture adds (test/fixtures/mcp-app): those an App uses that the
+ * example leaves out (a real App is one focused view per tool), and some that use storage or
+ * history.
+ */
+const FIXTURE_TAGS = [
+  'site-alerts',
+  'uvalib-tabs',
+  'uvalib-chip-group',
+  'uvalib-card',
+  'uvalib-card-grid',
+  'uvalib-citation',
+  'uvalib-tree',
+  'uvalib-time-slots',
+  'uvalib-confirm',
+];
+
+const builds = new Map();
+/**
+ * An App, built once into a temporary folder with the example's Vite config: the single HTML
+ * file's text. `dir` is the App's folder (its index.html and main.js).
+ */
+async function buildApp(dir = 'examples/mcp-app') {
+  if (builds.has(dir)) return builds.get(dir);
   const { build } = await import('vite');
   const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-app-'));
   try {
     await build({
       configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      root: join(root, dir),
       build: { outDir },
       logLevel: 'error',
     });
-    built = readFileSync(join(outDir, 'index.html'), 'utf8');
+    builds.set(dir, readFileSync(join(outDir, 'index.html'), 'utf8'));
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
-  return built;
+  return builds.get(dir);
 }
+const buildExample = () => buildApp();
 
 test('the example builds to one HTML file that references nothing outside it', async () => {
   const html = await buildExample();
@@ -88,7 +111,7 @@ for (const engine of await launchers()) {
     t.after(() => browser.close());
     const context = await browser.newContext({ viewport: { width: 800, height: 900 } });
     const page = await context.newPage();
-    const host = `<!doctype html><html lang="en"><head><title>Host</title></head><body style="margin:0">
+    const host = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Host</title></head><body style="margin:0">
       <iframe title="UVA Library" sandbox="allow-scripts" src="https://app.test/"
         style="width:320px;height:600px;border:0;display:block"></iframe></body></html>`;
     const requests = [];
@@ -156,6 +179,12 @@ for (const engine of await launchers()) {
           r('uvalib-citation').querySelector('.citation, [part~=citation]') ?? r('uvalib-citation'),
         ),
         chips: r('uvalib-chip-group').querySelectorAll('input[type=radio]').length,
+        authors: text(document.querySelector('#record-authors')),
+        availability: [
+          document.querySelector('#record-availability').hidden,
+          document.querySelector('#record-availability > .uvalib-badge').className,
+          text(document.querySelector('#record-availability')),
+        ],
         violations: window.__violations,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         bodyFont: getComputedStyle(document.body).fontFamily,
@@ -173,11 +202,58 @@ for (const engine of await launchers()) {
     assert.match(state.pager, /Showing 2 of 40/);
     assert.match(state.citation, /Actress of Padua/);
     assert.equal(state.chips, 2);
+    // catalog.js (issue #74): each person once, and the availability badge
+    assert.equal(state.authors, 'Smith, Richard Penn, 1799-1854');
+    assert.deepEqual(state.availability, [
+      false,
+      'uvalib-badge uvalib-badge--status uvalib-badge--on-shelf',
+      'On shelf',
+    ]);
     assert.equal(state.overflow, 0, 'nothing scrolls sideways at 320px');
     // Franklin Gothic is never loaded: the metric-matched fallback is what renders.
     assert.match(state.bodyFont, /^franklin-gothic-urw, "?UVA Franklin Fallback"?/);
     assert.equal(state.franklin, false);
     assert.ok(state.fallback.includes('loaded'), `fallback faces: ${state.fallback}`);
+
+    // Copy buttons (issue #71) in a frame without allow="clipboard-write": no permissions-policy
+    // violation in the console (Chromium is never asked), the value selected and explained.
+    const copyStatus = (sel) =>
+      frame.evaluate((sel) => {
+        const r = (el) => el.shadowRoot ?? el;
+        const s = r(document.querySelector(sel)).querySelector('[role="status"]:not(:empty)');
+        return s ? s.textContent.replace(/\s+/g, ' ').trim() : '';
+      }, sel);
+    await frame.locator('uvalib-copy button').click();
+    await frame.waitForFunction(() => {
+      const s = document.querySelector('uvalib-copy').shadowRoot.querySelector('[role="status"]');
+      return s.textContent.trim() !== '';
+    });
+    const said = await copyStatus('uvalib-copy');
+    if (engine.name === 'chromium')
+      assert.equal(
+        said,
+        'Could not copy. The link to this record, https://search.lib.virginia.edu/sources/uva_library/items/u1, is selected: press Ctrl+C (Command+C on a Mac) to copy it.',
+      );
+    else
+      assert.match(
+        said,
+        /^(Link to this record copied|Could not copy\. The link to this record, )/,
+      );
+    if (said.startsWith('Could not copy'))
+      assert.equal(
+        await frame.evaluate(() => document.getSelection().toString()),
+        'https://search.lib.virginia.edu/sources/uva_library/items/u1',
+      );
+    await frame.locator('uvalib-metadata .copy button').first().click();
+    await frame.waitForFunction(() =>
+      [
+        ...document.querySelector('uvalib-metadata').shadowRoot.querySelectorAll('[role="status"]'),
+      ].some((s) => s.textContent.trim() !== ''),
+    );
+    assert.match(
+      await copyStatus('uvalib-metadata'),
+      /^(Call number copied|Could not copy\. The call number, PS2863 \.A3 1836, is selected)/,
+    );
 
     // The host's theme: system follows prefers-color-scheme, live.
     const surface = () => frame.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -225,4 +301,353 @@ for (const engine of await launchers()) {
       'no console error',
     );
   });
+}
+
+// Issue #71: a host that grants the App's clipboardWrite permission (the frame's allow attribute
+// and the browser's grant): the Copy button really writes to the clipboard. Chromium only
+// (Playwright grants clipboard permissions there).
+test('chromium: with clipboard-write allowed, Copy writes the real clipboard', async (t) => {
+  const engine = (await launchers()).find((e) => e.name === 'chromium');
+  if (!engine) return t.skip('chromium is not in UVALIB_BROWSERS');
+  const html = await buildExample();
+  let browser;
+  try {
+    browser = await engine.launch();
+  } catch (err) {
+    return t.skip(`chromium is not available: ${err.message.split('\n')[0]}`);
+  }
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 800, height: 900 } });
+  // Granted to the top-level page, which delegates them to the frame through `allow`.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: 'https://host.test',
+  });
+  const page = await context.newPage();
+  const host = `<!doctype html><html lang="en"><head><title>Host</title></head><body style="margin:0">
+    <iframe title="UVA Library" sandbox="allow-scripts" allow="clipboard-write; clipboard-read"
+      src="https://app.test/" style="width:320px;height:600px;border:0;display:block"></iframe></body></html>`;
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url === 'https://host.test/')
+      return route.fulfill({ status: 200, contentType: 'text/html', body: host });
+    if (url === 'https://app.test/')
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        headers: { 'content-security-policy': CSP },
+        body: html,
+      });
+    return route.abort();
+  });
+  const errors = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await page.goto('https://host.test/');
+  const frame = await (await page.waitForSelector('iframe')).contentFrame();
+  await frame.waitForFunction(() => customElements.get('uvalib-copy'), null, { timeout: 10_000 });
+  await frame.locator('uvalib-copy button').click();
+  await frame.waitForFunction(() => {
+    const s = document.querySelector('uvalib-copy').shadowRoot.querySelector('[role="status"]');
+    return s.textContent.trim() !== '';
+  });
+  const said = await frame.evaluate(() =>
+    document
+      .querySelector('uvalib-copy')
+      .shadowRoot.querySelector('[role="status"]')
+      .textContent.trim(),
+  );
+  assert.equal(said, 'Link to this record copied');
+  assert.equal(
+    await frame.evaluate(() => navigator.clipboard.readText()),
+    'https://search.lib.virginia.edu/sources/uva_library/items/u1',
+  );
+  assert.deepEqual(
+    errors.filter((e) => !/Lit is in dev mode/.test(e)),
+    [],
+    'no console error',
+  );
+});
+
+/** Record every CSP violation, before any other script runs. */
+const RECORD_VIOLATIONS = `<script>window.__violations=[];document.addEventListener('securitypolicyviolation',e=>__violations.push(e.violatedDirective+' '+e.blockedURI))</script>`;
+
+/**
+ * Open a built App in a sandboxed (allow-scripts only: no same-origin, so storage throws) 320px
+ * frame on a fake host page, loaded from its own URL under the CSP header, or with `srcdoc`
+ * (an opaque `about:srcdoc` document whose address cannot change; the CSP as a meta tag).
+ * Collects requests beyond the documents, console errors, uncaught errors and every
+ * navigation of the frame after it loaded.
+ */
+async function openApp(t, engine, html, { srcdoc = false } = {}) {
+  let browser;
+  try {
+    browser = await engine.launch();
+  } catch (err) {
+    t.skip(`${engine.name} is not available: ${err.message.split('\n')[0]}`);
+    return null;
+  }
+  t.after(() => browser.close());
+  const page = await (
+    await browser.newContext({ viewport: { width: 800, height: 900 } })
+  ).newPage();
+  const app = srcdoc
+    ? html.replace(
+        '<head>',
+        `<head><meta http-equiv="Content-Security-Policy" content="${CSP}">${RECORD_VIOLATIONS}`,
+      )
+    : html.replace('<head>', `<head>${RECORD_VIOLATIONS}`);
+  const escaped = app.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const iframe = srcdoc
+    ? `<iframe title="UVA Library" sandbox="allow-scripts" srcdoc="${escaped}"`
+    : `<iframe title="UVA Library" sandbox="allow-scripts" src="https://app.test/"`;
+  const host = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Host</title></head><body style="margin:0">
+    ${iframe} style="width:320px;height:600px;border:0;display:block"></iframe></body></html>`;
+  const requests = [];
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url === 'https://host.test/')
+      return route.fulfill({ status: 200, contentType: 'text/html', body: host });
+    if (url === 'https://app.test/' && !srcdoc)
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        headers: { 'content-security-policy': CSP },
+        body: app,
+      });
+    requests.push(url);
+    return route.abort();
+  });
+  const errors = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('https://host.test/');
+  const frame = await (await page.waitForSelector('iframe')).contentFrame();
+  await frame.waitForFunction(() => window.__ready === true || !!document.querySelector('main'));
+  // A navigation of the frame: a new document (the marker set now is gone) or another
+  // address. A component writing its state to the query or hash (tabs with url-param) is a
+  // same-document history entry, not a navigation.
+  await frame.evaluate(() => (window.__sameDocument = true));
+  const start = frame.url().replace(/[?#].*$/, '');
+  const moved = [];
+  page.on('framenavigated', (f) => {
+    if (f !== page.mainFrame() && f.url().replace(/[?#].*$/, '') !== start) moved.push(f.url());
+  });
+  const navigations = async () => {
+    const same = await frame.evaluate(() => window.__sameDocument === true).catch(() => false);
+    return same ? moved : [...moved, 'a new document'];
+  };
+  return {
+    page,
+    frame,
+    requests,
+    navigations,
+    errors: () => errors.filter((e) => !/Lit is in dev mode/.test(e)),
+  };
+}
+
+for (const engine of await launchers()) {
+  test(`${engine.name}: confirm, tree, time slots, selectable cards and result rows in a sandboxed 320px App`, async (t) => {
+    const html = await buildApp('test/fixtures/mcp-app');
+    const opened = await openApp(t, engine, html);
+    if (!opened) return;
+    const { page, frame, requests, navigations, errors } = opened;
+    await frame.waitForFunction((tags) => tags.every((t) => customElements.get(t)), FIXTURE_TAGS, {
+      timeout: 10_000,
+    });
+    await frame.waitForFunction(() => window.__ready);
+    // Let everything render (fonts, container queries): the height holds still for 200ms.
+    for (let last = -1, now = 0; now !== last;) {
+      last = now;
+      await frame.waitForTimeout(200);
+      now = await frame.evaluate(() => document.body.scrollHeight);
+    }
+
+    const layout = await frame.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      height: document.body.scrollHeight,
+    }));
+    assert.equal(layout.overflow, 0, 'nothing scrolls sideways at 320px');
+    // Auto-height: the content's height does not follow the frame's.
+    await page.evaluate(() => (document.querySelector('iframe').style.height = '4000px'));
+    await frame.waitForTimeout(100);
+    assert.equal(await frame.evaluate(() => document.body.scrollHeight), layout.height);
+    await page.evaluate(
+      (h) => (document.querySelector('iframe').style.height = `${h}px`),
+      layout.height,
+    );
+
+    const host = () => frame.evaluate(() => structuredClone(window.__host));
+    const inShadow = (tag, sel) => frame.locator(`${tag} >> css=${sel}`).first();
+
+    // Selection changes: silent model context, one per change.
+    await inShadow('uvalib-card', 'input[type="checkbox"]').click();
+    // A result row's box is plain HTML: it fires nothing of its own (the App reads it).
+    await frame.locator('.uvalib-result__select input').check();
+    await inShadow('uvalib-time-slots', 'button, [role="gridcell"]').click();
+    // Links: the host opens them, the frame stays where it is.
+    await inShadow('uvalib-card', 'a[href]').click();
+    await frame.locator('.uvalib-result__title a').click();
+    // The tree, on its tab: open Box 1 (children from the server), check Box 2.
+    await frame.locator('uvalib-tabs [role="tab"]').nth(1).click();
+    await frame.evaluate(() => document.querySelector('uvalib-tree').expand('b1'));
+    await frame.waitForFunction(() =>
+      (document.querySelector('uvalib-tree').shadowRoot ?? document).textContent.includes(
+        'Folder 1',
+      ),
+    );
+    await frame.evaluate(() => (document.querySelector('uvalib-tree').selected = []));
+    await inShadow('uvalib-tree', '[role="treeitem"]:has-text("Box 2") .box').click();
+    // The final action: the server books it, the panel shows the outcome.
+    await inShadow('uvalib-confirm', '.btn.primary').click();
+    await frame.waitForFunction(() => document.querySelector('uvalib-confirm').state === 'done');
+
+    const calls = await host();
+    assert.deepEqual(calls.openLink, [
+      'https://search.lib.virginia.edu/sources/uva_library/items/u1',
+      'https://search.lib.virginia.edu/sources/uva_library/items/u3',
+    ]);
+    assert.deepEqual(calls.callServerTool, ['load_children', 'book_room']);
+    assert.ok(calls.modelContext.includes('Selected records: u1'), calls.modelContext.join(' | '));
+    assert.ok(
+      calls.modelContext.some((m) => m.startsWith('Room choice: {')),
+      calls.modelContext.join(' | '),
+    );
+    assert.ok(
+      calls.modelContext.includes('Selected containers: b2'),
+      calls.modelContext.join(' | '),
+    );
+    assert.match(
+      await frame.evaluate(() => document.querySelector('uvalib-confirm').shadowRoot.textContent),
+      /Booking reference B-1042/,
+    );
+
+    // Superseded: the old view is inert, and nothing in it reaches the host any more.
+    await frame.evaluate(() => {
+      const panel = document.querySelector('uvalib-confirm');
+      panel.state = 'idle';
+      window.__supersede();
+    });
+    // Real clicks where the controls are (force: an inert control never becomes "clickable"):
+    // an inert element is not a target, so they land on what is behind it.
+    assert.equal(await inShadow('uvalib-confirm', '.btn.primary').count(), 1);
+    await inShadow('uvalib-confirm', '.btn.primary').click({ force: true });
+    // The tree's tab is the one showing: a box in it.
+    await inShadow('uvalib-tree', '[role="treeitem"]:has-text("Box 1") .box').click({
+      force: true,
+    });
+    await frame.waitForTimeout(100);
+    assert.equal(
+      await frame.evaluate(() => document.querySelector('#superseded').hidden),
+      false,
+      'the note outside the inert view shows',
+    );
+    const after = await host();
+    assert.deepEqual(after.callServerTool, calls.callServerTool, 'no call from a superseded view');
+    assert.equal(after.modelContext.length, calls.modelContext.length);
+    assert.equal(
+      await frame.evaluate(() => document.querySelector('uvalib-confirm').state),
+      'idle',
+    );
+
+    assert.deepEqual(requests, [], 'no request beyond the App document');
+    assert.deepEqual(await frame.evaluate(() => window.__violations), [], 'no CSP violation');
+    assert.deepEqual(await navigations(), [], 'the frame never navigated');
+    assert.deepEqual(errors(), [], 'no console error');
+  });
+
+  for (const [name, dir, pressed] of [
+    ['the example', 'examples/mcp-app', ['chips', 'citation', 'alerts', 'hours']],
+    ['the fixture', 'test/fixtures/mcp-app', ['tabs', 'chips', 'citation', 'alerts']],
+  ])
+    test(`${engine.name}: ${name} loaded with srcdoc (opaque origin): storage and history fail quietly, nothing navigates`, async (t) => {
+      const html = await buildApp(dir);
+      const opened = await openApp(t, engine, html, { srcdoc: true });
+      if (!opened) return;
+      const { frame, requests, navigations, errors } = opened;
+      await frame.waitForFunction(
+        () =>
+          [...document.querySelectorAll('*')].every(
+            (el) => !el.localName.includes('-') || customElements.get(el.localName),
+          ),
+        null,
+        { timeout: 10_000 },
+      );
+      await frame.waitForTimeout(300);
+      const result = await frame.evaluate(async () => {
+        const r = (el) => el.shadowRoot ?? el;
+        const out = { url: location.href, threw: [] };
+        try {
+          localStorage.getItem('x');
+          out.storage = 'available';
+        } catch {
+          out.storage = 'blocked';
+        }
+        out.pressed = [];
+        /** Press `control` (it must be there), noting any throw. */
+        const tryIt = (what, control) => {
+          if (!control) return;
+          out.pressed.push(what);
+          try {
+            control.click();
+          } catch (e) {
+            out.threw.push(`${what}: ${e}`);
+          }
+        };
+        const alerts = () =>
+          [...document.querySelectorAll('site-alerts')].map(
+            (el) => r(el).querySelectorAll('.list > .alert').length,
+          );
+        out.alertsBefore = alerts();
+        // Each path that writes the address or storage: a tab and a chip with url-param, a
+        // citation format with remember, an alert's dismissal.
+        for (const el of document.querySelectorAll('uvalib-tabs'))
+          tryIt('tabs', r(el).querySelectorAll('[role="tab"]')[1]);
+        for (const el of document.querySelectorAll('uvalib-chip-group'))
+          tryIt('chips', r(el).querySelectorAll('input[type="radio"]')[1]);
+        for (const el of document.querySelectorAll('uvalib-citation'))
+          tryIt('citation', r(el).querySelectorAll('input[type="radio"]')[1]);
+        for (const el of document.querySelectorAll('site-alerts'))
+          tryIt(
+            'alerts',
+            [...r(el).querySelectorAll('button')].find((b) =>
+              /close|dismiss/i.test(`${b.textContent} ${b.getAttribute('aria-label')}`),
+            ),
+          );
+        for (const el of document.querySelectorAll('library-weekly-hours'))
+          tryIt(
+            'hours',
+            [...r(el).querySelectorAll('button')].find((b) => /Next week/.test(b.textContent)),
+          );
+        await new Promise((res) => setTimeout(res, 300));
+        out.urlAfter = location.href;
+        out.tab = document.querySelector('uvalib-tabs')
+          ? [
+              ...r(document.querySelector('uvalib-tabs')).querySelectorAll('[role="tab"]'),
+            ].findIndex((t) => t.getAttribute('aria-selected') === 'true')
+          : null;
+        out.chip = document.querySelector('uvalib-chip-group')?.value;
+        out.alerts = alerts();
+        out.citation = document.querySelector('uvalib-citation')?.format;
+        return out;
+      });
+      assert.equal(result.storage, 'blocked', 'an opaque origin has no storage');
+      assert.equal(result.url, 'about:srcdoc');
+      assert.equal(result.urlAfter, 'about:srcdoc', 'the address never changed');
+      assert.deepEqual(result.threw, [], 'nothing threw out of a component');
+      // Every control was there and pressed; each still did its job, only without the address
+      // or storage.
+      assert.deepEqual(result.pressed, pressed);
+      assert.equal(result.chip, 'date');
+      assert.equal(result.citation, 'APA');
+      assert.deepEqual(result.alertsBefore, [1]);
+      assert.deepEqual(result.alerts, [0], 'the alert was dismissed (remembered in memory)');
+      if (result.tab !== null) assert.equal(result.tab, 1);
+      assert.deepEqual(requests, [], 'no request');
+      assert.deepEqual(await frame.evaluate(() => window.__violations), [], 'no CSP violation');
+      assert.deepEqual(await navigations(), [], 'the frame never navigated');
+      assert.deepEqual(errors(), [], 'no console error, no uncaught error');
+    });
 }

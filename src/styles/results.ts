@@ -10,7 +10,10 @@ import { css } from 'lit';
 // media: near-black at 82% with white text, at least 11:1 over any image (AAA). Status badges
 // read the alert role tokens (7:1 or more in both schemes) plus two success tokens, and always
 // carry a text label; an icon is decorative. Every badge has a transparent border that shows
-// in forced colors, where backgrounds are dropped.
+// in forced colors, where backgrounds are dropped. The availability states (catalog.js's
+// availabilityStatus) are the same status badge under the state's name: on shelf and online
+// are success, the Special Collections reading room info, unavailable warning; the words say
+// the state, the colour only repeats it.
 //
 // The toolbar stacks by its own width, not the viewport's: it is a named size container
 // (`container: uvalib-toolbar / inline-size`), so in a sidebar or a drawer it stacks as on a
@@ -66,15 +69,22 @@ export const results = css`
     .uvalib-badge--success,
     .uvalib-badge--warning,
     .uvalib-badge--danger,
-    .uvalib-badge--info
+    .uvalib-badge--info,
+    .uvalib-badge--on-shelf,
+    .uvalib-badge--online,
+    .uvalib-badge--reading-room,
+    .uvalib-badge--unavailable
   ) {
     color: var(--uva-color-alert-text, var(--uva-grey-darkest, #2b2b2b));
   }
-  .uvalib-badge--success {
+  .uvalib-badge--success,
+  .uvalib-badge--on-shelf,
+  .uvalib-badge--online {
     border-color: var(--uva-color-status-success-border, var(--uva-green-A, #4e9737));
     background: var(--uva-color-status-success-bg, var(--uva-green-200, #ddefdc));
   }
-  .uvalib-badge--warning {
+  .uvalib-badge--warning,
+  .uvalib-badge--unavailable {
     border-color: var(--uva-color-alert-warning-border, var(--uva-yellow, #ecc602));
     background: var(--uva-color-alert-warning-bg, var(--uva-yellow-100, #fef6c8));
   }
@@ -82,7 +92,8 @@ export const results = css`
     border-color: var(--uva-color-alert-critical-border, var(--uva-red-B, #b30000));
     background: var(--uva-color-alert-critical-bg, var(--uva-red-100, #fbcfda));
   }
-  .uvalib-badge--info {
+  .uvalib-badge--info,
+  .uvalib-badge--reading-room {
     border-color: var(--uva-color-alert-info-border, var(--uva-blue-alt, #007bac));
     background: var(--uva-color-alert-info-bg, var(--uva-blue-alt-300, #bfe7f7));
   }

@@ -26,6 +26,7 @@ import {
   weekStart,
   type HoursByCalendar,
   type HoursData,
+  type SimpleHoursData,
   type HoursEndpoints,
   type LibraryInfo,
 } from '../library-hours/hours-data.js';
@@ -89,7 +90,7 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
  * embedded view such as an MCP App, which reaches data only through its host.
  *
  * @fires uvalib-analytics-event - For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' | 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed.
- * @fires uvalib-data-request - With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed.
+ * @fires uvalib-data-request - With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed.
  * @csspart building-hours - The "Building hours" table row (shadow mode).
  * @cssprop [--library-weekly-hours-min-height=0] - Height the element keeps during its first load (while it has the `loading` attribute, before any rows show), so content below does not jump when the hours arrive. Applies with `no-style` too. Pages can reserve the same height before the element upgrades with `library-weekly-hours:not(:defined) { display: block; min-height: … }`.
  * @cssprop [--uva-brand-orange=#e57200] - Border of today's column; focus ring colour.
@@ -203,11 +204,13 @@ export class LibraryWeeklyHours extends UvalibElement {
    * Host data: the hours to show, instead of fetching them. `{ libraries, hours }`, the same
    * JSON the element would fetch: `libraries` the library website's JSON:API answer (or an
    * array of `LibraryInfo`), `hours` LibCal's hours answer for the library's calendars, with
-   * at least the week shown. Unset (the default), the element fetches. Set (even to `null`,
-   * meaning "not here yet": `loading`), it makes no request at all. Property only.
+   * at least the week shown. Or the simple shape, `{ libraries: [{ id, name, url, parent,
+   * days: [{ date, status, open, close }] }] }` (`SimpleHoursData`; `id` is the slug). Unset
+   * (the default), the element fetches. Set (even to `null`, meaning "not here yet":
+   * `loading`), it makes no request at all. Property only.
    */
   @property({ attribute: false })
-  data?: HoursData | null;
+  data?: HoursData | SimpleHoursData | null;
 
   /**
    * Host data from the start: no request is ever made; `loading` until `data` is set. Put it
@@ -253,6 +256,11 @@ export class LibraryWeeklyHours extends UvalibElement {
   private dataRequest?: DataRequestDetail;
   /** The last range asked for, so one week is asked for once per data value. */
   private requestedRange = '';
+  /** Waiting for host data covering `waitKey` (a range asked for): gives up after `hoursTiming.hostWait`. */
+  private waitTimer?: ReturnType<typeof setTimeout>;
+  private waitKey = '';
+  /** The range whose wait ran out: shown as the error state until new data is set. */
+  private gaveUp = '';
 
   /** Whether the host gives the data (the element never fetches). */
   private get hostData(): boolean {
@@ -300,6 +308,7 @@ export class LibraryWeeklyHours extends UvalibElement {
     clearInterval(this.tickTimer);
     clearInterval(this.refreshTimer);
     this.tickTimer = this.refreshTimer = undefined;
+    this.stopWait();
   }
 
   private restartRefresh() {
@@ -340,6 +349,8 @@ export class LibraryWeeklyHours extends UvalibElement {
     if (!this.isConnected || !this.today) return;
     const host = ['data', 'noFetch', 'error'].some((k) => changed.has(k));
     if (this.hostData) {
+      // New data (or no data, or an error from the host): a range that ran out waits again.
+      if (host) this.gaveUp = '';
       if (
         host ||
         !this.hasUpdated ||
@@ -380,25 +391,27 @@ export class LibraryWeeklyHours extends UvalibElement {
   /**
    * Show the week from host data: never a fetch. A week the data has no dates for stays
    * `loading` (the previous rows kept, `aria-busy`) and asks the host for it, once per data.
+   * If no data covering it is set within `hoursTiming.hostWait` (the App's call failed and it
+   * did not set `error`, or nothing listens), it shows the error state, whose Retry asks again.
    */
   private showHostData() {
     this.loadId++; // a fetch still running (host data set while it ran) must not land
     const slug = this.librarySlug;
     if (!slug) {
+      this.stopWait();
       this._state = 'ready';
       this.view = undefined;
       return;
     }
     const days = this.days;
     const range = { from: days[0]!, to: days[6]! };
+    const key = `${slug} ${range.from}/${range.to}`;
     if (this.error) {
-      this.userInitiated = false;
-      if (this.view?.days[0] !== days[0]) this.view = undefined;
-      this.pending = undefined;
-      this._state = 'error';
+      this.showHostError(days);
       return;
     }
     if (!this.data) {
+      this.stopWait();
       this._state = 'loading';
       this.announcement = '';
       return;
@@ -408,6 +421,7 @@ export class LibraryWeeklyHours extends UvalibElement {
     const hours = hostHours(this.data);
     if (!library) {
       // The data has no such library: as when the fetched list lacks it.
+      this.stopWait();
       this.userInitiated = false;
       this.view = undefined;
       this.pending = undefined;
@@ -417,23 +431,56 @@ export class LibraryWeeklyHours extends UvalibElement {
     const spaces = libraries.filter((l) => l.parent === library.id);
     const ids = [library, ...spaces].map((l) => l.calId);
     if (!coversDates(hours, ids, range.from, range.to)) {
+      // Asked for and not given in time: the error state, until data covering it is set.
+      if (this.gaveUp === key) {
+        this.showHostError(days);
+        return;
+      }
       this._state = 'loading';
       this.announcement = '';
       if (!this.view) this.pending = { days, library, spaces };
-      const key = `${slug} ${range.from}/${range.to}`;
       if (this.requestedRange !== key) {
         this.requestedRange = key;
         this.dataRequest = { reason: 'range', ...range, library: slug };
       }
+      this.waitFor(key);
       return;
     }
+    this.stopWait();
     this.requestedRange = '';
+    this.gaveUp = '';
     this.view = { days, library, spaces, hours };
     this.pending = undefined;
     this._state = 'ready';
     if (this.userInitiated)
       this.announcement = `Showing hours for ${fullDate(days[0]!)} to ${fullDate(days[6]!)}`;
     this.userInitiated = false;
+  }
+
+  /** The error state with host data: the host's `error`, or a range that never came. */
+  private showHostError(days: string[]) {
+    this.stopWait();
+    this.userInitiated = false;
+    if (this.view?.days[0] !== days[0]) this.view = undefined;
+    this.pending = undefined;
+    this._state = 'error';
+  }
+
+  /** Give up on `key` (the error state) unless data covering it is set within `hostWait`. */
+  private waitFor(key: string) {
+    if (this.waitTimer !== undefined && this.waitKey === key) return;
+    this.stopWait();
+    this.waitKey = key;
+    this.waitTimer = setTimeout(() => {
+      this.waitTimer = undefined;
+      this.gaveUp = key;
+      if (this.isConnected && this.hostData) this.showHostData();
+    }, hoursTiming.hostWait);
+  }
+
+  private stopWait() {
+    clearTimeout(this.waitTimer);
+    this.waitTimer = undefined;
   }
 
   /**

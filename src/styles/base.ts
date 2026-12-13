@@ -178,14 +178,28 @@ export const base = css`
     background-color: var(--uva-color-surface);
   }
   /* An embedded view (an MCP App frame) whose host sizes the frame to its content: a body at
-     least as tall as the frame would keep the frame from ever shrinking. While a dialog is open
-     (in the top layer, out of the flow) the body holds room for it, so the host grows the frame
-     enough to show it. */
+     least as tall as the frame would keep the frame from ever shrinking. While a modal is open
+     (a dialog, the filter drawer's panel, the lightbox: in the top layer, out of the flow) the
+     body holds room for it, so the host grows the frame enough to show it. While a combobox's
+     suggestions are open the body adds their height (18rem, with the gap and shadow) below the
+     content, so the list fits under the field wherever it is, and the list is capped at 18rem
+     rather than 60% of the short frame: both in one rule, so a browser without :state() keeps
+     the old cap. One rule per element: a browser without :state() drops only its own. */
   :root[data-uva-embedded] body {
     min-height: 0;
   }
   :root[data-uva-embedded]:has(uvalib-dialog[open]) body {
     min-height: var(--uvalib-embedded-dialog-min-height, 32rem);
+  }
+  :root[data-uva-embedded]:has(uvalib-filter-drawer:state(open)) body {
+    min-height: var(--uvalib-embedded-dialog-min-height, 32rem);
+  }
+  :root[data-uva-embedded]:has(uvalib-lightbox:state(open)) body {
+    min-height: var(--uvalib-embedded-dialog-min-height, 32rem);
+  }
+  :root[data-uva-embedded]:has(uvalib-combobox:state(open)) body {
+    --uvalib-combobox-popup-max-block-size: 18rem;
+    padding-block-end: var(--uvalib-embedded-popup-room, 19rem);
   }
   site-page:not(:defined) {
     display: flow-root;
@@ -253,7 +267,8 @@ export const base = css`
       uvalib-audio,
       uvalib-qr,
       uvalib-tree,
-      uvalib-time-slots
+      uvalib-time-slots,
+      uvalib-copy
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -454,6 +469,22 @@ export const base = css`
   uvalib-confirm[modal]:not(:defined),
   uvalib-confirm:not(:defined) > :is([slot='done'], [slot='failed'], [slot='unknown']) {
     display: none;
+  }
+  /* A copyable value (<uvalib-copy>, issue #71): the value on the 44px row its Copy button
+     will share, so nothing moves when it upgrades. A copy row in <uvalib-metadata> (data-copy
+     on a single value) holds the 44px button and its 0.25rem margin under the value. */
+  uvalib-copy:not(:defined) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-block-size: 44px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  uvalib-metadata:not(:defined) > dl > dd[data-copy]:not(:has(> :is(ul, ol)))::after {
+    content: '';
+    display: block;
+    block-size: calc(44px + 0.25rem);
   }
   /* Time slots (<uvalib-time-slots>): its data comes from script, so the page (or app)
      says how much room to hold with --uvalib-time-slots-min-height; the element keeps it
