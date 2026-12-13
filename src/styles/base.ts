@@ -180,13 +180,11 @@ export const base = css`
   /* An embedded view (an MCP App frame) whose host sizes the frame to its content: a body at
      least as tall as the frame would keep the frame from ever shrinking. While a modal is open
      (a dialog, the filter drawer's panel, the lightbox: in the top layer, out of the flow) the
-     body holds room for it, so the host grows the frame enough to show it; while a combobox's
-     suggestions are open the body adds their height (18rem, with the gap and shadow) below the content, so the list fits under
-     the field wherever it is. One rule each: a browser without :state() drops only its own.
-     The combobox's list is not capped by the (short) frame's height. */
-  :root[data-uva-embedded] {
-    --uvalib-combobox-popup-max-block-size: 18rem;
-  }
+     body holds room for it, so the host grows the frame enough to show it. While a combobox's
+     suggestions are open the body adds their height (18rem, with the gap and shadow) below the
+     content, so the list fits under the field wherever it is, and the list is capped at 18rem
+     rather than 60% of the short frame: both in one rule, so a browser without :state() keeps
+     the old cap. One rule per element: a browser without :state() drops only its own. */
   :root[data-uva-embedded] body {
     min-height: 0;
   }
@@ -200,6 +198,7 @@ export const base = css`
     min-height: var(--uvalib-embedded-dialog-min-height, 32rem);
   }
   :root[data-uva-embedded]:has(uvalib-combobox:state(open)) body {
+    --uvalib-combobox-popup-max-block-size: 18rem;
     padding-block-end: var(--uvalib-embedded-popup-room, 19rem);
   }
   site-page:not(:defined) {
