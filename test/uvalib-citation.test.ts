@@ -10,6 +10,7 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
 import { TAB } from './helpers/keys.js';
+import { blockClipboardPolicy } from './helpers/clipboard.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const radios = (el: Element) => [
@@ -323,12 +324,54 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         await new Promise((r) => setTimeout(r, 30));
         await settle(el);
         expect(status(el).textContent!.trim()).to.equal(
-          'Could not copy: the APA citation is selected, copy it with your keyboard',
+          'Could not copy. The APA citation is selected: press Ctrl+C (Command+C on a Mac) to copy it.',
         );
         expect(document.getSelection()!.toString().replace(/\s+/g, ' ').trim()).to.equal(
           'Jefferson, T. (1955). Notes on the state of Virginia (W. Peden, Ed.). University of North Carolina Press.',
         );
       } finally {
+        clip.restore();
+      }
+    });
+
+    it("does not call the clipboard when the frame's permissions policy blocks it", async () => {
+      const clip = stubClipboard();
+      const unblock = blockClipboardPolicy();
+      try {
+        const el = await make('format="MLA"');
+        copyButton(el).click();
+        await new Promise((r) => setTimeout(r, 30));
+        await settle(el);
+        expect(clip.copied).to.have.length(0);
+        expect(status(el).textContent!.trim()).to.equal(
+          'Could not copy. The MLA citation is selected: press Ctrl+C (Command+C on a Mac) to copy it.',
+        );
+        expect(document.getSelection()!.toString()).to.match(/^Jefferson, Thomas\. Notes/);
+      } finally {
+        unblock();
+        clip.restore();
+      }
+    });
+
+    it('selects the rendered citation, never an author child with the same class', async () => {
+      const clip = stubClipboard({ fail: true });
+      try {
+        const el = await make(
+          '',
+          '<blockquote class="citation" data-format="MLA">Author copy.</blockquote>',
+        );
+        copyButton(el).click();
+        await waitUntil(() => document.getSelection()!.toString() !== '', 'nothing selected');
+        expect(document.getSelection()!.toString().trim()).to.equal('Author copy.');
+        const range = document.getSelection()!.getRangeAt(0);
+        // Light DOM is where the author's child shares the host (WebKit retargets a range in
+        // a shadow root to the host, so it is checked there only).
+        if (!el.shadowRoot) {
+          const shown = root(el).querySelector<HTMLElement>('.wrap > .citation')!;
+          expect(shown.contains(range.startContainer)).to.equal(true);
+        }
+      } finally {
+        document.getSelection()!.removeAllRanges();
         clip.restore();
       }
     });
