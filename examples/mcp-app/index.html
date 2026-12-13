@@ -9,13 +9,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>UVA Library</title>
+    <!-- The host's safe-area insets, from connectMcpApp (issue #77): notches, the composer. -->
+    <style>
+      main.app {
+        padding: var(--uva-safe-area-top, 0px) var(--uva-safe-area-right, 0px)
+          var(--uva-safe-area-bottom, 0px) var(--uva-safe-area-left, 0px);
+      }
+    </style>
     <script type="module" src="./main.js"></script>
   </head>
   <body>
     <main class="app">
       <!-- What the App says about itself: sample data, a result without data, a link or file the host
-           would not open. Always in the page (only its content changes), so screen readers announce it. -->
-      <div id="app-status" role="status"></div>
+           would not open. Always in the page (only its content changes), so screen readers announce it.
+           data-uva-link-status: connectMcpApp says here when the host won't open a link or save a file. -->
+      <div id="app-status" data-uva-link-status role="status" aria-atomic="true"></div>
       <site-alerts no-fetch show="list"></site-alerts>
 
       <h1>Clemons Library</h1>
