@@ -10,6 +10,10 @@ import type {
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { inDarkMode } from './helpers/dark.js';
+import { SHIFT_TAB, TAB } from './helpers/engine.js';
+
+/** Longer than the panel's guard on Try again after a failure. */
+const pastGuard = () => new Promise((r) => setTimeout(r, 550));
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const q = <T extends Element = HTMLElement>(el: Element, sel: string) =>
@@ -120,7 +124,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(seen).to.deep.equal([{ attempt: 1, retry: false }]);
       expect(primary(el).getAttribute('aria-disabled')).to.equal('true');
       expect(cancelBtn(el).getAttribute('aria-disabled')).to.equal('true');
-      expect(panel(el).getAttribute('aria-busy')).to.equal('true');
+      // The busy status is not inside an aria-busy container (which may hold its updates back).
+      expect(root(el).querySelector('[aria-busy="true"]')).to.equal(null);
       expect(el.hasAttribute('state')).to.equal(true);
       expect((await live(el)).polite).to.equal('Working…');
       expect(panel(el).hidden).to.equal(false);
@@ -174,6 +179,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect((await live(el)).assertive).to.equal(
         'That did not go through. The room was booked by someone else.',
       );
+      await pastGuard();
       primary(el).click();
       expect(seen).to.deep.equal([
         { attempt: 1, retry: false },
@@ -201,6 +207,90 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       );
     });
 
+    it('the focused outcome is a group named by its text', async () => {
+      const el = await make('message="Booking reference 4417."');
+      primary(el).focus();
+      primary(el).click();
+      await el.updateComplete;
+      el.state = 'unknown';
+      await el.updateComplete;
+      const box = q(el, '.outcome-unknown');
+      expect(deepActive() === box).to.equal(true);
+      expect(box.getAttribute('role')).to.equal('group');
+      const name = root(el).querySelector(`#${box.getAttribute('aria-labelledby')}`);
+      expect(text(name)).to.equal(
+        'We could not tell whether that went through. Booking reference 4417.',
+      );
+    });
+
+    it('a press right after a failure (a held Enter) does not retry; a repeat key is ignored', async () => {
+      const el = await make();
+      let fired = 0;
+      el.addEventListener('uvalib-confirm', () => fired++);
+      primary(el).focus();
+      primary(el).click();
+      await el.updateComplete;
+      el.state = 'failed';
+      await el.updateComplete;
+      primary(el).click();
+      const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+      primary(el).dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).to.equal(true);
+      expect(fired).to.equal(1);
+      expect(el.state).to.equal('failed');
+      await pastGuard();
+      primary(el).click();
+      expect(fired).to.equal(2);
+    });
+
+    it('focus on slotted content counts as in the panel', async () => {
+      const el = await make('', `${SUMMARY}<a href="#terms" id="terms">Booking terms</a>`);
+      primary(el).click();
+      await el.updateComplete;
+      el.querySelector<HTMLElement>('#terms')!.focus();
+      el.state = 'done';
+      await el.updateComplete;
+      expect(deepActive() === q(el, '.outcome-done')).to.equal(true);
+    });
+
+    it('a state that is not a state is ignored with a warning (Confirm stays inert)', async () => {
+      const el = await make();
+      primary(el).click();
+      await el.updateComplete;
+      const orig = console.warn;
+      const warns: string[] = [];
+      console.warn = (...a: unknown[]) => void warns.push(a.join(' '));
+      try {
+        el.state = 'oops' as never;
+        await el.updateComplete;
+      } finally {
+        console.warn = orig;
+      }
+      expect(el.state).to.equal('busy');
+      expect(primary(el).getAttribute('aria-disabled')).to.equal('true');
+      expect(warns.length).to.equal(1);
+    });
+
+    it('a canceled confirm event does not use up the attempt number', async () => {
+      const el = await make();
+      const seen: ConfirmDetail[] = [];
+      el.addEventListener('uvalib-confirm', (e) => e.preventDefault(), { once: true });
+      el.addEventListener('uvalib-confirm', (e) => {
+        if (!e.defaultPrevented) seen.push((e as CustomEvent<ConfirmDetail>).detail);
+      });
+      primary(el).click();
+      primary(el).click();
+      expect(seen).to.deep.equal([{ attempt: 1, retry: false }]);
+    });
+
+    it('show() draws the focus ring on the heading', async () => {
+      const el = await make();
+      el.show(opener);
+      await el.updateComplete;
+      await nextFrame();
+      expect(q(el, '.heading').matches(':focus-visible')).to.equal(true);
+    });
+
     it('announces nothing on the first render, even in an outcome', async () => {
       const el = await make('state="done"');
       expect(await live(el)).to.deep.equal({ polite: '', assertive: '' });
@@ -226,11 +316,11 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await nextFrame();
       let fired = 0;
       el.addEventListener('uvalib-confirm', () => fired++);
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(deepActive() === primary(el)).to.equal(true);
-      await sendKeys({ press: 'Tab' });
+      await sendKeys({ press: TAB });
       expect(deepActive() === cancelBtn(el)).to.equal(true);
-      await sendKeys({ press: 'Shift+Tab' });
+      await sendKeys({ press: SHIFT_TAB });
       await sendKeys({ press: 'Enter' });
       await sendKeys({ press: 'Enter' });
       expect(fired).to.equal(1);
@@ -246,6 +336,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         await el.updateComplete;
         el.state = 'failed';
         await el.updateComplete;
+        await pastGuard();
         primary(el).click();
         await el.updateComplete;
         el.state = 'failed';
@@ -366,6 +457,36 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       el.state = 'done';
       await el.updateComplete;
       expect((await live(el)).polite).to.equal('Done.');
+    });
+
+    it('hidden during the announcement delay: the outcome is spoken from the host', async () => {
+      const { el, opener } = await make();
+      el.show(opener);
+      await settle(el);
+      primary(el).click();
+      await settle(el);
+      el.state = 'failed';
+      await el.updateComplete;
+      el.hide(); // within the 50ms before the text is written
+      await new Promise((r) => setTimeout(r, 120));
+      await el.updateComplete;
+      const hostAlert = [...(el.shadowRoot ?? el).children].find(
+        (c) => c.getAttribute('role') === 'alert',
+      )!;
+      expect(text(hostAlert)).to.equal('That did not go through.');
+    });
+
+    it('opens at the heading even when the content has an autofocus control', async () => {
+      const wrap = await fixture<HTMLDivElement>(
+        `<div><button id="o" type="button">Renew</button><uvalib-confirm ${attr} modal heading="Renew"><label>Note <input autofocus /></label></uvalib-confirm></div>`,
+      );
+      const el = wrap.querySelector<UvalibConfirm>('uvalib-confirm')!;
+      await el.updateComplete;
+      el.show(wrap.querySelector('#o'));
+      await settle(el);
+      const heading = dialogOf(el).shadowRoot!.querySelector('.dlg-heading');
+      expect(deepActive() === heading).to.equal(true);
+      el.hide();
     });
 
     it('Cancel closes it; the inner dialog reports nothing to analytics', async () => {
