@@ -1701,6 +1701,93 @@ ${Array.from({ length: 10 }, (_, i) => {
     },
   },
   {
+    id: 'finding-aid-tree',
+    group: 'Contents',
+    title: 'Finding aid tree with a request list',
+    description:
+      'uvalib-tree shows a finding aid as the WAI-ARIA treeview: one tab stop, Up and Down to move, Right to open (then to enter), Left to close (then to go up), Home, End, and type a letter to jump. The series come from a nested list in the page (shown as a list without JavaScript); the boxes load on demand: opening one fires uvalib-tree-load, the page supplies its folders after a short wait (made up here, as an app would fetch them), and the loading and loaded states are announced. Box 3 fails the first time, to show the error; open it again to retry. With checkboxes, folders (the only checkable nodes) are checked with Space or the box, a polite count says how many, and the request list below follows uvalib-tree-selection-change. Checks do not cascade: a request names folders. Enter on a node with a link follows it (cancel uvalib-tree-activate to route in an app).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Papers of the Carr family',
+          styles: true,
+          components: ['uvalib-tree'],
+          body: `    <site-page>
+      <h1>Papers of the Carr family, 1780–1920</h1>
+      <p>Choose folders to request in the reading room.</p>
+      <uvalib-tree id="aid" label="Papers of the Carr family" checkboxes noun="folders" singular="folder">
+        <ul>
+          <li data-id="s1" data-expanded data-dates="1780–1860" data-detail="3 boxes" data-checkable="false">Series I: Correspondence
+            <ul>
+              <li data-id="b1" data-has-children data-detail="Folders 1–4" data-checkable="false">Box 1</li>
+              <li data-id="b2" data-has-children data-detail="Folders 5–8" data-checkable="false" data-badges="Digitized">Box 2</li>
+              <li data-id="b3" data-has-children data-detail="Folders 9–12" data-checkable="false">Box 3</li>
+            </ul>
+          </li>
+          <li data-id="s2" data-dates="1801–1840" data-detail="1 box" data-checkable="false" data-badges="Restricted">Series II: Account books
+            <ul><li data-id="b4" data-has-children data-checkable="false">Box 4</li></ul>
+          </li>
+          <li data-id="s3" data-dates="1880–1920" data-checkable="false"><a href="#photographs">Series III: Photographs</a></li>
+        </ul>
+      </uvalib-tree>
+      <h2 id="request-heading">Request list</h2>
+      <ul id="request" aria-labelledby="request-heading"></ul>
+      <p id="empty">No folders chosen yet.</p>
+      <h2 id="photographs">Series III: Photographs</h2>
+      <p>Photographs of the family's houses and land, described as one series.</p>
+    </site-page>
+    <script type="module">
+      const aid = document.querySelector('#aid');
+      const failed = new Set();
+      // Made-up folders for the example, after a short wait (as an app would fetch them).
+      aid.addEventListener('uvalib-tree-load', (e) => {
+        const { id, supply } = e.detail;
+        const n = Number(id.slice(1));
+        supply(
+          new Promise((resolve, reject) =>
+            setTimeout(() => {
+              if (id === 'b3' && !failed.has(id)) {
+                failed.add(id);
+                reject(new Error('The finding aid service did not answer.'));
+                return;
+              }
+              resolve(
+                Array.from({ length: 4 }, (_, i) => ({
+                  id: id + '-f' + (i + 1),
+                  label: 'Folder ' + ((n - 1) * 4 + i + 1) + ': Letters',
+                  dates: String(1780 + n * 10 + i),
+                  badges: id === 'b2' ? ['Digitized'] : [],
+                })),
+              );
+            }, 600),
+          ),
+        );
+      });
+      const list = document.querySelector('#request');
+      const empty = document.querySelector('#empty');
+      aid.addEventListener('uvalib-tree-selection-change', () => {
+        list.replaceChildren(
+          ...aid.selectedNodes.map((node) => {
+            const li = document.createElement('li');
+            li.textContent = node.label + ' (' + node.dates + ')';
+            return li;
+          }),
+        );
+        empty.hidden = aid.selected.length > 0;
+      });
+    </script>`,
+        }),
+      },
+      'styles.css': {
+        content: `uvalib-tree {
+  max-inline-size: 40rem;
+  margin-block: 1rem 2rem;
+}
+`,
+      },
+    },
+  },
+  {
     id: 'record-metadata',
     group: 'Metadata',
     title: 'Record metadata',
