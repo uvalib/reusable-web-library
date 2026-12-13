@@ -8,6 +8,7 @@ import { accessible } from '../../styles/accessible.js';
 import {
   addDays,
   clock,
+  wallMinutes,
   dateInNewYork,
   duration,
   fullDate,
@@ -233,7 +234,6 @@ const LEGEND: [keyof typeof ICON, string][] = [
 const positive = (n: unknown): number | undefined =>
   typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined;
 const text = (s: unknown): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '');
-const range = (a: number, b: number) => `${clock(a)} to ${clock(b)}`;
 
 /**
  * A booking availability grid: rows are spaces, equipment or appointment types, columns the
@@ -393,6 +393,11 @@ export class UvalibTimeSlots extends UvalibElement {
         outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
         outline-offset: -3px;
       }
+      /* On a selected slot the ring is set off from the fill by a band of the mark's colour,
+         so it stands out in dark mode too (orange beside light blue alone is too faint). */
+      .ts-slot[aria-selected='true']:focus-visible {
+        box-shadow: inset 0 0 0 5px ${ON_ACCENT};
+      }
       .ts-status {
         margin-block: 0.75rem 0;
         min-block-size: 1.5em;
@@ -530,6 +535,18 @@ export class UvalibTimeSlots extends UvalibElement {
   private focusAfter = false;
   private focusHeading = false;
   private focusing = false;
+  private announceTimer?: ReturnType<typeof setTimeout>;
+  /** The day's zone names in order: two on the days the clocks change. */
+  private zones: string[] = [];
+  private lastGrid: Element | null = null;
+
+  /** A time, with its zone on a day the clocks change (1:30am comes twice in November). */
+  private t(at: number): string {
+    return this.zones.length > 1 ? `${clock(at)} ${zoneName(at)}` : clock(at);
+  }
+  private span(a: number, b: number): string {
+    return `${this.t(a)} to ${this.t(b)}`;
+  }
 
   /** The chosen run of slots, or null. Setting it (`{ itemId, start, end }`) does not fire `change`. */
   get selection(): TimeSlotSelection | null {
@@ -593,6 +610,7 @@ export class UvalibTimeSlots extends UvalibElement {
     super.disconnectedCallback();
     this.resize?.disconnect();
     this.flushAnalytics();
+    clearTimeout(this.announceTimer);
   }
 
   /** Which view the CSS chose (the container query or `view`). */
@@ -601,7 +619,10 @@ export class UvalibTimeSlots extends UvalibElement {
     if (!grid) return;
     const list =
       getComputedStyle(grid).getPropertyValue('--uvalib-time-slots-view').trim() === 'list';
-    if (list !== this.listView) this.listView = list;
+    if (list === this.listView) return;
+    this.listView = list;
+    // The focused slot may be one the list hides: keep focus on the one that stands for it.
+    if (this.focusedInside()) this.focusAfter = true;
   }
 
   // --- data ------------------------------------------------------------------------------
@@ -695,9 +716,13 @@ export class UvalibTimeSlots extends UvalibElement {
     if (changed.has('items') || changed.has('rules')) {
       this.parse();
       // New data may make the selection impossible: it is dropped (no event: the app changed it).
-      if (this.range && !this.rangeStillFree(this.range)) this.clearSelection();
+      if (this.range && !this.rangeStillFree(this.range)) {
+        this.clearSelection();
+        this.message = '';
+      }
     }
     this.dayView = this.buildDay(this.shownDate);
+    this.zones = [...new Set(this.dayView.columns.map(zoneName))];
     const rows = this.dayView.rows;
     const row = Math.min(this.active.row, Math.max(rows.length - 1, 0));
     const col = Math.min(this.active.col, Math.max((rows[row]?.cells.length ?? 1) - 1, 0));
@@ -706,7 +731,12 @@ export class UvalibTimeSlots extends UvalibElement {
       this.announceNext = false;
       const text = [this.message, this.summary()].filter(Boolean).join(' ');
       // The same words again (a second refusal) still change the region, so they are read.
-      this.announcement = text === this.announcement.trim() ? `${text}\u00a0` : text;
+      const next = text === this.announcement ? `${text}\u00a0` : text;
+      // After a focus move, a moment later: the focused slot is read first, then this.
+      clearTimeout(this.announceTimer);
+      if (this.focusAfter || this.focusHeading)
+        this.announceTimer = setTimeout(() => (this.announcement = next), 150);
+      else this.announcement = next;
     }
   }
 
@@ -745,12 +775,17 @@ export class UvalibTimeSlots extends UvalibElement {
 
   private moveTo(row: number, col: number) {
     this.active = { row, col };
+    if (!this.announceNext) this.message = '';
     this.focusAfter = true;
   }
 
   protected override updated(changed: PropertyValues<this>) {
     // The view is known once the new styles apply; read it after this update.
-    if (changed.has('view')) void this.updateComplete.then(() => this.readView());
+    const grid = this.renderRoot.querySelector('.ts-grid');
+    if (changed.has('view') || grid !== this.lastGrid) {
+      this.lastGrid = grid;
+      void this.updateComplete.then(() => this.readView());
+    }
     if (this.focusAfter) {
       this.focusAfter = false;
       const row = this.dayView?.rows[this.active.row];
@@ -810,7 +845,10 @@ export class UvalibTimeSlots extends UvalibElement {
       }
       case 'PageUp':
       case 'PageDown':
-        this.changeDay(e.key === 'PageDown' ? 1 : -1, true);
+        if (!this.changeDay(e.key === 'PageDown' ? 1 : -1, true)) {
+          this.announceNext = true;
+          this.message = e.key === 'PageDown' ? 'No later day.' : 'No earlier day.';
+        }
         break;
       case 'Enter':
       case ' ':
@@ -877,7 +915,7 @@ export class UvalibTimeSlots extends UvalibElement {
 
   private describe(row: Row, cell: Cell): string {
     const what = cell.reason ? `${WORD[cell.status]}, ${cell.reason}` : WORD[cell.status];
-    return `${row.item.name}, ${range(cell.start, cell.end)}: ${what}.`;
+    return `${row.item.name}, ${this.span(cell.start, cell.end)}: ${what}.`;
   }
 
   private activate(r: number, c: number, extend: boolean) {
@@ -905,9 +943,14 @@ export class UvalibTimeSlots extends UvalibElement {
       }
     }
     const end = this.minEnd(row, c);
+    if (this.minMinutes > this.maxMinutes) {
+      this.announceNext = true;
+      this.message = 'No booking is possible: the shortest allowed is longer than the longest.';
+      return;
+    }
     if (end < 0) {
       this.announceNext = true;
-      this.message = `Not enough free time from ${clock(cell.start)} on ${row.item.name}: at least ${duration(this.minMinutes)} is needed.`;
+      this.message = `Not enough free time from ${this.t(cell.start)} on ${row.item.name}: at least ${duration(this.minMinutes)} is needed.`;
       return;
     }
     this.select(row, c, end, true);
@@ -917,7 +960,7 @@ export class UvalibTimeSlots extends UvalibElement {
     const minutes = (row.cells[j]!.end - row.cells[i]!.start) / 60000;
     return minutes > this.maxMinutes
       ? `At most ${duration(this.maxMinutes)} can be booked.`
-      : `${row.item.name} is not free all the way to ${clock(row.cells[j]!.end)}.`;
+      : `${row.item.name} is not free all the way to ${this.t(row.cells[j]!.end)}.`;
   }
 
   /** Shift+Left/Right: the end one slot earlier or later, within the rules. */
@@ -926,12 +969,18 @@ export class UvalibTimeSlots extends UvalibElement {
     const cur = row && this.rangeIn(row);
     if (!row || !cur) {
       this.announceNext = true;
-      this.message = 'Choose a start time first.';
+      this.message = this.range
+        ? 'The selection is on another row or day.'
+        : 'Choose a start time first.';
       return;
     }
     const [i, j] = cur;
     const nj = j + step;
-    if (nj < i || !row.cells[nj]) return;
+    if (!row.cells[nj]) {
+      this.announceNext = true;
+      this.message = 'That is the last time on this row.';
+      return;
+    }
     if (step < 0 && row.cells[nj]!.end - row.cells[i]!.start < this.minMinutes * 60000) {
       this.announceNext = true;
       this.message = `At least ${duration(this.minMinutes)} is needed.`;
@@ -1012,9 +1061,10 @@ export class UvalibTimeSlots extends UvalibElement {
     return this.days[i + step];
   }
 
-  private changeDay(step: 1 | -1, fromGrid: boolean) {
+  /** Show the previous or next day; false when there is none. */
+  private changeDay(step: 1 | -1, fromGrid: boolean): boolean {
     const date = this.target(step);
-    if (!date) return;
+    if (!date) return false;
     this.flushAnalytics();
     this.date = date;
     const available = this.days.includes(date);
@@ -1032,11 +1082,10 @@ export class UvalibTimeSlots extends UvalibElement {
           next.rows.findIndex((x) => x.item.id === row.item.id),
           0,
         );
-        const minuteOfDay = (t: number) => (t - parseInstant(`${dateInNewYork(t)}T00:00`)) / 60000;
-        const want = minuteOfDay(cell.start);
+        const want = wallMinutes(cell.start);
         let best = 0;
         next.columns.forEach((t, i) => {
-          if (Math.abs(minuteOfDay(t) - want) < Math.abs(minuteOfDay(next.columns[best]!) - want))
+          if (Math.abs(wallMinutes(t) - want) < Math.abs(wallMinutes(next.columns[best]!) - want))
             best = i;
         });
         this.active = { row: r, col: best };
@@ -1052,6 +1101,7 @@ export class UvalibTimeSlots extends UvalibElement {
       }),
     );
     trackEvent(this, [TAG, 'day-change', direction]);
+    return true;
   }
 
   // --- rendering -------------------------------------------------------------------------
@@ -1077,7 +1127,7 @@ export class UvalibTimeSlots extends UvalibElement {
       this.open && minutes < this.maxMinutes
         ? ' To end later, choose a later time on this row (or press Shift and Right arrow).'
         : '';
-    return `Selected: ${item?.name ?? r.itemId}, ${longDate(dateInNewYork(r.start))}, ${range(r.start, r.end)} (${duration(minutes)}).${more}`;
+    return `Selected: ${item?.name ?? r.itemId}, ${longDate(dateInNewYork(r.start))}, ${this.span(r.start, r.end)} (${duration(minutes)}).${more}`;
   }
 
   private renderDayNav() {
@@ -1121,12 +1171,12 @@ export class UvalibTimeSlots extends UvalibElement {
       aria-disabled=${free ? nothing : 'true'}
     >
       ${icon(kind)}<span class="ts-one"
-        ><span class="ts-time">${clock(cell.start)}</span
-        ><span> to ${clock(cell.end)}, ${word}${why}</span></span
+        ><span class="ts-time">${this.t(cell.start)}</span
+        ><span> to ${this.t(cell.end)}, ${word}${why}</span></span
       >${
         cell.runStart
           ? html`<span class="ts-run"
-              >${range(cell.start, cell.runEnd)}: ${WORD[cell.status]}${why}</span
+              >${this.span(cell.start, cell.runEnd)}: ${WORD[cell.status]}${why}</span
             >`
           : nothing
       }
@@ -1164,7 +1214,7 @@ export class UvalibTimeSlots extends UvalibElement {
               (col, i) =>
                 html`<th role="columnheader" aria-colindex=${i + 2}>
                   <span aria-hidden="true">${shortClock(col)}</span
-                  ><span class="visually-hidden">${clock(col)}</span>
+                  ><span class="visually-hidden">${this.t(col)}</span>
                 </th>`,
             )}
           </tr>
@@ -1195,7 +1245,7 @@ export class UvalibTimeSlots extends UvalibElement {
     const nav = this.renderDayNav();
     const zoneAt = day.columns[0] ?? Date.now();
     const keys = this.listView
-      ? 'Arrow keys move between times and rows. Enter or Space chooses a start time, then a later time on the same row chooses the end. Escape clears.'
+      ? 'Arrow keys move between times and rows, Home and End to the first and last time. Enter or Space chooses a start time, then a later time on the same row chooses the end. Shift with Left or Right arrow moves the end. Escape clears.'
       : 'Arrow keys move between times and rows, Home and End to the first and last time. Enter or Space chooses a start time, then a later time on the same row chooses the end. Shift with Left or Right arrow moves the end. Escape clears.';
     const dayKeys = nav === nothing ? '' : ' Page Up and Page Down change the day.';
     return html`<div class="ts-header">
@@ -1211,7 +1261,9 @@ export class UvalibTimeSlots extends UvalibElement {
         </div>
         ${nav === nothing ? nothing : nav[1]}
       </div>
-      <p class="ts-note">Times are Eastern Time (${zoneName(zoneAt)}).</p>
+      <p class="ts-note">
+        Times are Eastern Time (${this.zones.join(', then ') || zoneName(zoneAt)}).
+      </p>
       <p class="ts-hint">Choose a start time, then an end time: ${this.rulesText()}.</p>
       <ul class="ts-legend" aria-label="Key">
         ${LEGEND.map(

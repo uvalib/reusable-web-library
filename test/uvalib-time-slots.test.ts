@@ -387,6 +387,10 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       cell(el, 0, 0).click();
       await el.updateComplete;
       expect(root(el).querySelector('[role="status"]')!.textContent).to.not.equal(first);
+      const second = root(el).querySelector('[role="status"]')!.textContent;
+      cell(el, 0, 0).click(); // and a third time
+      await el.updateComplete;
+      expect(root(el).querySelector('[role="status"]')!.textContent).to.not.equal(second);
       // The live region is not visible; the summary is.
       expect(
         root(el).querySelector('[role="status"]')!.getBoundingClientRect().width,
@@ -452,6 +456,12 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         direction: 'previous',
         available: true,
       });
+      // No earlier day: says so, nothing fires.
+      await sendKeys({ press: 'PageUp' });
+      await two.updateComplete;
+      expect(two.date).to.equal('2026-12-14');
+      expect(days.length).to.equal(2);
+      expect(status(two)).to.match(/^No earlier day\./);
     });
 
     it('request-days: a day not in the data asks the app, which sets loading, then items', async () => {

@@ -99,6 +99,15 @@ export const dateInNewYork = (at: number): string => todayInNewYork(at);
 /** Intl's narrow and plain no-break spaces as plain spaces. */
 const plain = (s: string) => s.replace(/[  ]/g, ' ');
 
+/** Minutes since midnight on New York's clock (9:30am is 570, on any day, DST or not). */
+export function wallMinutes(at: number): number {
+  const parts = ny('wall', { hourCycle: 'h23', hour: 'numeric', minute: 'numeric' }).formatToParts(
+    at,
+  );
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return get('hour') * 60 + get('minute');
+}
+
 /** `9am`, `9:30am`, `12pm`: the library's hours style. */
 export function clock(at: number): string {
   const parts = ny('clock', { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(at);

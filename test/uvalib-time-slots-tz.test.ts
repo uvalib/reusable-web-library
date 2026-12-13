@@ -8,6 +8,7 @@ import {
   isoInNewYork,
   newYorkOffset,
   parseInstant,
+  wallMinutes,
 } from '../src/components/uvalib-time-slots/slot-time.js';
 
 // Runs twice, in wtr groups whose browser contexts use America/New_York and Asia/Tokyo (see
@@ -39,6 +40,9 @@ describe(`uvalib-time-slots time zone (${Intl.DateTimeFormat().resolvedOptions()
     // Clocks go forward on 14 March 2027: 2:30am does not exist; it is read as 3:30am EDT.
     expect(parseInstant('2027-03-14T02:30')).to.equal(Date.UTC(2027, 2, 14, 7, 30));
     expect(Number.isNaN(parseInstant('not a time'))).to.equal(true);
+    // The clock's minutes, not elapsed time: 9:30am is 570 on the day clocks go forward too.
+    expect(wallMinutes(parseInstant('2027-03-14T09:30'))).to.equal(570);
+    expect(wallMinutes(parseInstant('2026-11-01T09:30'))).to.equal(570);
     expect(newYorkOffset(Date.UTC(2026, 11, 14))).to.equal(-300);
     expect(newYorkOffset(Date.UTC(2027, 5, 14))).to.equal(-240);
     expect(isoInNewYork(Date.UTC(2026, 11, 14, 14))).to.equal('2026-12-14T09:00:00-05:00');
@@ -89,7 +93,18 @@ describe(`uvalib-time-slots time zone (${Intl.DateTimeFormat().resolvedOptions()
     }));
     const el = await make(slots);
     expect(words(root(el).querySelector('[role="heading"]'))).to.equal('Sunday, November 1, 2026');
-    expect(heads(el)).to.deep.equal(['12am', '12:30am', '1am', '1:30am', '1am', '1:30am']);
+    // The repeated hour says which is which.
+    expect(heads(el)).to.deep.equal([
+      '12am EDT',
+      '12:30am EDT',
+      '1am EDT',
+      '1:30am EDT',
+      '1am EST',
+      '1:30am EST',
+    ]);
+    expect(words(root(el).querySelector('.ts-note'))).to.equal(
+      'Times are Eastern Time (EDT, then EST).',
+    );
     // 12:30am EDT to 1:30am EST is two hours of elapsed time.
     el.selection = {
       itemId: 'r',
