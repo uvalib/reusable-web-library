@@ -2,6 +2,9 @@
 // library's role tokens. Decided by the maintainer: Apps keep the UVA look by default (brand
 // recognition, the library's design rules); an App may take the host's neutral surface, text and
 // border colours, never its accents or font, and only where every pair still meets WCAG AA.
+// Issue #80 (decided): an App may also paint no background, as the MCP connector directory asks,
+// with `<html data-uva-transparent>`: the page is transparent in each scheme only where UVA's
+// colours on it meet WCAG AA on the host's background; elsewhere it paints the opaque surface.
 import { colorSchemeSupported } from './color-scheme.js';
 
 /** An MCP host's `hostContext.styles` (`{ variables }`), or its `variables` map itself. */
@@ -14,6 +17,24 @@ export interface HostStylesResult {
   applied: string[];
   /** One line per host colour not used: the token, the scheme and the failing contrast. */
   skipped: string[];
+  /**
+   * With `<html data-uva-transparent>`: whether the page paints no background in each scheme
+   * (the host's shows through). Both `false` without the attribute.
+   */
+  transparent: { light: boolean; dark: boolean };
+  /** One line per scheme painted opaque under `data-uva-transparent`, and why. */
+  opaque: string[];
+}
+
+/** `applyHostStyles` options (or the `Document`, as before). */
+export interface HostStylesOptions {
+  /** The document (default `document`). */
+  document?: Document;
+  /**
+   * `false`: take none of the host's colours for the role tokens (the UVA look), and read its
+   * backgrounds only to decide `data-uva-transparent`. Default `true`.
+   */
+  colors?: boolean;
 }
 
 type Scheme = 'light' | 'dark';
@@ -30,6 +51,16 @@ const MAP: Record<string, string[]> = {
   '--color-border-secondary': ['border', 'table-border'],
 };
 const DECORATIVE = new Set(['border', 'table-border']);
+/** The host's backgrounds, one of which may be what shows through a transparent page. */
+const BACKDROPS = [
+  '--color-background-primary',
+  '--color-background-secondary',
+  '--color-background-tertiary',
+];
+/** The attribute on `<html>` that opts in to a transparent page. */
+const TRANSPARENT_ATTR = 'data-uva-transparent';
+/** The custom property base.css paints `<html>` with under `data-uva-transparent`. */
+const PAGE_BACKGROUND = '--uvalib-page-background';
 
 /**
  * UVA's values (light, dark) as in the dark-mode sheet, used when the page has no role tokens
@@ -214,6 +245,8 @@ function resolver(doc: Document, variables: Record<string, string>) {
   };
 }
 
+const same = (a: Rgba, b: Rgba) => a.every((v, i) => Math.abs(v - b[i]!) < 0.5 / (i < 3 ? 1 : 255));
+
 // --- the mapping ------------------------------------------------------------------------
 
 function variablesOf(styles: HostStyles | null | undefined, doc: Document): Record<string, string> {
@@ -221,7 +254,7 @@ function variablesOf(styles: HostStyles | null | undefined, doc: Document): Reco
   if (styles === undefined) {
     const computed = doc.defaultView?.getComputedStyle(doc.documentElement);
     const out: Record<string, string> = {};
-    for (const k of Object.keys(MAP)) {
+    for (const k of new Set([...Object.keys(MAP), ...BACKDROPS])) {
       const v = computed?.getPropertyValue(k).trim();
       if (v) out[k] = v;
     }
@@ -302,6 +335,101 @@ function decide(
   }
 }
 
+/**
+ * Why the page cannot be transparent in `scheme` over each of `backdrops` (empty: it can). Every
+ * foreground that sits on the page must meet its minimum on each; in light, UVA's orange focus ring
+ * and current marker may take UVA's darker orange (changing `final`) when that is all that fails.
+ */
+function transparentFails(
+  scheme: Scheme,
+  final: Record<string, Rgba>,
+  backdrops: [string, Rgba][],
+): string[] {
+  const check = (colors: Record<string, Rgba>) =>
+    FOREGROUNDS.flatMap(([t, min]) =>
+      backdrops
+        .filter(([, bg]) => contrast(colors[t]!, bg) < min - 1e-9)
+        .map(
+          ([where, bg]) =>
+            `${token(t)} is ${ratio(contrast(colors[t]!, bg))} on ${where}, under ${min}:1`,
+        ),
+    );
+  const fails = check(final);
+  const alt = parseHex(ORANGE_DARK);
+  if (scheme !== 'light' || !fails.length || !alt) return fails;
+  const swapped = { ...final };
+  for (const t of ORANGES) swapped[t] = alt;
+  const ok = FOREGROUNDS.every(
+    ([t, min, on]) => !ORANGES.has(t) || on.every((bg) => contrast(alt, final[bg]!) >= min - 1e-9),
+  );
+  if (!ok || check(swapped).length) return fails;
+  for (const t of ORANGES) final[t] = alt;
+  return [];
+}
+
+/** The scheme `<html>` shows now (its used `color-scheme`). */
+function currentScheme(doc: Document): Scheme {
+  const probe = doc.createElement('span');
+  probe.style.setProperty('position', 'absolute');
+  probe.style.setProperty('forced-color-adjust', 'none');
+  probe.style.setProperty('color', 'light-dark(rgb(0, 0, 0), rgb(255, 255, 255))');
+  doc.documentElement.append(probe);
+  const dark = doc.defaultView?.getComputedStyle(probe).color === 'rgb(255, 255, 255)';
+  probe.remove();
+  return dark ? 'dark' : 'light';
+}
+
+/** Whether `doc`'s window is the top one (a cross-origin frame's `frameElement` is null too). */
+function isTop(doc: Document): boolean {
+  try {
+    const view = doc.defaultView;
+    return !!view && view.top === view;
+  } catch {
+    return false;
+  }
+}
+
+/** The page canvas of `doc` (the `Canvas` system colour in its root's scheme). */
+function canvasOf(doc: Document): Rgba | null {
+  const probe = doc.createElement('span');
+  probe.style.setProperty('position', 'absolute');
+  probe.style.setProperty('forced-color-adjust', 'none');
+  probe.style.setProperty('background-color', 'Canvas');
+  doc.documentElement.append(probe);
+  const c = parse(doc.defaultView?.getComputedStyle(probe).backgroundColor ?? '', doc);
+  probe.remove();
+  return c;
+}
+
+/**
+ * What shows through a transparent page in a same-origin frame: the `<iframe>`'s and its
+ * ancestors' backgrounds in the parent, else the parent's own backdrop. `null` where it cannot be
+ * read (a cross-origin or sandboxed frame).
+ */
+function frameBackdrop(doc: Document): Rgba | null {
+  let el: Element | null = null;
+  try {
+    el = doc.defaultView?.frameElement ?? null;
+  } catch {
+    return null;
+  }
+  if (!el) return null;
+  const parent = el.ownerDocument;
+  const layers: Rgba[] = [];
+  for (; el; el = el.parentElement) {
+    const c = parse(parent.defaultView?.getComputedStyle(el).backgroundColor ?? '', parent);
+    if (!c || c[3] === 0) continue;
+    layers.push(c);
+    if (c[3] >= 1) break;
+  }
+  if (!layers.length || layers[layers.length - 1]![3] < 1) {
+    const below = isTop(parent) ? canvasOf(parent) : frameBackdrop(parent);
+    if (!below) return null;
+    layers.push(below);
+  }
+  return layers.reduceRight((bottom, top) => over(top, bottom));
+}
+
 function parseHex(hex: string): Rgba | null {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16), 1] : null;
@@ -328,12 +456,35 @@ function parseHex(hex: string): Rgba | null {
  * `applyHostStyles(null)` goes back to the UVA look. With no argument it reads the host's
  * variables from `<html>`, where the MCP Apps SDK's `applyHostStyleVariables` puts them. Does nothing where the browser has no
  * `light-dark()`.
+ *
+ * Transparent embedded mode (issue #80): with `<html data-uva-transparent>`, base.css paints
+ * `<html>` with `--uvalib-page-background` (and `<body>` with nothing), which this call sets for
+ * each scheme: `transparent` when every colour that sits on the page (text and muted text, links
+ * and utility links 4.5:1; focus ring, current marker and control borders 3:1) meets WCAG AA on
+ * each of the host's opaque `--color-background-primary`, `-secondary` and `-tertiary`, else the
+ * opaque surface (UVA's, or the host's where mapped), with the reason in the one warning. With no
+ * host background it uses the computed one where it can read it: the browser canvas in a top-level
+ * page, what is behind a same-origin frame (the current scheme only); a cross-origin frame's
+ * backdrop is unknown, so that scheme stays opaque. Until this runs the page is opaque. In light,
+ * the orange focus ring and current marker may take UVA's darker orange (#b35900) when that is all
+ * that keeps the page from being transparent. With `{ colors: false }` the host's colours are not
+ * taken for the role tokens (the UVA look), only read for this decision.
  */
 export function applyHostStyles(
   styles?: HostStyles | null,
-  doc: Document = document,
+  options: Document | HostStylesOptions = {},
 ): HostStylesResult {
-  const result: HostStylesResult = { applied: [], skipped: [] };
+  const opts: HostStylesOptions =
+    typeof (options as Document).documentElement === 'object'
+      ? { document: options as Document }
+      : (options as HostStylesOptions);
+  const doc = opts.document ?? document;
+  const result: HostStylesResult = {
+    applied: [],
+    skipped: [],
+    transparent: { light: false, dark: false },
+    opaque: [],
+  };
   if (!colorSchemeSupported(doc)) return result;
   const root = doc.documentElement;
   const prev = state.get(doc) ?? { set: [], warned: '' };
@@ -342,8 +493,9 @@ export function applyHostStyles(
   state.set(doc, prev);
 
   const variables = variablesOf(styles, doc);
-  const mapped = Object.keys(MAP).filter((k) => variables[k]);
-  if (!mapped.length) {
+  const mapped = opts.colors === false ? [] : Object.keys(MAP).filter((k) => variables[k]);
+  const transparent = root.hasAttribute(TRANSPARENT_ATTR);
+  if (!mapped.length && !transparent) {
     prev.warned = '';
     if (!root.getAttribute('style')) root.removeAttribute('style');
     return result;
@@ -353,6 +505,10 @@ export function applyHostStyles(
   const finals: Partial<Record<Scheme, Record<string, Rgba>>> = {};
   const uvaBy: Partial<Record<Scheme, Record<string, Rgba>>> = {};
   const hostBy: Partial<Record<Scheme, Record<string, Rgba>>> = {};
+  /** The host's backgrounds, resolved in each scheme. */
+  const backdropBy: Record<string, Partial<Record<Scheme, Rgba>>> = {};
+  /** The mapped host colours, resolved in each scheme. */
+  const resolvedBy: Record<string, Partial<Record<Scheme, Rgba>>> = {};
   try {
     for (const [i, scheme] of (['light', 'dark'] as const).entries()) {
       const uva: Record<string, Rgba> = {};
@@ -367,6 +523,7 @@ export function applyHostStyles(
       const host: Record<string, Rgba> = {};
       for (const key of mapped) {
         const color = probe.resolve(variables[key]!, scheme);
+        if (color) (resolvedBy[key] ??= {})[scheme] = color;
         if (!color) {
           result.skipped.push(`${key} (${scheme}): not a colour`);
           continue;
@@ -381,13 +538,54 @@ export function applyHostStyles(
       uvaBy[scheme] = uva;
       hostBy[scheme] = host;
       finals[scheme] = decide(scheme, uva, host, result.skipped);
+      if (transparent)
+        for (const key of BACKDROPS) {
+          const color = variables[key] ? probe.resolve(variables[key], scheme) : null;
+          if (color) (backdropBy[key] ??= {})[scheme] = color;
+        }
+    }
+    if (transparent) {
+      const now = currentScheme(doc);
+      const keys = Object.keys(backdropBy);
+      // The same colours in light and dark: the host sent its current theme only.
+      const single =
+        keys.length > 0 &&
+        keys.every((k) => {
+          const { light, dark } = backdropBy[k]!;
+          return !!light && !!dark && same(light, dark);
+        });
+      for (const scheme of ['light', 'dark'] as const) {
+        // The host's opaque backgrounds; a see-through one could only be judged on what is behind.
+        let backdrops: [string, Rgba][] = keys
+          .map((k) => [`the host's ${k}`, backdropBy[k]![scheme]] as [string, Rgba | undefined])
+          .filter((b): b is [string, Rgba] => !!b[1] && b[1][3] >= 1);
+        // None: the computed one, where the page can read it.
+        if (!backdrops.length) {
+          if (isTop(doc)) {
+            const canvas = probe.resolve('Canvas', scheme);
+            if (canvas) backdrops = [['the page canvas', canvas]];
+          } else if (scheme === now) {
+            const behind = frameBackdrop(doc);
+            if (behind) backdrops = [["the frame's backdrop", behind]];
+          }
+        }
+        const reasons = backdrops.length
+          ? transparentFails(scheme, finals[scheme]!, backdrops)
+          : [
+              'the backdrop is unknown (no host --color-background-* and the frame cannot read its host)',
+            ];
+        result.transparent[scheme] = !reasons.length;
+        // A host that sent only its current theme: nothing to say about the other scheme.
+        if (reasons.length && !(single && scheme !== now))
+          result.opaque.push(
+            `${PAGE_BACKGROUND} (${scheme}): ${reasons[0]}; painted the opaque surface`,
+          );
+      }
     }
   } finally {
     probe.done();
   }
 
-  const same = (a: Rgba, b: Rgba) =>
-    a.every((v, i) => Math.abs(v - b[i]!) < 0.5 / (i < 3 ? 1 : 255));
   for (const name of Object.keys(UVA)) {
     const [light, dark] = [finals.light![name]!, finals.dark![name]!];
     if (same(light, uvaBy.light![name]!) && same(dark, uvaBy.dark![name]!)) continue;
@@ -397,11 +595,31 @@ export function applyHostStyles(
     root.style.setProperty(t, `light-dark(${serialize(light)}, ${serialize(dark)})`);
     prev.set.push(t);
   }
-  if (!prev.set.length && !root.getAttribute('style')) root.removeAttribute('style');
   result.applied = [...prev.set];
-  const warning = result.skipped.join('\n');
+  if (transparent) {
+    const [l, d] = (['light', 'dark'] as const).map((scheme) =>
+      result.transparent[scheme] ? 'transparent' : serialize(finals[scheme]!.surface!),
+    );
+    root.style.setProperty(PAGE_BACKGROUND, `light-dark(${l}, ${d})`);
+    prev.set.push(PAGE_BACKGROUND);
+  }
+  if (!prev.set.length && !root.getAttribute('style')) root.removeAttribute('style');
+  // A host that sent only its current theme (the same colours in light and dark): its colours
+  // are not judged for the other scheme in the warning (the result still lists them).
+  const fixed = (by: Record<string, Partial<Record<Scheme, Rgba>>>) =>
+    Object.values(by).every(({ light, dark }) => !!light && !!dark && same(light, dark));
+  const other = currentScheme(doc) === 'light' ? '(dark)' : '(light)';
+  const quiet =
+    Object.keys(resolvedBy).length + Object.keys(backdropBy).length > 0 &&
+    fixed(resolvedBy) &&
+    fixed(backdropBy);
+  const warning = [...result.skipped, ...result.opaque]
+    .filter((line) => !(quiet && line.includes(` ${other}:`)))
+    .join('\n');
   if (warning && warning !== prev.warned)
-    console.warn(`applyHostStyles: kept UVA's colour where the host's fails WCAG AA:\n${warning}`);
+    console.warn(
+      `applyHostStyles: kept UVA's colours (and UVA's surface under data-uva-transparent) where the host's would fail WCAG AA:\n${warning}`,
+    );
   prev.warned = warning;
   return result;
 }

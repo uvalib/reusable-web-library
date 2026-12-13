@@ -144,6 +144,9 @@ const pagerRules = unsafeCSS(`
 export const TYPEKIT_URL = 'https://use.typekit.net/oym8nvz.css';
 
 // The body background has no fallback: without dark mode it stays transparent, as before.
+// Transparent embedded mode (issue #80, :root[data-uva-transparent]): the page paints no
+// background where applyHostStyles has found UVA's colours readable on the host's
+// (--uvalib-page-background, per scheme), and the opaque surface until then or wherever not.
 //
 // site-page:not(:defined) applies when base.css is linked in <head>, before the element
 // upgrades: its own formatting context (flow-root), so a heading's top margin cannot collapse
@@ -187,6 +190,12 @@ export const base = css`
      the old cap. One rule per element: a browser without :state() drops only its own. */
   :root[data-uva-embedded] body {
     min-height: 0;
+  }
+  :root[data-uva-transparent] {
+    background-color: var(--uvalib-page-background, var(--uva-color-surface, #fff));
+  }
+  :root[data-uva-transparent] body {
+    background-color: transparent;
   }
   :root[data-uva-embedded]:has(uvalib-dialog[open]) body {
     min-height: var(--uvalib-embedded-dialog-min-height, 32rem);

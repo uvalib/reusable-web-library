@@ -6,6 +6,7 @@ import '../src/components/uvalib-card/uvalib-card.js';
 import { applyHostStyles, setColorScheme } from '../src/base.js';
 import * as root from '../src/index.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
+import { base } from '../src/styles/base.js';
 
 const html = document.documentElement;
 const tokenOf = (name: string) => html.style.getPropertyValue(`--uva-color-${name}`);
@@ -232,4 +233,133 @@ describe('applyHostStyles', () => {
       }
     });
   }
+});
+
+// Issue #80, as decided: an App may paint no background (the connector directory's
+// `html, body { background: transparent }`), opting in with <html data-uva-transparent>;
+// applyHostStyles keeps it transparent in each scheme only where UVA's colours on it meet WCAG
+// AA on the host's backgrounds, else the opaque surface, with one warning.
+describe('applyHostStyles with data-uva-transparent', () => {
+  const page = () => html.style.getPropertyValue('--uvalib-page-background');
+  /** <html>'s painted background in `scheme`, with base.css. */
+  const painted = (scheme: 'light' | 'dark') => {
+    setColorScheme(scheme);
+    return getComputedStyle(html).backgroundColor;
+  };
+  let sheets: CSSStyleSheet[];
+  beforeEach(() => {
+    sheets = document.adoptedStyleSheets;
+    document.adoptedStyleSheets = [...sheets, base.styleSheet!];
+    html.setAttribute('data-uva-transparent', '');
+  });
+  afterEach(() => {
+    html.removeAttribute('data-uva-transparent');
+    applyHostStyles(null);
+    document.adoptedStyleSheets = sheets;
+  });
+
+  it('opaque until checked; the body never paints its own', () => {
+    expect(painted('light')).to.equal('rgb(255, 255, 255)');
+    expect(painted('dark')).to.equal('rgb(16, 23, 43)');
+    expect(getComputedStyle(document.body).backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+  });
+
+  it('without the attribute nothing changes', () => {
+    html.removeAttribute('data-uva-transparent');
+    const r = applyHostStyles(null);
+    expect(r.transparent).to.deep.equal({ light: false, dark: false });
+    expect(page()).to.equal('');
+    expect(html.getAttribute('style')).to.equal(null);
+  });
+
+  it('a host whose backgrounds keep every UVA colour readable: transparent in both', () => {
+    const r = applyHostStyles({ variables: CHAT });
+    expect(r.transparent).to.deep.equal({ light: true, dark: true });
+    expect(r.opaque).to.deep.equal([]);
+    expect(painted('light')).to.equal('rgba(0, 0, 0, 0)');
+    expect(painted('dark')).to.equal('rgba(0, 0, 0, 0)');
+  });
+
+  it("a host background that would hide UVA's colours: that scheme paints the surface, one warning", () => {
+    const r = applyHostStyles({
+      variables: { '--color-background-primary': 'light-dark(#ffffff, #3a5a8a)' },
+    });
+    expect(r.transparent).to.deep.equal({ light: true, dark: false });
+    expect(r.opaque).to.have.length(1);
+    expect(r.opaque[0]).to.match(
+      /^--uvalib-page-background \(dark\): --uva-color-\S+ is [\d.]+:1 on the host's --color-background-primary, under/,
+    );
+    expect(warnings).to.have.length(1);
+    expect(warnings[0]).to.contain('--uvalib-page-background (dark)');
+    expect(painted('light')).to.equal('rgba(0, 0, 0, 0)');
+    // UVA's own dark surface: the host's was not taken (UVA's link fails on it too).
+    expect(painted('dark')).to.equal('rgb(16, 23, 43)');
+  });
+
+  it('every host background counts, the secondary too', () => {
+    const r = applyHostStyles({
+      variables: {
+        '--color-background-primary': '#ffffff',
+        '--color-background-secondary': 'light-dark(#ffffff, #3a5a8a)',
+      },
+      // the dark half of the primary is white too: light text on white fails in dark
+    });
+    expect(r.transparent.light).to.equal(true);
+    expect(r.transparent.dark).to.equal(false);
+  });
+
+  it("a cream host: the focus ring takes UVA's darker orange rather than go opaque", () => {
+    const r = applyHostStyles(
+      { variables: { '--color-background-primary': 'light-dark(#faf9f5, #262624)' } },
+      { colors: false },
+    );
+    expect(r.transparent).to.deep.equal({ light: true, dark: true });
+    expect(tokenIn('focus', 'light')).to.equal('rgb(179, 89, 0)');
+    // colors: false takes none of the host's colours for the role tokens.
+    expect(tokenOf('surface')).to.equal('');
+    expect(r.applied).to.deep.equal(['--uva-color-focus', '--uva-color-current']);
+  });
+
+  it('a host that sent only its current theme: no warning about the other scheme', () => {
+    setColorScheme('dark');
+    const r = applyHostStyles({ variables: { '--color-background-primary': '#212121' } });
+    expect(r.transparent.dark).to.equal(true);
+    expect(r.transparent.light).to.equal(false);
+    expect(r.opaque).to.deep.equal([]);
+    // Nor about its colours there (the result still lists them).
+    expect(r.skipped.some((l) => l.includes('(light)'))).to.equal(true);
+    expect(warnings).to.deep.equal([]);
+  });
+
+  it('no host background in a top-level page: the browser canvas in each scheme', () => {
+    const r = applyHostStyles(null);
+    expect(r.transparent).to.deep.equal({ light: true, dark: true });
+    expect(page()).to.equal('light-dark(transparent, transparent)');
+  });
+
+  it('in a same-origin frame: what is behind it, in the scheme shown; the other unknown', async () => {
+    const holder = document.createElement('div');
+    holder.style.background = '#212121';
+    const frame = document.createElement('iframe');
+    frame.title = 'App';
+    holder.append(frame);
+    document.body.append(holder);
+    try {
+      const doc = frame.contentDocument!;
+      doc.documentElement.setAttribute('data-uva-transparent', '');
+      doc.documentElement.style.colorScheme = 'dark';
+      const r = applyHostStyles(null, { document: doc });
+      expect(r.transparent).to.deep.equal({ light: false, dark: true });
+      expect(r.opaque[0]).to.match(/^--uvalib-page-background \(light\): the backdrop is unknown/);
+      // A light page on the same dark backdrop: UVA's dark text would fail.
+      doc.documentElement.style.colorScheme = 'light';
+      const r2 = applyHostStyles(null, doc);
+      expect(r2.transparent).to.deep.equal({ light: false, dark: false });
+      expect(r2.opaque[0]).to.match(
+        /\(light\): --uva-color-text is [\d.]+:1 on the frame's backdrop/,
+      );
+    } finally {
+      holder.remove();
+    }
+  });
 });
