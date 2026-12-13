@@ -145,6 +145,19 @@ describe('simple hours shape: conversion', () => {
     expect(day({ status: 'Finals week' })).to.deep.equal({ status: 'Finals week' });
   });
 
+  it('an empty ranges array falls back to open and close; bad dates are dropped', () => {
+    expect(day({ status: 'open', open: '09:00', close: '17:00', ranges: [] })!.hours).to.deep.equal(
+      [{ from: '9:00am', to: '5:00pm' }],
+    );
+    const hours = hostHours(
+      lib([
+        { date: '__proto__', status: 'open' },
+        { date: ' 2026-12-15 ', status: 'closed' },
+      ]),
+    ).get(-1)!;
+    expect(Object.keys(hours)).to.deep.equal(['2026-12-15']);
+  });
+
   it('an open day with a missing or invalid time has no spans (shows "open")', () => {
     expect(day({ status: 'open', open: '7am', close: '17:00' })).to.deep.equal({ status: 'open' });
     expect(day({ status: 'open', open: '25:00', close: '17:00' })).to.deep.equal({
@@ -159,13 +172,17 @@ describe('simple hours shape: conversion', () => {
         { id: 'a', name: 'A', url: 'javascript:alert(1)', days: [] },
         { id: 'b', name: 'B', parent: 'a', url: 'https://www.library.virginia.edu/b' },
         { id: 'bad' },
+        { id: ' ', name: 'Blank id' },
+        { id: 'd', name: 'D', priority: -1 },
         { id: 'c', title: 'Not simple' },
       ],
     });
     expect(libs.map((l) => [l.id, l.slug, l.title, l.calId, l.siteLink, l.parent])).to.deep.equal([
       ['a', 'a', 'A', -1, undefined, undefined],
       ['b', 'b', 'B', undefined, 'https://www.library.virginia.edu/b', 'a'],
+      ['d', 'd', 'D', undefined, undefined, undefined],
     ]);
+    expect(libs[2]!.priorityPlacement).to.equal(undefined);
   });
 
   it('the upstream shapes still work (data.hours is read only without the simple shape)', () => {

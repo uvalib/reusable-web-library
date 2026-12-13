@@ -253,7 +253,9 @@ const isSimpleLibrary = (v: unknown): v is SimpleHoursLibrary =>
   !!v &&
   typeof v === 'object' &&
   typeof (v as SimpleHoursLibrary).id === 'string' &&
+  !!(v as SimpleHoursLibrary).id.trim() &&
   typeof (v as SimpleHoursLibrary).name === 'string' &&
+  !!(v as SimpleHoursLibrary).name.trim() &&
   typeof (v as Partial<LibraryInfo>).title !== 'string';
 
 /** `07:00` → `7:00am`, `00:00` and `24:00` → `12:00am`, `13:30` → `1:30pm`; else undefined. */
@@ -280,7 +282,10 @@ function libcalStatus(status: unknown): string {
 function libcalDay(day: SimpleHoursDay): DayHours {
   const status = libcalStatus(day.status);
   if (status !== 'open') return { status };
-  const spans = Array.isArray(day.ranges) ? day.ranges : [{ open: day.open, close: day.close }];
+  const spans =
+    Array.isArray(day.ranges) && day.ranges.length
+      ? day.ranges
+      : [{ open: day.open, close: day.close }];
   const hours = spans.map((s) => ({ from: clockTime(s?.open), to: clockTime(s?.close) }));
   return hours.length && hours.every((h) => h.from && h.to)
     ? { status, hours: hours as { from: string; to: string }[] }
@@ -297,7 +302,7 @@ function fromSimple(libs: unknown[]): { libraries: LibraryInfo[]; hours: HoursBy
   // A space names its parent by `id`, which is both the model's id and its slug.
   simple.forEach((l, i) => {
     const calId = Array.isArray(l.days) ? -(i + 1) : undefined;
-    const priority = Number.isFinite(l.priority) ? l.priority : undefined;
+    const priority = Number.isFinite(l.priority) && l.priority! > 0 ? l.priority : undefined;
     out.libraries.push({
       id: l.id,
       title: l.name,
@@ -311,9 +316,11 @@ function fromSimple(libs: unknown[]): { libraries: LibraryInfo[]; hours: HoursBy
       parent: typeof l.parent === 'string' ? l.parent : undefined,
     });
     if (calId === undefined) return;
-    const dates: Record<string, DayHours> = {};
-    for (const day of l.days!)
-      if (day && typeof day.date === 'string') dates[day.date] = libcalDay(day);
+    const dates: Record<string, DayHours> = Object.create(null);
+    for (const day of l.days!) {
+      const date = typeof day?.date === 'string' ? day.date.trim() : '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) dates[date] = libcalDay(day);
+    }
     out.hours.set(calId, dates);
   });
   return out;
