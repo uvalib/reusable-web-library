@@ -142,10 +142,21 @@ export function parseLibraries(json: unknown): LibraryInfo[] {
  */
 function siteLink(uri: string | undefined): string | undefined {
   if (!uri) return undefined;
-  if (uri.startsWith('internal:')) return uri.slice('internal:'.length) || undefined;
+  if (uri.startsWith('internal:')) return safeLink(uri.slice('internal:'.length));
   const node = /^entity:node\/(\d+)$/.exec(uri);
   if (node) return `/node/${node[1]}`;
-  return uri.startsWith('entity:') ? undefined : uri;
+  return uri.startsWith('entity:') ? undefined : safeLink(uri);
+}
+
+/** `href` if it is relative or http(s), mailto or tel (never `javascript:` and the like). */
+function safeLink(href: string | undefined): string | undefined {
+  if (!href) return undefined;
+  try {
+    const { protocol } = new URL(href, 'https://library.virginia.edu/');
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(protocol) ? href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** LibCal's hours answer (`[{ lid, dates }]`) as hours per calendar id. */
@@ -184,7 +195,8 @@ const isLibraryInfo = (v: unknown): v is LibraryInfo =>
 /** Host data's libraries: a JSON:API answer, or an array of LibraryInfo (invalid entries dropped). */
 export function hostLibraries(data: HoursData | null | undefined): LibraryInfo[] {
   const libs = data?.libraries;
-  if (Array.isArray(libs)) return libs.filter(isLibraryInfo);
+  if (Array.isArray(libs))
+    return libs.filter(isLibraryInfo).map((l) => ({ ...l, siteLink: safeLink(l.siteLink) }));
   return parseLibraries(libs);
 }
 
@@ -202,6 +214,8 @@ export function coversDates(
   from: string,
   to: string,
 ): boolean {
+  // Nothing to cover (no calendar at all): the hours cannot be asked for.
+  if (!ids.some((id) => id !== undefined)) return true;
   return ids.some((id) => {
     const dates = id === undefined ? undefined : hours.get(id);
     if (!dates) return false;

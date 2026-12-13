@@ -247,6 +247,8 @@ export class LibraryWeeklyHours extends UvalibElement {
   private userInitiated = false;
   private tickTimer?: ReturnType<typeof setInterval>;
   private refreshTimer?: ReturnType<typeof setInterval>;
+  /** A host Retry had keyboard focus: put it back in the element once the answer shows. */
+  private refocus = false;
   /** A data request to fire once the update is done (never from inside it). */
   private dataRequest?: DataRequestDetail;
   /** The last range asked for, so one week is asked for once per data value. */
@@ -282,6 +284,8 @@ export class LibraryWeeklyHours extends UvalibElement {
       );
     }
     this.today = todayInNewYork();
+    // Host data set while detached was not shown (updates skip a detached element).
+    if (this.hasUpdated && this.hostData) this.showHostData();
     clearInterval(this.tickTimer);
     this.tickTimer = setInterval(() => {
       const today = todayInNewYork();
@@ -359,6 +363,15 @@ export class LibraryWeeklyHours extends UvalibElement {
     const request = this.dataRequest;
     this.dataRequest = undefined;
     if (request) requestData(this, request);
+    // After a host Retry: once the data (or the error again) is shown, keep keyboard focus in
+    // the element, as a fetching Retry does.
+    if (this.refocus && this._state !== 'loading') {
+      this.refocus = false;
+      if (!this.focusedInside())
+        this.renderRoot
+          .querySelector<HTMLButtonElement>('.weekly-hours-header-section button')
+          ?.focus();
+    }
     // The first value is picked up by connectedCallback.
     if (changed.has('refreshEvery') && changed.get('refreshEvery') !== undefined)
       this.restartRefresh();
@@ -407,7 +420,7 @@ export class LibraryWeeklyHours extends UvalibElement {
       this._state = 'loading';
       this.announcement = '';
       if (!this.view) this.pending = { days, library, spaces };
-      const key = `${range.from}/${range.to}`;
+      const key = `${slug} ${range.from}/${range.to}`;
       if (this.requestedRange !== key) {
         this.requestedRange = key;
         this.dataRequest = { reason: 'range', ...range, library: slug };
@@ -478,6 +491,7 @@ export class LibraryWeeklyHours extends UvalibElement {
   private retry() {
     this.userInitiated = true;
     if (this.hostData) {
+      this.refocus = this.focusedInside();
       const days = this.days;
       requestData(this, {
         reason: 'retry',

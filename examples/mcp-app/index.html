@@ -1,8 +1,9 @@
 <!doctype html>
-<!-- An MCP App view built with @uvalib/web-components: `pnpm build`, then
-     `node examples/mcp-app/build.mjs` writes examples/mcp-app/dist/index.html, one file with
-     every script and style inline, that loads nothing at run time. data-uva-embedded: the host
-     sizes the frame to the content (base.css then drops body's 100vh minimum). -->
+<!-- An MCP App view built with @uvalib/web-components (issue #66). `pnpm build`, then
+     `pnpm exec vite build -c examples/mcp-app/vite.config.mjs` writes
+     examples/mcp-app/dist/index.html: one file with every script and style inline, which loads
+     nothing at run time. data-uva-embedded: the host sizes the frame to the content (base.css
+     then drops body's 100vh minimum). -->
 <html lang="en" data-uva-embedded data-uva-color-scheme="system">
   <head>
     <meta charset="utf-8" />

@@ -166,6 +166,8 @@ export class SiteHoursSection extends UvalibElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.today = todayInNewYork();
+    // Host data set while detached was not shown (updates skip a detached element).
+    if (this.hasUpdated && this.hostData) this.showHostData();
     clearInterval(this.tickTimer);
     this.tickTimer = setInterval(() => {
       const today = todayInNewYork();
@@ -208,7 +210,10 @@ export class SiteHoursSection extends UvalibElement {
       return;
     }
     if (!this.data) {
-      if (!this.libraries.length) this._state = 'loading';
+      // Not here (yet, or again): nothing stale is shown.
+      this.libraries = [];
+      this.hours = undefined;
+      this._state = 'loading';
       return;
     }
     const today = this.today;
@@ -217,8 +222,11 @@ export class SiteHoursSection extends UvalibElement {
     this.hours = hours;
     this.hoursDate = today;
     this._state = 'ready';
-    const ids = this.shown.map((l) => l.calId).filter((n) => n !== undefined);
-    if (ids.length && !coversDates(hours, ids, today, today) && this.requestedDay !== today) {
+    // Every library shown with a calendar needs today's hours.
+    const missing = this.shown.some(
+      (l) => l.calId !== undefined && !coversDates(hours, [l.calId], today, today),
+    );
+    if (missing && this.requestedDay !== today) {
       this.requestedDay = today;
       this.dataRequest = { reason: 'range', from: today, to: today };
     }

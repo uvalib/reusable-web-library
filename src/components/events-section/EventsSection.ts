@@ -293,6 +293,8 @@ export class EventsSection extends UvalibElement {
   @state() private retrying = false;
 
   private loadId = 0;
+  /** A host Retry had keyboard focus: put it back in the element once the answer shows. */
+  private refocus = false;
   private retryTimer?: ReturnType<typeof setInterval>;
 
   protected override createRenderRoot(): HTMLElement | DocumentFragment {
@@ -391,6 +393,17 @@ export class EventsSection extends UvalibElement {
   protected override updated() {
     // Only while nothing real is shown does --events-section-min-height apply.
     this.toggleAttribute('loading', this._state === 'loading' && !this.events?.length);
+    // After a host Retry: once the answer shows, keep keyboard focus in the element (on the
+    // first event, on Retry again, or on the status line), as a fetching Retry does.
+    if (this.refocus && this._state !== 'loading') {
+      this.refocus = false;
+      if (this.focusedInside()) return;
+      const r = this.renderRoot;
+      if (this._state === 'ready') r.querySelector<HTMLAnchorElement>('.event-url[href]')?.focus();
+      else if (this._state === 'error')
+        r.querySelector<HTMLButtonElement>('.events-status button')?.focus();
+      else r.querySelector<HTMLElement>('.events-status')?.focus();
+    }
   }
 
   /**
@@ -437,6 +450,7 @@ export class EventsSection extends UvalibElement {
   private async retry() {
     if (this.retrying) return;
     if (this.hostData) {
+      this.refocus = this.focusedInside();
       requestData(this, { reason: 'retry' });
       return;
     }

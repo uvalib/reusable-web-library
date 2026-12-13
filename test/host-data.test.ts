@@ -188,6 +188,58 @@ describe('host data: library-weekly-hours', () => {
     expect(root(el).querySelectorAll('tr[part=building-hours] td')).to.have.length(7);
   });
 
+  it('drops unsafe site links; a library without a calendar is ready, not stuck loading', async () => {
+    const el = await fixture<LibraryWeeklyHours>(
+      `<library-weekly-hours library-slug="test" no-fetch></library-weekly-hours>`,
+    );
+    const asked = requests(el);
+    el.data = {
+      libraries: [
+        { id: 'a', title: 'Test Library', slug: 'test' },
+        { id: 'b', title: 'Bad space', parent: 'a', siteLink: 'javascript:alert(1)' },
+        { id: 'c', title: 'Good space', parent: 'a', siteLink: '/good' },
+      ],
+      hours: [],
+    };
+    await el.updateComplete;
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+    expect(asked).to.deep.equal([]);
+    const links = [...root(el).querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(links).to.deep.equal(['/good']);
+  });
+
+  it('shows host data set while it was detached once it is back', async () => {
+    const el = await fixture<LibraryWeeklyHours>(
+      `<library-weekly-hours library-slug="clemons" no-fetch></library-weekly-hours>`,
+    );
+    const parent = el.parentNode!;
+    el.remove();
+    el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+    await new Promise((r) => setTimeout(r));
+    parent.append(el);
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+  });
+
+  it('a host Retry keeps keyboard focus in the element once the hours show', async () => {
+    const el = await fixture<LibraryWeeklyHours>(
+      `<library-weekly-hours library-slug="clemons" no-fetch error></library-weekly-hours>`,
+    );
+    el.addEventListener('uvalib-data-request', () => {
+      el.error = false;
+      el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+    });
+    const retry = [...root(el).querySelectorAll('button')].find((b) => text(b) === 'Retry')!;
+    retry.focus();
+    retry.click();
+    await el.updateComplete;
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+    const active = el.shadowRoot!.activeElement;
+    expect(active?.textContent?.trim()).to.equal('Previous week');
+  });
+
   it('a library missing from the data is the error state', async () => {
     const el = await fixture<LibraryWeeklyHours>(
       `<library-weekly-hours library-slug="nowhere" no-fetch></library-weekly-hours>`,
@@ -357,6 +409,26 @@ describe('host data: site-alerts', () => {
 });
 
 describe('alert bodies without setHTML()', () => {
+  it('load nothing while they are cleaned (the parse is inert)', async () => {
+    const watch = watchRequests();
+    try {
+      const el = document.createElement('div');
+      Object.defineProperty(el, 'setHTML', { value: undefined });
+      setBody(
+        el,
+        '<p>Hi <img src="https://images.test/a.png"><iframe src="https://frames.test/"></iframe>' +
+          '<link rel="stylesheet" href="https://styles.test/a.css"></p>',
+      );
+      document.body.append(el);
+      await new Promise((r) => setTimeout(r, 100));
+      el.remove();
+      expect(el.innerHTML).to.equal('<p>Hi </p>');
+      expect(watch.urls()).to.deep.equal([]);
+    } finally {
+      watch.restore();
+    }
+  });
+
   it('keep only the allowlist: no handlers, no images, no javascript: links', () => {
     const el = document.createElement('div');
     Object.defineProperty(el, 'setHTML', { value: undefined });
