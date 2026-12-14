@@ -1,0 +1,163 @@
+[
+  {
+    "id": 8447,
+    "name": "L013 - Music Library Semi-Private Study Space",
+    "capacity": 10,
+    "formid": 0,
+    "zoneId": 7744
+  },
+  {
+    "id": 158147,
+    "name": "L016 - Music Library Group Study Room",
+    "capacity": 4,
+    "formid": 0,
+    "zoneId": 7744
+  },
+  {
+    "id": 168175,
+    "name": "318 C",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 168177,
+    "name": "318 D",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 168179,
+    "name": "318 F",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 168181,
+    "name": "318 G",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 168182,
+    "name": "318 H",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 168183,
+    "name": "318 I",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 168185,
+    "name": "318 K",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 168186,
+    "name": "318 L",
+    "capacity": 6,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 169211,
+    "name": "134 - Conference Room",
+    "capacity": 14,
+    "formid": 0,
+    "zoneId": 9914
+  },
+  {
+    "id": 170622,
+    "name": "Main 323",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9916
+  },
+  {
+    "id": 170625,
+    "name": "Main 421",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9917
+  },
+  {
+    "id": 170626,
+    "name": "Main 508 C",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9918
+  },
+  {
+    "id": 170627,
+    "name": "Main 515",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9918
+  },
+  {
+    "id": 170628,
+    "name": "Main 521",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9918
+  },
+  {
+    "id": 170630,
+    "name": "Main 522",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9918
+  },
+  {
+    "id": 170676,
+    "name": "Harrison/Small 311",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 0
+  },
+  {
+    "id": 194638,
+    "name": "RBS234-Tanenbaum",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9915
+  },
+  {
+    "id": 194640,
+    "name": "RBS236-Seminar C",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9915
+  },
+  {
+    "id": 194641,
+    "name": "RBS238-Belanger",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9915
+  },
+  {
+    "id": 194642,
+    "name": "RBS240-Printing Office",
+    "capacity": 1,
+    "formid": 0,
+    "zoneId": 9915
+  },
+  {
+    "id": 216543,
+    "name": "Shannon 321 (Taylor Room)",
+    "capacity": 14,
+    "formid": 0,
+    "zoneId": 9916
+  }
+]

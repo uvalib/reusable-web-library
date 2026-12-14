@@ -3578,6 +3578,79 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     },
   },
   {
+    id: 'floorplan-libcal-shannon',
+    group: 'Maps',
+    title: 'Floorplan: Shannon from LibCal, with a call number',
+    description:
+      'The Library’s own floor plans, synced from LibCal LibMaps and shipped in the package: library="shannon" loads them, libraries="all" adds a picker, and call-number opens the floor of PS3545 .I345, whose stack LibCal lists but the map does not mark. Try PR6071 .N8 Q40 2015 (a mapped stack) or B 105 (not on these plans).',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Shannon Library floor plans',
+          components: ['uvalib-floorplan'],
+          body: `    <site-page>
+      <h1>Where is PS3545 .I345?</h1>
+      <p>From a catalog record: the library and its call number. The floor plans come with the components (no call to LibCal).</p>
+      <uvalib-floorplan
+        id="plan"
+        libraries="all"
+        library="shannon"
+        call-number="PS3545 .I345"
+      ></uvalib-floorplan>
+      <p id="result"></p>
+    </site-page>
+    <script type="module">
+      const plan = document.querySelector('#plan');
+      // found, not-mapped (its floor is known, its stack is not on the map) or not-found.
+      plan.addEventListener('uvalib-floorplan-call-number', (e) => {
+        document.querySelector('#result').textContent =
+          'Result: ' + e.detail.status + (e.detail.stack ? ', ' + e.detail.stack : '') + '.';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
+    id: 'floorplan-libcal-clemons',
+    group: 'Maps',
+    title: 'Floorplan: Clemons from LibCal, with availability',
+    description:
+      'Clemons Library’s floor plans from LibCal with sample availability for its bookable rooms (by LibCal space id, as a page or App gets it from LibCal’s Spaces API): words, a glyph and a pattern for each state, an Available now only filter, and a Book this space link from book-href.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Clemons Library rooms',
+          components: ['uvalib-floorplan'],
+          body: `    <site-page>
+      <h1>Clemons Library rooms</h1>
+      <p>Sample availability, as your page or App would pass it in; the component never fetches it.</p>
+      <uvalib-floorplan
+        id="plan"
+        library="clemons"
+        floor="georges-student-center"
+        view="floor"
+        book-href="https://cal.lib.virginia.edu/space/{id}"
+      ></uvalib-floorplan>
+    </site-page>
+    <script type="module">
+      const plan = document.querySelector('#plan');
+      await customElements.whenDefined('uvalib-floorplan');
+      // { LibCal space id: 'available' | 'busy' | 'closed' | 'unknown' }
+      plan.availability = {
+        15080: 'available',
+        15082: 'busy',
+        15084: 'closed',
+        19357: 'available',
+        15065: 'unknown',
+        15066: 'busy',
+      };
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'search-facets',
     group: 'Search',
     title: 'Search facets',

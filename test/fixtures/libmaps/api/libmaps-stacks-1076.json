@@ -1,0 +1,1175 @@
+[
+  {
+    "id": "04ddb2d4d11b",
+    "name": "Shannon First Floor Southwest Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "First floor - Shannon",
+    "zone_id": 9914,
+    "ranges": [
+      {
+        "start": "H",
+        "end": "HD8423 .C63 F73",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "87a72980bed3",
+    "name": "Shannon First Floor Northeast Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "First floor - Shannon",
+    "zone_id": 9914,
+    "ranges": [
+      {
+        "start": "HQ1064 .C2 A3485 2002",
+        "end": "JC423 .R27613 2006",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "8a74bce65624",
+    "name": "Shannon First Floor Northwest Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "First floor - Shannon",
+    "zone_id": 9914,
+    "ranges": [
+      {
+        "start": "HD8423 .C63 G76 1992",
+        "end": "HQ1064 .B55 S57 1994",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "a879c85d5042",
+    "name": "Shannon First Floor Southeast Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "First floor - Shannon",
+    "zone_id": 9914,
+    "ranges": [
+      {
+        "start": "JC423 .R27813 1995",
+        "end": "KZD1145 .U57 2015",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "f1e65e2655d0",
+    "name": "UVA Reference",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "71fb9a74318a",
+    "name": "Government Documents",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "First floor - Shannon",
+    "zone_id": 9914,
+    "ranges": [
+      {
+        "start": "A 1.1",
+        "end": "Z 4.2",
+        "type": "SuDoc",
+        "collection_id": 1335,
+        "collection": "Government Documents"
+      }
+    ]
+  },
+  {
+    "id": "298440fd3f0d",
+    "name": "Tibetan Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "First floor - Shannon",
+    "zone_id": 9914,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1334,
+        "collection": "Tibetan Stacks"
+      }
+    ]
+  },
+  {
+    "id": "44b6b2bb65ab",
+    "name": "Graphic Novels Oversize",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Third floor - Shannon",
+    "zone_id": 9916,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1338,
+        "collection": "Graphic Novels Oversize"
+      }
+    ]
+  },
+  {
+    "id": "13f9a9dbceb5",
+    "name": "Third Floor Southwest Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Third floor - Shannon",
+    "zone_id": 9916,
+    "ranges": [
+      {
+        "start": "L",
+        "end": "PA6480 .C578 1997",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "9193b34f4b26",
+    "name": "Third Floor Northwest Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Third floor - Shannon",
+    "zone_id": 9916,
+    "ranges": [
+      {
+        "start": "PA6480 .C58 1989",
+        "end": "PL528 .Y36 2012",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "b46d72168991",
+    "name": "Third Floor Northeast Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Third floor - Shannon",
+    "zone_id": 9916,
+    "ranges": [
+      {
+        "start": "PL528 .Y6 1957",
+        "end": "PN2461 .M86 1981",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "680f050b54dd",
+    "name": "Third Floor Southeast Stacks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Third floor - Shannon",
+    "zone_id": 9916,
+    "ranges": [
+      {
+        "start": "PN2471 .A77 1983",
+        "end": "PQ5999",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "5f803645c999",
+    "name": "Graphic Novels West",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Third floor - Shannon",
+    "zone_id": 9916,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "PN6747 .R46",
+        "type": "Library of Congress",
+        "collection_id": 1337,
+        "collection": "Graphic Novels"
+      }
+    ]
+  },
+  {
+    "id": "ef2f030d0551",
+    "name": "Graphic Novels East",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "First floor - Shannon",
+    "zone_id": 9914,
+    "ranges": [
+      {
+        "start": "PN 6747 .A34 T3613 2019",
+        "end": "Z9999",
+        "type": "Library of Congress",
+        "collection_id": 1337,
+        "collection": "Graphic Novels"
+      }
+    ]
+  },
+  {
+    "id": "73fa4ffe48de",
+    "name": "Graphic Novels East",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Third floor - Shannon",
+    "zone_id": 9916,
+    "ranges": [
+      {
+        "start": "PN 6747 .A34 T3613 2019",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1337,
+        "collection": "Graphic Novels"
+      }
+    ]
+  },
+  {
+    "id": "07d67cf4b679",
+    "name": "UVA, Local, and VIrginia History Reference",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1333,
+        "collection": "UVA, Local, and Virginia History Reference"
+      }
+    ]
+  },
+  {
+    "id": "106e5d2e7905",
+    "name": "Current Periodicals",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1343,
+        "collection": "Current Periodicals"
+      }
+    ]
+  },
+  {
+    "id": "e8fc015c2511",
+    "name": "Fourth Floor West South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PQ6000",
+        "end": "PQ6623 .A745 .T45 1987",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "a15a5f4b5ea9",
+    "name": "Fourth Floor West Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PQ6623 .A745 U4 1971",
+        "end": "PQ7276 .N66 1988",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "184f8dd8e391",
+    "name": "Fourth Floor West North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PQ7276 .P253 2015",
+        "end": "PQ8519 .H34 C29",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "c471f3754868",
+    "name": "Fourth Floor West Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PQ8519 .H34 D522",
+        "end": "PR823 .W5",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "b08c10ce5071",
+    "name": "Fourth Floor West Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PR823 .Z3 1957",
+        "end": "PR2848 .V46 1997",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "28f83aa6c84d",
+    "name": "Fourth Floor East Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PR2848 .W29 2016",
+        "end": "PR4922 .D45 1835",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "c6a87809b765",
+    "name": "Fourth Floor East Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PR4931 .L8 1913",
+        "end": "PR6051 .T56 W47",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "c14e6a236729",
+    "name": "Fourth Floor East North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PR6051 .T72 O4 2004",
+        "end": "PR6071 .N8 O35 2011",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "2a2462d6143e",
+    "name": "Fourth Floor East Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PR6071 .N8 Q35 2011",
+        "end": "PR9199.3 .C6883 B57 1993",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "f727544f67f0",
+    "name": "Fourth Floor East South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "PR9199.3 .C6893 L52 2006",
+        "end": "PR9199.4 .S798 A64 2014",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "d52921194453",
+    "name": "UVA, Local, and Virginia History Reference",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1342,
+        "collection": "UVA Reference"
+      }
+    ]
+  },
+  {
+    "id": "a652318862ea",
+    "name": "Reference",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1332,
+        "collection": "Reference"
+      }
+    ]
+  },
+  {
+    "id": "7b7665332710",
+    "name": "Current Periodicals",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1343,
+        "collection": "Current Periodicals"
+      }
+    ]
+  },
+  {
+    "id": "3afc9b48100a",
+    "name": "New Books",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1344,
+        "collection": "New Books"
+      }
+    ]
+  },
+  {
+    "id": "733866ad5692",
+    "name": "Staff Picks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1345,
+        "collection": "Staff Picks"
+      }
+    ]
+  },
+  {
+    "id": "5054ed860b49",
+    "name": "Popular Reading",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth Floor",
+    "zone_id": 13199,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Alphabetical",
+        "collection_id": 1336,
+        "collection": "Popular Reading"
+      }
+    ]
+  },
+  {
+    "id": "5695137adbc7",
+    "name": "Fifth Floor West South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PS",
+        "end": "PS586 .L23",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "05265ddee86a",
+    "name": "Fifth Floor West Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PS586 .L45 1926",
+        "end": "PS1449 .C85 Z5",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "41f61386cf48",
+    "name": "Fifth Floor West North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PS 1449 .C85 254",
+        "end": "PS3503 .I785 Z76 1995",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "13441f5ff97a",
+    "name": "Fifth Floor West Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PS3503 .I785 Z77 1994",
+        "end": "PS3535 .O39 W6 1958",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "35c261917f59",
+    "name": "Fifth Floor West Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PS3535 .O39 Z49 1972",
+        "end": "PS3557 .O35819 F35 2010",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "5dbf0f46a57c",
+    "name": "Fifth Floor East Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PS3557 .O35819 F43 2019",
+        "end": "PS3570 .H4 C45",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "641f46408370",
+    "name": "Fifth Floor East Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PS3570 .H4 C6 1977",
+        "end": "PT2449 .P95 Z77 1994",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "7bc6c3303401",
+    "name": "Fifth Floor East North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "PT2451 .A15 1953",
+        "end": "Z106 .M87 2005",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "94e724622bcc",
+    "name": "Fifth Floor East Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "Z106.2 .L3 H57 1993",
+        "end": "Z791 .A1 D58 2016",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "2c518992a31c",
+    "name": "Fifth Floor East South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth Floor",
+    "zone_id": 13200,
+    "ranges": [
+      {
+        "start": "Z791 .A1 D59 2004",
+        "end": "ZA5055 .U6 M67 1999",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "8d9af851ee59",
+    "name": "Fourth Floor West South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PQ6000",
+        "end": "PQ6623 .A745 .T45 1987",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "d928a25528eb",
+    "name": "Fourth Floor West Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PQ6623 .A745 U4 1971",
+        "end": "PQ7276 .N66 1988",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "7c7eac3fc6b6",
+    "name": "Fourth Floor West North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PQ7276 .P253 2015",
+        "end": "PQ8519 .H34 C29",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "a5d843235d27",
+    "name": "Fourth Floor West Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PQ8519 .H34 D522",
+        "end": "PR823 .W5",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "60baa4c00fc9",
+    "name": "Fourth Floor West Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PR823 .Z3 1957",
+        "end": "PR2848 .V46 1997",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "0dc0dc49d31b",
+    "name": "Fourth Floor East Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PR2848 .W29 2016",
+        "end": "PR4922 .D45 1835",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "54e55ae08473",
+    "name": "Fourth Floor East Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PR4931 .L8 1913",
+        "end": "PR6051 .T56 W47",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "a9aa5cbfd838",
+    "name": "Fourth Floor East North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PR6051 .T72 O4 2004",
+        "end": "PR6071 .N8 O35 2011",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "fa273b463bb4",
+    "name": "Fourth Floor East Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PR6071 .N8 Q35 2011",
+        "end": "PR9199.3 .C6883 B57 1993",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "bea22c7f2b1f",
+    "name": "Fourth Floor East South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "PR9199.3 .C6893 L52 2006",
+        "end": "PR9199.4 .S798 A64 2014",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "e0eef9e966b3",
+    "name": "UVA, Local, and Virginia History Reference",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1342,
+        "collection": "UVA Reference"
+      }
+    ]
+  },
+  {
+    "id": "ad5367699c55",
+    "name": "Reference",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1332,
+        "collection": "Reference"
+      }
+    ]
+  },
+  {
+    "id": "d81010307599",
+    "name": "Current Periodicals",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1343,
+        "collection": "Current Periodicals"
+      }
+    ]
+  },
+  {
+    "id": "0972131fbc44",
+    "name": "New Books",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1344,
+        "collection": "New Books"
+      }
+    ]
+  },
+  {
+    "id": "3c6bbc864f3d",
+    "name": "Staff Picks",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Library of Congress",
+        "collection_id": 1345,
+        "collection": "Staff Picks"
+      }
+    ]
+  },
+  {
+    "id": "43cd0a209e0e",
+    "name": "Popular Reading",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fourth floor - Shannon",
+    "zone_id": 9917,
+    "ranges": [
+      {
+        "start": "A",
+        "end": "Z",
+        "type": "Alphabetical",
+        "collection_id": 1336,
+        "collection": "Popular Reading"
+      }
+    ]
+  },
+  {
+    "id": "85717f78e73c",
+    "name": "Fifth Floor West South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PS",
+        "end": "PS586 .L23",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "fceb412cdfc5",
+    "name": "Fifth Floor West Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PS586 .L45 1926",
+        "end": "PS1449 .C85 Z5",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "da3890dc1f1f",
+    "name": "Fifth Floor West North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PS 1449 .C85 254",
+        "end": "PS3503 .I785 Z76 1995",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "0f2a630edb77",
+    "name": "Fifth Floor West Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PS3503 .I785 Z77 1994",
+        "end": "PS3535 .O39 W6 1958",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "2b8b976977e8",
+    "name": "Fifth Floor West Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PS3535 .O39 Z49 1972",
+        "end": "PS3557 .O35819 F35 2010",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "5e55d085b3a7",
+    "name": "Fifth Floor East Central South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PS3557 .O35819 F43 2019",
+        "end": "PS3570 .H4 C45",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "decb3e2ed3ba",
+    "name": "Fifth Floor East Central North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PS3570 .H4 C6 1977",
+        "end": "PT2449 .P95 Z77 1994",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "9649292220f9",
+    "name": "Fifth Floor East North",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "PT2451 .A15 1953",
+        "end": "Z106 .M87 2005",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "9d3203e7fb44",
+    "name": "Fifth Floor East Center",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "Z106.2 .L3 H57 1993",
+        "end": "Z791 .A1 D58 2016",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "f42f4966008e",
+    "name": "Fifth Floor East South",
+    "location": "Shannon Library",
+    "location_id": 1076,
+    "zone": "Fifth floor - Shannon",
+    "zone_id": 9918,
+    "ranges": [
+      {
+        "start": "Z791 .A1 D59 2004",
+        "end": "ZA5055 .U6 M67 1999",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  }
+]

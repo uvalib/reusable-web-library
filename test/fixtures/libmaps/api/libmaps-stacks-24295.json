@@ -1,0 +1,70 @@
+[
+  {
+    "id": "4e7db3789f0c",
+    "name": "sw-01-shannon",
+    "location": "Open Map Spot",
+    "location_id": 24295,
+    "zone": "First Floor",
+    "zone_id": 12854,
+    "ranges": [
+      {
+        "start": "H",
+        "end": "HD8423 .C63 F73",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "04d53559d7cf",
+    "name": "nw-01-shannon",
+    "location": "Open Map Spot",
+    "location_id": 24295,
+    "zone": "First Floor",
+    "zone_id": 12854,
+    "ranges": [
+      {
+        "start": "HD8423 .C63 G76 1992",
+        "end": "HQ1064 .B55 S57 1994",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "96c761036dc6",
+    "name": "ne-01-shannon",
+    "location": "Open Map Spot",
+    "location_id": 24295,
+    "zone": "First Floor",
+    "zone_id": 12854,
+    "ranges": [
+      {
+        "start": "HQ1064 .C2 A3485 2002",
+        "end": "JC423 .R27613 2006",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  },
+  {
+    "id": "6670351f3e71",
+    "name": "se-01-shannon",
+    "location": "Open Map Spot",
+    "location_id": 24295,
+    "zone": "First Floor",
+    "zone_id": 12854,
+    "ranges": [
+      {
+        "start": "JC423 .R27813 1995",
+        "end": "KZD1145 .U57 2015",
+        "type": "Library of Congress",
+        "collection_id": 902,
+        "collection": "Stacks"
+      }
+    ]
+  }
+]

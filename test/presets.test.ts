@@ -92,6 +92,8 @@ describe('playground presets', function () {
       'floorplan',
       'floorplan-music',
       'floorplan-brown',
+      'floorplan-libcal-shannon',
+      'floorplan-libcal-clemons',
       'search-facets',
       'search-results',
       'pagefind-search',
@@ -183,7 +185,14 @@ describe('playground presets', function () {
       Tables: ['tables'],
       Texts: ['edition', 'audiobook'],
       Images: ['photo-grid', 'photo-grid-badges', 'page-images', 'image-regions', 'image-versions'],
-      Maps: ['places-map', 'floorplan', 'floorplan-music', 'floorplan-brown'],
+      Maps: [
+        'places-map',
+        'floorplan',
+        'floorplan-music',
+        'floorplan-brown',
+        'floorplan-libcal-shannon',
+        'floorplan-libcal-clemons',
+      ],
       Search: [
         'search-facets',
         'search-results',
@@ -771,6 +780,59 @@ describe('playground presets', function () {
       }
     }).timeout(15000);
   }
+
+  it('floorplan-libcal-shannon: the CDN loads Shannon beside the component; the call number opens the fifth floor; axe passes', async () => {
+    const p = presets.find((x) => x.id === 'floorplan-libcal-shannon')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    iframe.style.height = '1400px';
+    try {
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-floorplan']);
+      const plan = doc.querySelector('#plan') as HTMLElement & { floor: string };
+      await waitUntil(() => plan.shadowRoot?.querySelector('.fp-drawing'), 'drawn', {
+        timeout: 8000,
+      });
+      await waitUntil(() => plan.shadowRoot!.querySelectorAll('.fp-library-btn').length === 6);
+      expect(plan.floor).to.equal('fifth-floor');
+      expect(plan.shadowRoot!.querySelector('.fp-callout')!.textContent).to.include(
+        'Fifth Floor West Central South',
+      );
+      expect(doc.querySelector('#result')!.textContent).to.equal(
+        'Result: not-mapped, Fifth Floor West Central South.',
+      );
+      await auditPage(doc);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  }).timeout(20000);
+
+  it('floorplan-libcal-clemons: availability in words and glyphs, a booking link; axe passes', async () => {
+    const p = presets.find((x) => x.id === 'floorplan-libcal-clemons')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    iframe.style.height = '1400px';
+    try {
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-floorplan']);
+      const plan = doc.querySelector('#plan') as HTMLElement & { locate(id: string): boolean };
+      await waitUntil(() => plan.shadowRoot?.querySelector('.fp-legend'), 'key', {
+        timeout: 8000,
+      });
+      const r = plan.shadowRoot!;
+      expect(r.querySelectorAll('.fp-pin .fp-avail-badge').length).to.equal(6);
+      plan.locate('space-15080');
+      await waitUntil(() => r.querySelector('.fp-card a'));
+      expect(r.querySelector('.fp-card a')!.getAttribute('href')).to.equal(
+        'https://cal.lib.virginia.edu/space/15080',
+      );
+      await auditPage(doc);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  }).timeout(20000);
 
   it('chip-groups: picking a year fires change, and the page passes axe', async () => {
     const p = presets.find((x) => x.id === 'chip-groups')!;

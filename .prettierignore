@@ -8,3 +8,7 @@ src/components/site-main-nav/main-nav-data.ts
 test/fixtures/main-nav
 .claude
 test/fixtures/main-header
+# Synced from LibCal by scripts/libmaps-sync.mjs (its own compact, deterministic JSON), and the
+# saved LibCal pages its tests read (kept as LibCal served them)
+src/data/libmaps
+test/fixtures/libmaps

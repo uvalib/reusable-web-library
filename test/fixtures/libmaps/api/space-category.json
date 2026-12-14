@@ -1,0 +1,40 @@
+[
+  {
+    "cid": 41529,
+    "name": "Group Study Rooms",
+    "formid": 0,
+    "public": 1,
+    "admin_only": 0,
+    "google": false,
+    "items": [169211, 168175, 168177, 168179, 168181, 168182, 168183, 168185, 168186, 216543]
+  },
+  {
+    "cid": 15881,
+    "name": "Testing",
+    "formid": 0,
+    "public": 0,
+    "admin_only": 0,
+    "google": false,
+    "items": []
+  },
+  {
+    "cid": 42077,
+    "name": "Staff Spaces",
+    "formid": 0,
+    "public": 0,
+    "admin_only": 0,
+    "google": false,
+    "items": [
+      170676, 170622, 170625, 170626, 170627, 170628, 170630, 194638, 194640, 194641, 194642
+    ]
+  },
+  {
+    "cid": 2188,
+    "name": "Group Study Rooms",
+    "formid": 0,
+    "public": 1,
+    "admin_only": 0,
+    "google": false,
+    "items": [8447, 158147]
+  }
+]

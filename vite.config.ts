@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 const tags = [
@@ -53,9 +54,20 @@ const tags = [
  * catalog.js, the catalog display helpers (issue #74). */
 const modules = { analytics: 'src/analytics.ts', catalog: 'src/catalog.ts' };
 
+/** The library floor plans synced from LibCal (floorplans/index.js and one per library):
+ * data modules, each standalone, so a page loads only the library it shows. */
+const floorplans = Object.fromEntries(
+  readdirSync(new URL('./src/floorplans', import.meta.url))
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => [`floorplans/${f.slice(0, -3)}`, `src/floorplans/${f}`]),
+);
+
 // Library mode, ES output: one self-contained entry per component, with Lit and shared
 // code split into hashed chunks. Nothing is external, so a page needs no import map.
 export default defineConfig({
+  // <uvalib-floorplan library="…"> imports the package's own floor plans from beside it on the
+  // CDN (floorplans/<slug>.js); the npm build leaves this undefined (no computed import there).
+  define: { __UVALIB_FLOORPLANS_BASE__: JSON.stringify('./floorplans/') },
   build: {
     outDir: 'dist-cdn',
     emptyOutDir: true,
@@ -65,6 +77,7 @@ export default defineConfig({
       entry: {
         ...Object.fromEntries(tags.map((t) => [t, `src/components/${t}/${t}.ts`])),
         ...modules,
+        ...floorplans,
       },
       formats: ['es'],
     },

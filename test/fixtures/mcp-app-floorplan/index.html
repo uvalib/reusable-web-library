@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Test fixture (test/mcp-app.test.mjs): an App that shows the Library's floor plans synced
+     from LibCal, with the libraries it offers bundled (imported, given as data): nothing is
+     requested at run time. Not an example to copy (see the README's MCP App section). -->
+<html lang="en" data-uva-embedded data-uva-color-scheme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UVA Library floor plans (test fixture)</title>
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <h1>Where is it?</h1>
+      <uvalib-floorplan
+        library="shannon"
+        call-number="PS3545 .I345"
+        book-href="https://cal.lib.virginia.edu/space/{id}"
+      ></uvalib-floorplan>
+    </main>
+  </body>
+</html>
