@@ -154,6 +154,9 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
 const BORDER = 'var(--uva-color-control-border, var(--uva-grey, #808080))';
 const LINK = 'var(--uva-color-link, var(--uva-brand-blue, #232d4b))';
 const ACCENT = 'var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b))';
+/** What the scrolling row fades into: the page's background, none on a see-through page (base.css's
+ * `data-uva-transparent`, issue #85), where a fade to the surface would wash over the host's. */
+const FADE = 'var(--uvalib-page-background, var(--uva-color-surface, #fff))';
 
 /** The tick on a selected chip, so the state never rests on colour alone. */
 const CHECK = svg`<svg class="check" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -225,7 +228,7 @@ const FOCUSED = unsafeCSS('.chip:focus-visible > .face, .chip input:focus-visibl
  * @cssprop --uva-color-accent-bg - Dark-mode role token: selected chip background and border (else `--uva-brand-blue`).
  * @cssprop --uva-color-on-accent - Dark-mode role token: selected chip text (else #fff).
  * @cssprop --uva-color-focus - Dark-mode role token: focus ring (else `--uva-brand-orange`).
- * @cssprop --uva-color-surface - Dark-mode role token: the page background the scrolling row fades into at an edge with more chips (else #fff).
+ * @cssprop --uva-color-surface - Dark-mode role token: the page background the scrolling row fades into at an edge with more chips (else #fff; `--uvalib-page-background` first, which `applyHostStyles` sets on a transparent page).
  */
 export class UvalibChipGroup extends UvalibElement {
   static styles = [
@@ -301,11 +304,11 @@ export class UvalibChipGroup extends UvalibElement {
       }
       .rail::before {
         left: 0;
-        background: linear-gradient(to right, var(--uva-color-surface, #fff), transparent);
+        background: linear-gradient(to right, ${unsafeCSS(FADE)}, transparent);
       }
       .rail::after {
         right: 0;
-        background: linear-gradient(to left, var(--uva-color-surface, #fff), transparent);
+        background: linear-gradient(to left, ${unsafeCSS(FADE)}, transparent);
       }
       .rail[data-more-left]::before,
       .rail[data-more-right]::after {

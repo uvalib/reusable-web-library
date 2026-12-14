@@ -416,3 +416,181 @@ test("the App's own relative link opens on the library site; mailto: and javascr
     await context.close();
   }
 });
+
+// Issue #87: the fake host models its own page. `paint: 'styles'` paints it with the background
+// it tells the App about (`hostContext.styles`, in its theme), `colorScheme: 'follow'` sets its
+// color-scheme from the theme, and both follow host-context changes, as a real host page does.
+const CREAM = {
+  '--color-background-primary': 'light-dark(#ffffff, #1f1f1e)',
+  '--color-background-secondary': 'light-dark(#f5f4ef, #262624)',
+  '--color-background-tertiary': 'light-dark(#faf9f5, #141413)',
+};
+const BLANK =
+  '<!doctype html><html lang="en"><head><title>App</title></head><body><p>App</p></body></html>';
+async function openBlank(options) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const host = await fakeMcpHost(page, { html: BLANK, ...options });
+  const painted = () =>
+    page.evaluate(
+      () => [
+        getComputedStyle(document.body).backgroundColor,
+        document.documentElement.style.colorScheme,
+      ],
+      null,
+    );
+  return { context, page, host, painted };
+}
+
+test("fakeMcpHost paint: 'theme' (the default) follows theme changes; color-scheme stays unset", async (t) => {
+  if (skip(t)) return;
+  const { context, host, painted } = await openBlank({});
+  try {
+    assert.deepEqual(await painted(), ['rgb(255, 255, 255)', '']);
+    await host.notify('ui/notifications/host-context-changed', { theme: 'dark' });
+    assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
+  } finally {
+    await context.close();
+  }
+});
+
+test("fakeMcpHost paint: 'styles' paints the host's background in its theme, on every change", async (t) => {
+  if (skip(t)) return;
+  const { context, host, painted } = await openBlank({
+    hostContext: { styles: { variables: CREAM } },
+    paint: 'styles',
+    surface: 'secondary',
+    colorScheme: 'follow',
+  });
+  try {
+    assert.deepEqual(await painted(), ['rgb(245, 244, 239)', 'light']);
+    await host.notify('ui/notifications/host-context-changed', { theme: 'dark' });
+    assert.deepEqual(await painted(), ['rgb(38, 38, 36)', 'dark']);
+    // New styles: the new colour, still in the dark theme; var() of the host's other variables.
+    await host.notify('ui/notifications/host-context-changed', {
+      styles: {
+        variables: {
+          '--gray-900': '#303030',
+          '--color-background-secondary': 'light-dark(#f9f9f9, var(--gray-900))',
+        },
+      },
+    });
+    assert.deepEqual(await painted(), ['rgb(48, 48, 48)', 'dark']);
+  } finally {
+    await context.close();
+  }
+});
+
+test('fakeMcpHost paint: each surface; no host colour paints the theme one', async (t) => {
+  if (skip(t)) return;
+  for (const [surface, theme, want] of [
+    ['primary', 'light', 'rgb(255, 255, 255)'],
+    ['tertiary', 'light', 'rgb(250, 249, 245)'],
+    ['tertiary', 'dark', 'rgb(20, 20, 19)'],
+  ]) {
+    const { context, painted } = await openBlank({
+      theme,
+      hostContext: { styles: { variables: CREAM } },
+      paint: 'styles',
+      surface,
+    });
+    try {
+      assert.deepEqual(await painted(), [want, ''], `${surface} in ${theme}`);
+    } finally {
+      await context.close();
+    }
+  }
+  // No host colour, or one that is no colour: the theme's.
+  for (const hostContext of [
+    {},
+    { styles: { variables: { '--color-background-primary': 'var(--missing)' } } },
+  ]) {
+    const { context, painted } = await openBlank({ theme: 'dark', paint: 'styles', hostContext });
+    try {
+      assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
+    } finally {
+      await context.close();
+    }
+  }
+  const page = { route: async () => {}, goto: async () => {} };
+  await assert.rejects(fakeMcpHost(page, { html: BLANK, surface: 'raised' }), /surface is one of/);
+});
+
+// Issue #85: a transparent App (test/fixtures/mcp-transparent) on the issue's host colours, with
+// the fake host painting the background its frame sits on (issue #87). UVA's button blue
+// (#007bac) is 4.31:1 on the cream secondary surface: it takes UVA's dark blue-alt there, the page
+// stays see-through, and strict axe on that very colour finds nothing.
+let transparentHtml;
+async function buildTransparent() {
+  if (transparentHtml) return transparentHtml;
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-transparent-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      root: join(root, 'test/fixtures/mcp-transparent'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    transparentHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  return transparentHtml;
+}
+
+for (const surface of ['primary', 'secondary', 'tertiary'])
+  for (const theme of ['light', 'dark'])
+    test(`transparent App on the ${surface} cream-host surface in ${theme}: see-through, strict axe on the host's colour`, async (t) => {
+      if (skip(t)) return;
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      try {
+        const host = await fakeMcpHost(page, {
+          html: await buildTransparent(),
+          theme,
+          hostContext: { styles: { variables: CREAM } },
+          paint: 'styles',
+          surface,
+          colorScheme: 'follow',
+        });
+        await host.ready();
+        await host.frame.waitForFunction(
+          () =>
+            document.documentElement.style.getPropertyValue('--uvalib-page-background') &&
+            customElements.get('uvalib-chip-group'),
+          null,
+          { timeout: 5000 },
+        );
+        const look = () =>
+          host.frame.evaluate(() => {
+            const b = getComputedStyle(document.getElementById('online'));
+            return {
+              page: getComputedStyle(document.documentElement).backgroundColor,
+              label: b.color,
+              border: b.borderTopColor,
+            };
+          }, null);
+        // In light, UVA's dark blue-alt on every surface: the App can sit on any the host sent.
+        const blue = theme === 'dark' ? 'rgb(85, 196, 236)' : 'rgb(0, 86, 121)';
+        assert.deepEqual(await look(), { page: 'rgba(0, 0, 0, 0)', label: blue, border: blue });
+        const contrast = async () =>
+          formatViolations(
+            (await strictAxe(page, { frame: 'iframe', backdrop: 'host' })).violations,
+          );
+        assert.deepEqual(await contrast(), []);
+        if (theme === 'light' && surface === 'secondary') {
+          // The check bites: UVA's usual button blue on this cream fails strict axe.
+          await host.frame.evaluate(() => {
+            document.getElementById('online').style.color = '#007bac';
+          }, null);
+          assert.deepEqual(await contrast(), ['serious color-contrast: iframe #online']);
+        }
+        assert.deepEqual(host.requests, []);
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+      }
+    });
