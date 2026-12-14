@@ -1,0 +1,77 @@
+[
+  {
+    "lid": 1076,
+    "name": "Shannon Library",
+    "public": 1,
+    "formid": 441
+  },
+  {
+    "lid": 14313,
+    "name": "Scholars' Lab (Shannon 308)",
+    "public": 1,
+    "formid": 8181
+  },
+  {
+    "lid": 264,
+    "name": "Scholars' Lab Makerspace",
+    "public": 1,
+    "formid": 1553
+  },
+  {
+    "lid": 1411,
+    "name": "Brown Science & Engineering Library (Clark Hall)",
+    "public": 1,
+    "formid": 441
+  },
+  {
+    "lid": 1079,
+    "name": "Clemons Library",
+    "public": 1,
+    "formid": 441
+  },
+  {
+    "lid": 241,
+    "name": "Robertson Media Center (RMC)",
+    "public": 1,
+    "formid": 441
+  },
+  {
+    "lid": 2172,
+    "name": "Georges Student Center (Clemons 2nd Floor)",
+    "public": 1,
+    "formid": 441
+  },
+  {
+    "lid": 1412,
+    "name": "Fine Arts Library",
+    "public": 1,
+    "formid": 441
+  },
+  {
+    "lid": 263,
+    "name": "Music Library",
+    "public": 1,
+    "formid": 441
+  },
+  {
+    "lid": 4910,
+    "name": "Ivy",
+    "public": 0
+  },
+  {
+    "lid": 8483,
+    "name": "New Cabell Hall",
+    "public": 0
+  },
+  {
+    "lid": 9556,
+    "name": "Contactless Pickup",
+    "public": 0,
+    "formid": 441
+  },
+  {
+    "lid": 20117,
+    "name": "Harrison/Small",
+    "public": 1
+  }
+]

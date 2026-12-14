@@ -1,0 +1,46 @@
+[
+  {
+    "id": 1076,
+    "name": "Shannon Library",
+    "zones": [
+      {
+        "id": 9914,
+        "name": "First floor - Shannon"
+      },
+      {
+        "id": 9915,
+        "name": "Second floor - Shannon"
+      },
+      {
+        "id": 9916,
+        "name": "Third floor - Shannon"
+      },
+      {
+        "id": 9917,
+        "name": "Fourth floor - Shannon"
+      },
+      {
+        "id": 9918,
+        "name": "Fifth floor - Shannon"
+      },
+      {
+        "id": 13199,
+        "name": "Fourth Floor"
+      },
+      {
+        "id": 13200,
+        "name": "Fifth Floor"
+      }
+    ]
+  },
+  {
+    "id": 24295,
+    "name": "Open Map Spot",
+    "zones": [
+      {
+        "id": 12854,
+        "name": "First Floor"
+      }
+    ]
+  }
+]

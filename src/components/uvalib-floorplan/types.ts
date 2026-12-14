@@ -18,7 +18,13 @@ export type FloorplanLocationKind =
 /** Live or static availability status for a room or space. */
 export type FloorplanStatus = 'available' | 'occupied' | 'unavailable' | 'restricted';
 
-/** A Library of Congress call-number span held at a location. */
+/**
+ * A call-number scheme. Only `LC` ranges are matched by `call-number` / `findCallNumber()`; the
+ * others (SuDoc government documents, alphabetical shelving) are shown but never matched.
+ */
+export type CallNumberScheme = 'LC' | 'SuDoc' | 'other';
+
+/** A call-number span held at a location (Library of Congress unless `scheme` says otherwise). */
 export interface CallNumberRange {
   /** Starting call number or class prefix (for example `"H"`, `"HQ 1"`, `"ML 410"`). */
   from: string;
@@ -28,6 +34,44 @@ export interface CallNumberRange {
   label?: string;
   /** Optional physical shelf/bay detail (for example `"Mobile stacks, rows 4–12"`). */
   shelf?: string;
+  /** The range's scheme (default `LC`); a range in another scheme is never matched. */
+  scheme?: CallNumberScheme;
+  /** The collection the range belongs to (LibCal LibMaps collection name, e.g. `"Stacks"`). */
+  collection?: string;
+}
+
+/** LibCal hotspot types on a LibMaps map (`data-type` 1–5). */
+export type LibcalHotspotType = 'map' | 'space' | 'place' | 'other' | 'holdings';
+
+/** Where a location came from in LibCal LibMaps (synced data, `@uvalib/web-components/floorplans/*`). */
+export interface FloorplanLibcalLocation {
+  /** The hotspot's type: a bookable space or seat, a holdings (stack) area, a place, or other. */
+  type: LibcalHotspotType;
+  /** The hotspot's LibCal id: for `space`, the Spaces API space id (match availability by it). */
+  id: number;
+  /** The hotspot shape's `id` in the floor's drawing (`FloorplanFloor.svg`). */
+  shape: string;
+  /** The hotspot's name in LibCal (for `other` hotspots often only the shape's id). */
+  name?: string;
+  /** For `holdings`: the API's stack ids (12-hex) whose ranges are in `callNumbers`. */
+  stackIds?: string[];
+  /** For `space`: the Spaces API category and location. */
+  categoryId?: number;
+  category?: string;
+  locationId?: number;
+  location?: string;
+}
+
+/** Where a floor came from in LibCal LibMaps. */
+export interface FloorplanLibcalFloor {
+  /** The floor's LibMaps map id (`https://cal.lib.virginia.edu/map/{hash}`). */
+  mapId: number;
+  /** The map's name in LibCal. */
+  name: string;
+  /** The LibMaps API zones joined to this floor (by name), for stacks. */
+  zoneIds?: number[];
+  /** The drawing LibCal serves for this floor (the source of `svg`). */
+  svgUrl?: string;
 }
 
 /** A room, study space, book stack, resource, service desk, or wayfinding feature on a floor. */
@@ -68,6 +112,8 @@ export interface FloorplanLocation {
   nodeId?: string;
   /** Marks this location as a default starting entrance for directions. */
   isEntrance?: boolean;
+  /** The LibCal LibMaps hotspot this location was synced from. */
+  libcal?: FloorplanLibcalLocation;
 }
 
 /** A corridor, doorway, or transition node in a floor's navigation graph. */
@@ -113,6 +159,13 @@ export interface FloorplanFloor {
   height?: number;
   /** Optional raster/SVG floorplan backdrop URL (supports `data:` URLs for MCP Apps). */
   image?: string;
+  /**
+   * The floor's drawing as sanitised SVG markup (viewBox `0 0 width height`, the locations'
+   * coordinates): no scripts, event handlers, links, images, external references, `<style>` or
+   * `style=""` (presentation attributes only), so it can be drawn inline under a strict CSP.
+   * Hotspot shapes keep their `id` (`location.libcal.shape`). From the synced LibCal data.
+   */
+  svg?: string;
   imageAlt?: string;
   /** Compass angle in degrees clockwise from up (`0` = North is up, `null` hides compass). */
   northAngle?: number | null;
@@ -124,6 +177,8 @@ export interface FloorplanFloor {
   locations: FloorplanLocation[];
   nodes?: FloorplanNode[];
   edges?: FloorplanEdge[];
+  /** The LibCal LibMaps map this floor was synced from. */
+  libcal?: FloorplanLibcalFloor;
 }
 
 /** Vertical or inter-floor connection between nodes on two floors. */
@@ -166,6 +221,57 @@ export interface FloorplanData {
   floors: FloorplanFloor[];
   connections?: FloorplanConnection[];
   routes?: FloorplanRoutePreset[];
+  /** For synced LibCal data: the library's ids in LibCal (see `LibmapsLibrary`). */
+  libcal?: LibmapsLibraryRef;
+}
+
+/** A library's ids in LibCal. */
+export interface LibmapsLibraryRef {
+  /** The building map's id (`https://cal.lib.virginia.edu/map/{hash}`). */
+  mapId: number;
+  /** The building map's public page. */
+  mapUrl: string;
+  /** The LibMaps API location (stacks), when the library has one. */
+  locationId?: number;
+  /** The Spaces API locations of the spaces on its floors. */
+  spaceLocationIds?: number[];
+}
+
+/** Something in LibCal the sync could not place on a floor, kept here instead of dropped. */
+export interface LibmapsUnmatched {
+  /** `hotspot`, `stack`, `zone`, `space` or `location`. */
+  kind: 'hotspot' | 'stack' | 'zone' | 'space' | 'location';
+  /** Why: for example "no stack named so on the floor", "duplicate of 9917:…". */
+  reason: string;
+  /** Its LibCal id (number, or the 12-hex stack id). */
+  id: number | string;
+  name: string;
+  /** The floor it belongs to, when known (a stack without a hotspot still says which floor). */
+  floorId?: string;
+  /** For a stack: its ranges, so a call-number search can still name the floor. */
+  callNumbers?: CallNumberRange[];
+}
+
+/**
+ * One library's synced LibCal LibMaps data (`@uvalib/web-components/floorplans/<slug>.js`): a
+ * `FloorplanData` with each floor's drawing (`svg`) and LibCal ids, and what did not join.
+ */
+export interface LibmapsLibrary extends FloorplanData {
+  /** Short id, the module's name (`clemons`, `shannon`, …). */
+  slug: string;
+  building: string;
+  libcal: LibmapsLibraryRef;
+  /** Everything from LibCal for this library that could not be joined (never dropped silently). */
+  unmatched: LibmapsUnmatched[];
+}
+
+/** An entry of `@uvalib/web-components/floorplans/index.js`. */
+export interface LibmapsIndexEntry {
+  slug: string;
+  name: string;
+  /** Floor ids and labels, bottom to top. */
+  floors: { id: string; label: string; shortLabel?: string; level?: number }[];
+  mapId: number;
 }
 
 /** Result from indexing and matching a Library of Congress call number query. */

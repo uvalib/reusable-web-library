@@ -1,0 +1,230 @@
+{
+  "libraries": [
+    {
+      "slug": "clemons",
+      "name": "Clemons Library",
+      "floors": [
+        {
+          "id": "first-floor",
+          "label": "First Floor - Clemons",
+          "shortLabel": "1",
+          "level": 1
+        },
+        {
+          "id": "georges-student-center",
+          "label": "Georges Student Center",
+          "shortLabel": "2",
+          "level": 2
+        },
+        {
+          "id": "third-floor-rmc",
+          "label": "Third Floor - RMC",
+          "shortLabel": "3",
+          "level": 3
+        },
+        {
+          "id": "fourth-floor-main-level",
+          "label": "Fourth Floor - Main Level - Clemons",
+          "shortLabel": "4",
+          "level": 4
+        }
+      ],
+      "mapId": 338
+    },
+    {
+      "slug": "shannon",
+      "name": "Shannon Library",
+      "floors": [
+        {
+          "id": "first-floor",
+          "label": "First floor - Shannon",
+          "shortLabel": "1",
+          "level": 1
+        },
+        {
+          "id": "second-floor",
+          "label": "Second floor - Shannon",
+          "shortLabel": "2",
+          "level": 2
+        },
+        {
+          "id": "third-floor",
+          "label": "Third floor - Shannon",
+          "shortLabel": "3",
+          "level": 3
+        },
+        {
+          "id": "fourth-floor",
+          "label": "Fourth floor - Shannon",
+          "shortLabel": "4",
+          "level": 4
+        },
+        {
+          "id": "fifth-floor",
+          "label": "Fifth floor - Shannon",
+          "shortLabel": "5",
+          "level": 5
+        }
+      ],
+      "mapId": 462
+    },
+    {
+      "slug": "brown",
+      "name": "Brown Science & Engineering Library (Clark Hall)",
+      "floors": [
+        {
+          "id": "ground-floor",
+          "label": "Ground Floor - Brown",
+          "shortLabel": "L",
+          "level": 0
+        },
+        {
+          "id": "intermediate-floor",
+          "label": "Intermediate Floor - Brown",
+          "shortLabel": "I",
+          "level": 0.5
+        },
+        {
+          "id": "main-floor",
+          "label": "Main Floor - Brown",
+          "shortLabel": "M",
+          "level": 1
+        }
+      ],
+      "mapId": 339
+    },
+    {
+      "slug": "fine-arts",
+      "name": "Fine Arts Library",
+      "floors": [
+        {
+          "id": "first-floor",
+          "label": "First Floor - Fine Arts",
+          "shortLabel": "1",
+          "level": 1
+        },
+        {
+          "id": "mezzanine",
+          "label": "Mezzanine",
+          "shortLabel": "M",
+          "level": 1.5
+        },
+        {
+          "id": "second-floor",
+          "label": "Second Floor - Fine Arts",
+          "shortLabel": "2",
+          "level": 2
+        }
+      ],
+      "mapId": 445
+    },
+    {
+      "slug": "music",
+      "name": "Music Library",
+      "floors": [
+        {
+          "id": "lower-level",
+          "label": "Lower Level - Music",
+          "shortLabel": "L",
+          "level": 0
+        },
+        {
+          "id": "first-floor",
+          "label": "First Floor - Music",
+          "shortLabel": "1",
+          "level": 1
+        }
+      ],
+      "mapId": 444
+    },
+    {
+      "slug": "harrison-small",
+      "name": "Harrison/Small",
+      "floors": [
+        {
+          "id": "lower-level",
+          "label": "Harrison/Small lower level",
+          "shortLabel": "L",
+          "level": 0
+        },
+        {
+          "id": "street-level",
+          "label": "Harrison/Small street level",
+          "shortLabel": "S",
+          "level": 1
+        },
+        {
+          "id": "upper-level",
+          "label": "Harrison/Small upper level",
+          "shortLabel": "U",
+          "level": 2
+        }
+      ],
+      "mapId": 340
+    }
+  ],
+  "unmatched": [
+    {
+      "kind": "location",
+      "reason": "LibMaps API location with no map on /maps",
+      "id": 24295,
+      "name": "Open Map Spot"
+    },
+    {
+      "kind": "stack",
+      "reason": "in location Open Map Spot, which has no map",
+      "id": "4e7db3789f0c",
+      "name": "sw-01-shannon",
+      "callNumbers": [
+        {
+          "from": "H",
+          "to": "HD8423 .C63 F73",
+          "scheme": "LC",
+          "collection": "Stacks"
+        }
+      ]
+    },
+    {
+      "kind": "stack",
+      "reason": "in location Open Map Spot, which has no map",
+      "id": "04d53559d7cf",
+      "name": "nw-01-shannon",
+      "callNumbers": [
+        {
+          "from": "HD8423 .C63 G76 1992",
+          "to": "HQ1064 .B55 S57 1994",
+          "scheme": "LC",
+          "collection": "Stacks"
+        }
+      ]
+    },
+    {
+      "kind": "stack",
+      "reason": "in location Open Map Spot, which has no map",
+      "id": "96c761036dc6",
+      "name": "ne-01-shannon",
+      "callNumbers": [
+        {
+          "from": "HQ1064 .C2 A3485 2002",
+          "to": "JC423 .R27613 2006",
+          "scheme": "LC",
+          "collection": "Stacks"
+        }
+      ]
+    },
+    {
+      "kind": "stack",
+      "reason": "in location Open Map Spot, which has no map",
+      "id": "6670351f3e71",
+      "name": "se-01-shannon",
+      "callNumbers": [
+        {
+          "from": "JC423 .R27813 1995",
+          "to": "KZD1145 .U57 2015",
+          "scheme": "LC",
+          "collection": "Stacks"
+        }
+      ]
+    }
+  ]
+}

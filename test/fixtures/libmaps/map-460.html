@@ -1,0 +1,155 @@
+
+<nav aria-label="Map Breadcrumb">
+    <ol class="breadcrumb s-lc-map-breadcrumbs p-2">
+        
+<li class="">
+    <a href="/maps?mode=">
+        <i class="fa fa-home fa-lg" aria-hidden="true"></i>
+        Maps Home
+    </a>
+</li>
+
+        
+    <li class="">
+                    <a href="/map/462?mode=&amp;location=0">
+                Shannon Library
+            </a>
+            </li>
+
+        
+    <li class="">
+                    Fourth floor - Shannon
+            </li>
+
+        
+
+            </ol>
+</nav>
+
+<div id="s-lc-map-intro-area">
+    </div>
+
+<div id="s-lc-map-image" class="s-lc-map-image-container" tabindex="0">
+    <div id="s-lc-map-zoom-controls" class="s-lc-map-zoom-controls">
+        <button id="s-lc-map-zoom-in" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-plus" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Zoom In</span>
+</button>
+
+<br>
+
+<button id="s-lc-map-zoom-reset" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-refresh" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Reset Zoom</span>
+</button>
+
+<br>
+
+<button id="s-lc-map-zoom-out" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-minus" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Zoom Out</span>
+</button>
+    </div>
+
+    <div id="s-lc-map-move-controls" class="s-lc-map-move-controls">
+        <button id="s-lc-map-move-up" class="btn btn-default btn-sm s-lc-map-move-up-down" data-placement="left">
+    <i class="fa fa-arrow-up" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move up</span>
+</button>
+<br>
+<button id="s-lc-map-move-left" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-arrow-left" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move left</span>
+</button>
+
+<button id="s-lc-map-move-right" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-arrow-right" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move right</span>
+</button>
+<br>
+<button id="s-lc-map-move-down" class="btn btn-default btn-sm s-lc-map-move-up-down" data-placement="left">
+    <i class="fa fa-arrow-down" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move down</span>
+</button>
+    </div>
+
+    <img id="s-lc-map-svg" src="https://d68g328n4ug0e.cloudfront.net/maps/863/460/20260717_131118.svg" class="s-lc-svg-hidden" alt="Map Image">
+</div>
+
+<script>
+    var statusNameMap = {
+        unavailable: 'Unavailable',
+        availableFuture: 'Available at a later date',
+        availableNow: 'Available',
+    };
+
+    var springyAjax = {
+        searchMode: '',
+        searchTerm: '',
+        mapId: 460,
+        highlightType: 0,
+        highlightIds: [],
+        isHighlightPinWanted: 0,
+        associationsByShapeId: {"computer2_4":{"type":4,"id":62972,"name":"computer2_4"},"computer1_4":{"type":4,"id":62973,"name":"computer1_4"},"info_4":{"type":4,"id":62974,"name":"info_4"},"printer2_4":{"type":4,"id":62975,"name":"printer2_4"},"classroom_415_4":{"type":4,"id":62976,"name":"classroom_415_4"},"charge_4":{"type":4,"id":62978,"name":"charge_4"},"printer_4":{"type":4,"id":62979,"name":"printer_4"},"scanner_4":{"type":4,"id":62980,"name":"scanner_4"},"ss_center_4":{"type":4,"id":62981,"name":"ss_center_4"},"ss_428_4":{"type":4,"id":62983,"name":"ss_428_4"},"ss_418b_4":{"type":4,"id":62984,"name":"ss_418b_4"},"rect85":{"type":4,"id":62985,"name":"rect85"},"ss_b_4":{"type":4,"id":201811,"name":"ss_b_4"},"ss_d_4":{"type":4,"id":201812,"name":"ss_d_4"},"ss_c_4":{"type":4,"id":201813,"name":"ss_c_4"},"ss_a_4":{"type":4,"id":201814,"name":"ss_a_4"},"ss_centerb_4":{"type":4,"id":201815,"name":"ss_centerb_4"},"ss_e_4":{"type":4,"id":201816,"name":"ss_e_4"},"408-04-shannon":{"type":4,"id":201817,"name":"408-04-shannon"},"ref-408a-04-shannon":{"type":5,"id":15780,"name":"UVA, Local, and VIrginia History Reference"},"ref-408b-04-shannon":{"type":5,"id":15764,"name":"UVA Reference"},"ref-408c-04-shannon":{"type":5,"id":15781,"name":"Current Periodicals"},"sw-col1c-04-shannon":{"type":5,"id":15808,"name":"Fourth Floor West South"},"w-col1b-04-shannon":{"type":5,"id":15809,"name":"Fourth Floor West Center"},"nw-col1a-04-shannon":{"type":5,"id":15810,"name":"Fourth Floor West North"},"sw-col2-04-shannon":{"type":5,"id":15812,"name":"Fourth Floor West Central South"},"nw-col2-04-shannon":{"type":5,"id":15811,"name":"Fourth Floor West Central North"},"se-col3-04-shannon":{"type":5,"id":15813,"name":"Fourth Floor East Central South"},"ne-col3-04-shannon":{"type":5,"id":15814,"name":"Fourth Floor East Central North"},"se-col4c-04-shannon":{"type":5,"id":15817,"name":"Fourth Floor East South"},"e-col4b-04-shannon":{"type":5,"id":15816,"name":"Fourth Floor East Center"},"ne-col4a-04-shannon":{"type":5,"id":15815,"name":"Fourth Floor East North"},"ss_center-e_4":{"type":5,"id":15822,"name":"Staff Picks"}},
+        shapeIdsInTabOrder: ["e-col4b-04-shannon","ne-col3-04-shannon","ne-col4a-04-shannon","nw-col1a-04-shannon","nw-col2-04-shannon","ref-408a-04-shannon","ref-408b-04-shannon","ref-408c-04-shannon","se-col3-04-shannon","se-col4c-04-shannon","ss_center-e_4","sw-col1c-04-shannon","sw-col2-04-shannon","w-col1b-04-shannon","408-04-shannon","charge_4","classroom_415_4","computer1_4","computer2_4","info_4","printer2_4","printer_4","rect85","scanner_4","ss_418b_4","ss_428_4","ss_a_4","ss_b_4","ss_c_4","ss_center_4","ss_centerb_4","ss_d_4","ss_e_4"],
+        linkModelsByShapeId: [],
+        PATTERN_DEFINITIONS: `
+        <defs id="availability-stripes">
+           <pattern id="s-lc-pattern-diagonal-up" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+           <pattern id="s-lc-pattern-diagonal-down" width="10" height="10" patternTransform="rotate(135 0 0)" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+           <pattern id="s-lc-pattern-vertical" width="10" height="10" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+           <pattern id="s-lc-pattern-horizontal" width="10" height="10" patternTransform="rotate(180 0 0)" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+        </defs>
+    `,
+        tooltipExtraText: 'Click for more info',
+        STATUS_UNAVAILABLE: 1,
+        STATUS_AVAILABLE_FUTURE: 5,
+        STATUS_AVAILABLE_NOW: 10,
+        STATUS_UNKNOWN: 0,
+    };
+
+    var image = document.getElementById('s-lc-map-svg');
+
+    image.addEventListener('load', function () {
+        SVGInject(image, {
+            afterInject: function(image, svg) {
+                svg.insertAdjacentHTML('afterbegin', springyAjax.PATTERN_DEFINITIONS);
+
+                springyMaps.setupPanZoom();
+                springySVG.showHiddenImage();
+                springySVG.improveAccessibility(svg);
+
+                springySVG.setupHotspots(
+                    svg,
+                    springyAjax.associationsByShapeId,
+                    springyAjax.shapeIdsInTabOrder,
+                    springyAjax.mapId,
+                    springyAjax.highlightType,
+                    springyAjax.highlightIds,
+                    springyAjax.isHighlightPinWanted,
+                    springyAjax.linkModelsByShapeId
+                );
+            },
+        });
+
+        // if you searched for something but got no specific elements to highlight, then focus on the map image
+        // otherwise scroll/focus is handled inside setupHotspots
+        if ((springyAjax.searchTerm.length > 0) && (springyAjax.highlightIds.length === 0)) {
+            document.getElementById('s-lc-map-image').focus({preventScroll: true});
+        }
+    });
+
+    springyMaps.showHighlightLinks();
+</script>

@@ -232,6 +232,8 @@ export function findCallNumberLocations(data: FloorplanData, query: string): Cal
     for (const location of floor.locations) {
       if (!location.callNumbers?.length) continue;
       for (const range of location.callNumbers) {
+        // SuDoc and alphabetical ranges are listed, never matched as LC call numbers.
+        if (range.scheme && range.scheme !== 'LC') continue;
         const res = matchCallNumberRange(query, range);
         if (res.matched) {
           matches.push({

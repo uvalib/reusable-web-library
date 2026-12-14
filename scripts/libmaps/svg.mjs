@@ -1,0 +1,985 @@
+// SVG handling for scripts/libmaps-sync.mjs: a small XML parser (no DTDs, no entities beyond
+// XML's five and character references), an allowlist sanitiser that re-serialises only known-safe
+// elements and attributes, and the geometry of a hotspot shape in the floor's own coordinates.
+//
+// The sanitised drawing has no <style> and no style="" (class rules and inline declarations are
+// resolved into presentation attributes), no scripts, event handlers, links, images, foreign
+// objects or external references, so it can be put inline in a page under a strict CSP
+// (style-src without 'unsafe-inline') or used as a data: image.
+
+const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const decodeXml = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === '#') {
+      const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
+    }
+    return XML_ENTITIES[e] ?? '';
+  });
+const escText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escAttr = (s) => escText(s).replace(/"/g, '&quot;');
+
+const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_DEPTH = 200;
+
+/**
+ * Parses XML into `{ name, attrs: Map, children, parent }` elements and `{ text }` nodes. Comments,
+ * processing instructions and the doctype are skipped (a doctype's internal subset is never read,
+ * so no entity is ever expanded); CDATA becomes text. Throws on input that is not well formed
+ * enough to trust (unclosed or mismatched tags, too large, too deep).
+ */
+export function parseXml(src) {
+  if (src.length > MAX_BYTES) throw new Error(`SVG too large (${src.length} bytes)`);
+  const root = { name: '#document', attrs: new Map(), children: [], parent: null };
+  let cur = root;
+  let depth = 0;
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const lt = src.indexOf('<', i);
+    if (lt === -1) {
+      cur.children.push({ text: decodeXml(src.slice(i)) });
+      break;
+    }
+    if (lt > i) cur.children.push({ text: decodeXml(src.slice(i, lt)) });
+    if (src.startsWith('<!--', lt)) {
+      const end = src.indexOf('-->', lt + 4);
+      if (end === -1) throw new Error('unclosed comment');
+      i = end + 3;
+    } else if (src.startsWith('<![CDATA[', lt)) {
+      const end = src.indexOf(']]>', lt + 9);
+      if (end === -1) throw new Error('unclosed CDATA');
+      cur.children.push({ text: src.slice(lt + 9, end) });
+      i = end + 3;
+    } else if (src.startsWith('<?', lt)) {
+      const end = src.indexOf('?>', lt + 2);
+      if (end === -1) throw new Error('unclosed processing instruction');
+      i = end + 2;
+    } else if (src.startsWith('<!', lt)) {
+      // A doctype, possibly with an internal subset in [...]: skipped, never interpreted.
+      let j = lt + 2;
+      let bracket = 0;
+      for (; j < n; j++) {
+        const c = src[j];
+        if (c === '[') bracket++;
+        else if (c === ']') bracket--;
+        else if (c === '>' && bracket <= 0) break;
+      }
+      i = j + 1;
+    } else if (src[lt + 1] === '/') {
+      const end = src.indexOf('>', lt);
+      if (end === -1) throw new Error('unclosed end tag');
+      const name = src.slice(lt + 2, end).trim();
+      if (name !== cur.name) throw new Error(`mismatched </${name}> (open: <${cur.name}>)`);
+      cur = cur.parent;
+      depth--;
+      i = end + 1;
+    } else {
+      const m = /^<([A-Za-z_][\w:.-]*)/.exec(src.slice(lt, lt + 200));
+      if (!m) throw new Error(`bad tag at ${lt}`);
+      const el = { name: m[1], attrs: new Map(), children: [], parent: cur };
+      let j = lt + m[0].length;
+      const attrRe = /\s*([A-Za-z_][\w:.-]*)\s*=\s*("([^"]*)"|'([^']*)')|\s*(\/?)>/y;
+      for (;;) {
+        attrRe.lastIndex = j;
+        const a = attrRe.exec(src);
+        if (!a) throw new Error(`bad attribute in <${el.name}> at ${j}`);
+        j = attrRe.lastIndex;
+        if (a[1]) {
+          el.attrs.set(a[1], decodeXml(a[3] ?? a[4]));
+          continue;
+        }
+        cur.children.push(el);
+        if (!a[5]) {
+          cur = el;
+          if (++depth > MAX_DEPTH) throw new Error('SVG nested too deeply');
+        }
+        break;
+      }
+      i = j;
+    }
+  }
+  if (cur !== root) throw new Error(`unclosed <${cur.name}>`);
+  return root;
+}
+
+/** Every element below `node`, depth first. */
+export function* elements(node) {
+  for (const c of node.children ?? []) {
+    if (c.name) {
+      yield c;
+      yield* elements(c);
+    }
+  }
+}
+
+const localName = (name) => (name.includes(':') ? name.slice(name.indexOf(':') + 1) : name);
+const nsPrefix = (name) => (name.includes(':') ? name.slice(0, name.indexOf(':')) : '');
+
+// ---------------------------------------------------------------------------------------------
+// CSS: the simple stylesheets Inkscape and Illustrator write (.st0{fill:#64A5CE;} etc.).
+
+/** Declarations of a `style` attribute or rule body as [property, value, important] triples. */
+export function parseDeclarations(text) {
+  const out = [];
+  for (const part of text.replace(/\/\*[\s\S]*?\*\//g, '').split(';')) {
+    const c = part.indexOf(':');
+    if (c === -1) continue;
+    const prop = part.slice(0, c).trim().toLowerCase();
+    let value = part.slice(c + 1).trim();
+    const important = /!\s*important$/i.test(value);
+    if (important) value = value.replace(/!\s*important$/i, '').trim();
+    if (prop && value) out.push([prop, value, important]);
+  }
+  return out;
+}
+
+/**
+ * Rules of a stylesheet whose selectors are simple: `.class`, `#id`, `tag`, or a `tag.class`
+ * compound, in comma lists. Anything else (descendants, attribute selectors, @-rules) is listed
+ * in `unsupported` and ignored.
+ */
+export function parseStylesheet(text) {
+  const rules = [];
+  const unsupported = [];
+  const src = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const re = /([^{}@]+)\{([^{}]*)\}/g;
+  if (/@/.test(src)) unsupported.push('@-rules');
+  let m;
+  let order = 0;
+  while ((m = re.exec(src))) {
+    const decls = parseDeclarations(m[2]);
+    for (const raw of m[1].split(',')) {
+      const sel = raw.trim();
+      const s = /^([a-zA-Z][\w-]*)?(?:\.([\w-]+))?(?:#([\w-]+))?$/.exec(sel);
+      if (!sel || !s || (!s[1] && !s[2] && !s[3])) {
+        if (sel) unsupported.push(sel);
+        continue;
+      }
+      const specificity = (s[3] ? 100 : 0) + (s[2] ? 10 : 0) + (s[1] ? 1 : 0);
+      rules.push({ tag: s[1], cls: s[2], id: s[3], specificity, order: order++, decls });
+    }
+  }
+  return { rules, unsupported };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The allowlist.
+
+const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
+/** Elements kept (with their allowed children). `a` and `switch` are unwrapped, not kept. */
+const KEEP = new Set([
+  'svg',
+  'g',
+  ...SHAPES,
+  'text',
+  'tspan',
+  'defs',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+  'clipPath',
+  'use',
+]);
+const UNWRAP = new Set(['a', 'switch']);
+
+/** Geometry and structure attributes, per element (beside the presentation properties). */
+const GEOMETRY = {
+  svg: ['viewBox'],
+  g: [],
+  path: ['d'],
+  rect: ['x', 'y', 'width', 'height', 'rx', 'ry'],
+  circle: ['cx', 'cy', 'r'],
+  ellipse: ['cx', 'cy', 'rx', 'ry'],
+  line: ['x1', 'y1', 'x2', 'y2'],
+  polyline: ['points'],
+  polygon: ['points'],
+  text: ['x', 'y', 'dx', 'dy', 'rotate', 'textLength', 'lengthAdjust'],
+  tspan: ['x', 'y', 'dx', 'dy', 'rotate', 'textLength', 'lengthAdjust'],
+  defs: [],
+  linearGradient: ['x1', 'y1', 'x2', 'y2', 'gradientUnits', 'gradientTransform', 'spreadMethod'],
+  radialGradient: [
+    'cx',
+    'cy',
+    'r',
+    'fx',
+    'fy',
+    'gradientUnits',
+    'gradientTransform',
+    'spreadMethod',
+  ],
+  stop: ['offset'],
+  clipPath: ['clipPathUnits'],
+  use: ['x', 'y', 'width', 'height'],
+};
+
+/** Presentation properties kept (as attributes), each value checked by `safeValue`. */
+const PRESENTATION = new Set([
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-opacity',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-miterlimit',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'opacity',
+  'clip-path',
+  'clip-rule',
+  'display',
+  'visibility',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'font-stretch',
+  'letter-spacing',
+  'word-spacing',
+  'text-anchor',
+  'dominant-baseline',
+  'stop-color',
+  'stop-opacity',
+  'vector-effect',
+]);
+/** Properties that inherit, so a hidden parent's value still matters to its children. */
+const URL_PROPS = new Set(['fill', 'stroke', 'clip-path']);
+
+/** A presentation value without anything that could load or run something, or `null`. */
+function safeValue(prop, value, localIds) {
+  const v = value.trim();
+  if (!v || v.length > 200) return null;
+  // CSS escapes, comments, functions other than url(#…) and colours: refused outright.
+  if (/[\\<>"{};]|\/\*/.test(v)) return null;
+  if (/expression\s*\(|javascript:|data:|@import|image\s*\(|element\s*\(|var\s*\(/i.test(v))
+    return null;
+  const urls = [...v.matchAll(/url\s*\(\s*['"]?([^'")]*)['"]?\s*\)/gi)];
+  if (urls.length) {
+    if (!URL_PROPS.has(prop)) return null;
+    for (const [, ref] of urls) {
+      if (!/^#[\w.-]+$/.test(ref) || !localIds.has(ref.slice(1))) return null;
+    }
+    return v.replace(/url\s*\(\s*['"]?(#[\w.-]+)['"]?\s*\)/gi, 'url($1)');
+  }
+  if (/\(/.test(v) && !/^(rgba?|hsla?)\(\s*[\d.%,\s/-]+\)$/i.test(v)) return null;
+  return v;
+}
+
+const NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
+/** Rounds a number to 2 decimals, without a trailing zero or a "-0" (geometry in the data). */
+export const round = (x) => {
+  const r = Math.round(x * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+};
+/**
+ * A drawing's number: 1 decimal (a tenth of a unit is 1/20000 of LibCal's 2000-unit-wide maps),
+ * written short ("0.5" → ".5", "-0.5" → "-.5").
+ */
+const short = (x) => {
+  let r = Math.round(x * 10) / 10;
+  if (Object.is(r, -0)) r = 0;
+  return String(r).replace(/^(-?)0\./, '$1.');
+};
+/** Small numbers (opacity, stroke widths, matrix scales) keep 3 decimals. */
+const fine = (x) => {
+  let r = Math.round(x * 1000) / 1000;
+  if (Object.is(r, -0)) r = 0;
+  return String(r).replace(/^(-?)0\./, '$1.');
+};
+const roundList = (s, f = short) => s.replace(NUMBER, (m) => f(Number(m)));
+/** Numbers joined the short way: no separator before a minus sign or a "." after a decimal. */
+const joinNumbers = (strs) => {
+  let out = '';
+  for (const n of strs) {
+    if (!out) out = n;
+    else if (n[0] === '-' || (n[0] === '.' && /\.\d*$/.test(out.split(/[ ,-]/).pop() ?? '')))
+      out += n;
+    else out += ` ${n}`;
+  }
+  return out;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Transforms and geometry.
+
+/** 2D affine matrix [a, b, c, d, e, f]. */
+const IDENTITY = [1, 0, 0, 1, 0, 0];
+const multiply = (m, n) => [
+  m[0] * n[0] + m[2] * n[1],
+  m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3],
+  m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4],
+  m[1] * n[4] + m[3] * n[5] + m[5],
+];
+const apply = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
+/** The matrix of an SVG `transform` attribute (a list of functions, applied left to right). */
+export function parseTransform(text) {
+  let m = IDENTITY;
+  if (!text) return m;
+  const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g;
+  let f;
+  while ((f = re.exec(text))) {
+    const a = (f[2].match(NUMBER) ?? []).map(Number);
+    let t = IDENTITY;
+    const rad = ((a[0] ?? 0) * Math.PI) / 180;
+    switch (f[1]) {
+      case 'matrix':
+        if (a.length === 6) t = a;
+        break;
+      case 'translate':
+        t = [1, 0, 0, 1, a[0] ?? 0, a[1] ?? 0];
+        break;
+      case 'scale':
+        t = [a[0] ?? 1, 0, 0, a[1] ?? a[0] ?? 1, 0, 0];
+        break;
+      case 'rotate': {
+        const r = [Math.cos(rad), Math.sin(rad), -Math.sin(rad), Math.cos(rad), 0, 0];
+        if (a.length >= 3) {
+          t = multiply(multiply([1, 0, 0, 1, a[1], a[2]], r), [1, 0, 0, 1, -a[1], -a[2]]);
+        } else t = r;
+        break;
+      }
+      case 'skewX':
+        t = [1, 0, Math.tan(rad), 1, 0, 0];
+        break;
+      case 'skewY':
+        t = [1, Math.tan(rad), 0, 1, 0, 0];
+        break;
+    }
+    m = multiply(m, t);
+  }
+  return m;
+}
+
+/**
+ * A path's `d` as absolute commands: [{ cmd: 'M'|'L'|'C'|'Q'|'A'|'Z', pts: [[x,y],…], arc? }].
+ * H/V become L, S/T become C/Q with their reflected control point. Throws on a malformed path.
+ */
+export function parsePath(d) {
+  const tokens = [];
+  const re = /([MmLlHhVvCcSsQqTtAaZz])|([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|([\s,]+)|(.)/g;
+  let t;
+  while ((t = re.exec(d))) {
+    if (t[1]) tokens.push(t[1]);
+    else if (t[2] !== undefined) tokens.push({ raw: t[2] });
+    else if (t[4]) throw new Error(`bad path character "${t[4]}"`);
+  }
+  const out = [];
+  let i = 0;
+  let cmd = '';
+  let x = 0;
+  let y = 0;
+  let sx = 0;
+  let sy = 0;
+  let lastCtrl = null;
+  let lastCmd = '';
+  const num = () => {
+    const v = tokens[i++];
+    if (typeof v !== 'object') throw new Error('path: number expected');
+    return Number(v.raw);
+  };
+  // Arc flags may be written without separators ("a5 5 0 01 10 0"): read one digit.
+  const flag = () => {
+    const v = tokens[i];
+    if (typeof v !== 'object' || (v.raw[0] !== '0' && v.raw[0] !== '1'))
+      throw new Error('path: bad arc flag');
+    if (v.raw.length === 1) i++;
+    else tokens[i] = { raw: v.raw.slice(1) };
+    return Number(v.raw[0]);
+  };
+  while (i < tokens.length) {
+    if (typeof tokens[i] === 'string') cmd = tokens[i++];
+    else if (!cmd) throw new Error('path: command expected');
+    const rel = cmd === cmd.toLowerCase();
+    const C = cmd.toUpperCase();
+    const ox = rel ? x : 0;
+    const oy = rel ? y : 0;
+    switch (C) {
+      case 'M':
+        x = ox + num();
+        y = oy + num();
+        sx = x;
+        sy = y;
+        out.push({ cmd: 'M', pts: [[x, y]] });
+        cmd = rel ? 'l' : 'L';
+        lastCtrl = null;
+        break;
+      case 'L':
+        x = ox + num();
+        y = oy + num();
+        out.push({ cmd: 'L', pts: [[x, y]] });
+        lastCtrl = null;
+        break;
+      case 'H':
+        x = ox + num();
+        out.push({ cmd: 'L', pts: [[x, y]] });
+        lastCtrl = null;
+        break;
+      case 'V':
+        y = oy + num();
+        out.push({ cmd: 'L', pts: [[x, y]] });
+        lastCtrl = null;
+        break;
+      case 'C': {
+        const p1 = [ox + num(), oy + num()];
+        const p2 = [ox + num(), oy + num()];
+        x = ox + num();
+        y = oy + num();
+        out.push({ cmd: 'C', pts: [p1, p2, [x, y]] });
+        lastCtrl = p2;
+        break;
+      }
+      case 'S': {
+        const p1 =
+          lastCtrl && /[CS]/.test(lastCmd) ? [2 * x - lastCtrl[0], 2 * y - lastCtrl[1]] : [x, y];
+        const p2 = [ox + num(), oy + num()];
+        x = ox + num();
+        y = oy + num();
+        out.push({ cmd: 'C', pts: [p1, p2, [x, y]] });
+        lastCtrl = p2;
+        break;
+      }
+      case 'Q': {
+        const p1 = [ox + num(), oy + num()];
+        x = ox + num();
+        y = oy + num();
+        out.push({ cmd: 'Q', pts: [p1, [x, y]] });
+        lastCtrl = p1;
+        break;
+      }
+      case 'T': {
+        const p1 =
+          lastCtrl && /[QT]/.test(lastCmd) ? [2 * x - lastCtrl[0], 2 * y - lastCtrl[1]] : [x, y];
+        x = ox + num();
+        y = oy + num();
+        out.push({ cmd: 'Q', pts: [p1, [x, y]] });
+        lastCtrl = p1;
+        break;
+      }
+      case 'A': {
+        const rx = Math.abs(num());
+        const ry = Math.abs(num());
+        const rot = num();
+        const large = flag();
+        const sweep = flag();
+        const from = [x, y];
+        x = ox + num();
+        y = oy + num();
+        out.push({ cmd: 'A', pts: [[x, y]], arc: { rx, ry, rot, large, sweep, from } });
+        lastCtrl = null;
+        break;
+      }
+      case 'Z':
+        x = sx;
+        y = sy;
+        out.push({ cmd: 'Z', pts: [] });
+        lastCtrl = null;
+        break;
+    }
+    lastCmd = C;
+  }
+  return out;
+}
+
+/**
+ * The path written short for the drawing: relative commands, numbers to 1 decimal, no needless
+ * separators. Rounding is applied to absolute positions, so errors never accumulate.
+ */
+export function formatPathShort(cmds) {
+  let out = '';
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+  const q = (v) => Math.round(v * 10) / 10;
+  for (const { cmd, pts, arc } of cmds) {
+    if (cmd === 'Z') {
+      out += 'z';
+      cx = sx;
+      cy = sy;
+      continue;
+    }
+    const end = pts[pts.length - 1];
+    const ex = q(end[0]);
+    const ey = q(end[1]);
+    const rel = pts.map(([px, py]) => [short(q(px) - cx), short(q(py) - cy)]).flat();
+    if (cmd === 'A') {
+      const [dx, dy] = [short(ex - cx), short(ey - cy)];
+      out += `a${joinNumbers([short(arc.rx), short(arc.ry), short(arc.rot)])} ${arc.large} ${arc.sweep} ${joinNumbers([dx, dy])}`;
+    } else if (cmd === 'L' && ex === cx) out += `v${short(ey - cy)}`;
+    else if (cmd === 'L' && ey === cy) out += `h${short(ex - cx)}`;
+    else out += cmd.toLowerCase() + joinNumbers(rel);
+    cx = ex;
+    cy = ey;
+    if (cmd === 'M') {
+      sx = ex;
+      sy = ey;
+    }
+  }
+  // The first command is absolute (a relative m from 0,0 is the same point).
+  return out.replace(/^m/, 'M');
+}
+
+/** The path written back with absolute commands and rounded numbers. */
+export function formatPath(cmds) {
+  return cmds
+    .map(({ cmd, pts, arc }) => {
+      const p = pts.map(([px, py]) => `${round(px)} ${round(py)}`).join(' ');
+      if (cmd === 'Z') return 'Z';
+      if (cmd === 'A')
+        return `A${round(arc.rx)} ${round(arc.ry)} ${round(arc.rot)} ${arc.large} ${arc.sweep} ${p}`;
+      return cmd + p;
+    })
+    .join('');
+}
+
+/** Points along an elliptical arc (endpoint parameterisation, SVG 1.1 F.6.5), end excluded. */
+function arcPoints({ rx, ry, rot, large, sweep, from }, to, steps = 16) {
+  const [x1, y1] = from;
+  const [x2, y2] = to;
+  if (!rx || !ry) return [];
+  const phi = (rot * Math.PI) / 180;
+  const cos = Math.cos(phi);
+  const sin = Math.sin(phi);
+  const dx = (x1 - x2) / 2;
+  const dy = (y1 - y2) / 2;
+  const xp = cos * dx + sin * dy;
+  const yp = -sin * dx + cos * dy;
+  let lambda = (xp * xp) / (rx * rx) + (yp * yp) / (ry * ry);
+  if (lambda > 1) {
+    lambda = Math.sqrt(lambda);
+    rx *= lambda;
+    ry *= lambda;
+  }
+  const num = rx * rx * ry * ry - rx * rx * yp * yp - ry * ry * xp * xp;
+  const den = rx * rx * yp * yp + ry * ry * xp * xp;
+  let coef = Math.sqrt(Math.max(0, num / den));
+  if (large === sweep) coef = -coef;
+  const cxp = (coef * rx * yp) / ry;
+  const cyp = (-coef * ry * xp) / rx;
+  const cx = cos * cxp - sin * cyp + (x1 + x2) / 2;
+  const cy = sin * cxp + cos * cyp + (y1 + y2) / 2;
+  const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const t1 = ang(1, 0, (xp - cxp) / rx, (yp - cyp) / ry);
+  let dt = ang((xp - cxp) / rx, (yp - cyp) / ry, (-xp - cxp) / rx, (-yp - cyp) / ry);
+  if (!sweep && dt > 0) dt -= 2 * Math.PI;
+  else if (sweep && dt < 0) dt += 2 * Math.PI;
+  const pts = [];
+  for (let k = 1; k < steps; k++) {
+    const t = t1 + (dt * k) / steps;
+    pts.push([
+      cx + rx * Math.cos(t) * cos - ry * Math.sin(t) * sin,
+      cy + rx * Math.cos(t) * sin + ry * Math.sin(t) * cos,
+    ]);
+  }
+  return pts;
+}
+
+/** Points on a path, curves flattened (8 samples a curve, 16 an arc), in the path's own units. */
+function pathPoints(cmds) {
+  const pts = [];
+  let cur = [0, 0];
+  for (const { cmd, pts: p, arc } of cmds) {
+    if (cmd === 'C') {
+      for (let k = 1; k <= 8; k++) {
+        const t = k / 8;
+        const u = 1 - t;
+        pts.push([
+          u * u * u * cur[0] +
+            3 * u * u * t * p[0][0] +
+            3 * u * t * t * p[1][0] +
+            t * t * t * p[2][0],
+          u * u * u * cur[1] +
+            3 * u * u * t * p[0][1] +
+            3 * u * t * t * p[1][1] +
+            t * t * t * p[2][1],
+        ]);
+      }
+    } else if (cmd === 'Q') {
+      for (let k = 1; k <= 8; k++) {
+        const t = k / 8;
+        const u = 1 - t;
+        pts.push([
+          u * u * cur[0] + 2 * u * t * p[0][0] + t * t * p[1][0],
+          u * u * cur[1] + 2 * u * t * p[0][1] + t * t * p[1][1],
+        ]);
+      }
+    } else if (cmd === 'A') {
+      pts.push(...arcPoints(arc, p[0]), p[0]);
+    } else if (p.length) pts.push(p[p.length - 1]);
+    if (p.length) cur = p[p.length - 1];
+  }
+  return pts;
+}
+
+const num = (el, name, dflt = 0) => {
+  const v = parseFloat(el.attrs.get(name) ?? '');
+  return Number.isFinite(v) ? v : dflt;
+};
+const pointsOf = (s) => {
+  const ns = (s.match(NUMBER) ?? []).map(Number);
+  const out = [];
+  for (let k = 0; k + 1 < ns.length; k += 2) out.push([ns[k], ns[k + 1]]);
+  return out;
+};
+
+/**
+ * The outline of one shape element in its own coordinates: `polygon` (rect, polygon, polyline,
+ * line, and circle/ellipse as a 24-gon) or `path` (parsed commands), with `points` to bound it.
+ */
+function shapeOutline(el) {
+  switch (localName(el.name)) {
+    case 'rect': {
+      const x = num(el, 'x');
+      const y = num(el, 'y');
+      const w = num(el, 'width');
+      const h = num(el, 'height');
+      const poly = [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ];
+      return { polygon: poly, points: poly };
+    }
+    case 'polygon':
+    case 'polyline': {
+      const poly = pointsOf(el.attrs.get('points') ?? '');
+      return { polygon: poly, points: poly };
+    }
+    case 'line': {
+      const poly = [
+        [num(el, 'x1'), num(el, 'y1')],
+        [num(el, 'x2'), num(el, 'y2')],
+      ];
+      return { polygon: poly, points: poly };
+    }
+    case 'circle':
+    case 'ellipse': {
+      const cx = num(el, 'cx');
+      const cy = num(el, 'cy');
+      const rx = localName(el.name) === 'circle' ? num(el, 'r') : num(el, 'rx');
+      const ry = localName(el.name) === 'circle' ? num(el, 'r') : num(el, 'ry');
+      const poly = Array.from({ length: 24 }, (_, k) => [
+        cx + rx * Math.cos((k * Math.PI) / 12),
+        cy + ry * Math.sin((k * Math.PI) / 12),
+      ]);
+      return { polygon: poly, points: poly, ellipse: true };
+    }
+    case 'path': {
+      const cmds = parsePath(el.attrs.get('d') ?? '');
+      return { path: cmds, points: pathPoints(cmds) };
+    }
+    default:
+      return null;
+  }
+}
+
+/** The transform from `el`'s own coordinates to the root svg's user space. */
+function ctm(el) {
+  let m = IDENTITY;
+  for (let e = el; e && e.name !== '#document'; e = e.parent) {
+    if (localName(e.name) === 'svg' && (!e.parent || e.parent.name === '#document')) break;
+    m = multiply(parseTransform(e.attrs.get('transform')), m);
+  }
+  return m;
+}
+
+/** The root `<svg>`'s viewBox as [minX, minY, width, height] (from width/height without one). */
+export function viewBoxOf(svg) {
+  const vb = (svg.attrs.get('viewBox') ?? '').match(NUMBER)?.map(Number);
+  if (vb && vb.length === 4 && vb[2] > 0 && vb[3] > 0) return vb;
+  const w = parseFloat(svg.attrs.get('width') ?? '');
+  const h = parseFloat(svg.attrs.get('height') ?? '');
+  if (w > 0 && h > 0) return [0, 0, w, h];
+  throw new Error('SVG has no viewBox and no width/height');
+}
+
+/** Whether an element or an ancestor below the root is hidden with display="none" (resolved). */
+const isUnder = (el, name) => {
+  for (let e = el.parent; e; e = e.parent) if (localName(e.name) === name) return true;
+  return false;
+};
+
+/**
+ * The geometry of the element with `id` (a shape, or a group of shapes) in floor coordinates
+ * (the viewBox origin moved to 0,0), as one footprint: `polygon` (straight-edged shapes), `d`
+ * (a curved path) or `box` (circles, ellipses, groups); and `x`/`y`, the centre of its bounds,
+ * and `bounds` [x, y, width, height]. `null` when there is no such element or it has no area.
+ */
+export function hotspotGeometry(doc, id) {
+  const svg = rootSvg(doc);
+  const [minX, minY] = viewBoxOf(svg);
+  const el = [...elements(svg)].find((e) => e.attrs.get('id') === id);
+  if (!el) return null;
+  const shapes = SHAPES.has(localName(el.name))
+    ? [el]
+    : [...elements(el)].filter((e) => SHAPES.has(localName(e.name)) && !isUnder(e, 'defs'));
+  const shift = (m) => multiply([1, 0, 0, 1, -minX, -minY], m);
+  const all = [];
+  let single = null;
+  for (const s of shapes) {
+    const o = shapeOutline(s);
+    if (!o) continue;
+    const m = shift(ctm(s));
+    const pts = o.points.map((p) => apply(m, p));
+    all.push(...pts);
+    if (shapes.length === 1) single = { o, m, pts };
+  }
+  if (!all.length) return null;
+  const xs = all.map((p) => p[0]);
+  const ys = all.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0;
+  const h = Math.max(...ys) - y0;
+  if (!(w > 0 || h > 0)) return null;
+  const bounds = [round(x0), round(y0), round(w), round(h)];
+  const out = { x: round(x0 + w / 2), y: round(y0 + h / 2), bounds };
+  if (single?.o.polygon && !single.o.ellipse && single.o.polygon.length >= 3) {
+    const poly = single.o.polygon.map((p) => apply(single.m, p).map(round));
+    const axisRect =
+      localName(el.name) === 'rect' &&
+      poly.every(
+        ([px, py]) =>
+          (px === bounds[0] || px === round(x0 + w)) && (py === bounds[1] || py === round(y0 + h)),
+      );
+    if (axisRect) out.box = bounds;
+    else out.polygon = poly;
+  } else if (single?.o.path) {
+    const m = single.m;
+    const straight = single.o.path.every((c) => /[MLZ]/.test(c.cmd));
+    if (straight) {
+      // A straight-edged path is a polygon (its first subpath).
+      const poly = [];
+      for (const c of single.o.path) {
+        if (c.cmd === 'M' && poly.length) break;
+        if (c.pts.length) poly.push(apply(m, c.pts[0]).map(round));
+      }
+      if (poly.length >= 3) out.polygon = poly;
+      else out.box = bounds;
+    } else if (m[1] === 0 && m[2] === 0 && m[0] === 1 && m[3] === 1) {
+      out.d = formatPath(
+        single.o.path.map((c) => ({
+          ...c,
+          pts: c.pts.map((p) => apply(m, p)),
+          arc: c.arc && { ...c.arc },
+        })),
+      );
+    } else out.box = bounds;
+  } else out.box = bounds;
+  return out;
+}
+
+const rootSvg = (doc) => {
+  const svg = doc.children.find((c) => c.name && localName(c.name) === 'svg');
+  if (!svg) throw new Error('no <svg> root element');
+  return svg;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Sanitising.
+
+/**
+ * The drawing cleaned for use in a page: only allowlisted elements and attributes, styles resolved
+ * into presentation attributes, hidden (display:none) parts and metadata dropped, numbers rounded
+ * to 2 decimals, the viewBox moved to 0 0 w h. Ids are kept only on `keepIds` (the hotspots) and
+ * on gradients/clip paths something refers to. Returns `{ svg, width, height, removed, warnings }`:
+ * `removed` counts what was taken out, by reason.
+ */
+export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
+  const doc = typeof src === 'string' ? parseXml(src) : src;
+  const svg = rootSvg(doc);
+  const [minX, minY, width, height] = viewBoxOf(svg);
+  const removed = {};
+  const count = (why) => (removed[why] = (removed[why] ?? 0) + 1);
+  const warnings = [];
+
+  const sheets = [];
+  for (const e of elements(svg)) {
+    if (localName(e.name) === 'style') {
+      const css = e.children.map((c) => c.text ?? '').join('');
+      const { rules, unsupported } = parseStylesheet(css);
+      sheets.push(...rules);
+      for (const u of unsupported) warnings.push(`unsupported CSS selector ignored: ${u}`);
+    }
+  }
+
+  // Ids that exist on kept definition elements, for url(#…) and href="#…" checks.
+  const defIds = new Set();
+  for (const e of elements(svg)) {
+    const ln = localName(e.name);
+    if (['linearGradient', 'radialGradient', 'clipPath'].includes(ln) && e.attrs.get('id'))
+      defIds.add(e.attrs.get('id'));
+  }
+  const shapeIds = new Set();
+  for (const e of elements(svg)) {
+    if (KEEP.has(localName(e.name)) && e.attrs.get('id')) shapeIds.add(e.attrs.get('id'));
+  }
+
+  /** The element's resolved presentation properties (attribute < stylesheet < style=""). */
+  const resolve = (e) => {
+    const props = new Map();
+    for (const [k, v] of e.attrs) if (PRESENTATION.has(k)) props.set(k, v);
+    const classes = (e.attrs.get('class') ?? '').split(/\s+/).filter(Boolean);
+    const id = e.attrs.get('id');
+    const matched = sheets
+      .filter(
+        (r) =>
+          (!r.tag || r.tag === localName(e.name)) &&
+          (!r.cls || classes.includes(r.cls)) &&
+          (!r.id || r.id === id),
+      )
+      .sort((a, b) => a.specificity - b.specificity || a.order - b.order);
+    const important = new Set();
+    for (const r of matched)
+      for (const [k, v, imp] of r.decls) {
+        if (!PRESENTATION.has(k)) continue;
+        if (important.has(k) && !imp) continue;
+        props.set(k, v);
+        if (imp) important.add(k);
+      }
+    for (const [k, v] of parseDeclarations(e.attrs.get('style') ?? '')) {
+      if (!PRESENTATION.has(k) || important.has(k)) continue;
+      props.set(k, v);
+    }
+    return props;
+  };
+
+  const referenced = new Set();
+  const out = [];
+  const write = (e, depth) => {
+    const ln = localName(e.name);
+    if (nsPrefix(e.name) && nsPrefix(e.name) !== 'svg') {
+      count(`foreign element <${e.name}>`);
+      return;
+    }
+    if (UNWRAP.has(ln)) {
+      count(`<${ln}> unwrapped`);
+      for (const c of e.children) if (c.name) write(c, depth);
+      return;
+    }
+    if (!KEEP.has(ln)) {
+      count(`<${ln}>`);
+      return;
+    }
+    if (ln === 'svg' && depth > 0) {
+      count('nested <svg>');
+      return;
+    }
+    const props = resolve(e);
+    const id = e.attrs.get('id');
+    const hotspot = id !== undefined && keepIds.has(id);
+    if (props.get('display') === 'none' && !hotspot) {
+      count('hidden (display:none)');
+      return;
+    }
+    const attrs = [];
+    if (ln === 'svg') {
+      attrs.push(['xmlns', 'http://www.w3.org/2000/svg']);
+      attrs.push(['viewBox', `0 0 ${round(width)} ${round(height)}`]);
+    }
+    if (id !== undefined && (hotspot || defIds.has(id))) attrs.push(['id', id]);
+    for (const name of GEOMETRY[ln] ?? []) {
+      if (ln === 'svg') break;
+      const v = e.attrs.get(name);
+      if (v === undefined) continue;
+      if (name === 'd') {
+        try {
+          attrs.push(['d', formatPathShort(parsePath(v))]);
+        } catch (err) {
+          warnings.push(`path dropped (${err.message})`);
+          count('malformed path');
+          return;
+        }
+      } else if (
+        name === 'gradientUnits' ||
+        name === 'spreadMethod' ||
+        name === 'clipPathUnits' ||
+        name === 'lengthAdjust'
+      ) {
+        if (/^[a-zA-Z]+$/.test(v)) attrs.push([name, v]);
+      } else if (name === 'gradientTransform') {
+        attrs.push([name, roundList(v, fine)]);
+      } else if (name === 'points') {
+        if (/^[-+\d.eE\s,]+$/.test(v))
+          attrs.push([name, joinNumbers((v.match(NUMBER) ?? []).map((x) => short(Number(x))))]);
+      } else if (name === 'offset') {
+        if (/^[-+\d.eE\s%]+$/.test(v)) attrs.push([name, v.trim()]);
+      } else if (/^[-+\d.eE\s,%]+$/.test(v)) attrs.push([name, roundList(v)]);
+    }
+    if (ln === 'use') {
+      const href = (e.attrs.get('href') ?? e.attrs.get('xlink:href') ?? '').trim();
+      if (!/^#[\w.-]+$/.test(href) || !shapeIds.has(href.slice(1))) {
+        count('<use> with a non-local reference');
+        return;
+      }
+      referenced.add(href.slice(1));
+      attrs.push(['href', href]);
+    }
+    const t = e.attrs.get('transform');
+    if (t && /^[\s\w(),.+-]*$/.test(t)) attrs.push(['transform', roundList(t, fine)]);
+    for (const [k, v] of props) {
+      if (k === 'display' && v !== 'none') continue;
+      const safe = safeValue(k, v, defIds);
+      if (safe === null) {
+        count(`unsafe or external value (${k})`);
+        continue;
+      }
+      for (const ref of safe.matchAll(/url\(#([\w.-]+)\)/g)) referenced.add(ref[1]);
+      attrs.push([k, /^[\d.]+$/.test(safe) ? fine(Number(safe)) : safe]);
+    }
+    for (const k of e.attrs.keys()) {
+      if (/^on/i.test(k)) count('event handler attribute');
+      else if (/(^|:)href$/.test(k) && ln !== 'use') count('href attribute');
+    }
+    const tag = ln;
+    const open = `<${tag}${attrs.map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('')}`;
+    const kids = [];
+    out.push({ open, kids, tag });
+    const before = out.length;
+    for (const c of e.children) {
+      if (c.name) write(c, depth + 1);
+      else if ((ln === 'text' || ln === 'tspan') && c.text.trim()) {
+        out.push({ text: escText(c.text.replace(/\s+/g, ' ')) });
+      }
+    }
+    const inner = out.splice(before);
+    out[out.length - 1].inner = inner;
+  };
+  write(svg, 0);
+
+  // Ids only on hotspots and on referenced definitions; unreferenced definitions removed.
+  const serialise = (nodes) =>
+    nodes
+      .map((nd) => {
+        if (nd.text !== undefined) return nd.text;
+        const idm = / id="([^"]*)"/.exec(nd.open);
+        if (idm && !keepIds.has(idm[1]) && !referenced.has(idm[1])) {
+          if (['linearGradient', 'radialGradient', 'clipPath'].includes(nd.tag)) {
+            count('unused definition');
+            return '';
+          }
+        }
+        const inner = serialise(nd.inner ?? []);
+        if (!inner && ['g', 'defs', 'text', 'tspan', 'clipPath'].includes(nd.tag)) return '';
+        if (nd.open === '<g') return inner;
+        return inner ? `${nd.open}>${inner}</${nd.tag}>` : `${nd.open}/>`;
+      })
+      .join('');
+  let body = serialise(out);
+  if (minX || minY) {
+    // Move the drawing so its viewBox starts at 0,0 (the component's floor coordinates).
+    body = body.replace(
+      /^(<svg[^>]*>)([\s\S]*)(<\/svg>)$/,
+      `$1<g transform="translate(${round(-minX)} ${round(-minY)})">$2</g>$3`,
+    );
+  }
+  return { svg: body, width: round(width), height: round(height), removed, warnings };
+}

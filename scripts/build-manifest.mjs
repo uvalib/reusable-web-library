@@ -70,8 +70,17 @@ const manifest = {
     'edition-print.css',
     'slides.css',
   ],
-  // Plain modules for a page's own scripts (no element): the analytics and catalog helpers.
-  modules: ['analytics.js', 'catalog.js'],
+  // Plain modules for a page's own scripts (no element): the analytics and catalog helpers, and
+  // the library floor plans synced from LibCal (floorplans/index.js, then one per library).
+  modules: [
+    'analytics.js',
+    'catalog.js',
+    'floorplans/index.js',
+    ...readdirSync(join(root, 'src/floorplans'))
+      .filter((f) => f.endsWith('.ts') && f !== 'index.ts')
+      .map((f) => `floorplans/${f.slice(0, -3)}.js`)
+      .sort(),
+  ],
 };
 
 const cdn = join(root, 'dist-cdn');

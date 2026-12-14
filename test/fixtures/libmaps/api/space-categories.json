@@ -1,0 +1,46 @@
+[
+  {
+    "lid": 1076,
+    "name": "Shannon Library",
+    "categories": [
+      {
+        "cid": 41529,
+        "name": "Group Study Rooms",
+        "formid": 0,
+        "public": 1,
+        "admin_only": 0,
+        "google": false
+      },
+      {
+        "cid": 15881,
+        "name": "Testing",
+        "formid": 0,
+        "public": 0,
+        "admin_only": 0,
+        "google": false
+      },
+      {
+        "cid": 42077,
+        "name": "Staff Spaces",
+        "formid": 0,
+        "public": 0,
+        "admin_only": 0,
+        "google": false
+      }
+    ]
+  },
+  {
+    "lid": 263,
+    "name": "Music Library",
+    "categories": [
+      {
+        "cid": 2188,
+        "name": "Group Study Rooms",
+        "formid": 0,
+        "public": 1,
+        "admin_only": 0,
+        "google": false
+      }
+    ]
+  }
+]

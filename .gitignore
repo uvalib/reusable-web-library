@@ -24,3 +24,7 @@ reports/
 
 # The MCP App example's build output (pnpm exec vite build -c examples/mcp-app/vite.config.mjs)
 examples/*/dist/
+
+# LibCal LibMaps sync (pnpm floorplans:sync): API credentials fallback and raw response cache
+.env.libcal
+.cache/

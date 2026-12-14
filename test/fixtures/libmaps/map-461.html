@@ -1,0 +1,155 @@
+
+<nav aria-label="Map Breadcrumb">
+    <ol class="breadcrumb s-lc-map-breadcrumbs p-2">
+        
+<li class="">
+    <a href="/maps?mode=">
+        <i class="fa fa-home fa-lg" aria-hidden="true"></i>
+        Maps Home
+    </a>
+</li>
+
+        
+    <li class="">
+                    <a href="/map/462?mode=&amp;location=0">
+                Shannon Library
+            </a>
+            </li>
+
+        
+    <li class="">
+                    Fifth floor - Shannon
+            </li>
+
+        
+
+            </ol>
+</nav>
+
+<div id="s-lc-map-intro-area">
+    </div>
+
+<div id="s-lc-map-image" class="s-lc-map-image-container" tabindex="0">
+    <div id="s-lc-map-zoom-controls" class="s-lc-map-zoom-controls">
+        <button id="s-lc-map-zoom-in" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-plus" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Zoom In</span>
+</button>
+
+<br>
+
+<button id="s-lc-map-zoom-reset" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-refresh" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Reset Zoom</span>
+</button>
+
+<br>
+
+<button id="s-lc-map-zoom-out" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-minus" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Zoom Out</span>
+</button>
+    </div>
+
+    <div id="s-lc-map-move-controls" class="s-lc-map-move-controls">
+        <button id="s-lc-map-move-up" class="btn btn-default btn-sm s-lc-map-move-up-down" data-placement="left">
+    <i class="fa fa-arrow-up" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move up</span>
+</button>
+<br>
+<button id="s-lc-map-move-left" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-arrow-left" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move left</span>
+</button>
+
+<button id="s-lc-map-move-right" class="btn btn-default btn-sm" data-placement="left">
+    <i class="fa fa-arrow-right" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move right</span>
+</button>
+<br>
+<button id="s-lc-map-move-down" class="btn btn-default btn-sm s-lc-map-move-up-down" data-placement="left">
+    <i class="fa fa-arrow-down" aria-hidden="true"></i>
+    <span class="sr-only icon-label">Move down</span>
+</button>
+    </div>
+
+    <img id="s-lc-map-svg" src="https://d68g328n4ug0e.cloudfront.net/maps/863/461/20260715_152004.svg" class="s-lc-svg-hidden" alt="Map Image">
+</div>
+
+<script>
+    var statusNameMap = {
+        unavailable: 'Unavailable',
+        availableFuture: 'Available at a later date',
+        availableNow: 'Available',
+    };
+
+    var springyAjax = {
+        searchMode: '',
+        searchTerm: '',
+        mapId: 461,
+        highlightType: 0,
+        highlightIds: [],
+        isHighlightPinWanted: 0,
+        associationsByShapeId: {"charge_5":{"type":4,"id":57973,"name":"charge_5"},"printer_5":{"type":4,"id":57974,"name":"printer_5"},"scanner_5":{"type":4,"id":57975,"name":"scanner_5"},"ss_center_5":{"type":4,"id":57976,"name":"ss_center_5"},"ss_528_5":{"type":4,"id":57978,"name":"ss_528_5"},"ss_529_5":{"type":4,"id":57979,"name":"ss_529_5"},"ss_a_5":{"type":4,"id":201818,"name":"ss_a_5"},"ss_b_5":{"type":4,"id":201819,"name":"ss_b_5"},"ss_c_5":{"type":4,"id":201820,"name":"ss_c_5"},"ss_d_5":{"type":4,"id":201821,"name":"ss_d_5"}},
+        shapeIdsInTabOrder: ["charge_5","printer_5","scanner_5","ss_528_5","ss_529_5","ss_a_5","ss_b_5","ss_c_5","ss_center_5","ss_d_5"],
+        linkModelsByShapeId: [],
+        PATTERN_DEFINITIONS: `
+        <defs id="availability-stripes">
+           <pattern id="s-lc-pattern-diagonal-up" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+           <pattern id="s-lc-pattern-diagonal-down" width="10" height="10" patternTransform="rotate(135 0 0)" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+           <pattern id="s-lc-pattern-vertical" width="10" height="10" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+           <pattern id="s-lc-pattern-horizontal" width="10" height="10" patternTransform="rotate(180 0 0)" patternUnits="userSpaceOnUse">
+             <rect x="0" y="0" width="10" height="10" style="fill:skyblue" />
+             <line x1="5" y1="0" x2="5" y2="10" style="stroke: rgba(255, 255, 255, .4); stroke-width:5" />
+           </pattern>
+        </defs>
+    `,
+        tooltipExtraText: 'Click for more info',
+        STATUS_UNAVAILABLE: 1,
+        STATUS_AVAILABLE_FUTURE: 5,
+        STATUS_AVAILABLE_NOW: 10,
+        STATUS_UNKNOWN: 0,
+    };
+
+    var image = document.getElementById('s-lc-map-svg');
+
+    image.addEventListener('load', function () {
+        SVGInject(image, {
+            afterInject: function(image, svg) {
+                svg.insertAdjacentHTML('afterbegin', springyAjax.PATTERN_DEFINITIONS);
+
+                springyMaps.setupPanZoom();
+                springySVG.showHiddenImage();
+                springySVG.improveAccessibility(svg);
+
+                springySVG.setupHotspots(
+                    svg,
+                    springyAjax.associationsByShapeId,
+                    springyAjax.shapeIdsInTabOrder,
+                    springyAjax.mapId,
+                    springyAjax.highlightType,
+                    springyAjax.highlightIds,
+                    springyAjax.isHighlightPinWanted,
+                    springyAjax.linkModelsByShapeId
+                );
+            },
+        });
+
+        // if you searched for something but got no specific elements to highlight, then focus on the map image
+        // otherwise scroll/focus is handled inside setupHotspots
+        if ((springyAjax.searchTerm.length > 0) && (springyAjax.highlightIds.length === 0)) {
+            document.getElementById('s-lc-map-image').focus({preventScroll: true});
+        }
+    });
+
+    springyMaps.showHighlightLinks();
+</script>

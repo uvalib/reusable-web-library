@@ -1,0 +1,583 @@
+// scripts/libmaps-sync.mjs: the parsers on saved copies of LibCal's pages, the converter and its
+// joins and unmatched report, the SVG sanitiser and geometry, the CLI's --check, the secret
+// handling, and every committed src/data/libmaps file against the types.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  parseHover,
+  parseLanding,
+  parseMapFragment,
+  readScriptValue,
+} from '../scripts/libmaps/source.mjs';
+import { convert, describeOther, floorLevel, summarize } from '../scripts/libmaps/convert.mjs';
+import {
+  formatPathShort,
+  hotspotGeometry,
+  parsePath,
+  parseXml,
+  sanitizeSvg,
+} from '../scripts/libmaps/svg.mjs';
+import { createFetcher, loadCredentials, parseEnvFile } from '../scripts/libmaps/fetch.mjs';
+import { validateIndex, validateLibrary } from '../scripts/libmaps/validate.mjs';
+import { main, stringify } from '../scripts/libmaps-sync.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const FIX = join(root, 'test/fixtures/libmaps');
+const read = (f) => readFileSync(join(FIX, f), 'utf8');
+const api = (f) => JSON.parse(read(`api/${f}.json`));
+
+/**
+ * The saved collection: LibCal's maps landing (trimmed to Shannon and Music), Shannon's building
+ * map (trimmed to its 4th and 5th floors), the floors' fragments, drawings and some info boxes,
+ * and the API answers (space items without their descriptions).
+ */
+function fixtureRaw() {
+  const maps = {};
+  for (const f of readdirSync(FIX)) {
+    const m = /^map-(\d+)\.html$/.exec(f);
+    if (m) maps[m[1]] = { fragment: read(f), hovers: {} };
+  }
+  for (const f of readdirSync(FIX)) {
+    const s = /^map-(\d+)\.svg$/.exec(f);
+    if (s) maps[s[1]].svg = read(f);
+    const h = /^hover-(\d+)-(.+)\.json$/.exec(f);
+    if (h) maps[h[1]].hovers[h[2]] = read(f);
+  }
+  return {
+    landing: read('landing.html'),
+    maps,
+    api: {
+      locations: api('libmaps-locations'),
+      stacks: { 1076: api('libmaps-stacks-1076'), 24295: api('libmaps-stacks-24295') },
+      collections: api('libmaps-collections'),
+      places: api('libmaps-places'),
+      spaceLocations: api('space-locations'),
+      spaceCategories: api('space-categories'),
+      categories: api('space-category'),
+      items: api('space-items'),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// LibCal's pages
+
+test('the maps landing lists each library with its building map', () => {
+  const cards = parseLanding(read('landing.html'));
+  assert.deepEqual(
+    cards.map((c) => [c.mapId, c.hash, c.name]),
+    [
+      [462, 'c443404cd2be', 'Shannon Library'],
+      [444, '048ed11e5c50', 'Music Library'],
+    ],
+  );
+  assert.throws(() => parseLanding('<div>no cards</div>'), /no map cards/);
+});
+
+test('a map fragment gives its drawing and hotspots (springyAjax.associationsByShapeId)', () => {
+  const floor = parseMapFragment(read('map-460.html'));
+  assert.equal(floor.mapId, 460);
+  assert.match(floor.svgUrl, /^https:\/\/d68g328n4ug0e\.cloudfront\.net\/maps\/863\/460\/.+\.svg$/);
+  const byType = {};
+  for (const h of floor.hotspots) byType[h.type] = (byType[h.type] ?? 0) + 1;
+  assert.deepEqual(byType, { 4: 19, 5: 14 });
+  const stack = floor.hotspots.find((h) => h.shape === 'e-col4b-04-shannon');
+  assert.deepEqual(stack, {
+    shape: 'e-col4b-04-shannon',
+    type: 5,
+    id: 15816,
+    name: 'Fourth Floor East Center',
+  });
+  const building = parseMapFragment(read('map-462.html'));
+  assert.deepEqual(
+    building.hotspots.map((h) => [h.shape, h.type, h.id]),
+    [
+      ['main_4', 1, 460],
+      ['main_5', 1, 461],
+    ],
+  );
+});
+
+test('a change in LibCal’s markup fails loudly, not with an empty map', () => {
+  assert.throws(() => parseMapFragment('<div>nothing</div>'), /no #s-lc-map-svg image/);
+  assert.throws(
+    () => parseMapFragment('<img id="s-lc-map-svg" src="x.svg"><script>var a = {};</script>'),
+    /no associationsByShapeId/,
+  );
+  assert.throws(
+    () =>
+      parseMapFragment(
+        '<img id="s-lc-map-svg" src="x.svg"><script>x = { associationsByShapeId: {"a":{"id":1}} }</script>',
+      ),
+    /hotspot a has no type or id/,
+  );
+});
+
+test('the script value is read with a string-aware scan, never evaluated', () => {
+  const html = `associationsByShapeId: {"a}":{"type":2,"id":1,"name":"x \\" } y"}}, shapeIdsInTabOrder: ["a}"],`;
+  assert.deepEqual(readScriptValue(html, 'associationsByShapeId'), {
+    'a}': { type: 2, id: 1, name: 'x " } y' },
+  });
+  assert.deepEqual(readScriptValue(html, 'shapeIdsInTabOrder'), ['a}']);
+  assert.equal(readScriptValue(html, 'missing'), undefined);
+  assert.throws(() => readScriptValue('k: alert(1)', 'k'), /object or array expected/);
+});
+
+test('an info box gives a plain-text description and its first web link', () => {
+  const h = parseHover(read('hover-460-printer_4.json'));
+  assert.equal(h.title, 'printer_4');
+  assert.match(h.description, /^Printers and copiers are available/);
+  assert.doesNotMatch(h.description, /</);
+  assert.equal(h.href, 'https://www.library.virginia.edu/services/printing-photocopying');
+  assert.deepEqual(parseHover('{"html":""}'), { title: '', description: '', href: '' });
+  const js = parseHover({
+    html: '<h2 class="modal-title">t</h2><div class="modal-body"><a href="javascript:alert(1)">x</a> text<div class="s-lc-map-directions-details"></div>',
+  });
+  assert.equal(js.href, '');
+});
+
+// ---------------------------------------------------------------------------------------------
+// The converter and its joins
+
+test('floors are ordered and labelled from their names (then their shape ids)', () => {
+  assert.deepEqual(floorLevel('Fourth floor - Shannon', 'main_4'), { level: 4, shortLabel: '4' });
+  assert.deepEqual(floorLevel('Lower Level - Music', 'music_2'), { level: 0, shortLabel: 'L' });
+  assert.deepEqual(floorLevel('Intermediate Floor - Brown', 'brown_i'), {
+    level: 0.5,
+    shortLabel: 'I',
+  });
+  assert.deepEqual(floorLevel('Mezzanine', 'fal_m'), { level: 1.5, shortLabel: 'M' });
+  assert.deepEqual(floorLevel('Georges Student Center', 'clemons_2'), {
+    level: 2,
+    shortLabel: '2',
+  });
+  assert.deepEqual(floorLevel('Harrison/Small street level', 'hs_1'), {
+    level: 1,
+    shortLabel: 'S',
+  });
+});
+
+test('"other" hotspots get a kind and label from their shape id', () => {
+  assert.deepEqual(describeOther('printer_4'), {
+    kind: 'resource',
+    label: 'Printers and copiers',
+    accent: undefined,
+  });
+  assert.equal(describeOther('ss_418b_4').label, 'Study space 418B');
+  assert.equal(describeOther('ss1_4').label, 'Study space 1');
+  assert.equal(describeOther('ss_a_5').label, 'Study space A');
+  assert.equal(describeOther('ss_math_2').label, 'Study space (math)');
+  assert.deepEqual(describeOther('info_g'), {
+    kind: 'service',
+    label: 'Service and information desk',
+    accent: 'desk',
+  });
+  assert.equal(describeOther('rs_407-classroom_4').label, 'Classroom 407');
+  assert.equal(describeOther('rs2_x5F_carrels_x5F_2').label, 'Carrels 2');
+  // Inkscape's own ids say nothing: the description decides.
+  assert.equal(
+    describeOther('rect85', 'This room contains study carrels for independent work').label,
+    'Carrels',
+  );
+  assert.equal(
+    describeOther('ellipse117', 'Printers and copiers are available').label,
+    'Printers and copiers',
+  );
+  assert.equal(describeOther('xyz_1').kind, 'amenity');
+});
+
+test('the converter joins floors, spaces and stacks, and lists everything that did not join', () => {
+  const { libraries, index, unmatched } = convert(fixtureRaw());
+  assert.deepEqual(
+    libraries.map((l) => l.slug),
+    ['shannon', 'music'],
+  );
+  const shannon = libraries[0];
+  for (const lib of libraries) assert.deepEqual(validateLibrary(lib), [], lib.slug);
+  assert.deepEqual(validateIndex({ libraries: index, unmatched }, libraries), []);
+  assert.deepEqual(shannon.libcal, {
+    mapId: 462,
+    mapUrl: 'https://cal.lib.virginia.edu/map/c443404cd2be',
+    locationId: 1076,
+  });
+  assert.deepEqual(
+    shannon.floors.map((f) => [f.id, f.label, f.level, f.libcal.zoneIds]),
+    [
+      ['fourth-floor', 'Fourth floor - Shannon', 4, [9917, 13199]],
+      ['fifth-floor', 'Fifth floor - Shannon', 5, [9918, 13200]],
+    ],
+  );
+  const fourth = shannon.floors[0];
+  // Stack ↔ holdings hotspot by name within the floor; the second zone's copy is a duplicate.
+  const east = fourth.locations.find((l) => l.name === 'Fourth Floor East Center');
+  assert.deepEqual(east.callNumbers, [
+    {
+      from: 'PR6071 .N8 Q35 2011',
+      to: 'PR9199.3 .C6883 B57 1993',
+      scheme: 'LC',
+      collection: 'Stacks',
+    },
+  ]);
+  assert.deepEqual(east.libcal, {
+    type: 'holdings',
+    id: 15816,
+    shape: 'e-col4b-04-shannon',
+    name: 'Fourth Floor East Center',
+    stackIds: ['fa273b463bb4'],
+  });
+  assert.equal(east.kind, 'stacks');
+  // Two stacks named alike (case aside) with different collections join one hotspot.
+  const uva = fourth.locations.find((l) => /^UVA, Local/.test(l.name));
+  assert.deepEqual(
+    uva.callNumbers.map((r) => r.collection),
+    ['UVA, Local, and Virginia History Reference', 'UVA Reference'],
+  );
+  // "Other" hotspots: labels from shape ids, descriptions and links from the info boxes.
+  const printer = fourth.locations.find((l) => l.libcal.shape === 'printer_4');
+  assert.equal(printer.name, 'Printers and copiers');
+  assert.equal(printer.kind, 'resource');
+  assert.match(printer.description, /^Printers and copiers/);
+  assert.match(printer.href, /^https:\/\/www\.library\.virginia\.edu\//);
+  assert.equal(fourth.locations.find((l) => l.libcal.shape === 'rect85').name, 'Carrels');
+
+  const why = (id) => shannon.unmatched.filter((u) => u.id === id).map((u) => u.reason);
+  // A hotspot LibCal lists that the drawing does not have.
+  assert.deepEqual(why(201815), ['no shape "ss_centerb_4" in the floor drawing']);
+  // Stacks with no hotspot of their name, still with their floor and ranges.
+  const newBooks = shannon.unmatched.find((u) => u.id === '0972131fbc44');
+  assert.equal(newBooks.reason, 'no holdings hotspot of that name on the floor map');
+  assert.equal(newBooks.floorId, 'fourth-floor');
+  assert.deepEqual(newBooks.callNumbers, [
+    { from: 'A', to: 'Z', scheme: 'LC', collection: 'New Books' },
+  ]);
+  assert.match(why('2a2462d6143e')[0], /^duplicate of stack fa273b463bb4/);
+  // The 5th floor's map has no holdings hotspots: all its stacks are listed, none dropped.
+  const fifth = shannon.unmatched.filter((u) => u.kind === 'stack' && u.floorId === 'fifth-floor');
+  assert.equal(fifth.length, 20);
+  // Zones and stacks of floors this (trimmed) building map does not link.
+  assert.ok(shannon.unmatched.some((u) => u.kind === 'zone' && u.id === 9914));
+  assert.ok(
+    shannon.unmatched.some(
+      (u) => u.kind === 'stack' && u.id === 'b7ab3cf0dd1b' && /has no floor map/.test(u.reason),
+    ) ||
+      shannon.unmatched.some(
+        (u) => u.kind === 'stack' && /First floor - Shannon\) has no floor map/.test(u.reason),
+      ),
+  );
+  // An API location with no map belongs to no library.
+  assert.deepEqual(
+    unmatched.filter((u) => u.kind === 'location').map((u) => [u.id, u.name]),
+    [[24295, 'Open Map Spot']],
+  );
+  assert.equal(unmatched.filter((u) => u.kind === 'stack').length, 4);
+
+  // Music: a space joined to the Spaces API by its id; a public space on no map is listed.
+  const music = libraries[1];
+  const l013 = music.floors.flatMap((f) => f.locations).find((l) => l.libcal.type === 'space');
+  assert.equal(l013.name, 'L013 - Music Library Semi-Private Study Space');
+  assert.equal(l013.href, `https://cal.lib.virginia.edu/space/${l013.libcal.id}`);
+  assert.equal(l013.libcal.location, 'Music Library');
+  assert.equal(l013.reservable, true);
+  assert.ok(
+    music.unmatched.some(
+      (u) => u.kind === 'space' && /L016/.test(u.name) && /not on any map/.test(u.reason),
+    ),
+  );
+  assert.deepEqual(
+    music.floors.map((f) => [f.id, f.shortLabel, f.level]),
+    [
+      ['lower-level', 'L', 0],
+      ['first-floor', '1', 1],
+    ],
+  );
+  const report = summarize({ libraries, unmatched }).join('\n');
+  assert.match(
+    report,
+    /^shannon: 2 floors; .*joined: 0 spaces \(Spaces API\), 14 stacks \(LibMaps API\)/m,
+  );
+  assert.match(report, /\(no library\) location 24295 "Open Map Spot"/);
+});
+
+test('a hotspot on the building map stays unmatched unless a floor has it too', () => {
+  const raw = fixtureRaw();
+  raw.maps[444].fragment = raw.maps[444].fragment.replace(
+    'associationsByShapeId: {',
+    'associationsByShapeId: {"polygon9":{"type":2,"id":999999,"name":"Overview room"},',
+  );
+  const music = convert(raw).libraries.find((l) => l.slug === 'music');
+  assert.deepEqual(
+    music.unmatched.filter((u) => u.id === 999999).map((u) => u.reason),
+    ['on the building map only (no floor map has it)'],
+  );
+});
+
+// ---------------------------------------------------------------------------------------------
+// SVG cleaning and geometry
+
+const NASTY = `<?xml version="1.0"?>
+<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="100 50 400 300" onload="alert(1)">
+  <style><![CDATA[ .st0{fill:#64A5CE;stroke:url(https://evil.example/x.svg#a)} .hide{display:none} #room{fill:red} ]]></style>
+  <script>alert(2)</script>
+  <metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">&xxe;</rdf:RDF></metadata>
+  <inkscape:perspective id="p"/>
+  <defs><linearGradient id="grad"><stop offset="0" stop-color="#fff"/></linearGradient><linearGradient id="unused"/></defs>
+  <g id="walls" transform="translate(10,0)" style="fill:url(#grad);behavior:url(x.htc)">
+    <rect class="st0" x="110" y="60" width="50" height="40" onclick="alert(3)" style="stroke-width:2;background:url(https://evil.example/)"/>
+    <path d="M100 50h20v20z" fill="url(data:image/svg+xml,evil)"/>
+    <image href="https://evil.example/i.png" width="10" height="10"/>
+    <image xlink:href="data:image/png;base64,AAAA" width="10" height="10"/>
+    <use xlink:href="https://evil.example/s.svg#x"/>
+    <use href="#room"/>
+    <foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>
+    <a href="javascript:alert(4)"><circle cx="300" cy="200" r="5"/></a>
+    <g class="hide"><rect x="0" y="0" width="1" height="1"/></g>
+    <text x="120" y="80" font-family="'Libre Franklin', sans-serif">Room &amp; &lt;b&gt;</text>
+  </g>
+  <rect id="room" x="200" y="100" width="40" height="20" fill="none"/>
+  <circle id="spot" cx="0" cy="0" r="10" transform="rotate(-45) translate(300 200)"/>
+</svg>`;
+
+test('the drawing is cleaned: scripts, handlers, external refs, foreign objects removed', () => {
+  const { svg, width, height, removed } = sanitizeSvg(NASTY, {
+    keepIds: new Set(['room', 'spot']),
+  });
+  assert.equal(width, 400);
+  assert.equal(height, 300);
+  assert.ok(
+    svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">'),
+    svg.slice(0, 80),
+  );
+  for (const bad of [
+    /<script/i,
+    /alert/,
+    /\son\w+=/i,
+    /evil\.example/,
+    /javascript:/i,
+    /data:/,
+    /<image/,
+    /<foreignObject/i,
+    /<a[\s>]/,
+    /<style/,
+    /style=/,
+    /<metadata/,
+    /inkscape/i,
+    /passwd|xxe/,
+    /behavior/,
+    /background/,
+    /xlink:/,
+  ])
+    assert.doesNotMatch(svg, bad, `${bad} in ${svg}`);
+  // Kept: shapes (the link's circle unwrapped), text, class rules as attributes, local refs.
+  assert.match(
+    svg,
+    /<rect x="110" y="60" width="50" height="40" fill="#64A5CE" stroke-width="2"\/>/,
+  );
+  assert.match(svg, /<g transform="translate\(10,0\)" fill="url\(#grad\)">/);
+  assert.match(svg, /<circle cx="300" cy="200" r="5"\/>/);
+  assert.match(svg, /<path d="M100 50h20v20z"\/>/);
+  assert.match(
+    svg,
+    /<text x="120" y="80" font-family="'Libre Franklin', sans-serif">Room &amp; &lt;b&gt;<\/text>/,
+  );
+  assert.match(svg, /<linearGradient id="grad">/);
+  assert.doesNotMatch(svg, /id="unused"|id="walls"|id="p"/);
+  assert.match(svg, /<use href="#room"\/>/);
+  assert.match(svg, /<rect id="room" x="200" y="100" width="40" height="20" fill="red"\/>/);
+  // The viewBox origin moves to 0,0 (the component's floor coordinates).
+  assert.match(svg, /^<svg[^>]*><g transform="translate\(-100 -50\)">/);
+  assert.ok(
+    removed['<script>'] && removed['<image>'] === 2 && removed['event handler attribute'] >= 2,
+  );
+  assert.ok(removed['hidden (display:none)'] >= 1);
+});
+
+test('malformed XML is refused', () => {
+  assert.throws(() => parseXml('<svg><g></svg>'), /mismatched/);
+  assert.throws(() => parseXml('<svg><g>'), /unclosed/);
+  assert.throws(() => parseXml('<svg x=1/>'), /bad attribute/);
+});
+
+test('hotspot geometry is in floor coordinates, with one footprint', () => {
+  const doc = parseXml(NASTY);
+  // A rect: its box, moved by the viewBox origin (100, 50).
+  assert.deepEqual(hotspotGeometry(doc, 'room'), {
+    x: 120,
+    y: 60,
+    bounds: [100, 50, 40, 20],
+    box: [100, 50, 40, 20],
+  });
+  // A transformed circle: its bounds.
+  const spot = hotspotGeometry(doc, 'spot');
+  assert.ok(spot.box && !spot.polygon && !spot.d);
+  const r = Math.SQRT1_2;
+  assert.ok(Math.abs(spot.x - (r * 300 + r * 200 - 100)) < 0.5, JSON.stringify(spot));
+  assert.ok(Math.abs(spot.y - (-r * 300 + r * 200 - 50)) < 0.5, JSON.stringify(spot));
+  assert.equal(hotspotGeometry(doc, 'nothing'), null);
+  // A rotated rect is a polygon; a straight path is a polygon; a curved one keeps its d.
+  const g = (inner) => parseXml(`<svg viewBox="0 0 100 100">${inner}</svg>`);
+  const rot = hotspotGeometry(
+    g('<rect id="a" x="0" y="0" width="10" height="10" transform="rotate(45)"/>'),
+    'a',
+  );
+  assert.deepEqual(rot.polygon, [
+    [0, 0],
+    [7.07, 7.07],
+    [0, 14.14],
+    [-7.07, 7.07],
+  ]);
+  // Turned a quarter, a rect is still a box.
+  assert.ok(
+    hotspotGeometry(g('<rect id="q" width="10" height="5" transform="rotate(90)"/>'), 'q').box,
+  );
+  assert.deepEqual(
+    hotspotGeometry(g('<g transform="translate(5 5)"><path id="p" d="m0 0h10v10z"/></g>'), 'p')
+      .polygon,
+    [
+      [5, 5],
+      [15, 5],
+      [15, 15],
+    ],
+  );
+  assert.equal(
+    hotspotGeometry(g('<path id="c" d="M10 10C20 0 30 0 40 10Z"/>'), 'c').d,
+    'M10 10C20 0 30 0 40 10Z',
+  );
+  // A real LibCal drawing: Shannon's 4th floor stacks are boxes inside the 2000-wide viewBox.
+  const shannon = parseXml(read('map-460.svg'));
+  const stack = hotspotGeometry(shannon, 'e-col4b-04-shannon');
+  assert.ok(stack.bounds[0] > 0 && stack.bounds[0] + stack.bounds[2] < 2000, JSON.stringify(stack));
+});
+
+test('paths: compact arc flags read, short output draws the same points', () => {
+  const cmds = parsePath('M10,10 a5 5 0 01 10 0 l-2.5.5 H 3 v-.25 Z');
+  assert.deepEqual(
+    cmds.map((c) => c.cmd),
+    ['M', 'A', 'L', 'L', 'L', 'Z'],
+  );
+  assert.deepEqual(cmds[1].arc.large, 0);
+  assert.deepEqual(cmds[1].arc.sweep, 1);
+  assert.deepEqual(cmds[1].pts[0], [20, 10]);
+  const again = parsePath(formatPathShort(cmds));
+  assert.deepEqual(
+    again.map((c) => c.pts.map((p) => p.map((v) => Math.round(v * 10) / 10))),
+    cmds.map((c) => c.pts.map((p) => p.map((v) => Math.round(v * 10) / 10))),
+  );
+  assert.throws(() => parsePath('M0 0 L x'), /bad path character/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The CLI, --check and secrets
+
+test('the sync writes deterministic data, and --check says when LibCal changed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'libmaps-'));
+  const rawFile = join(dir, 'raw.json');
+  writeFileSync(rawFile, JSON.stringify(fixtureRaw()));
+  const out = join(dir, 'out');
+  assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet']), 0);
+  const files = readdirSync(out).sort();
+  assert.deepEqual(files, ['index.json', 'music.json', 'shannon.json']);
+  const first = readFileSync(join(out, 'shannon.json'), 'utf8');
+  assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet', '--check']), 0);
+  // LibCal renames a stack: the check fails (exit 1) and writes nothing.
+  const raw = fixtureRaw();
+  raw.api.stacks[1076][0].name += ' (moved)';
+  writeFileSync(rawFile, JSON.stringify(raw));
+  const log = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet', '--check']), 1);
+  } finally {
+    console.log = log;
+  }
+  assert.equal(readFileSync(join(out, 'shannon.json'), 'utf8'), first);
+});
+
+test('stringify keeps points on one line and is stable', () => {
+  const v = {
+    b: [
+      [1, 2],
+      [3, 4],
+    ],
+    a: { x: [1, 2, 3, 4] },
+    list: [{ id: 1 }],
+  };
+  assert.equal(
+    stringify(v),
+    '{\n  "b": [[1,2],[3,4]],\n  "a": {\n    "x": [1,2,3,4]\n  },\n  "list": [\n    {\n      "id": 1\n    }\n  ]\n}\n',
+  );
+});
+
+test('credentials: the AWS secret, else .env.libcal; errors never carry the values', async () => {
+  assert.deepEqual(
+    parseEnvFile('# c\nLIBCAL_CLIENT_ID=12\nexport LIBCAL_CLIENT_SECRET="s3cr3t"\n'),
+    {
+      LIBCAL_CLIENT_ID: '12',
+      LIBCAL_CLIENT_SECRET: 's3cr3t',
+    },
+  );
+  const dir = mkdtempSync(join(tmpdir(), 'libmaps-env-'));
+  const env = join(dir, '.env.libcal');
+  writeFileSync(env, 'LIBCAL_CLIENT_ID=12\nLIBCAL_CLIENT_SECRET=s3cr3t\n');
+  const path = process.env.PATH;
+  process.env.PATH = dir; // no aws CLI here
+  try {
+    const c = await loadCredentials({ secretId: 'none/such', envFile: env });
+    assert.deepEqual(c, { clientId: '12', clientSecret: 's3cr3t', source: env });
+    writeFileSync(env, 'LIBCAL_CLIENT_ID=12\n');
+    await assert.rejects(loadCredentials({ secretId: 'none/such', envFile: env }), (err) => {
+      assert.match(err.message, /no LibCal API credentials/);
+      assert.doesNotMatch(err.message, /s3cr3t|=12/);
+      return true;
+    });
+  } finally {
+    process.env.PATH = path;
+  }
+  const ignored = readFileSync(join(root, '.gitignore'), 'utf8');
+  assert.match(ignored, /^\.env\.libcal$/m);
+  assert.match(ignored, /^\.cache\/$/m);
+});
+
+test('the fetcher reads only LibCal and its CDN', async () => {
+  const f = createFetcher({ cacheDir: null, offline: false });
+  await assert.rejects(
+    f.get('https://evil.example/x'),
+    /refusing to fetch from https:\/\/evil\.example/,
+  );
+  const off = createFetcher({
+    cacheDir: mkdtempSync(join(tmpdir(), 'libmaps-cache-')),
+    offline: true,
+  });
+  await assert.rejects(off.get('https://cal.lib.virginia.edu/maps'), /offline and not cached/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The committed data
+
+const DATA = join(root, 'src/data/libmaps');
+const committed = readdirSync(DATA)
+  .filter((f) => f.endsWith('.json') && f !== 'index.json')
+  .map((f) => JSON.parse(readFileSync(join(DATA, f), 'utf8')));
+
+test('every committed library validates against the types, and the index matches them', () => {
+  assert.ok(committed.length >= 6, `${committed.length} libraries`);
+  for (const lib of committed) assert.deepEqual(validateLibrary(lib), [], lib.slug);
+  const index = JSON.parse(readFileSync(join(DATA, 'index.json'), 'utf8'));
+  const order = index.libraries.map((l) => l.slug);
+  const libs = order.map((s) => committed.find((l) => l.slug === s));
+  assert.ok(libs.every(Boolean), order.join());
+  assert.deepEqual(validateIndex(index, libs), []);
+  for (const lib of committed) {
+    const entry = readFileSync(join(root, 'src/floorplans', `${lib.slug}.ts`), 'utf8');
+    assert.match(entry, new RegExp(`data/libmaps/${lib.slug}\\.json' with \\{ type: 'json' \\}`));
+  }
+});
+
+test('the committed data is the converter’s own output (stable formatting)', () => {
+  for (const lib of committed)
+    assert.equal(readFileSync(join(DATA, `${lib.slug}.json`), 'utf8'), stringify(lib), lib.slug);
+});
