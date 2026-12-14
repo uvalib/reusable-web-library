@@ -749,12 +749,15 @@ describe('uvalib-navigate (embedded mode)', () => {
     const iframe = document.createElement('iframe');
     iframe.srcdoc = `<!doctype html><html lang="en" data-uva-embedded><body>
       <a id="own" href="/help">Help</a>
-      <script type="module" src="${o}/src/base/navigate.ts"></script></body></html>`;
+      <script type="module" src="${o}/src/base/navigate.ts" onload="window.__navReady = true"></script></body></html>`;
     document.body.append(iframe);
     try {
-      await waitUntil(() => iframe.contentDocument?.querySelector('#own'), 'no frame', {
-        timeout: 5000,
-      });
+      // Wait for the module itself: a click before it runs follows the link in the frame (Firefox).
+      await waitUntil(
+        () => (iframe.contentWindow as (Window & { __navReady?: boolean }) | null)?.__navReady,
+        'navigate.ts never loaded in the frame',
+        { timeout: 5000 },
+      );
       const doc = iframe.contentDocument!;
       const seen: NavigateDetail[] = [];
       doc.addEventListener('uvalib-navigate', (e) => {
@@ -764,14 +767,8 @@ describe('uvalib-navigate (embedded mode)', () => {
       const own = doc.querySelector<HTMLAnchorElement>('#own')!;
       // The browser would resolve it against the parent page.
       expect(own.href.startsWith(o)).to.equal(true);
-      await waitUntil(
-        () => {
-          own.click();
-          return seen.length > 0;
-        },
-        'no uvalib-navigate',
-        { timeout: 5000 },
-      );
+      own.click();
+      await waitUntil(() => seen.length > 0, 'no uvalib-navigate', { timeout: 5000 });
       expect(seen[0]).to.deep.equal({
         href: `${LINK_BASE}help`,
         download: null,
