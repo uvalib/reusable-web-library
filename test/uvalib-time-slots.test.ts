@@ -564,7 +564,11 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await nextFrame();
       expect(document.documentElement.scrollWidth).to.be.at.most(320);
       cell(el, 0, 15).focus();
-      await nextFrame();
+      // WebKit on Linux scrolls the focused slot into view a frame or two later.
+      await waitUntil(
+        () => cell(el, 0, 15).getBoundingClientRect().right <= 321,
+        'focus never scrolled the last slot into view',
+      );
       const box = cell(el, 0, 15).getBoundingClientRect();
       expect(box.right).to.be.at.most(321);
       // Not hidden under the sticky item column.

@@ -610,7 +610,9 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         expect(grew, 'the text grew').to.be.at.least(80);
         expectFits(el, 500);
         const after = stage.getBoundingClientRect().height;
-        expect(after, 'the map shrank').to.be.below(before - 40);
+        // Smaller, or already at its 6rem minimum (GitHub's Linux fonts start it shrunk); the
+        // exact height is the fit rule's, checked above.
+        expect(after, 'the map shrank').to.be.at.most(Math.max(before - 40, 96.5));
         expect(after, 'not below 6rem').to.be.at.least(95.5);
         expect(scrollers(el), 'no nested scrolling').to.deep.equal([]);
         expectPlaceInView(el);
