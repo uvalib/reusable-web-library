@@ -367,6 +367,13 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
       const el = await make('<uvalib-floorplan library="music"></uvalib-floorplan>');
       await waitUntil(() => text(root(el)).includes('Music'), 'music loaded', { timeout: 5000 });
       expect(el.view).to.equal('overview');
+      expect(el.floor).to.equal('lower-level');
+      // A call number with a library still loading is looked up once it arrives.
+      const later = await make(
+        '<uvalib-floorplan library="shannon" call-number="PR6071 .N8 Q40 2015"></uvalib-floorplan>',
+      );
+      await waitUntil(() => later.selected === 'stack-15816', 'found', { timeout: 5000 });
+      expect(later.floor).to.equal('fourth-floor');
       el.library = '../../evil';
       await el.updateComplete;
       expect(text(root(el).querySelector('[role="alert"]'))).to.include('no library by that name');

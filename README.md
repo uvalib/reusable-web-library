@@ -1169,6 +1169,47 @@ el.findCallNumber('PR6071 .N8 Q40 2015'); // Fourth Floor East Center
 - **Static only.** Names, capacities, categories, call-number ranges and descriptions; never availability, which the page or App supplies by LibCal space id.
 - **Keeping it current:** see `pnpm floorplans:sync` under [Development](#development).
 
+**In `<uvalib-floorplan>`.** Give a library as `data`, several as `libraries` (a picker: one 44px pressed button per library; a chosen library opens on its 3D floor stack), or name one with `library`:
+
+```html
+<!-- On the CDN: the component imports floorplans/shannon.js from beside itself (nothing else). -->
+<uvalib-floorplan libraries="all" library="shannon" call-number="PS3545 .I345"></uvalib-floorplan>
+```
+
+- **`library` and `libraries="all"` (or slugs) load only on the CDN**, from the package's own `floorplans/` next to the component (`floorplanLoader.resolve` says where; the import is computed, so a bundler never pulls all six libraries in). With npm and a bundler, import the libraries you show and give them as data: `el.libraries = [clemons, shannon]` (with `library="shannon"` to pick one) or `el.data = shannon`. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is ever imported: a library that is not given is named in words.
+- **The drawing.** A floor's `svg` is drawn inline (no request), on light paper in either colour scheme and as a picture in forced colours. At run time it is parsed as inert XML and rebuilt from an allowlist (groups and shapes, geometry and presentation attributes checked against their grammar); a drawing with anything active or external (a DOCTYPE or entity, script, foreign object, image, link, `<use>`, style sheet or `style=""`, animation, `on…` handler, `href` or `url()`) is refused whole and the floor is drawn without it, with a console warning. Its ids become `data-shape`, so floors drawn twice never clash. Every hotspot is a 44px place button (one tab stop; arrow keys, Home and End), filtered by the category chips.
+- **Availability** is the page's or App's to give (LibCal's Spaces API needs a secret; the component never fetches it): `el.availability = { 15080: 'available', 15082: 'busy', 15084: 'closed', 15065: 'unknown' }` by LibCal space id (or a function `(spaceId, location) => state`; after what it reads changes, call `el.requestUpdate('availability')`). Each state is shown in words (Available, Booked, Closed, Availability unknown) with a glyph on the place button, a pattern on the map and a key, never by colour alone; `available-only` (or the "Available now only" button) lists only the available spaces. `book-href="https://cal.lib.virginia.edu/space/{id}"` adds "Book this space" to a space's details.
+- **Call numbers.** `call-number` (or `findCallNumber(cn, { collection })`) opens the stack's floor and selects it; when LibCal lists the stack for a floor but the map does not mark it (Shannon's fifth floor), it opens that floor and says so; otherwise it says the call number is not on these plans, and where to ask. The result is announced politely and fired as `uvalib-floorplan-call-number` (`status`: `found`, `not-mapped`, `not-found`, `invalid`). A bare call number matches only the general stacks: special collections (Graphic Novels, Current Periodicals, Staff Picks…) and A–Z ranges answer only when `call-number-collection` (or `{ collection }`) names the collection as LibCal does. SuDoc numbers (`Y 4.2:F 76/2`) match SuDoc ranges. `locateCallNumber(data, cn)` is the same lookup without an element.
+- **No guessed routes.** LibCal's maps have no corridors, so no route is drawn: the Directions panel says which floor the place is on (floor n of m), lists that floor's desks, entrances and other wayfinding places, and says step-free routes can't be shown.
+
+search.lib, with the item's library and call number from the catalog:
+
+```js
+import '@uvalib/web-components/uvalib-floorplan.js';
+import shannon from '@uvalib/web-components/floorplans/shannon.js';
+
+const plan = document.querySelector('uvalib-floorplan');
+plan.data = shannon;
+plan.addEventListener('uvalib-floorplan-call-number', (e) => {
+  // e.detail.status: found | not-mapped | not-found | invalid
+});
+plan.findCallNumber(item.callNumber, { collection: item.collection });
+```
+
+An MCP App bundles the libraries it offers and passes availability from its server (see [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames)):
+
+```js
+import '@uvalib/web-components/uvalib-floorplan.js';
+import clemons from '@uvalib/web-components/floorplans/clemons.js';
+
+const plan = document.querySelector('uvalib-floorplan'); // <uvalib-floorplan library="clemons" book-href="…{id}">
+plan.libraries = [clemons];
+plan.availability = toolResult.structuredContent.availability; // { [spaceId]: 'available' | … }
+plan.addEventListener('uvalib-floorplan-select', (e) =>
+  app.updateModelContext({ content: [{ type: 'text', text: `Place: ${e.detail.location.name}` }] }),
+);
+```
+
 ## Rendering modes
 
 | Attributes               | Rendering                                                                                                                                                   |
@@ -4496,7 +4537,7 @@ A search page's form and filters: a plain sidebar on wide screens, and on narrow
 
 ### `<uvalib-floorplan>`
 
-Interactive, accessible UVA Library floorplan component for finding rooms, study spaces, resources, and Library of Congress call-number stack ranges, with single-floor, multi-floor, and step-free accessible directions as well as curated self-guided tours. Works across desktop, tablet, mobile, and sandboxed AI Agent / MCP App frames with zero third-party map dependencies. The directory (Spaces) is the main way to choose a place; the map repeats it. Each place on the map is a 44px button placed in screen space (its size never depends on the zoom or the frame's width), and the buttons are one tab stop: the arrow keys, Home and End move between the ones in view; places a filter leaves out are disabled. The map itself is one image named with the floor and its `imageAlt`. With the map focused, + and − zoom and the arrow keys pan. Choosing a place from the directory moves focus to its Details heading (one level below the component's). The 3D overview's floors are buttons; Tilt and Rotate buttons do what dragging it does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is fetched: no `src`, and only `data:` PNG, JPEG, GIF or WebP backdrops (otherwise a backdrop must be a same-origin raster file; never SVG).
+Interactive, accessible UVA Library floorplan component for finding rooms, study spaces, resources, and Library of Congress call-number stack ranges, with single-floor, multi-floor, and step-free accessible directions as well as curated self-guided tours. Works across desktop, tablet, mobile, and sandboxed AI Agent / MCP App frames with zero third-party map dependencies. The directory (Spaces) is the main way to choose a place; the map repeats it. Each place on the map is a 44px button placed in screen space (its size never depends on the zoom or the frame's width), and the buttons are one tab stop: the arrow keys, Home and End move between the ones in view; places a filter leaves out are disabled. The map itself is one image named with the floor and its `imageAlt`. With the map focused, + and − zoom and the arrow keys pan. Choosing a place from the directory moves focus to its Details heading (one level below the component's). The 3D overview's floors are buttons; Tilt and Rotate buttons do what dragging it does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is fetched: no `src`, and only `data:` PNG, JPEG, GIF or WebP backdrops (otherwise a backdrop must be a same-origin raster file; never SVG). The Library's buildings come synced from LibCal LibMaps (`floorplans/<slug>.js`): give one as `data`, several as `libraries` (a picker of 44px buttons), or name it with `library`. A floor with a drawing (`svg`) is drawn inline from LibCal's map, rebuilt from an allowlist (a drawing with anything active or external is refused); its hotspots are the place buttons. LibCal's maps have no corridors, so no route is drawn: the Directions panel describes the place's floor. `availability` (by LibCal space id, from the page or App) is shown in words with a glyph and a pattern; `book-href` adds a booking link; `call-number` opens the stack's floor, or the floor of a stack the map does not mark, and says which.
 
 #### Attributes
 
@@ -4516,6 +4557,11 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | `hide-search` | `boolean` | `false` | Hides the search box and category filter bar. |
 | `hide-directory` | `boolean` | `false` | Hides the directory list tab in the companion panel. The map's place buttons are then the only way to choose a place, and at narrow widths their 44px targets can overlap. |
 | `accessible-route` | `boolean` | `false` | Requires step-free routes for directions and tours: never stairs, nor anything marked `accessible: false`. |
+| `library` | `string` | `''` | One of the Library's buildings, by slug (`clemons`, `shannon`, `brown`, `fine-arts`, `music`, `harrison-small`): its floor plans synced from LibCal. Taken from `libraries` when that holds the library's data; otherwise, on the CDN, the package's own `floorplans/<slug>.js` is imported (nothing else is requested). Never imported in an embedded view or with `no-fetch`: there, give the data (`data`, or `libraries`). `data` wins over `library`. |
+| `libraries` | `string \| LibmapsLibrary[]` | `''` | A library picker above the plan: the libraries' data (`[clemons, shannon]`, imported from `floorplans/<slug>.js`), or as an attribute `"all"` or slugs (`"clemons shannon"`), whose names come from the package's `floorplans/index.js` (on the CDN; see `library`). |
+| `book-href` | `string` | `''` | A booking link for each LibCal space: a URL template with `{id}` for the space id, e.g. `https://cal.lib.virginia.edu/space/{id}` (a "Book this space" link in its details). |
+| `available-only` | `boolean` | `false` | Shows only the spaces whose availability is `available` (with `availability`). |
+| `call-number-collection` | `string` | `''` | The item's collection for `call-number` (`"Graphic Novels"`, `"Current Periodicals"`): only that collection's ranges match. Without it, only the general stacks' ranges do. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -4539,11 +4585,13 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | Event | Description |
 |---|---|
 | `uvalib-floorplan-view-change` | View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed. |
+| `uvalib-floorplan-call-number` | A call number was looked up (`call-number`, `findCallNumber()`, the search box): `detail` is `{ callNumber, status, floorId, locationId, libcalId, stack, range }`, `status` being `found`, `not-mapped` (its floor is known, its stack is not marked on the map), `not-found` or `invalid`. Bubbles and is composed. |
 | `uvalib-floorplan-floor-change` | Active floor changed by the component or its methods (floor buttons, the overview, a chosen place, a call number, directions, a tour or its steps; not by setting `floor`): `detail` is `{ floorId, floor }`. Bubbles and is composed. |
-| `uvalib-floorplan-select` | A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange }`. Bubbles and is composed. |
+| `uvalib-floorplan-select` | A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange, kind, libcalId, libcalType, availability }` (the LibCal fields for synced data). Bubbles and is composed. |
 | `uvalib-floorplan-route` | Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed. |
+| `uvalib-floorplan-library-change` | The visitor chose a library in the picker: `detail` is `{ slug }`. Bubbles and is composed. |
 | `uvalib-floorplan-navigate` | A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed. |
-| `uvalib-analytics-event` | For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change). Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count) and `filter` `available` (the count). Bubbles and is composed. |
 
 #### CSS custom properties
 

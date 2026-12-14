@@ -68,7 +68,7 @@ The define entries are `site-page.js`, `site-header.js`, `site-footer.js`, `site
 
 ## Page structure
 
-Use one `<site-page>` per page. It renders the skip link, the header, a single `<main id="main-content">` and the footer around your content, so do not add your own `<main>`, skip link, header or footer. Put content for a band above the footer in an element with `slot="pre-footer"`.
+Use one `<site-page>` per page. `<uvalib-floorplan>` takes them as `data` or `libraries` (a library picker), or by `library="shannon"` (imported from beside the component on the CDN only; never in an App), draws each floor's drawing inline, shows the `availability` a page or App passes in (by LibCal space id, in words), and opens a `call-number`'s floor even when its stack is not marked on the map. It renders the skip link, the header, a single `<main id="main-content">` and the footer around your content, so do not add your own `<main>`, skip link, header or footer. Put content for a band above the footer in an element with `slot="pre-footer"`.
 
 | Attribute on `<site-page>` | Effect |
 |---|---|

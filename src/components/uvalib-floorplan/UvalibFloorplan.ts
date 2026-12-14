@@ -1702,6 +1702,7 @@ export class UvalibFloorplan extends UvalibElement {
     }
     if (
       changed.has('data') ||
+      changed.has('libraryData') ||
       changed.has('fetchedData') ||
       changed.has('sourceData') ||
       changed.has('floor') ||
