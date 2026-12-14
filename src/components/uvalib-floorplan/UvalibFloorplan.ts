@@ -590,7 +590,7 @@ const structuralRules = (host: string) => {
     }
     ${host} .fp-pin.is-zone .fp-avail-badge { inset: auto; }
     ${host} .fp-avail-glyph { display: block; flex: none; overflow: visible; }
-    ${host} .fp-libraries { display: flex; flex-wrap: wrap; gap: 0.375rem; min-inline-size: 0; }
+    ${host} .fp-libraries { display: flex; flex-wrap: wrap; gap: 0.375rem; min-inline-size: 0; margin: 0 0 0.75rem; }
     ${host} .fp-stage-col { display: grid; gap: 0.5rem; min-inline-size: 0; align-content: start; }
     ${host} .fp-legend { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
     ${host} .fp-preview-dot { fill: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b)); }
@@ -831,7 +831,7 @@ function footprintShape(
   return svg`${opts.ring ? shape(ring) : nothing}${shape(cls)}${
     hatch ? shape('fp-hatch-fill', `url(#${patternId})`) : nothing
   }${
-    opts.availability
+    opts.availability && opts.availability !== 'available'
       ? shape(`fp-avail-fill avail-${opts.availability}`, `url(#${patternId}-${opts.availability})`)
       : nothing
   }`;
@@ -1571,7 +1571,7 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private libraryError = '';
   @state() private libraryIndex: LibmapsIndexEntry[] | null = null;
   @state() private libraryLoading = '';
-  @state() private callResult: CallNumberResult | null = null;
+  @state() private pickerError = '';
   @state() private fetchedData: FloorplanData | null = null;
   @state() private sourceData: FloorplanData | null = null;
   @state() private loadError = '';
@@ -1707,7 +1707,8 @@ export class UvalibFloorplan extends UvalibElement {
       changed.has('sourceData') ||
       changed.has('floor') ||
       changed.has('selected') ||
-      changed.has('callNumber')
+      changed.has('callNumber') ||
+      changed.has('callNumberCollection')
     ) {
       this.syncDefaults(changed);
     }
@@ -1769,7 +1770,8 @@ export class UvalibFloorplan extends UvalibElement {
         if (Array.isArray(list)) this.libraryIndex = list as LibmapsIndexEntry[];
       },
       () => {
-        this.libraryError = 'the list of libraries could not be loaded.';
+        // The plan itself may be fine: only the picker says so.
+        this.pickerError = 'The list of libraries could not be loaded.';
       },
     );
   }
@@ -1794,21 +1796,25 @@ export class UvalibFloorplan extends UvalibElement {
       this.libraryLoading = '';
       return;
     }
-    if (this.libraryData?.slug === slug) return;
     const given = this.givenLibraries.find((l) => l.slug === slug);
     if (given) {
-      this.useLibrary(given);
+      if (this.libraryData !== given) this.useLibrary(given);
+      this.libraryLoading = '';
       return;
     }
-    this.libraryData = null;
+    if (this.libraryData?.slug === slug) return;
     if (!SLUG.test(slug)) {
+      this.libraryData = null;
       this.libraryError = 'there is no library by that name.';
       return;
     }
     if (!this.mayImport) {
+      this.libraryData = null;
       this.libraryError = `the floor plans for “${slug}” are not in this page: give them as data (import @uvalib/web-components/floorplans/${slug}.js).`;
       return;
     }
+    // The library on screen stays (marked busy) until the next one arrives: the picker and
+    // focus never go away.
     this.libraryError = '';
     this.libraryLoading = slug;
     loadModule(slug)
@@ -1817,11 +1823,14 @@ export class UvalibFloorplan extends UvalibElement {
         if (this.library.trim() !== slug || this.data) return;
         if (!isLibrary(lib) || lib.slug !== slug) throw new Error('not a library');
         this.libraryLoading = '';
+        if (this.announcement.startsWith('Loading '))
+          this.announcement = `Showing ${lib.building}.`;
         this.useLibrary(lib);
       })
       .catch(() => {
         if (this.library.trim() !== slug) return;
         this.libraryLoading = '';
+        this.libraryData = null;
         this.libraryError = `the floor plans for “${slug}” could not be loaded.`;
       });
   }
@@ -1886,9 +1895,13 @@ export class UvalibFloorplan extends UvalibElement {
       }
     }
 
-    const key = [data, this.callNumber.trim(), this.callNumberCollection];
+    // A library re-assigned (a refresh) is the same library: the lookup is not repeated.
+    const key = [
+      (data as Partial<LibmapsLibrary>).slug ?? data,
+      this.callNumber.trim(),
+      this.callNumberCollection,
+    ];
     if (!this.callNumber.trim()) {
-      this.callResult = null;
       this.callKey = key;
     } else if (key.some((k, i) => k !== this.callKey[i])) {
       this.callKey = key;
@@ -2090,6 +2103,8 @@ export class UvalibFloorplan extends UvalibElement {
     const isCn = Boolean(data && q && isCallNumberQuery(query));
     const cn = isCn ? findCallNumberLocations(data!, query, options) : [];
     const located = isCn ? locateCallNumber(data!, query, options) : null;
+    // Without any availability, available-only would hide everything with no way back.
+    const onlyAvailable = availableOnly && this.hasAvailability;
     const cnMap = new Map<string, CallNumberMatch>();
     for (const match of cn) {
       if (!cnMap.has(match.location.id)) cnMap.set(match.location.id, match);
@@ -2098,7 +2113,7 @@ export class UvalibFloorplan extends UvalibElement {
     for (const f of data?.floors ?? []) {
       for (const loc of f.locations) {
         if (kind !== 'all' && KIND_TO_GROUP[loc.kind] !== kind) continue;
-        if (availableOnly && this.availabilityOf(loc) !== 'available') continue;
+        if (onlyAvailable && this.availabilityOf(loc) !== 'available') continue;
         const hit = cnMap.get(loc.id);
         if (q && !hit && !haystack(loc).includes(q)) continue;
         filtered.push({ floor: f, location: loc, matchedRange: hit?.range });
@@ -2120,7 +2135,7 @@ export class UvalibFloorplan extends UvalibElement {
       located,
       filtered,
       ids: new Set(filtered.map((r) => r.location.id)),
-      filtering: Boolean(q) || kind !== 'all' || availableOnly,
+      filtering: Boolean(q) || kind !== 'all' || onlyAvailable,
       version: ++this.matchVersion,
     };
     return this.matchMemo;
@@ -2212,10 +2227,15 @@ export class UvalibFloorplan extends UvalibElement {
   findCallNumber(callNumber: string, options?: CallNumberOptions): CallNumberMatch[] {
     this.query = callNumber;
     this.callNumber = callNumber;
-    if (options?.collection !== undefined) this.callNumberCollection = options.collection;
+    // The collection belongs to this call number only.
+    this.callNumberCollection = options?.collection ?? '';
     const data = this.effectiveData;
     if (!data) return [];
-    this.callKey = [data, callNumber.trim(), this.callNumberCollection];
+    this.callKey = [
+      (data as Partial<LibmapsLibrary>).slug ?? data,
+      callNumber.trim(),
+      this.callNumberCollection,
+    ];
     this.applyCallNumber(callNumber, true, options?.scheme);
     return findCallNumberLocations(data, callNumber, this.callOptions(options?.scheme));
   }
@@ -2233,7 +2253,6 @@ export class UvalibFloorplan extends UvalibElement {
     const data = this.effectiveData;
     if (!data) return null;
     const r = locateCallNumber(data, callNumber, this.callOptions(scheme));
-    this.callResult = r;
     if (r.status === 'found') {
       const m = r.match!;
       if (direct) {
@@ -2256,6 +2275,11 @@ export class UvalibFloorplan extends UvalibElement {
       this.resetViewState();
     }
     this.announcement = this.callMessage(r);
+    this.dispatchCallNumber(r);
+    return r;
+  }
+
+  private dispatchCallNumber(r: CallNumberResult): void {
     const loc = r.match?.location;
     this.dispatchEvent(
       new CustomEvent('uvalib-floorplan-call-number', {
@@ -2272,7 +2296,6 @@ export class UvalibFloorplan extends UvalibElement {
         composed: true,
       }),
     );
-    return r;
   }
 
   /** A call-number result in words (the banner and the announcement). */
@@ -2640,7 +2663,11 @@ export class UvalibFloorplan extends UvalibElement {
     this.filterTimer = setTimeout(() => {
       if (!this.isConnected) return;
       const n = this.matchState.filtered.length;
-      if (this.query.trim()) this.announcement = matchesText(n);
+      // A call number is said once typing pauses (the banner itself is not a live region).
+      const located = this.matchState.located;
+      if (located && located.status !== 'invalid' && !/^[a-z]{1,2}$/.test(this.query.trim()))
+        this.announcement = this.callMessage(located);
+      else if (this.query.trim()) this.announcement = matchesText(n);
       trackEvent(this, [TAG, 'filter', 'search', n]);
     }, floorplanTiming.analytics);
   }
@@ -2655,6 +2682,7 @@ export class UvalibFloorplan extends UvalibElement {
       // The visitor's own call number: where it is, never what it is.
       trackEvent(this, [TAG, 'call-number', located.status, cn.length]);
     }
+    if (located) this.dispatchCallNumber(located);
     if (top) {
       this.onLocationSelect(top.location.id, 'search');
       this.announcement = `Call number ${top.normalized} is in ${top.location.name} on ${top.floor.label}.`;
@@ -2693,13 +2721,15 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private onLibraryClick(slug: string, name: string, index: number): void {
-    if (this.isInert || (slug === this.library && !this.data)) return;
+    if (this.isInert || this.data || slug === this.library.trim()) return;
     this.library = slug;
     this.view = 'overview';
     // Another building: the last one's search and call number do not carry over.
     this.query = '';
     this.callNumber = '';
-    this.announcement = `Showing ${name}.`;
+    this.announcement = this.givenLibraries.some((l) => l.slug === slug)
+      ? `Showing ${name}.`
+      : `Loading ${name}…`;
     trackEvent(this, [TAG, 'library', 'picker', index + 1]);
     this.dispatchEvent(
       new CustomEvent('uvalib-floorplan-library-change', {
@@ -3313,7 +3343,7 @@ export class UvalibFloorplan extends UvalibElement {
       // Two lower-case letters are as likely a word as a class: say nothing about them.
       if (/^[a-z]{1,2}$/.test(this.query.trim())) return nothing;
       return html`
-        <div class="fp-callout is-empty" role="status">
+        <div class="fp-callout is-empty">
           <span>${this.callMessage(r)}</span>
         </div>
       `;
@@ -3321,7 +3351,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (r.status === 'not-mapped') {
       const floor = r.floor!;
       return html`
-        <div class="fp-callout is-empty" role="status">
+        <div class="fp-callout is-empty">
           <span>${this.callMessage(r)}</span>
           ${
             this.floor === floor.id && this.view === 'floor'
@@ -3342,7 +3372,7 @@ export class UvalibFloorplan extends UvalibElement {
     const top = r.match!;
     const span = top.range.to ? `${top.range.from}–${top.range.to}` : top.range.from;
     return html`
-      <div class="fp-callout" role="status">
+      <div class="fp-callout">
         <span>
           Call number <strong>${top.normalized}</strong> is in
           <strong>${top.location.name}</strong> (${span},
@@ -3619,8 +3649,8 @@ export class UvalibFloorplan extends UvalibElement {
     return html`
       <div class="fp-card">
         <p style="margin:0">
-          ${found ? html`<strong>${found.location.name}</strong> is on ` : 'This is '}
-          ${floor.label}, floor ${n} of ${order.length}${building}.
+          ${found ? html`<strong>${found.location.name}</strong> is on ` : 'Showing '}
+          ${floor.label}${building}: ${n} of ${order.length} floors, counting from the lowest.
         </p>
         ${
           helpful.length
@@ -3898,6 +3928,9 @@ export class UvalibFloorplan extends UvalibElement {
   /** The library picker: one pressed button per library, 44px, in a named group. */
   private renderPicker() {
     const entries = this.pickerEntries;
+    if (this.pickerError && !entries.length) {
+      return html`<p class="fp-muted fp-libraries">${this.pickerError}</p>`;
+    }
     if (entries.length < 2) return nothing;
     const current = this.data ? '' : this.library.trim();
     return html`
@@ -3928,24 +3961,24 @@ export class UvalibFloorplan extends UvalibElement {
   protected override render() {
     const data = this.effectiveData;
     const error = this.loadError || this.dataError || (this.data ? '' : this.libraryError);
-    const live = html`<div class="visually-hidden" role="status" aria-live="polite">
-      ${this.announcement}
-    </div>`;
+    // The picker and the live region stay put whatever the plan below shows, so focus and
+    // announcements survive a library loading or failing.
+    return html`${this.renderPicker()}${this.renderBody(data, error)}
+      <div class="visually-hidden" role="status" aria-live="polite">${this.announcement}</div>`;
+  }
+
+  private renderBody(data: FloorplanData | null, error: string) {
     if (error) {
-      return html`${this.renderPicker()}
-        <div class="fp-error" role="alert">Could not load floorplan: ${error}</div>
-        ${live}`;
+      return html`<div class="fp-error" role="alert">Could not load floorplan: ${error}</div>`;
     }
     if (!data?.floors.length) {
       return html`
-        ${this.renderPicker()}
         <div class="fp-card" aria-busy=${this.libraryLoading ? 'true' : 'false'}>
           <p class="fp-muted" style="margin:0">
             ${this.libraryLoading ? 'Loading the floor plans…' : 'No floorplan floors are available yet.'}
           </p>
           ${this.lightDom ? nothing : html`<slot hidden></slot>`}
         </div>
-        ${live}
       `;
     }
 
@@ -3958,8 +3991,7 @@ export class UvalibFloorplan extends UvalibElement {
     const count = this.matchState.filtered.length;
 
     return html`
-      <div class="fp-shell">
-        ${this.renderPicker()}
+      <div class="fp-shell" aria-busy=${this.libraryLoading ? 'true' : 'false'}>
         <button
           type="button"
           class="fp-skip"
@@ -4134,7 +4166,7 @@ export class UvalibFloorplan extends UvalibElement {
           </div>
         </div>
 
-        ${live} ${this.lightDom ? nothing : html`<slot hidden></slot>`}
+        ${this.lightDom ? nothing : html`<slot hidden></slot>`}
       </div>
     `;
   }

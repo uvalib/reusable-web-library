@@ -130,7 +130,8 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
       });
 
       it('availability: words, a glyph and a pattern per state, a key, and Available now only', async () => {
-        const [a, b, c, d, e] = spaces(clemons);
+        // Five rooms on Clemons' second floor (the Georges Student Center).
+        const [a, b, c, d, e] = spaces(clemons).filter((l) => l.id.startsWith('space-15'));
         const availability = {
           [a!.libcal!.id]: 'available',
           [b!.libcal!.id]: 'busy',
@@ -141,23 +142,18 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         const el = await make(`<uvalib-floorplan ${attr(mode)}></uvalib-floorplan>`, {
           data: clemons,
           availability,
-          floor: a!.id.startsWith('space')
-            ? clemons.floors.find((f) => f.locations.includes(a!))!.id
-            : '',
+          floor: 'georges-student-center',
         });
         const pin = (id: string) =>
           root(el).querySelector<HTMLButtonElement>(`.fp-pin[data-loc="${id}"]`)!;
-        const name = (id: string) => pin(id)?.getAttribute('aria-label') ?? '';
-        const floorIds = new Set(
-          clemons.floors.filter((f) => f.locations.includes(a!)).map((f) => f.id),
-        );
-        if (floorIds.has(el.floor)) {
-          expect(name(a!.id)).to.include('Available');
-          expect(pin(a!.id).querySelector('.fp-avail-badge.avail-available svg')).to.not.equal(
-            null,
-          );
-          expect(root(el).querySelector('.fp-avail-fill.avail-available')).to.not.equal(null);
-        }
+        expect(pin(a!.id).getAttribute('aria-label')).to.include('Available');
+        expect(pin(b!.id).getAttribute('aria-label')).to.include('Booked');
+        expect(pin(a!.id).querySelector('.fp-avail-badge.avail-available svg')).to.not.equal(null);
+        expect(pin(c!.id).querySelector('.fp-avail-badge.avail-closed svg')).to.not.equal(null);
+        // A pattern on the map for each state but available (whose map is left clear).
+        for (const st of ['busy', 'closed', 'unknown'])
+          expect(root(el).querySelector(`.fp-avail-fill.avail-${st}`), st).to.not.equal(null);
+        expect(root(el).querySelector('.fp-avail-fill.avail-available')).to.equal(null);
         // The key says what each glyph means.
         const key = root(el).querySelector('.fp-legend')!;
         expect([...key.querySelectorAll('li')].map((li) => text(li))).to.deep.equal([
@@ -286,7 +282,7 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         await el.updateComplete;
         const panel = text(root(el).querySelector('.fp-panel'));
         expect(panel).to.include(
-          'Fourth Floor East Center is on Fourth floor - Shannon, floor 4 of 5',
+          'Fourth Floor East Center is on Fourth floor - Shannon of Shannon Library: 4 of 5 floors, counting from the lowest.',
         );
         expect(panel).to.include("step-free routes can't be shown here");
         expect(root(el).querySelector('.fp-panel select')).to.equal(null);
@@ -388,6 +384,58 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
     }
   });
 
+  it('the picker keeps focus while the next library loads from the CDN, and says so', async () => {
+    const saved = floorplanLoader.resolve;
+    floorplanLoader.resolve = (name) => `/src/floorplans/${name}.ts`;
+    try {
+      const el = await make(
+        '<uvalib-floorplan libraries="all" library="music"></uvalib-floorplan>',
+      );
+      await waitUntil(() => root(el).querySelectorAll('.fp-library-btn').length === 6, 'index', {
+        timeout: 5000,
+      });
+      await waitUntil(() => el.view === 'overview', 'music', { timeout: 5000 });
+      const btn = [...root(el).querySelectorAll<HTMLButtonElement>('.fp-library-btn')].find((b) =>
+        text(b).startsWith('Brown'),
+      )!;
+      btn.focus();
+      btn.click();
+      await el.updateComplete;
+      const focused = () =>
+        (el.shadowRoot ? el.shadowRoot.activeElement : document.activeElement) === btn;
+      expect(focused(), 'focus while loading').to.equal(true);
+      expect(root(el).querySelector('.fp-shell')!.getAttribute('aria-busy')).to.equal('true');
+      await waitUntil(() => text(root(el)).includes('Ground Floor'), 'brown', { timeout: 5000 });
+      expect(focused(), 'focus once loaded').to.equal(true);
+      expect(btn.getAttribute('aria-pressed')).to.equal('true');
+      expect(text(root(el).querySelector('[aria-live="polite"]'))).to.match(/^Showing Brown/);
+    } finally {
+      floorplanLoader.resolve = saved;
+    }
+  });
+
+  it('a collection is for its own call number; available-only needs availability', async () => {
+    const el = await make('<uvalib-floorplan available-only></uvalib-floorplan>', {
+      data: shannon,
+    });
+    // No availability given: nothing is hidden (and nothing on screen could undo it).
+    expect(root(el).querySelectorAll('.fp-dir-btn').length).to.be.above(10);
+    expect(
+      el.findCallNumber('PN6728 .B3', { collection: 'Graphic Novels' })[0]!.location.name,
+    ).to.equal('Graphic Novels West');
+    expect(el.findCallNumber('PN6728 .B3')[0]!.location.name).to.equal(
+      'Third Floor Southeast Stacks',
+    );
+    // Re-assigning the same library (a refresh) does not repeat the lookup.
+    let fired = 0;
+    el.addEventListener('uvalib-floorplan-call-number', () => (fired += 1));
+    el.floor = 'first-floor';
+    el.data = structuredClone(shannon);
+    await el.updateComplete;
+    expect(fired).to.equal(0);
+    expect(el.floor).to.equal('first-floor');
+  });
+
   it('the select event names the place’s kind and LibCal id', async () => {
     const el = await make('<uvalib-floorplan></uvalib-floorplan>', {
       data: clemons,
@@ -415,9 +463,14 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
     input.value = 'PS3545 .I345';
     input.dispatchEvent(new Event('input'));
     await el.updateComplete;
+    const statuses: string[] = [];
+    el.addEventListener('uvalib-floorplan-call-number', (e) =>
+      statuses.push((e as CustomEvent).detail.status),
+    );
     root(el).querySelector('form')!.requestSubmit();
     await el.updateComplete;
     expect(el.floor).to.equal('fifth-floor');
+    expect(statuses).to.deep.equal(['not-mapped']);
     el.data = clemons;
     el.query = '';
     el.availability = { [a!.libcal!.id]: 'available' };
@@ -507,6 +560,16 @@ describe('floor drawings: the run-time check', () => {
       expect((window as { __pwned?: number }).__pwned).to.equal(undefined);
     });
   }
+
+  it('checks long, malformed values quickly (no backtracking blow-up)', () => {
+    const t0 = performance.now();
+    const g = buildDrawing(
+      `<svg xmlns="http://www.w3.org/2000/svg"><rect x="${'1'.repeat(300)}a" transform="${'scale(1)  '.repeat(40)}x" width="${'9'.repeat(100000)}"/></svg>`,
+      document,
+    )!;
+    expect(performance.now() - t0).to.be.below(500);
+    expect([...g.querySelector('rect')!.attributes].map((a) => a.name)).to.deep.equal([]);
+  });
 
   it('a refused drawing leaves the floor’s places usable', async () => {
     const warn = console.warn;

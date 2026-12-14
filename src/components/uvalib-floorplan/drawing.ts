@@ -39,14 +39,14 @@ const REFUSED = new Set([
 ]);
 
 /** Geometry and presentation attributes, each with the grammar its value must have. */
-const NUM = /^-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?$/i;
+// Each has one way to match a value (no backtracking blow-up on a long, bad one).
+const NUM = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e-?\d+)?$/i;
 const NUMS = /^[-\d.eE,\s]*$/;
 const PATH = /^[MmLlHhVvCcSsQqTtAaZz\d\s,.eE+-]*$/;
 const TRANSFORM =
-  /^(?:\s*(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([-\d.eE,\s]*\)\s*,?)*\s*$/;
+  /^\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([-\d.eE, ]*\)(?:[ ,]+(?=[a-z])|\s*$))*$/;
 const PAINT = /^(?:none|#[0-9a-f]{3,8}|[a-z]{3,20}|rgba?\([\d.,\s%]+\))$/i;
 const KEYWORD = /^[a-z-]{1,20}$/i;
-const FONT = /^[\w\s,'"-]{1,80}$/;
 
 const ATTRIBUTES: Record<string, RegExp> = {
   x: NUM,
@@ -78,7 +78,6 @@ const ATTRIBUTES: Record<string, RegExp> = {
   'stroke-linejoin': KEYWORD,
   'fill-rule': KEYWORD,
   'clip-rule': KEYWORD,
-  'font-family': FONT,
 };
 
 /** The largest drawing accepted (the largest synced one is about 112 kB). */
@@ -134,8 +133,9 @@ export function buildDrawing(markup: string, doc: Document): SVGGElement | null 
         }
         const grammar = ATTRIBUTES[a.name];
         const value = a.value.trim();
-        if (grammar && value.length <= 200_000 && grammar.test(value))
-          el.setAttribute(a.name, value);
+        // Numbers and keywords are short; only path data and point lists are long.
+        const max = grammar === PATH || grammar === NUMS ? 200_000 : 400;
+        if (grammar && value.length <= max && grammar.test(value)) el.setAttribute(a.name, value);
       }
       copy(child, el);
       to.append(el);
