@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.20.2 — 2026-12-14
+
+### Other
+
+- chip-group's dropped-change test no longer races Back's popstate (Firefox under load)
+
 ## v1.20.1 — 2026-12-14
 
 ### Other
