@@ -414,7 +414,7 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 | `got-library-hours` | The hours were loaded. `detail` is `{ message }`. Bubbles and is composed. |
 | `got-libraries` | The libraries were loaded (fired after `got-library-hours`). `detail` is `{ message }`. Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an embedded view such as an MCP App, which reaches data only through its host. |
-| `uvalib-data-request` | With host data only: `{ reason: 'range', from, to, request }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). `request` is the request's id: answer with `supply(request, { data } \| { error })`, which ignores the answer once the day has changed or data with today's hours has been set (`isCurrent(request)`). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: `{ reason: 'range', from, to, request }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). `request` is the request's id: answer with `supply(request, { data } \| { error })`, which ignores the answer once the day has changed or data with today's hours has been set (`isCurrent(request)`). `{ error }` leaves the list as it is (no error state: there is no Retry here; it asks again the next day). Bubbles and is composed. |
 
 ### CSS custom properties
 

@@ -42,12 +42,19 @@ let lastId = 0;
  * request stops being current the moment the visitor moves on, before the element re-renders.
  */
 export class DataRequests {
-  private pending?: { id: number; key: string };
+  private pending?: { id: number; key: string; basis: unknown };
 
-  /** A new request for `key`: the detail to fire. Any older one is no longer current. */
-  next(detail: Omit<DataRequestDetail, 'request'>, key: string): DataRequestDetail {
+  /**
+   * A new request for `key`: the detail to fire. Any older one is no longer current. `basis`
+   * (optional) is what the request is about, compared by identity in `isCurrent`.
+   */
+  next(
+    detail: Omit<DataRequestDetail, 'request'>,
+    key: string,
+    basis?: unknown,
+  ): DataRequestDetail {
     const request = ++lastId;
-    this.pending = { id: request, key };
+    this.pending = { id: request, key, basis };
     return Object.defineProperty({ ...detail }, 'request', {
       value: request,
       enumerable: false,
@@ -55,12 +62,13 @@ export class DataRequests {
   }
 
   /** Whether `request` (the id, or the detail) is the one still wanted while showing `key`. */
-  isCurrent(request: unknown, key: string): boolean {
+  isCurrent(request: unknown, key: string, basis?: unknown): boolean {
     const id =
       typeof request === 'object' && request !== null
         ? (request as { request?: unknown }).request
         : request;
-    return !!this.pending && this.pending.id === id && this.pending.key === key;
+    const p = this.pending;
+    return !!p && p.id === id && p.key === key && p.basis === basis;
   }
 
   /** Nothing is wanted any more (the request was answered, or what it asked for is shown). */

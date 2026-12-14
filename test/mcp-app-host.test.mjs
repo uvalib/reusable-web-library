@@ -733,7 +733,7 @@ for (const mode of ['supply', 'latest'])
   for (const answer of ['data', 'error'])
     test(`a late answer (${answer}) after paging back to a covered week (${mode})`, async (t) => {
       if (skip(t)) return;
-      const { context, host, errors } = await open({
+      const { context, page, host, errors } = await open({
         html: await buildRequests(),
         appUrl: `https://app.test/?mode=${mode}`,
         toolResult: undefined,
@@ -800,7 +800,15 @@ for (const mode of ['supply', 'latest'])
         await host.frame.waitForFunction(() => window.__fixture.answers === 1, null, {
           timeout: 5000,
         });
-        await new Promise((r) => setTimeout(r, 100)); // let the element update
+        if (mode === 'latest' && answer === 'data')
+          await page.waitForFunction(() => window.__fakeMcpHost.toolCalls.length === 2, null, {
+            timeout: 5000,
+          });
+        else
+          await host.frame.evaluate(
+            () => document.querySelector('library-weekly-hours').updateComplete,
+            null,
+          );
         const after = await shownWeek(host.frame);
         if (mode === 'supply') {
           assert.deepEqual(after, before, 'the week shown did not change');
@@ -825,6 +833,54 @@ for (const mode of ['supply', 'latest'])
         await context.close();
       }
     });
+
+test('a current answer applies: the week asked for shows (supply)', async (t) => {
+  if (skip(t)) return;
+  const { context, host, errors } = await open({
+    html: await buildRequests(),
+    appUrl: 'https://app.test/?mode=supply',
+    toolResult: undefined,
+    holdTools: true,
+  });
+  try {
+    await host.ready();
+    await host.frame.waitForFunction(
+      () => document.querySelector('library-weekly-hours')?.state === 'ready',
+      null,
+      { timeout: 5000 },
+    );
+    const before = await shownWeek(host.frame);
+    await weekButton(host.frame, 'Next week');
+    let calls = [];
+    for (let i = 0; !calls.length && i < 100; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      calls = (await host.state()).toolCalls;
+    }
+    const { from } = calls[0].arguments;
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(`${from}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + i);
+      return { date: d.toISOString().slice(0, 10), status: 'closed' };
+    });
+    const structuredContent = {
+      libraries: [
+        { id: 'clemons', name: 'Clemons Library', url: 'https://www.library.virginia.edu/', days },
+      ],
+    };
+    assert.equal(await host.releaseTools({ content: [], structuredContent }), 1);
+    await host.frame.waitForFunction(
+      () => document.querySelector('library-weekly-hours').state === 'ready',
+      null,
+      { timeout: 5000 },
+    );
+    const after = await shownWeek(host.frame);
+    assert.notEqual(after.heading, before.heading, "A's week shows");
+    assert.deepEqual(await host.frame.evaluate(() => window.__fixture.applied, null), [true]);
+    assert.deepEqual(errors(), []);
+  } finally {
+    await context.close();
+  }
+});
 
 // Issue #88: zod (the SDK's schema library) tries `new Function('')` while the SDK loads unless
 // it is jitless by then; under an App frame's CSP that is a securitypolicyviolation. Each fixture

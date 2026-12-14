@@ -461,6 +461,24 @@ describe('host data: answers to requests the element no longer wants (issue #89)
     expect(heading(el)).to.equal(NEXT);
   });
 
+  it('data set directly makes a request stale at once, before the element re-renders', async () => {
+    const { el, a } = await pagedOn();
+    el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+    expect(el.isCurrent(a)).to.equal(false);
+    expect(el.supply(a, { error: true })).to.equal(false);
+    await el.updateComplete;
+    expect([el.state, heading(el)]).to.deep.equal(['ready', NEXT]);
+  });
+
+  it('a stale answer is ignored even when malformed; isCurrent is false before connecting', async () => {
+    const { el, a } = await pagedOn();
+    button(el, 'Previous week').click();
+    expect(el.supply(a, {} as never)).to.equal(false);
+    const loose = document.createElement('library-weekly-hours') as LibraryWeeklyHours;
+    loose.noFetch = true;
+    expect(loose.isCurrent(1)).to.equal(false);
+  });
+
   it('a newer request supersedes an older one; data set directly settles it', async () => {
     const { el, a, asked } = await pagedOn();
     button(el, 'Next week').click();
@@ -510,6 +528,18 @@ describe('host data: answers to requests the element no longer wants (issue #89)
     await el.updateComplete;
     expect(el.state).to.equal('ready');
     expect(el.data === today).to.equal(true);
+  });
+
+  it('site-hours-section: an error answer leaves the list ready (no Retry there)', async () => {
+    const el = await fixture<SiteHoursSection>(`<site-hours-section limited></site-hours-section>`);
+    const asked = requests(el);
+    el.data = { libraries, hours: hoursFor('2026-11-13', '2026-11-13') };
+    await el.updateComplete;
+    await el.updateComplete;
+    const a = ids(asked)[0]!;
+    expect(el.supply(a, { error: true })).to.equal(true);
+    await el.updateComplete;
+    expect([el.state, el.error, el.isCurrent(a)]).to.deep.equal(['ready', false, false]);
   });
 
   it('events-section: a Retry is answered once; data set meanwhile makes it stale', async () => {

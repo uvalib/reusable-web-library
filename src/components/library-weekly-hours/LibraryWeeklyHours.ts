@@ -288,7 +288,23 @@ export class LibraryWeeklyHours extends UvalibElement {
    * cover. Paging to another week makes it stale at once.
    */
   isCurrent(request: number | DataRequestDetail): boolean {
-    return this.hostData && this.requests.isCurrent(request, this.shownKey);
+    return (
+      this.hostData &&
+      !!this.today &&
+      this.requests.isCurrent(request, this.shownKey) &&
+      !this.dataCoversShownWeek()
+    );
+  }
+
+  /** Whether `data` as it is now (set, perhaps not yet rendered) has the week shown. */
+  private dataCoversShownWeek(): boolean {
+    if (!this.data || !this.librarySlug) return false;
+    const libraries = hostLibraries(this.data);
+    const library = libraries.find((l) => l.slug === this.librarySlug);
+    if (!library) return false;
+    const ids = [library, ...libraries.filter((l) => l.parent === library.id)].map((l) => l.calId);
+    const days = this.days;
+    return coversDates(hostHours(this.data), ids, days[0]!, days[6]!);
   }
 
   /**
@@ -301,8 +317,8 @@ export class LibraryWeeklyHours extends UvalibElement {
     request: number | DataRequestDetail,
     answer: DataAnswer<HoursData | SimpleHoursData | null>,
   ): boolean {
-    const read = readAnswer(answer);
     if (!this.isCurrent(request)) return false;
+    const read = readAnswer(answer);
     this.requests.settle();
     if (read.error) this.error = true;
     else {

@@ -293,7 +293,7 @@ export class EventsSection extends UvalibElement {
    * `supply`, with no data shown since.
    */
   isCurrent(request: number | DataRequestDetail): boolean {
-    return this.hostData && this.requests.isCurrent(request, '');
+    return this.hostData && this.requests.isCurrent(request, '', this.data);
   }
 
   /**
@@ -302,8 +302,8 @@ export class EventsSection extends UvalibElement {
    * nothing changes. Returns whether the answer was applied.
    */
   supply(request: number | DataRequestDetail, answer: DataAnswer<unknown>): boolean {
-    const read = readAnswer(answer);
     if (!this.isCurrent(request)) return false;
+    const read = readAnswer(answer);
     this.requests.settle();
     if (read.error) this.error = true;
     else {
@@ -487,7 +487,7 @@ export class EventsSection extends UvalibElement {
     if (this.retrying) return;
     if (this.hostData) {
       this.refocus = this.focusedInside();
-      requestData(this, this.requests.next({ reason: 'retry' }, ''));
+      requestData(this, this.requests.next({ reason: 'retry' }, '', this.data));
       return;
     }
     const hadFocus = this.focusedInside();
