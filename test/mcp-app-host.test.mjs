@@ -416,3 +416,93 @@ test("the App's own relative link opens on the library site; mailto: and javascr
     await context.close();
   }
 });
+
+// Issue #86: a record per tool result in the same frame. The host declines record A's link only
+// after record B's result has arrived (holdAnswers, then release()): the refusal must not show
+// under B, whether the App calls resetLinkStatus() itself or passes resetOnToolResult. ?reset=none
+// is the control (the race as the MCP team saw it).
+let recordsHtml;
+async function buildRecords() {
+  if (recordsHtml) return recordsHtml;
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-app-records-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      root: join(root, 'test/fixtures/mcp-app-records'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    recordsHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  return recordsHtml;
+}
+const RECORD_A = 'https://search.lib.virginia.edu/sources/uva_library/items/a1';
+const RECORD_B = 'https://search.lib.virginia.edu/sources/uva_library/items/b2';
+const record = (title, url) => ({
+  content: [{ type: 'text', text: title }],
+  structuredContent: { title, url },
+});
+const linkStatus = (frame) =>
+  frame.evaluate(
+    () => document.getElementById('link-status').textContent.replace(/\s+/g, ' ').trim(),
+    null,
+  );
+
+for (const mode of ['explicit', 'option', 'none']) {
+  test(`a late refusal of the last record's link (reset: ${mode})`, async (t) => {
+    if (skip(t)) return;
+    const { context, page, host, errors } = await open({
+      html: await buildRecords(),
+      appUrl: `https://app.test/?reset=${mode}`,
+      toolResult: record('Record A', RECORD_A),
+      refuse: 'declined',
+      holdAnswers: true,
+    });
+    try {
+      await host.ready();
+      await host.frame.waitForFunction(() => window.__records === 1, null, { timeout: 5000 });
+      const clickLink = () =>
+        host.frame.evaluate(() => document.getElementById('record-link').click(), null);
+      await clickLink();
+      await page.waitForFunction(() => window.__fakeMcpHost.links.length === 1, null, {
+        timeout: 5000,
+      });
+      // record B arrives while the host is still deciding about A's link
+      await host.notify('ui/notifications/tool-result', record('Record B', RECORD_B));
+      await host.frame.waitForFunction(() => window.__records === 2, null, { timeout: 5000 });
+      assert.equal(await host.release(), 1, "A's answer: declined");
+      if (mode === 'none') {
+        await host.frame.waitForFunction(
+          (a) => document.getElementById('link-status').textContent.includes(a),
+          RECORD_A,
+          { timeout: 5000 },
+        );
+        return;
+      }
+      // the answer's round trip and the helper's 50 ms announcement delay, with room to spare
+      await page.waitForTimeout(400);
+      assert.equal(await linkStatus(host.frame), '', "no word about A's link under B");
+      // B's own link is handled as usual
+      await clickLink();
+      await page.waitForFunction(() => window.__fakeMcpHost.links.length === 2, null, {
+        timeout: 5000,
+      });
+      assert.equal((await host.state()).links[1], RECORD_B);
+      assert.equal(await host.release(), 1);
+      await host.frame.waitForFunction(
+        (b) => document.getElementById('link-status').textContent.includes(b),
+        RECORD_B,
+        { timeout: 5000 },
+      );
+      assert.match(await linkStatus(host.frame), /^The link couldn't be opened from here\./);
+      assert.deepEqual(errors(), [], 'no console error');
+      assert.deepEqual(await host.violations(), [], 'no CSP violation');
+      assert.deepEqual((await host.state()).protocolErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+}

@@ -9,6 +9,7 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import type {
   ConnectMcpAppOptions,
   LinkRefused,
+  McpAppConnection,
   McpAppLike,
   McpDownloadRequest,
   McpHostContext,
@@ -27,6 +28,8 @@ class FakeApp implements McpAppLike {
   };
   answer: Answer = 'ok';
   handlers = new Set<(ctx: McpHostContext) => void>();
+  resultListeners = new Set<(result: unknown) => void>();
+  ontoolresult: ((result: unknown) => void) | undefined;
   private reply(): Promise<{ isError?: boolean }> {
     const a = this.answer;
     if (a === 'throw') throw new Error('no transport');
@@ -49,11 +52,19 @@ class FakeApp implements McpAppLike {
   getHostCapabilities() {
     return this.caps;
   }
-  addEventListener(_: 'hostcontextchanged', h: (ctx: McpHostContext) => void) {
-    this.handlers.add(h);
+  addEventListener(event: 'hostcontextchanged' | 'toolresult', h: (ctx: McpHostContext) => void) {
+    (event === 'toolresult' ? this.resultListeners : this.handlers).add(h as never);
   }
-  removeEventListener(_: 'hostcontextchanged', h: (ctx: McpHostContext) => void) {
-    this.handlers.delete(h);
+  removeEventListener(
+    event: 'hostcontextchanged' | 'toolresult',
+    h: (ctx: McpHostContext) => void,
+  ) {
+    (event === 'toolresult' ? this.resultListeners : this.handlers).delete(h as never);
+  }
+  /** The host sends a tool result: the App's ontoolresult, then the listeners (as ext-apps 2 does). */
+  toolResult(result: unknown = { content: [] }) {
+    this.ontoolresult?.(result);
+    for (const h of [...this.resultListeners]) h(result);
   }
   /** The host changes its context (merged first, as the SDK does). */
   change(params: McpHostContext) {
@@ -62,7 +73,7 @@ class FakeApp implements McpAppLike {
   }
 }
 
-type Connect = (app: McpAppLike, options?: ConnectMcpAppOptions) => () => void;
+type Connect = (app: McpAppLike, options?: ConnectMcpAppOptions) => McpAppConnection;
 interface AppWindow extends Window {
   connectMcpApp?: Connect;
 }
@@ -429,6 +440,159 @@ describe('connectMcpApp', () => {
     connect(app, { hostStyles: 'check-only' });
     expect(inline('--uva-color-text')).to.equal('');
     expect(inline('--uvalib-page-background')).to.contain('transparent');
+  });
+
+  it("resetLinkStatus() drops pending answers and removes only the helper's message (#86)", async () => {
+    const { doc, connect } = await appFrame();
+    const region = doc.createElement('div');
+    region.setAttribute('data-uva-link-status', '');
+    doc.body.prepend(region);
+    const app = new FakeApp();
+    const connection = connect(app);
+    // the returned function is disconnect(), with both as properties
+    const { disconnect, resetLinkStatus } = connection;
+    expect(disconnect).to.equal(connection);
+    // a pending answer: declined after the reset, never said
+    let late!: (v: unknown) => void;
+    app.answer = new Promise((r) => (late = r));
+    click(doc, 'virgo');
+    resetLinkStatus();
+    late({ isError: true });
+    await settle();
+    expect(statusText(doc)).to.equal('');
+    // a message shown: removed, the App's own text kept
+    app.answer = 'declined';
+    click(doc, 'virgo');
+    await waitUntil(() => /Its address/.test(region.textContent!), 'no message');
+    region.append(doc.createTextNode('Record B.'));
+    resetLinkStatus();
+    expect(region.textContent).to.equal('Record B.');
+    // a message queued (the 50 ms announcement delay): never lands
+    app.caps = {};
+    click(doc, 'virgo');
+    resetLinkStatus();
+    await settle();
+    expect(region.textContent).to.equal('Record B.');
+    // links afterwards: as usual
+    app.caps = { openLinks: {}, downloadFile: {} };
+    click(doc, 'png');
+    await waitUntil(() => /couldn't be saved/.test(region.textContent!), 'no message after reset');
+    disconnect();
+    resetLinkStatus(); // nothing to do after disconnect
+    disconnect();
+  });
+
+  it('resetLinkStatus() drops a pending answer before onLinkRefused, for files too', async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    const refused: LinkRefused[] = [];
+    const { resetLinkStatus } = connect(app, { onLinkRefused: (info) => refused.push(info) });
+    let late!: (v: unknown) => void;
+    app.answer = new Promise((r) => (late = r));
+    click(doc, 'ris');
+    resetLinkStatus();
+    late({ isError: true });
+    await settle();
+    expect(app.downloads.length).to.equal(1, 'the request was still sent');
+    expect(refused).to.deep.equal([]);
+    app.answer = 'error';
+    click(doc, 'ris');
+    await settle();
+    expect(refused.map((r) => [r.kind, r.reason])).to.deep.equal([['download', 'failed']]);
+  });
+
+  it("resetOnToolResult: each tool result starts over, with the App's ontoolresult set before or after", async () => {
+    const { doc, connect } = await appFrame();
+    const app = new FakeApp();
+    const rendered: string[] = [];
+    app.ontoolresult = () => rendered.push('before');
+    const disconnect = connect(app, { resetOnToolResult: true });
+    expect(app.resultListeners.size).to.equal(1);
+    let late!: (v: unknown) => void;
+    app.answer = new Promise((r) => (late = r));
+    click(doc, 'virgo'); // record A's link
+    app.toolResult(); // record B
+    late({ isError: true });
+    await settle();
+    expect(statusText(doc)).to.equal('');
+    app.ontoolresult = () => rendered.push('after');
+    app.answer = 'declined';
+    click(doc, 'virgo');
+    await waitUntil(() => /Its address/.test(statusText(doc)), 'no message');
+    app.toolResult();
+    expect(statusText(doc)).to.equal('', 'a shown message goes with its record');
+    expect(rendered).to.deep.equal(['before', 'after']);
+    // a second call replaces the first: one listener; disconnect removes it
+    const again = connect(app, { resetOnToolResult: true });
+    expect(app.resultListeners.size).to.equal(1);
+    again();
+    disconnect();
+    expect(app.resultListeners.size).to.equal(0);
+  });
+
+  it('resetOnToolResult with an older SDK: ontoolresult chained, and kept when the App sets it later', async () => {
+    const { doc, connect } = await appFrame();
+    const seen: string[] = [];
+    // a plain object, read by the "host" at each result
+    const plain: McpAppLike & { ontoolresult?: unknown } = {
+      openLink: () => Promise.resolve({ isError: true }),
+      ontoolresult: (r: unknown) => seen.push(`plain before ${String(r)}`),
+    };
+    const deliver = (a: { ontoolresult?: unknown }, r: string) =>
+      (a.ontoolresult as (r: string) => void)(r);
+    let disconnect = connect(plain, { resetOnToolResult: true });
+    click(doc, 'virgo');
+    deliver(plain, 'B'); // before the answer is read: dropped
+    await settle();
+    expect(statusText(doc)).to.equal('');
+    plain.ontoolresult = (r: unknown) => seen.push(`plain after ${String(r)}`);
+    deliver(plain, 'C');
+    disconnect();
+    expect(seen).to.deep.equal(['plain before B', 'plain after C']);
+    deliver(plain, 'D');
+    expect(seen.at(-1)).to.equal('plain after D', "the App's latest handler is back");
+    expect(Object.getOwnPropertyDescriptor(plain, 'ontoolresult')).to.have.property(
+      'writable',
+      true,
+    );
+
+    // an SDK whose ontoolresult is a setter on its prototype (it dispatches to what it was given)
+    class OldSdk implements McpAppLike {
+      #handler: ((r: unknown) => void) | undefined;
+      set ontoolresult(h: unknown) {
+        this.#handler = h as (r: unknown) => void;
+      }
+      get ontoolresult() {
+        return this.#handler;
+      }
+      openLink() {
+        return Promise.resolve({ isError: true });
+      }
+      send(r: string) {
+        this.#handler?.(r);
+      }
+    }
+    const old = new OldSdk();
+    disconnect = connect(old, { resetOnToolResult: true });
+    old.ontoolresult = (r: unknown) => seen.push(`old after ${String(r)}`); // set later
+    click(doc, 'virgo');
+    old.send('E');
+    await settle();
+    expect(statusText(doc)).to.equal('');
+    expect(seen.at(-1)).to.equal('old after E');
+    disconnect();
+    expect(Object.getOwnPropertyDescriptor(old, 'ontoolresult')).to.equal(undefined);
+    click(doc, 'virgo'); // no longer routed
+    old.send('F');
+    expect(seen.at(-1)).to.equal('old after F');
+    // not configurable: left alone, and resetLinkStatus() still there
+    const fixed: McpAppLike = { openLink: () => Promise.resolve({}) };
+    const theirs = () => seen.push('fixed');
+    Object.defineProperty(fixed, 'ontoolresult', { value: theirs, writable: true });
+    const connection = connect(fixed, { resetOnToolResult: true });
+    expect(fixed.ontoolresult).to.equal(theirs);
+    expect(typeof connection.resetLinkStatus).to.equal('function');
+    connection();
   });
 
   it('a second call on the same document replaces the first', async () => {

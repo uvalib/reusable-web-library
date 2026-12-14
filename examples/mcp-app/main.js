@@ -106,7 +106,8 @@ document.addEventListener('uvalib-data-request', async (e) => {
 // resource; a refusal said in #app-status (it has data-uva-link-status); javascript: links never
 // run (issue #77). Opened on its own (not in a frame), the page's links work as usual.
 const ready = app.connect();
-if (!standalone) connectMcpApp(app, { ready });
+// Each tool result is a new view: a late refusal of the last one's link is not shown under it (issue #86).
+if (!standalone) connectMcpApp(app, { ready, resetOnToolResult: true });
 
 // Connect. A slow host still connects (no timeout): until it answers, after a moment, the demo data
 // shows, marked as sample data, and the host's result replaces it.
