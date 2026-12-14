@@ -64,8 +64,8 @@ export function parseCallNumber(input: string): ParsedCallNumber | null {
 }
 
 /**
- * Heuristic check for whether a search box query looks like an LC call number
- * (contains digits/cutters or is an explicit 1–2 letter uppercase class prefix).
+ * Heuristic check for whether a search box query looks like an LC call number: it has a class
+ * number or a Cutter, or it is a bare 1–2 letter class (`H`, `HQ`, `hq`: case is ignored).
  */
 export function isCallNumberQuery(input: string): boolean {
   const trimmed = input.trim();
@@ -73,8 +73,7 @@ export function isCallNumberQuery(input: string): boolean {
   const parsed = parseCallNumber(trimmed);
   if (!parsed) return false;
   if (parsed.classNumber !== null || parsed.cutters.length > 0) return true;
-  if (/^[A-Za-z]$/.test(trimmed)) return true;
-  return /^[A-Z]{1,2}$/.test(trimmed);
+  return /^[A-Za-z]{1,2}$/.test(trimmed);
 }
 
 /**
@@ -127,24 +126,36 @@ function matchesLowerLetterBound(queryLetters: string, fromLetters: string): boo
   return queryLetters >= fromLetters;
 }
 
+/**
+ * How narrow a range is, so a shelf range ranks ahead of a floor's class span: ranges across
+ * class letters score 1–2, a whole class 3–4, and numbered ranges in one class 10–16, higher
+ * the fewer class numbers they span (so of two overlapping ranges the narrower wins).
+ */
 function rangeSpecificity(from: ParsedCallNumber, to: ParsedCallNumber): number {
-  let score = 1;
-  if (from.classLetters === to.classLetters) {
-    score += 2;
-    if (from.classLetters.length >= 2) score += 1;
+  if (from.classLetters !== to.classLetters) {
+    return from.classNumber !== null || to.classNumber !== null ? 2 : 1;
   }
-  if (from.classNumber !== null) {
-    score += 3;
-    if (to.classNumber !== null && from.classLetters === to.classLetters) {
-      const span = Math.abs(to.classNumber - from.classNumber);
-      if (span === 0) score += 5;
-      else if (span <= 100) score += 4;
-      else if (span <= 1000) score += 3;
-      else score += 2;
-    }
+  if (from.classNumber === null || to.classNumber === null) {
+    return from.classLetters.length >= 2 ? 4 : 3;
   }
-  if (from.cutters.length > 0 || to.cutters.length > 0) score += 2;
-  return score;
+  const span = Math.abs(to.classNumber - from.classNumber);
+  const cutters = from.cutters.length > 0 || to.cutters.length > 0 ? 1 : 0;
+  return 10 + Math.max(0, 5 - Math.log10(span + 1)) + cutters;
+}
+
+/**
+ * Whether `q` files at or before the range's end `to`, which also holds everything filed under
+ * it: `HQ 2044` ends a range that holds `HQ 2044 .S55 2020`, and `HQ 2044 .S5` one that holds
+ * `HQ 2044 .S5 2020` (but not `.S55`, which files after `.S5`).
+ */
+function withinUpperBound(q: ParsedCallNumber, to: ParsedCallNumber): boolean {
+  if (compareCallNumbers(q, to) <= 0) return true;
+  if (to.suffix || q.classLetters !== to.classLetters || q.classNumber !== to.classNumber) {
+    return false;
+  }
+  return to.cutters.every(
+    (c, i) => q.cutters[i]?.letter === c.letter && q.cutters[i]?.digits === c.digits,
+  );
 }
 
 /**
@@ -187,7 +198,7 @@ export function matchCallNumberRange(
     if (!matchesUpperLetterBound(q.classLetters, to.classLetters)) {
       return { matched: false, specificity: 0 };
     }
-  } else if (compareCallNumbers(q, to) > 0) {
+  } else if (!withinUpperBound(q, to)) {
     return { matched: false, specificity: 0 };
   }
 

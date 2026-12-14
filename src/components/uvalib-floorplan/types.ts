@@ -58,7 +58,11 @@ export interface FloorplanLocation {
   actionLabel?: string;
   keywords?: string[];
   callNumbers?: CallNumberRange[];
-  /** Whether the location itself is step-free accessible (defaults to `true` except `stairs`). */
+  /**
+   * Whether the location itself is step-free accessible (defaults to `true`; `stairs` never are).
+   * An elevator or ramp pin joins floors on a step-free route without a corridor graph only
+   * when it is `true`.
+   */
   accessible?: boolean;
   /** Optional routing graph node ID on the same floor; defaults to nearest node. */
   nodeId?: string;
@@ -149,6 +153,7 @@ export interface FloorplanRoutePreset {
   id: string;
   label: string;
   description?: string;
+  /** A step-free tour: every leg is routed step-free. Without it, step-free only with `accessible-route`. */
   accessible?: boolean;
   stops: FloorplanTourStop[];
 }
@@ -178,8 +183,11 @@ export interface FloorplanRouteStep {
   index: number;
   floorId: string;
   floorLabel: string;
-  kind: 'start' | 'walk' | 'turn' | 'transition' | 'arrive' | 'stop';
+  /** `note`: a tour leg that could not be routed (no line is drawn for it). */
+  kind: 'start' | 'walk' | 'turn' | 'transition' | 'arrive' | 'stop' | 'note';
   instruction: string;
+  /** A tour stop's number, from 1 (its map badge). */
+  stop?: number;
   x: number;
   y: number;
   toFloorId?: string;
@@ -200,7 +208,11 @@ export interface FloorplanComputedRoute {
   fromId?: string;
   toId?: string;
   accessible: boolean;
+  /** Drawn from pin to pin (no corridor graph on a floor): the line is approximate. */
   usedFallback?: boolean;
+  /** A tour with a leg that could not be routed (a `note` step says which). */
+  incomplete?: boolean;
+  /** One line per visit to a floor: a floor can have more than one. */
   floors: FloorplanFloorPath[];
   steps: FloorplanRouteStep[];
 }
