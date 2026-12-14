@@ -59,8 +59,29 @@ export type FakeToolAnswer = Record<string, unknown> | { error: string };
 export interface FakeMcpHostOptions {
   /** The built App: one HTML file. */
   html: string;
-  /** The host's theme in its context (default `light`); the host page is painted to match. */
+  /** The host's theme in its context (default `light`); the host page is painted to match (see `paint`). */
   theme?: 'light' | 'dark';
+  /**
+   * How the host page behind the frame is painted (issue #87), following every
+   * `ui/notifications/host-context-changed` the test sends:
+   * - `'theme'` (default): a fixed colour per theme, `#ffffff` in light and `#1f1f1e` in dark.
+   * - `'styles'`: the colour the host tells the App about, `--color-background-<surface>` from
+   *   `hostContext.styles.variables`, resolved in the current theme (`light-dark()` and `var()` of
+   *   the host's other variables included); the theme's colour where the host sends none. Then
+   *   `strictAxe(page, { frame: 'iframe', backdrop: 'host' })` checks a transparent App on the very
+   *   colour its transparency decision used.
+   */
+  paint?: 'theme' | 'styles';
+  /** With `paint: 'styles'`: which of the host's backgrounds the frame sits on (default `primary`). */
+  surface?: 'primary' | 'secondary' | 'tertiary';
+  /**
+   * The host page's own `color-scheme` (issue #87): `'none'` (default) leaves it unset, so an App
+   * that ignores the protocol's theme fails in dark; `'follow'` sets it from the theme the host
+   * sends, and updates it on changes, as a real host page does. Where the frame's used colour scheme
+   * differs from its embedder's, browsers paint an opaque canvas behind the frame (CSS Color
+   * Adjustment), so a see-through App needs this to show it is see-through.
+   */
+  colorScheme?: 'follow' | 'none';
   /** More host context (`safeAreaInsets`, `containerDimensions`, `styles`, `locale`…), merged over the defaults. */
   hostContext?: Record<string, unknown>;
   /** The tool's arguments, sent as `ui/notifications/tool-input` after the handshake (default `{}`). */
@@ -128,6 +149,10 @@ const HOST_BACKGROUND = { light: '#ffffff', dark: '#1f1f1e' };
 /** The host page's script: the host side of the MCP Apps protocol. Runs in the test page. */
 function hostScript(config: {
   theme: string;
+  paint: 'theme' | 'styles';
+  surface: 'primary' | 'secondary' | 'tertiary';
+  colorScheme: 'follow' | 'none';
+  backgrounds: { light: string; dark: string };
   hostContext: Record<string, unknown>;
   toolInput: Record<string, unknown>;
   toolResult: Record<string, unknown> | null;
@@ -141,9 +166,43 @@ function hostScript(config: {
     modelContext: [], messagesToChat: [], toolCalls: [], sizes: [], protocolErrors: [] };
   let initializeSeen = false;
   window.__fakeMcpHost = state;
+  // The host context as it stands: the first one, with each change the test sends merged in.
+  const context = { theme: config.theme, ...config.hostContext };
+  // Paint the host page as the context says (the theme's colour, or the host's own background
+  // in its theme), and set its color-scheme with colorScheme: 'follow'.
+  const paint = () => {
+    const theme = context.theme === 'dark' ? 'dark' : 'light';
+    if (config.colorScheme === 'follow') document.documentElement.style.colorScheme = theme;
+    if (!document.body) return;
+    let color = config.backgrounds[theme];
+    const variables = context.styles && typeof context.styles === 'object' ? context.styles.variables : null;
+    const name = '--color-background-' + config.surface;
+    if (config.paint === 'styles' && variables && typeof variables[name] === 'string' && variables[name].trim()) {
+      // Resolved in the theme on a hidden probe, whatever the page's own scheme.
+      const probe = document.createElement('span');
+      for (const [k, v] of [['position', 'absolute'], ['visibility', 'hidden'], ['forced-color-adjust', 'none']])
+        probe.style.setProperty(k, v);
+      probe.style.colorScheme = theme;
+      for (const [k, v] of Object.entries(variables))
+        if (k.startsWith('--') && typeof v === 'string') probe.style.setProperty(k, v);
+      probe.style.setProperty('background-color', 'var(' + name + ')');
+      document.documentElement.append(probe);
+      color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+    }
+    document.body.style.setProperty('background-color', color);
+  };
+  paint();
+  if (!document.body) document.addEventListener('DOMContentLoaded', paint);
   const frame = () => document.querySelector('iframe').contentWindow;
   const send = (msg) => frame().postMessage({ jsonrpc: '2.0', ...msg }, '*');
-  window.__fakeMcpHostNotify = (method, params) => send(params === undefined ? { method } : { method, params });
+  window.__fakeMcpHostNotify = (method, params) => {
+    if (method === 'ui/notifications/host-context-changed' && params && typeof params === 'object') {
+      Object.assign(context, params);
+      paint();
+    }
+    send(params === undefined ? { method } : { method, params });
+  };
   const answerRefusable = (id) => {
     if (config.refuse === 'declined') send({ id, result: { isError: true } });
     else if (config.refuse === 'error') send({ id, error: { code: -32000, message: 'refused' } });
@@ -172,9 +231,9 @@ function hostScript(config: {
         protocolVersion: '2026-01-26',
         hostInfo: { name: 'fake-mcp-host', version: '1.0.0' },
         hostCapabilities: { openLinks: {}, serverTools: {}, downloadFile: {}, updateModelContext: {}, message: {} },
-        hostContext: { theme: config.theme, displayMode: 'inline',
+        hostContext: { displayMode: 'inline',
           containerDimensions: { maxHeight: 6000, width: document.querySelector('iframe').clientWidth },
-          ...config.hostContext },
+          ...context },
       } }), config.initializeDelay);
     } else if (method === 'ui/notifications/initialized') {
       if (!initializeSeen) return protocolError('ui/notifications/initialized before ui/initialize');
@@ -231,6 +290,18 @@ function hostScript(config: {
  * expect((await host.state()).links).toEqual([]);
  * expect(host.requests).toEqual([]);
  * ```
+ *
+ * A transparent App on the host's own colours (issue #87): the host page is painted with the
+ * background it sends, in its theme, as a real host page with its own `color-scheme`; strict axe
+ * then checks the App on that colour.
+ *
+ * ```js
+ * const styles = { variables: { '--color-background-secondary': 'light-dark(#f5f4ef, #262624)' } };
+ * const host = await fakeMcpHost(page, { html, hostContext: { styles }, paint: 'styles',
+ *   surface: 'secondary', colorScheme: 'follow' });
+ * await host.ready();
+ * const { violations } = await strictAxe(page, { frame: 'iframe', backdrop: 'host' });
+ * ```
  */
 export async function fakeMcpHost(
   page: HostPage,
@@ -239,6 +310,9 @@ export async function fakeMcpHost(
   const {
     html,
     theme = 'light',
+    paint = 'theme',
+    surface = 'primary',
+    colorScheme = 'none',
     hostContext = {},
     toolInput = {},
     toolResult,
@@ -250,13 +324,20 @@ export async function fakeMcpHost(
     height = 600,
     initializeDelay = 0,
   } = options;
+  for (const [name, value, allowed] of [
+    ['paint', paint, ['theme', 'styles']],
+    ['surface', surface, ['primary', 'secondary', 'tertiary']],
+    ['colorScheme', colorScheme, ['follow', 'none']],
+  ] as const)
+    if (!(allowed as readonly string[]).includes(value))
+      throw new Error(`fakeMcpHost: ${name} is one of ${allowed.join(', ')}, not ${String(value)}`);
   // as the browser reports them ('https://app.test' and 'https://app.test/' are the same page)
   const hostUrl = new URL(options.hostUrl ?? 'https://host.test/').href;
   const appUrl = new URL(options.appUrl ?? 'https://app.test/').href;
   const attr = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const hostPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fake MCP host</title>
-<script>${hostScript({ theme, hostContext, toolInput, toolResult: toolResult ?? null, tools, refuse, initializeDelay })}</script></head>
+<script>${hostScript({ theme, paint, surface, colorScheme, backgrounds: HOST_BACKGROUND, hostContext, toolInput, toolResult: toolResult ?? null, tools, refuse, initializeDelay })}</script></head>
 <body style="margin:0;background:${HOST_BACKGROUND[theme]}"><h1 style="position:absolute;left:-9999px">Fake MCP host</h1>
 <iframe title="MCP App" sandbox="allow-scripts"${allow ? ` allow="${attr(allow)}"` : ''} src="${attr(appUrl)}"
  style="width:${width}px;height:${height}px;border:0;display:block"></iframe></body></html>`;

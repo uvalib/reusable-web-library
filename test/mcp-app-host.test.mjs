@@ -416,3 +416,96 @@ test("the App's own relative link opens on the library site; mailto: and javascr
     await context.close();
   }
 });
+
+// Issue #87: the fake host models its own page. `paint: 'styles'` paints it with the background
+// it tells the App about (`hostContext.styles`, in its theme), `colorScheme: 'follow'` sets its
+// color-scheme from the theme, and both follow host-context changes, as a real host page does.
+const CREAM = {
+  '--color-background-primary': 'light-dark(#ffffff, #1f1f1e)',
+  '--color-background-secondary': 'light-dark(#f5f4ef, #262624)',
+  '--color-background-tertiary': 'light-dark(#faf9f5, #141413)',
+};
+const BLANK =
+  '<!doctype html><html lang="en"><head><title>App</title></head><body><p>App</p></body></html>';
+async function openBlank(options) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const host = await fakeMcpHost(page, { html: BLANK, ...options });
+  const painted = () =>
+    page.evaluate(
+      () => [
+        getComputedStyle(document.body).backgroundColor,
+        document.documentElement.style.colorScheme,
+      ],
+      null,
+    );
+  return { context, page, host, painted };
+}
+
+test("fakeMcpHost paint: 'theme' (the default) follows theme changes; color-scheme stays unset", async (t) => {
+  if (skip(t)) return;
+  const { context, host, painted } = await openBlank({});
+  try {
+    assert.deepEqual(await painted(), ['rgb(255, 255, 255)', '']);
+    await host.notify('ui/notifications/host-context-changed', { theme: 'dark' });
+    assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
+  } finally {
+    await context.close();
+  }
+});
+
+test("fakeMcpHost paint: 'styles' paints the host's background in its theme, on every change", async (t) => {
+  if (skip(t)) return;
+  const { context, host, painted } = await openBlank({
+    hostContext: { styles: { variables: CREAM } },
+    paint: 'styles',
+    surface: 'secondary',
+    colorScheme: 'follow',
+  });
+  try {
+    assert.deepEqual(await painted(), ['rgb(245, 244, 239)', 'light']);
+    await host.notify('ui/notifications/host-context-changed', { theme: 'dark' });
+    assert.deepEqual(await painted(), ['rgb(38, 38, 36)', 'dark']);
+    // New styles: the new colour, still in the dark theme; var() of the host's other variables.
+    await host.notify('ui/notifications/host-context-changed', {
+      styles: {
+        variables: {
+          '--gray-900': '#303030',
+          '--color-background-secondary': 'light-dark(#f9f9f9, var(--gray-900))',
+        },
+      },
+    });
+    assert.deepEqual(await painted(), ['rgb(48, 48, 48)', 'dark']);
+  } finally {
+    await context.close();
+  }
+});
+
+test('fakeMcpHost paint: each surface; no host colour paints the theme one', async (t) => {
+  if (skip(t)) return;
+  for (const [surface, theme, want] of [
+    ['primary', 'light', 'rgb(255, 255, 255)'],
+    ['tertiary', 'light', 'rgb(250, 249, 245)'],
+    ['tertiary', 'dark', 'rgb(20, 20, 19)'],
+  ]) {
+    const { context, painted } = await openBlank({
+      theme,
+      hostContext: { styles: { variables: CREAM } },
+      paint: 'styles',
+      surface,
+    });
+    try {
+      assert.deepEqual(await painted(), [want, ''], `${surface} in ${theme}`);
+    } finally {
+      await context.close();
+    }
+  }
+  const { context, painted } = await openBlank({ theme: 'dark', paint: 'styles' });
+  try {
+    assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
+  } finally {
+    await context.close();
+  }
+  const page = { route: async () => {}, goto: async () => {} };
+  await assert.rejects(fakeMcpHost(page, { html: BLANK, surface: 'raised' }), /surface is one of/);
+});
