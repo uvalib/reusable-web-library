@@ -17,6 +17,9 @@ import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 import { recordAnalytics } from './helpers/analytics.js';
 
+/** A 44px target, allowing the float rounding of a transformed box. */
+const PIN_MIN = 44 - 0.01;
+
 const MODES = ['shadow', 'light'] as const;
 const attr = (mode: (typeof MODES)[number]) => (mode === 'light' ? 'no-shadow-dom' : '');
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
@@ -70,8 +73,9 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         expect(pins.length).to.equal(floor.locations.length);
         for (const p of pins.filter((b) => !b.hidden)) {
           const r = p.getBoundingClientRect();
-          expect(r.width).to.be.at.least(44);
-          expect(r.height).to.be.at.least(44);
+          // 44px, less float rounding: positioned by transform, WebKit measured 43.99997.
+          expect(r.width).to.be.at.least(PIN_MIN);
+          expect(r.height).to.be.at.least(PIN_MIN);
         }
         expect(pins.filter((p) => p.tabIndex === 0).length).to.equal(1);
         // Nothing sideways at 320px.

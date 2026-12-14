@@ -10,6 +10,9 @@ import type {
   UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 
+/** A 44px target, allowing the float rounding of a transformed box. */
+const PIN_MIN = 44 - 0.01;
+
 const MODES = ['shadow', 'light'] as const;
 const attr = (mode: (typeof MODES)[number]) => (mode === 'light' ? 'no-shadow-dom' : '');
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
@@ -105,8 +108,9 @@ describe('uvalib-floorplan review: map targets and keyboard', function () {
       expect(all.length).to.equal(5);
       for (const p of all) {
         const r = p.getBoundingClientRect();
-        expect(r.width, p.getAttribute('aria-label')!).to.be.at.least(44);
-        expect(r.height).to.be.at.least(44);
+        // 44px, less float rounding: positioned by transform, WebKit measured 43.99997.
+        expect(r.width, p.getAttribute('aria-label')!).to.be.at.least(PIN_MIN);
+        expect(r.height).to.be.at.least(PIN_MIN);
       }
       // The pins are HTML buttons over the SVG, which is one image (named with its description).
       const svgEl = root(el).querySelector('.fp-viewport svg')!;
