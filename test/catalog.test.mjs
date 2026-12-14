@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const catalog = await import('../dist/catalog.js');
-const { availabilityStatus, extraCredits, tidyTitle, uniqueAuthors } = catalog;
+const { availabilityStatus, extraCredits, floorplanFor, tidyTitle, uniqueAuthors } = catalog;
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 test('catalog.js is its own entry: exported with types, on the CDN, and not in the package root', async () => {
@@ -20,6 +20,7 @@ test('catalog.js is its own entry: exported with types, on the CDN, and not in t
   assert.deepEqual(Object.keys(catalog).sort(), [
     'availabilityStatus',
     'extraCredits',
+    'floorplanFor',
     'tidyTitle',
     'uniqueAuthors',
   ]);
@@ -448,4 +449,161 @@ test('the statement of responsibility shows only when it says more than the name
     }),
     ['Smith, Ann'],
   );
+});
+
+// floorplanFor (issue #95): real Virgo holdings (library, location and call number of one item, from
+// the catalog pool on 2026-12-14; record ids in the comments) to the values for <uvalib-floorplan>.
+const place = (library, location, callNumber) => floorplanFor({ library, location, callNumber });
+
+test('floorplanFor: Shannon stacks keep the call number, general stacks with no collection', () => {
+  // u1308318, the MCP team's record: found on Fourth Floor East Central North
+  assert.deepEqual(place('Shannon', '4th Floor Stacks', 'PR6029.R8 N63 1982'), {
+    slug: 'shannon',
+    collection: '',
+    callNumber: 'PR6029.R8 N63 1982',
+    floor: 'fourth-floor',
+  });
+  assert.equal(place('Shannon', '1st Floor Stacks', 'HJ4191.S4 1982').floor, 'first-floor'); // u185788
+  // u25439: the fifth floor's stacks are not on LibCal's map yet; the floor still opens
+  assert.deepEqual(place('Shannon', '5th Floor Stacks', 'PS3537.T4753 Z616 1983'), {
+    slug: 'shannon',
+    collection: '',
+    callNumber: 'PS3537.T4753 Z616 1983',
+    floor: 'fifth-floor',
+  });
+  assert.equal(place('Alderman', 'Stacks', 'PR6029.R8 N63 1982').slug, 'shannon'); // the old name
+  assert.equal(
+    place('Shannon', 'Alderman Stacks', 'PR6029.R8 N63 1982').callNumber,
+    'PR6029.R8 N63 1982',
+  );
+});
+
+test("floorplanFor: Shannon's shelf locations to LibCal collections", () => {
+  const collection = (location, callNumber = 'PN6790.L29 P47 1982') =>
+    place('Shannon', location, callNumber)?.collection;
+  assert.equal(collection('3rd Floor Graphic Novels'), 'Graphic Novels'); // u18854
+  assert.equal(collection('3rd Floor Graphic Novels - Oversize'), 'Graphic Novels Oversize'); // u305945
+  // u9855390: Virgo adds "(CHECKED OUT)" to the location
+  assert.equal(
+    collection('3rd Floor Graphic Novels - Oversize (CHECKED OUT)'),
+    'Graphic Novels Oversize',
+  );
+  assert.equal(
+    collection(
+      '1st Floor Government Documents - United States Documents',
+      'S1.1:  1939-1945/Index-1',
+    ),
+    'Government Documents',
+  ); // u164907
+  assert.equal(collection('1st Floor Documents'), 'Government Documents');
+  assert.equal(collection('4th Floor Reference Room - Periodicals'), 'Current Periodicals');
+  assert.equal(collection('4th Floor Reference Room - Reference'), 'Reference');
+  assert.equal(
+    collection('4th Floor Reference Room - UVA and Local History', 'E581.5 30th.K75 1983'),
+    'UVA, Local, and Virginia History Reference',
+  ); // u19751
+  assert.equal(collection('Tibetan Collection', 'Z3415.T5 1973'), 'Tibetan Stacks'); // u280676
+  assert.equal(collection('Tibetan Collection Oversized Materials'), 'Tibetan Stacks');
+  assert.equal(collection('Staff Picks Shelf', 'PS3563.A842 I3'), 'Staff Picks'); // u228292
+  assert.equal(collection('Shannon New Books Shelf'), 'New Books');
+});
+
+test('floorplanFor: a room or desk opens the building and floor, with no call number to look up', () => {
+  // u33306: the Weinstein Room's BQ call number would otherwise be "found" in the general stacks
+  assert.deepEqual(place('Shannon', '2nd Floor Weinstein Room', 'BQ9399.E573 E5 1984'), {
+    slug: 'shannon',
+    collection: '',
+    callNumber: '',
+    floor: 'second-floor',
+  });
+  assert.equal(place('Shannon', '5th Floor Balcony', 'PS1').floor, 'fifth-floor');
+  assert.equal(place('Shannon', 'Popular Books', 'PS1').callNumber, '');
+  assert.equal(place('Shannon', 'Shannon Circulation Desk', 'PS1').callNumber, '');
+  // no location: the item could be in a room, so nothing is looked up in the general stacks
+  assert.deepEqual(place('Shannon', '', 'BQ9399.E573 E5 1984'), {
+    slug: 'shannon',
+    collection: '',
+    callNumber: '',
+    floor: '',
+  });
+  assert.equal(place('Shannon', "Scholars' Lab", 'PS1').slug, 'shannon');
+  assert.equal(place('Shannon', 'Closed Reserves-', 'PS1').slug, 'shannon');
+  assert.equal(place('Clemons', 'Clemons Library Total Advising Center', 'HF1').slug, 'clemons');
+  assert.equal(place('Clemons', 'Vault--Ask at circulation desk', 'HF1').slug, 'clemons');
+});
+
+test('floorplanFor: the other plans open the building; their shelves have no call-number ranges', () => {
+  // u153813: by call number alone, ML410 is Shannon's third floor; the item is at Music
+  assert.deepEqual(place('Music', 'Music Stacks', 'ML410.M91 S33 1980'), {
+    slug: 'music',
+    collection: '',
+    callNumber: '',
+    floor: '',
+  });
+  assert.equal(place('Fine Arts', 'Fine Arts Stacks', 'ND196.2.P33 2011').slug, 'fine-arts'); // u5365473
+  assert.equal(place('Clemons', 'Clemons Stacks', 'GN668.R45 1984').slug, 'clemons'); // u24889
+  assert.equal(place('Clemons Library', 'Stacks', 'GN668.R45 1984').slug, 'clemons');
+  assert.equal(
+    place(
+      'Brown Science and Engineering',
+      'Brown Science and Engineering Stacks',
+      'QL737.P9 O96 1984',
+    ).slug,
+    'brown',
+  ); // u28337
+  assert.equal(place('Brown Science & Engineering', 'Brown SEL Reserves', 'QL737').slug, 'brown');
+  assert.equal(
+    place('Special Collections', 'Special Collections Stacks', 'Z692.M28 A52 1983').slug,
+    'harrison-small',
+  ); // u28777
+  assert.equal(
+    place('Special Collections', 'Special Collections Stacks', 'Z692.M28 A52 1983').callNumber,
+    '',
+  );
+});
+
+test('floorplanFor: null when no plan shows the item, never another building', () => {
+  for (const library of [
+    'Law',
+    'Health Sciences',
+    'Darden',
+    'Ivy',
+    'JAG School',
+    'UVA Library',
+    'Kluge-Ruhe Study Center',
+    'Mountain Lake Biological Station',
+    '',
+    undefined,
+    null,
+    42,
+  ]) {
+    assert.equal(place(library, 'Stacks', 'KF1'), null, String(library));
+  }
+  // in the building's catalogue, but not on a shelf there
+  for (const location of [
+    'By Request',
+    'Request from Ivy',
+    'Weinstein Room By Request',
+    'Internet materials',
+    'Online',
+    'Missing',
+    'In Process',
+    'Item is on order',
+    'Item being cataloged',
+    'Item in transit',
+    'Item has been sent to the bindery',
+    'In Preservation for repairs',
+    'Annex',
+    'Interlibrary Lending',
+    'Item routed to IVY',
+    'On Hold for a Library Patron',
+  ]) {
+    assert.equal(place('Shannon', location, 'PR1'), null, location);
+  }
+  // a location in another library (a record's lists mixed up): not this building
+  assert.equal(place('Shannon', 'Clemons Stacks', 'PR1'), null);
+  assert.equal(place('Shannon', 'Law Stacks', 'Z232.C17 B58 1984'), null); // u27868
+  assert.equal(place('Music', 'Fine Arts Stacks', 'ND1'), null);
+  assert.equal(floorplanFor(undefined), null);
+  assert.equal(floorplanFor({}), null);
 });
