@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.21.2 — 2026-12-14
+
+### Other
+
+- the answer view's fit is checked as its rule, not as fixed pixels (GitHub's Linux fonts wrap ~75px more)
+
 ## v1.21.1 — 2026-12-14
 
 ### Fixes
