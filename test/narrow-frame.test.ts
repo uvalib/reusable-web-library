@@ -146,6 +146,31 @@ const CASES: Record<string, string> = {
         ]
       };
     </script>`,
+  'floorplan-overview': `<uvalib-floorplan id="fp3d" label="${LONG}" view="overview"></uvalib-floorplan>
+    <script type="module">
+      const fp = document.querySelector('#fp3d');
+      fp.data = {
+        building: 'Shannon Library',
+        floors: [
+          {
+            id: 'first',
+            label: 'First Floor',
+            shortLabel: '1st',
+            level: 1,
+            summary: ['Stacks H–J', '${LONG}'],
+            locations: [{ id: 'entry', name: 'South Entrance', kind: 'entrance', x: 500, y: 520, isEntrance: true }]
+          },
+          {
+            id: 'second',
+            label: 'Second Floor',
+            shortLabel: '2nd',
+            level: 2,
+            summary: ['Service Desk', 'Room 214'],
+            locations: [{ id: 'r214', name: 'Room 214', kind: 'room', roomNumber: '214', x: 600, y: 200 }]
+          }
+        ]
+      };
+    </script>`,
 };
 
 /** A same-origin frame, `width` wide and `height` tall, with the case's markup loaded. */

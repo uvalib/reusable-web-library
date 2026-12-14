@@ -13,6 +13,7 @@ import '@uvalib/web-components/uvalib-citation.js';
 import '@uvalib/web-components/uvalib-tree.js';
 import '@uvalib/web-components/uvalib-time-slots.js';
 import '@uvalib/web-components/uvalib-confirm.js';
+import '@uvalib/web-components/uvalib-floorplan.js';
 
 const host = (window.__host = { openLink: [], modelContext: [], callServerTool: [] });
 const app = {
@@ -67,6 +68,31 @@ rooms.items = [
   { id: 'r302', name: 'Room 302', slots },
 ];
 
+// A floorplan: data by property (its src is never fetched in an embedded view), a data: backdrop
+// (an outside one is never drawn), and a place's choice as context.
+$('uvalib-floorplan').data = {
+  floors: [
+    {
+      id: 'f3',
+      label: 'Third floor',
+      image:
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4AWP4z8Dwn4Hh/38AD/kD/dtv74kAAAAASUVORK5CYII=',
+      imageAlt: 'Third floor plan',
+      locations: [
+        { id: 'r301', name: 'Group study room 301', kind: 'room', x: 300, y: 200 },
+        { id: 'lift', name: 'Elevator', kind: 'elevator', x: 600, y: 400 },
+        { id: 'r302', name: 'Group study room 302', kind: 'room', x: 800, y: 200 },
+      ],
+    },
+    {
+      id: 'f2',
+      label: 'Second floor',
+      image: 'https://example.org/second.png',
+      locations: [{ id: 'desk', name: 'Help desk', kind: 'service', x: 500, y: 300 }],
+    },
+  ],
+};
+
 // Selection changes: silent context for the model.
 const context = (text) =>
   !view.inert && app.updateModelContext({ content: [{ type: 'text', text }] });
@@ -75,6 +101,9 @@ document.addEventListener('uvalib-selection-change', (e) =>
 );
 document.addEventListener('uvalib-tree-selection-change', (e) =>
   context(`Selected containers: ${e.detail.selected.join(', ') || 'none'}`),
+);
+document.addEventListener('uvalib-floorplan-select', (e) =>
+  context(`Place: ${e.detail.location.id}`),
 );
 rooms.addEventListener('change', (e) =>
   context(`Room choice: ${JSON.stringify(e.detail.selection)}`),

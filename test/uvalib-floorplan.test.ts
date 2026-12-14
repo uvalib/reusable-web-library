@@ -300,7 +300,7 @@ describe('uvalib-floorplan logic (call numbers & routing)', () => {
     expect(fb?.steps.some((s) => s.instruction.includes('north'))).to.equal(true);
 
     const tour = resolvePresetRoute(SAMPLE_DATA, 'tour-1');
-    expect(tour?.steps.length).to.equal(2);
+    expect(tour?.steps.filter((s) => s.kind === 'stop').length).to.equal(2);
     expect(tour?.floors[0]!.points.length).to.be.greaterThan(2);
   });
 });
@@ -385,7 +385,116 @@ describe('<uvalib-floorplan>', function () {
         await expectNoAxeViolations(el);
       });
     });
+
+    it(`supports 3D stack overview, orbit controls, and transition to top-down floor (${mode})`, async () => {
+      const el = await fixture<UvalibFloorplan>(
+        `<uvalib-floorplan ${attr(mode)} label="Test Library" view="overview"></uvalib-floorplan>`,
+      );
+      el.data = SAMPLE_DATA;
+      await el.updateComplete;
+
+      const r = root(el);
+      const stage3d = r.querySelector('.fp-stage-3d');
+      expect(stage3d).to.not.equal(null);
+
+      // Slabs render in descending level order (Second Floor above First Floor)
+      const slabs = [...r.querySelectorAll<HTMLButtonElement>('.fp-stack-row')];
+      expect(slabs.length).to.equal(2);
+      expect(slabs[0]!.textContent).to.include('Second Floor');
+      expect(slabs[1]!.textContent).to.include('First Floor');
+
+      // 3D overview passes axe in both light and dark modes
+      await expectNoAxeViolations(el);
+      await inDarkMode(async () => {
+        await el.updateComplete;
+        await expectNoAxeViolations(el);
+      });
+
+      // Orbit buttons meet 44px minimum target size and update 3D slab rotation
+      const rotateLeft = r.querySelector<HTMLButtonElement>('button[aria-label="Rotate left"]')!;
+      const rotateRight = r.querySelector<HTMLButtonElement>('button[aria-label="Rotate right"]')!;
+      const reset3d = r.querySelector<HTMLButtonElement>('button[aria-label="Reset 3D view"]')!;
+      const firstSlab3d = r.querySelector<HTMLElement>('.fp-slab-3d')!;
+      const initialStyle = firstSlab3d.getAttribute('style') ?? '';
+      expect(rotateLeft.getBoundingClientRect().width).to.be.at.least(44);
+      expect(rotateRight.getBoundingClientRect().height).to.be.at.least(44);
+      rotateRight.click();
+      await el.updateComplete;
+      expect(firstSlab3d.getAttribute('style')).to.not.equal(initialStyle);
+      reset3d.click();
+      await el.updateComplete;
+      expect(firstSlab3d.getAttribute('style')).to.equal(initialStyle);
+
+      // Searching highlights matching floor in overview and clicking slab enters top-down floor view
+      const search = r.querySelector<HTMLInputElement>('input[type="search"]')!;
+      search.value = 'HQ 796';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+      expect(slabs[1]!.textContent).to.include('match');
+
+      const events: Array<{ view: string }> = [];
+      el.addEventListener('uvalib-floorplan-view-change', (e) => {
+        events.push((e as CustomEvent<{ view: string }>).detail);
+      });
+      slabs[1]!.click();
+      await el.updateComplete;
+
+      expect(el.view).to.equal('floor');
+      expect(el.floor).to.equal('first');
+      expect(events).to.deep.equal([{ view: 'floor' }]);
+
+      // Toggling "3D Stack" returns to overview
+      const stackBtn = r.querySelector<HTMLButtonElement>('.fp-view-btn')!;
+      stackBtn.click();
+      await el.updateComplete;
+      expect(el.view).to.equal('overview');
+    });
   }
+
+  it('renders custom SVG d arc shells, stacks-grid hatches, and curved clickable footprints', async () => {
+    const el = await fixture<UvalibFloorplan>(
+      `<uvalib-floorplan label="Music Bowl"></uvalib-floorplan>`,
+    );
+    el.data = {
+      building: 'Music Bowl',
+      floors: [
+        {
+          id: 'main',
+          label: 'Main Floor',
+          level: 1,
+          width: 1400,
+          height: 920,
+          summary: ['Curved Study & Stacks'],
+          architecture: [
+            { d: 'M 140 150 H 1260 A 560 680 0 0 1 140 150 Z', role: 'shell' },
+            { box: [400, 300, 200, 120], role: 'stacks-grid' },
+            { d: 'M 200 150 V 260', role: 'wall' },
+            { d: 'M 165 110 L 185 155', role: 'entry-path' },
+          ],
+          locations: [
+            {
+              id: 'curved-study',
+              name: 'Curved Study Space',
+              kind: 'space',
+              x: 700,
+              y: 650,
+              d: 'M 221 362 A 510 620 0 0 0 1179 362 L 982 275 A 300 365 0 0 1 418 275 Z',
+              mapLabel: 'Curved Study',
+              accent: 'study',
+            },
+          ],
+        },
+      ],
+    };
+    await el.updateComplete;
+
+    const r = root(el);
+    expect(r.querySelectorAll('.fp-zone path').length).to.equal(1);
+    const zoneBtn = r.querySelector<SVGGElement>('.fp-zone')!;
+    zoneBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await el.updateComplete;
+    expect(el.selected).to.equal('curved-study');
+  });
 
   it('supports declarative HTML children fallback and safe image backdrops', async () => {
     const pixel =

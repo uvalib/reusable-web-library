@@ -27,6 +27,28 @@ interface Vertex {
   node: FloorplanNode;
 }
 
+interface Graph {
+  vertices: Map<string, Vertex>;
+  adj: Map<string, GraphEdge[]>;
+}
+
+/** A point on a walked line: `label` names it, `along` names the edge that leaves it. */
+interface Waypoint {
+  x: number;
+  y: number;
+  label?: string;
+  along?: string;
+}
+
+/** One stay on a floor: the points walked there, and how the route leaves it (if it does). */
+interface Visit {
+  floor: FloorplanFloor;
+  points: Waypoint[];
+  exit?: { label: string; kind: FloorplanRouteStep['transitionKind']; to: FloorplanFloor };
+}
+
+type StepDraft = Omit<FloorplanRouteStep, 'index'>;
+
 const keyOf = (floorId: string, nodeId: string) => `${floorId}::${nodeId}`;
 const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(bx - ax, by - ay);
 
@@ -38,26 +60,18 @@ function findLocation(data: FloorplanData, id: string): Located | null {
   return null;
 }
 
-function isNodeAccessible(node: FloorplanNode): boolean {
-  if (node.accessible === false) return false;
-  if (node.accessible === undefined && node.kind === 'stairs') return false;
-  return true;
+/**
+ * Step-free: never stairs (whatever `accessible` says), and nothing marked `accessible: false`.
+ * Used for nodes, connections and locations alike.
+ */
+function isStepFree(item: { kind?: string; accessible?: boolean }): boolean {
+  return item.kind !== 'stairs' && item.accessible !== false;
 }
 
-function isConnectionAccessible(conn: FloorplanConnection): boolean {
-  if (conn.accessible === false) return false;
-  if (conn.accessible === undefined && conn.kind === 'stairs') return false;
-  return true;
-}
-
-function isLocationAccessible(loc: FloorplanLocation): boolean {
-  if (loc.accessible === false) return false;
-  if (loc.accessible === undefined && loc.kind === 'stairs') return false;
-  return true;
-}
+const hasNodes = (floor: FloorplanFloor) => (floor.nodes?.length ?? 0) > 0;
 
 function hasGraph(data: FloorplanData): boolean {
-  return data.floors.some((f) => (f.nodes?.length ?? 0) > 0 && (f.edges?.length ?? 0) > 0);
+  return data.floors.some((f) => hasNodes(f) && (f.edges?.length ?? 0) > 0);
 }
 
 function compassDirection(ax: number, ay: number, bx: number, by: number, northAngle = 0): string {
@@ -77,33 +91,46 @@ function compassDirection(ax: number, ay: number, bx: number, by: number, northA
     'west',
     'northwest',
   ];
-  const idx = Math.round(northBearing / 45) % 8;
-  return dirs[idx] ?? 'north';
+  return dirs[Math.round(northBearing / 45) % 8] ?? 'north';
 }
 
-function appendFloorPoint(
-  floorPaths: Map<string, [number, number][]>,
-  floorId: string,
-  pt: [number, number],
-): void {
-  let arr = floorPaths.get(floorId);
-  if (!arr) {
-    arr = [];
-    floorPaths.set(floorId, arr);
+/**
+ * Draws route lines: `lineTo` extends the current line while it stays on one floor; a new floor,
+ * or `lift()` (a leg that could not be routed), starts a new one. Each visit to a floor is its
+ * own line, so nothing joins the place a route left a floor to the place it came back.
+ */
+class Pen {
+  readonly lines: FloorplanFloorPath[] = [];
+  private down = false;
+
+  lineTo(floorId: string, pt: [number, number]): void {
+    const last = this.lines[this.lines.length - 1];
+    if (this.down && last && last.floorId === floorId) {
+      const end = last.points[last.points.length - 1]!;
+      if (Math.hypot(end[0] - pt[0], end[1] - pt[1]) > 0.5) last.points.push(pt);
+    } else {
+      this.lines.push({ floorId, points: [pt] });
+    }
+    this.down = true;
   }
-  const last = arr[arr.length - 1];
-  if (!last || Math.hypot(last[0] - pt[0], last[1] - pt[1]) > 0.5) {
-    arr.push(pt);
+
+  lift(): void {
+    this.down = false;
+  }
+
+  /** The lines with at least two points. */
+  get result(): FloorplanFloorPath[] {
+    return this.lines.filter((l) => l.points.length > 1);
   }
 }
 
-function buildGraph(data: FloorplanData, accessibleOnly: boolean) {
+function buildGraph(data: FloorplanData, accessibleOnly: boolean): Graph {
   const vertices = new Map<string, Vertex>();
   const adj = new Map<string, GraphEdge[]>();
 
   for (const floor of data.floors) {
     for (const node of floor.nodes ?? []) {
-      if (accessibleOnly && !isNodeAccessible(node)) continue;
+      if (accessibleOnly && !isStepFree(node)) continue;
       const key = keyOf(floor.id, node.id);
       vertices.set(key, { key, floor, node });
       adj.set(key, []);
@@ -125,7 +152,7 @@ function buildGraph(data: FloorplanData, accessibleOnly: boolean) {
   }
 
   for (const conn of data.connections ?? []) {
-    if (accessibleOnly && !isConnectionAccessible(conn)) continue;
+    if (accessibleOnly && !isStepFree(conn)) continue;
     const aKey = keyOf(conn.fromFloor, conn.fromNode);
     const bKey = keyOf(conn.toFloor, conn.toNode);
     if (!vertices.has(aKey) || !vertices.has(bKey)) continue;
@@ -137,22 +164,23 @@ function buildGraph(data: FloorplanData, accessibleOnly: boolean) {
   return { vertices, adj };
 }
 
-function resolveStartNode(
+/**
+ * The graph node a location joins: its own `nodeId` (and nothing else, when that node is left
+ * out, as a stairs landing is from a step-free route), else the nearest node on its floor.
+ */
+function attachNode(
   floor: FloorplanFloor,
-  x: number,
-  y: number,
-  nodeId: string | undefined,
+  loc: FloorplanLocation,
   vertices: Map<string, Vertex>,
 ): Vertex | null {
-  if (nodeId) {
-    const exact = vertices.get(keyOf(floor.id, nodeId));
-    if (exact) return exact;
+  if (loc.nodeId && floor.nodes?.some((n) => n.id === loc.nodeId)) {
+    return vertices.get(keyOf(floor.id, loc.nodeId)) ?? null;
   }
   let best: Vertex | null = null;
   let bestDist = Infinity;
   for (const v of vertices.values()) {
     if (v.floor.id !== floor.id) continue;
-    const d = dist(x, y, v.node.x, v.node.y);
+    const d = dist(loc.x, loc.y, v.node.x, v.node.y);
     if (d < bestDist) {
       bestDist = d;
       best = v;
@@ -162,11 +190,11 @@ function resolveStartNode(
 }
 
 function dijkstra(
-  vertices: Map<string, Vertex>,
-  adj: Map<string, GraphEdge[]>,
+  graph: Graph,
   startKey: string,
   endKey: string,
 ): { keys: string[]; edges: (GraphEdge | null)[] } | null {
+  const { vertices, adj } = graph;
   const distances = new Map<string, number>();
   const prev = new Map<string, { key: string; edge: GraphEdge }>();
   const unvisited = new Set<string>(vertices.keys());
@@ -214,18 +242,11 @@ function dijkstra(
   return { keys, edges };
 }
 
-function turnInstruction(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  cx: number,
-  cy: number,
-): 'left' | 'right' | null {
-  const dx1 = bx - ax;
-  const dy1 = by - ay;
-  const dx2 = cx - bx;
-  const dy2 = cy - by;
+function turnInstruction(a: Waypoint, b: Waypoint, c: Waypoint): 'left' | 'right' | null {
+  const dx1 = b.x - a.x;
+  const dy1 = b.y - a.y;
+  const dx2 = c.x - b.x;
+  const dy2 = c.y - b.y;
   const len1 = Math.hypot(dx1, dy1);
   const len2 = Math.hypot(dx2, dy2);
   if (len1 < 8 || len2 < 8) return null;
@@ -248,156 +269,214 @@ function verticalVerb(fromFloor: FloorplanFloor, toFloor: FloorplanFloor): strin
   return '';
 }
 
-function fallbackRoute(
-  data: FloorplanData,
+/** Merges points closer than half a unit (a location on its own node). */
+function dedupe(points: Waypoint[]): Waypoint[] {
+  const out: Waypoint[] = [];
+  for (const p of points) {
+    const last = out[out.length - 1];
+    if (last && Math.hypot(last.x - p.x, last.y - p.y) <= 0.5) {
+      out[out.length - 1] = { ...last, ...p, label: p.label ?? last.label };
+    } else {
+      out.push({ ...p });
+    }
+  }
+  return out;
+}
+
+/**
+ * Turns floor visits into lines and written steps: on every floor, a "Head … toward …" step
+ * for the first walking leg and a "Turn …" step at each corner, then the transition or the
+ * arrival. So every walking leg has an instruction.
+ */
+function writeVisits(
+  visits: Visit[],
   from: Located,
   to: Located,
-  accessibleOnly: boolean,
-): FloorplanComputedRoute | null {
-  if (
-    accessibleOnly &&
-    (!isLocationAccessible(from.location) || !isLocationAccessible(to.location))
-  ) {
-    return null;
-  }
-  const steps: FloorplanRouteStep[] = [];
-  const floorPaths = new Map<string, [number, number][]>();
-
+  pen: Pen,
+  steps: StepDraft[],
+): void {
   steps.push({
-    index: 1,
     floorId: from.floor.id,
     floorLabel: from.floor.label,
     kind: 'start',
     instruction: `Start at ${from.location.name} (${from.floor.label})`,
     x: from.location.x,
     y: from.location.y,
-    locationId: from.location.id,
+    locationId: from.location.id || undefined,
   });
 
-  if (from.floor.id === to.floor.id) {
-    appendFloorPoint(floorPaths, from.floor.id, [from.location.x, from.location.y]);
-    appendFloorPoint(floorPaths, from.floor.id, [to.location.x, to.location.y]);
-    const dir =
-      from.floor.northAngle === null
-        ? ''
-        : compassDirection(
-            from.location.x,
-            from.location.y,
-            to.location.x,
-            to.location.y,
-            from.floor.northAngle ?? 0,
-          );
-    if (from.location.id !== to.location.id) {
+  visits.forEach((visit, k) => {
+    const { floor } = visit;
+    const pts = dedupe(visit.points);
+    for (const p of pts) pen.lineTo(floor.id, [p.x, p.y]);
+    const target = visit.exit ? visit.exit.label : to.location.name;
+
+    if (pts.length > 1) {
+      const turns: { at: Waypoint; dir: 'left' | 'right'; toward: string }[] = [];
+      for (let j = 1; j < pts.length - 1; j++) {
+        const dir = turnInstruction(pts[j - 1]!, pts[j]!, pts[j + 1]!);
+        if (dir) {
+          turns.push({ at: pts[j]!, dir, toward: pts[j]!.along ?? pts[j + 1]!.label ?? target });
+        }
+      }
+      const compass =
+        floor.northAngle === null
+          ? ''
+          : compassDirection(pts[0]!.x, pts[0]!.y, pts[1]!.x, pts[1]!.y, floor.northAngle ?? 0);
+      const toward = (turns[0] && turns[0].at.label) || pts[0]!.along || target;
       steps.push({
-        index: steps.length + 1,
-        floorId: from.floor.id,
-        floorLabel: from.floor.label,
+        floorId: floor.id,
+        floorLabel: floor.label,
         kind: 'walk',
-        instruction: dir
-          ? `Head ${dir} toward ${to.location.name}`
-          : `Head toward ${to.location.name}`,
+        instruction: compass ? `Head ${compass} toward ${toward}` : `Head toward ${toward}`,
+        x: pts[0]!.x,
+        y: pts[0]!.y,
+      });
+      for (const t of turns) {
+        steps.push({
+          floorId: floor.id,
+          floorLabel: floor.label,
+          kind: 'turn',
+          instruction: `Turn ${t.dir} toward ${t.toward}`,
+          x: t.at.x,
+          y: t.at.y,
+        });
+      }
+    }
+
+    const end = pts[pts.length - 1]!;
+    if (visit.exit) {
+      steps.push({
+        floorId: floor.id,
+        floorLabel: floor.label,
+        kind: 'transition',
+        instruction: `Take ${visit.exit.label} ${verticalVerb(floor, visit.exit.to)}to ${visit.exit.to.label}`,
+        x: end.x,
+        y: end.y,
+        toFloorId: visit.exit.to.id,
+        transitionKind: visit.exit.kind,
+      });
+    } else if (k === visits.length - 1) {
+      const roomDetail = to.location.roomNumber ? ` (Room ${to.location.roomNumber})` : '';
+      steps.push({
+        floorId: to.floor.id,
+        floorLabel: to.floor.label,
+        kind: 'arrive',
+        instruction: `Arrive at ${to.location.name}${roomDetail}`,
         x: to.location.x,
         y: to.location.y,
-        locationId: to.location.id,
+        locationId: to.location.id || undefined,
       });
     }
-  } else {
-    const connectorFilter = (l: FloorplanLocation) =>
-      accessibleOnly
-        ? l.kind === 'elevator' || l.kind === 'ramp'
-        : l.kind === 'elevator' || l.kind === 'stairs' || l.kind === 'ramp';
-    const fromConnectors = from.floor.locations.filter(connectorFilter);
-    const toConnectors = to.floor.locations.filter(connectorFilter);
-    if (accessibleOnly && (!fromConnectors.length || !toConnectors.length)) {
-      return null;
-    }
-
-    const fromConn =
-      fromConnectors.sort(
-        (a, b) =>
-          dist(from.location.x, from.location.y, a.x, a.y) -
-          dist(from.location.x, from.location.y, b.x, b.y),
-      )[0] ?? null;
-    const toConn =
-      toConnectors.sort(
-        (a, b) =>
-          dist(to.location.x, to.location.y, a.x, a.y) -
-          dist(to.location.x, to.location.y, b.x, b.y),
-      )[0] ?? null;
-
-    if (fromConn) {
-      appendFloorPoint(floorPaths, from.floor.id, [from.location.x, from.location.y]);
-      appendFloorPoint(floorPaths, from.floor.id, [fromConn.x, fromConn.y]);
-      steps.push({
-        index: steps.length + 1,
-        floorId: from.floor.id,
-        floorLabel: from.floor.label,
-        kind: 'transition',
-        instruction: `Take ${fromConn.name} ${verticalVerb(from.floor, to.floor)}to ${to.floor.label}`,
-        x: fromConn.x,
-        y: fromConn.y,
-        toFloorId: to.floor.id,
-        transitionKind:
-          fromConn.kind === 'elevator' || fromConn.kind === 'stairs' || fromConn.kind === 'ramp'
-            ? fromConn.kind
-            : 'passage',
-        locationId: fromConn.id,
-      });
-    } else {
-      appendFloorPoint(floorPaths, from.floor.id, [from.location.x, from.location.y]);
-      steps.push({
-        index: steps.length + 1,
-        floorId: from.floor.id,
-        floorLabel: from.floor.label,
-        kind: 'transition',
-        instruction: `Go ${verticalVerb(from.floor, to.floor)}to ${to.floor.label}`,
-        x: from.location.x,
-        y: from.location.y,
-        toFloorId: to.floor.id,
-        transitionKind: 'passage',
-      });
-    }
-
-    if (toConn) {
-      appendFloorPoint(floorPaths, to.floor.id, [toConn.x, toConn.y]);
-      appendFloorPoint(floorPaths, to.floor.id, [to.location.x, to.location.y]);
-    } else {
-      appendFloorPoint(floorPaths, to.floor.id, [to.location.x, to.location.y]);
-    }
-  }
-
-  const roomDetail = to.location.roomNumber ? ` (Room ${to.location.roomNumber})` : '';
-  steps.push({
-    index: steps.length + 1,
-    floorId: to.floor.id,
-    floorLabel: to.floor.label,
-    kind: 'arrive',
-    instruction: `Arrive at ${to.location.name}${roomDetail}`,
-    x: to.location.x,
-    y: to.location.y,
-    locationId: to.location.id,
   });
-
-  const floors: FloorplanFloorPath[] = [...floorPaths.entries()].map(([floorId, points]) => ({
-    floorId,
-    points,
-  }));
-
-  return {
-    title: `${from.location.name} to ${to.location.name}`,
-    fromId: from.location.id,
-    toId: to.location.id,
-    accessible: accessibleOnly,
-    usedFallback: true,
-    floors,
-    steps,
-  };
 }
 
 /**
+ * Without a corridor graph on an endpoint's floor: guidance from pin to pin (the line is drawn
+ * dashed). A step-free route between floors needs an elevator or ramp pin marked
+ * `accessible: true` on both floors (nothing else shows that they connect); otherwise `null`.
+ */
+function pinVisits(from: Located, to: Located, accessibleOnly: boolean): Visit[] | null {
+  const start: Waypoint = { x: from.location.x, y: from.location.y };
+  const end: Waypoint = { x: to.location.x, y: to.location.y };
+  if (from.floor.id === to.floor.id) {
+    return [{ floor: from.floor, points: [start, end] }];
+  }
+  const isConnector = (l: FloorplanLocation) =>
+    accessibleOnly
+      ? (l.kind === 'elevator' || l.kind === 'ramp') && l.accessible === true
+      : l.kind === 'elevator' || l.kind === 'stairs' || l.kind === 'ramp';
+  const nearest = (list: FloorplanLocation[], x: number, y: number) =>
+    [...list].sort((a, b) => dist(x, y, a.x, a.y) - dist(x, y, b.x, b.y))[0];
+
+  const fromConn = nearest(
+    from.floor.locations.filter(isConnector),
+    from.location.x,
+    from.location.y,
+  );
+  // The same kind of connector on the other floor, the same one by name if it is there. A
+  // step-free route needs that name match: nothing else shows two lift pins are one lift.
+  const others = to.floor.locations.filter(
+    (l) => isConnector(l) && (!fromConn || l.kind === fromConn.kind),
+  );
+  const sameName = fromConn && others.find((l) => l.name === fromConn.name);
+  const toConn =
+    sameName ?? (fromConn && !accessibleOnly ? nearest(others, fromConn.x, fromConn.y) : undefined);
+  if (accessibleOnly && (!fromConn || !toConn)) return null;
+
+  const kind = fromConn?.kind;
+  return [
+    {
+      floor: from.floor,
+      points: fromConn ? [start, { x: fromConn.x, y: fromConn.y }] : [start],
+      exit: {
+        label: fromConn?.name ?? 'the stairs or elevator',
+        kind: kind === 'elevator' || kind === 'stairs' || kind === 'ramp' ? kind : 'passage',
+        to: to.floor,
+      },
+    },
+    { floor: to.floor, points: toConn ? [{ x: toConn.x, y: toConn.y }, end] : [end] },
+  ];
+}
+
+/** The floor visits of the shortest graph path, or `null` when there is none. */
+function graphVisits(graph: Graph, from: Located, to: Located): Visit[] | null {
+  const startV = attachNode(from.floor, from.location, graph.vertices);
+  const endV = attachNode(to.floor, to.location, graph.vertices);
+  if (!startV || !endV) return null;
+  const path = dijkstra(graph, startV.key, endV.key);
+  if (!path) return null;
+
+  const visits: Visit[] = [];
+  let cur: Visit = { floor: from.floor, points: [{ x: from.location.x, y: from.location.y }] };
+  path.keys.forEach((key, i) => {
+    const v = graph.vertices.get(key)!;
+    const edge = path.edges[i];
+    if (edge?.connection && v.floor.id !== cur.floor.id) {
+      cur.exit = { label: edge.connection.label, kind: edge.connection.kind, to: v.floor };
+      visits.push(cur);
+      cur = { floor: v.floor, points: [] };
+    } else if (edge?.label) {
+      const last = cur.points[cur.points.length - 1];
+      if (last) last.along = edge.label;
+    }
+    cur.points.push({ x: v.node.x, y: v.node.y, label: v.node.label });
+  });
+  cur.points.push({ x: to.location.x, y: to.location.y });
+  visits.push(cur);
+  return visits;
+}
+
+/**
+ * The visits between two placed points, by the corridor graph when both floors have one, else
+ * from pin to pin. `null` when no route meets the constraints.
+ */
+function routeVisits(
+  data: FloorplanData,
+  graph: Graph | null,
+  from: Located,
+  to: Located,
+  accessibleOnly: boolean,
+): { visits: Visit[]; usedFallback: boolean } | null {
+  if (accessibleOnly && (!isStepFree(from.location) || !isStepFree(to.location))) return null;
+  // Pin guidance only when an endpoint's floor has no corridor nodes at all. A floor with nodes
+  // but no usable one (all stairs, say, on a step-free route) has no route, not a guess.
+  if (!graph || !hasNodes(from.floor) || !hasNodes(to.floor)) {
+    const visits = pinVisits(from, to, accessibleOnly);
+    return visits ? { visits, usedFallback: true } : null;
+  }
+  const visits = graphVisits(graph, from, to);
+  return visits ? { visits, usedFallback: false } : null;
+}
+
+const numbered = (steps: StepDraft[]): FloorplanRouteStep[] =>
+  steps.map((s, i) => ({ ...s, index: i + 1 }));
+
+/**
  * Computes a single-floor or multi-floor wayfinding route between two locations.
- * When `accessibleOnly` is `true`, stairs and non-accessible edges/nodes are excluded;
- * returns `null` if no valid path exists under those constraints.
+ * When `accessibleOnly` is `true`, the route is step-free: no stairs (even ones marked
+ * accessible), nothing marked `accessible: false`, and between floors without a corridor graph
+ * only elevator or ramp pins marked `accessible: true`. Returns `null` if no route meets that.
  */
 export function computeFloorplanRoute(
   data: FloorplanData,
@@ -409,177 +488,41 @@ export function computeFloorplanRoute(
   const from = findLocation(data, fromId);
   const to = findLocation(data, toId);
   if (!from || !to) return null;
+  const graph = hasGraph(data) ? buildGraph(data, accessibleOnly) : null;
+  const routed = routeVisits(data, graph, from, to, accessibleOnly);
+  if (!routed) return null;
 
-  if (
-    accessibleOnly &&
-    (!isLocationAccessible(from.location) || !isLocationAccessible(to.location))
-  ) {
-    return null;
-  }
-
-  if (!hasGraph(data)) {
-    return fallbackRoute(data, from, to, accessibleOnly);
-  }
-
-  const { vertices, adj } = buildGraph(data, accessibleOnly);
-  const startV = resolveStartNode(
-    from.floor,
-    from.location.x,
-    from.location.y,
-    from.location.nodeId,
-    vertices,
-  );
-  const endV = resolveStartNode(
-    to.floor,
-    to.location.x,
-    to.location.y,
-    to.location.nodeId,
-    vertices,
-  );
-  if (!startV || !endV) return null;
-
-  const path = dijkstra(vertices, adj, startV.key, endV.key);
-  if (!path) return null;
-
-  const floorPaths = new Map<string, [number, number][]>();
-  appendFloorPoint(floorPaths, from.floor.id, [from.location.x, from.location.y]);
-  for (const k of path.keys) {
-    const v = vertices.get(k)!;
-    appendFloorPoint(floorPaths, v.floor.id, [v.node.x, v.node.y]);
-  }
-  appendFloorPoint(floorPaths, to.floor.id, [to.location.x, to.location.y]);
-
-  const steps: FloorplanRouteStep[] = [
-    {
-      index: 1,
-      floorId: from.floor.id,
-      floorLabel: from.floor.label,
-      kind: 'start',
-      instruction: `Start at ${from.location.name} (${from.floor.label})`,
-      x: from.location.x,
-      y: from.location.y,
-      locationId: from.location.id,
-    },
-  ];
-
-  // Track same-floor walk segments and turns cleanly without spamming every node.
-  let walkedSegment = false;
-  for (let i = 1; i < path.keys.length; i++) {
-    const prevV = vertices.get(path.keys[i - 1]!)!;
-    const currV = vertices.get(path.keys[i]!)!;
-    const edge = path.edges[i];
-
-    if (edge?.connection && prevV.floor.id !== currV.floor.id) {
-      const conn = edge.connection;
-      steps.push({
-        index: steps.length + 1,
-        floorId: prevV.floor.id,
-        floorLabel: prevV.floor.label,
-        kind: 'transition',
-        instruction: `Take ${conn.label} ${verticalVerb(prevV.floor, currV.floor)}to ${currV.floor.label}`,
-        x: prevV.node.x,
-        y: prevV.node.y,
-        toFloorId: currV.floor.id,
-        transitionKind: conn.kind,
-      });
-      walkedSegment = false;
-      continue;
-    }
-
-    const nextV = i + 1 < path.keys.length ? vertices.get(path.keys[i + 1]!)! : null;
-    const nextEdge = i + 1 < path.keys.length ? path.edges[i + 1] : null;
-    if (nextV && (!nextEdge?.connection || nextV.floor.id === currV.floor.id)) {
-      const turn = turnInstruction(
-        prevV.node.x,
-        prevV.node.y,
-        currV.node.x,
-        currV.node.y,
-        nextV.node.x,
-        nextV.node.y,
-      );
-      if (turn) {
-        const along = nextEdge?.label ?? currV.node.label;
-        steps.push({
-          index: steps.length + 1,
-          floorId: currV.floor.id,
-          floorLabel: currV.floor.label,
-          kind: 'turn',
-          instruction: along
-            ? `Turn ${turn} toward ${along}`
-            : `Turn ${turn} toward ${to.location.name}`,
-          x: currV.node.x,
-          y: currV.node.y,
-        });
-        walkedSegment = true;
-        continue;
-      }
-    }
-
-    if (!walkedSegment && currV.node.label && i < path.keys.length - 1) {
-      steps.push({
-        index: steps.length + 1,
-        floorId: currV.floor.id,
-        floorLabel: currV.floor.label,
-        kind: 'walk',
-        instruction: `Head toward ${currV.node.label}`,
-        x: currV.node.x,
-        y: currV.node.y,
-      });
-      walkedSegment = true;
-    }
-  }
-
-  const roomDetail = to.location.roomNumber ? ` (Room ${to.location.roomNumber})` : '';
-  steps.push({
-    index: steps.length + 1,
-    floorId: to.floor.id,
-    floorLabel: to.floor.label,
-    kind: 'arrive',
-    instruction: `Arrive at ${to.location.name}${roomDetail}`,
-    x: to.location.x,
-    y: to.location.y,
-    locationId: to.location.id,
-  });
-
-  const floors: FloorplanFloorPath[] = [...floorPaths.entries()].map(([floorId, points]) => ({
-    floorId,
-    points,
-  }));
-
+  const pen = new Pen();
+  const steps: StepDraft[] = [];
+  writeVisits(routed.visits, from, to, pen, steps);
   return {
     title: `${from.location.name} to ${to.location.name}`,
     fromId: from.location.id,
     toId: to.location.id,
     accessible: accessibleOnly,
-    floors,
-    steps,
+    ...(routed.usedFallback ? { usedFallback: true } : {}),
+    floors: pen.result,
+    steps: numbered(steps),
   };
 }
 
 /**
- * Resolves a curated multi-stop tour or preset route into a renderable route with
- * numbered stops and corridor-following segments when a graph is present.
+ * Resolves a curated multi-stop tour into a renderable route: numbered stops, each leg routed
+ * like directions (step-free when `options.accessibleOnly` or the tour's own `accessible` is
+ * true; a tour without `accessible` is not step-free). A leg that cannot be routed draws no
+ * line: a `note` step says so, and the route is `incomplete`.
  */
 export function resolvePresetRoute(
   data: FloorplanData,
   presetId: string,
+  options?: { accessibleOnly?: boolean },
 ): FloorplanComputedRoute | null {
   const preset = data.routes?.find((r) => r.id === presetId);
-  if (!preset || !preset.stops.length) return null;
+  if (!preset?.stops?.length) return null;
+  const accessibleOnly = Boolean(options?.accessibleOnly) || preset.accessible === true;
 
   const floorMap = new Map(data.floors.map((f) => [f.id, f]));
-  const floorPaths = new Map<string, [number, number][]>();
-  const steps: FloorplanRouteStep[] = [];
-
-  const resolvedStops: {
-    floor: FloorplanFloor;
-    x: number;
-    y: number;
-    locationId?: string;
-    title: string;
-    instruction: string;
-  }[] = [];
-
+  const stops: (Located & { title: string; instruction: string })[] = [];
   for (const stop of preset.stops) {
     const floor = floorMap.get(stop.floorId);
     if (!floor) continue;
@@ -587,67 +530,69 @@ export function resolvePresetRoute(
     const x = stop.x ?? loc?.x;
     const y = stop.y ?? loc?.y;
     if (x === undefined || y === undefined) continue;
-    resolvedStops.push({
+    stops.push({
       floor,
-      x,
-      y,
-      locationId: loc?.id ?? stop.locationId,
+      // A stop placed by coordinates is routed as an unnamed step-free spot.
+      location: loc ? { ...loc, x, y } : { id: '', name: stop.title, kind: 'space', x, y },
       title: stop.title,
       instruction: stop.instruction,
     });
   }
+  if (!stops.length) return null;
 
-  if (!resolvedStops.length) return null;
+  const graph = hasGraph(data) ? buildGraph(data, accessibleOnly) : null;
+  const pen = new Pen();
+  const steps: StepDraft[] = [];
+  let usedFallback = false;
+  let incomplete = false;
 
-  const graphExists = hasGraph(data);
-  const graph = graphExists ? buildGraph(data, Boolean(preset.accessible)) : null;
-
-  for (let i = 0; i < resolvedStops.length; i++) {
-    const curr = resolvedStops[i]!;
-    if (i > 0) {
-      const prev = resolvedStops[i - 1]!;
-      let connectedViaGraph = false;
-      if (graph && prev.locationId && curr.locationId) {
-        const sub = computeFloorplanRoute(data, prev.locationId, curr.locationId, {
-          accessibleOnly: preset.accessible,
-        });
-        if (sub) {
-          for (const fp of sub.floors) {
-            for (const pt of fp.points) appendFloorPoint(floorPaths, fp.floorId, pt);
-          }
-          connectedViaGraph = true;
-        }
-      }
-      if (!connectedViaGraph) {
-        if (prev.floor.id === curr.floor.id) {
-          appendFloorPoint(floorPaths, prev.floor.id, [prev.x, prev.y]);
-          appendFloorPoint(floorPaths, curr.floor.id, [curr.x, curr.y]);
-        } else {
-          appendFloorPoint(floorPaths, prev.floor.id, [prev.x, prev.y]);
-          appendFloorPoint(floorPaths, curr.floor.id, [curr.x, curr.y]);
-        }
-      }
+  stops.forEach((curr, i) => {
+    if (i === 0) {
+      pen.lineTo(curr.floor.id, [curr.location.x, curr.location.y]);
     } else {
-      appendFloorPoint(floorPaths, curr.floor.id, [curr.x, curr.y]);
+      const prev = stops[i - 1]!;
+      const routed = routeVisits(data, graph, prev, curr, accessibleOnly);
+      if (routed) {
+        usedFallback ||= routed.usedFallback;
+        const legSteps: StepDraft[] = [];
+        writeVisits(routed.visits, prev, curr, pen, legSteps);
+        // The walking steps between the stops (the leg's own start and arrival are the stops).
+        steps.push(...legSteps.filter((s) => s.kind !== 'start' && s.kind !== 'arrive'));
+      } else {
+        incomplete = true;
+        pen.lift();
+        steps.push({
+          floorId: curr.floor.id,
+          floorLabel: curr.floor.label,
+          kind: 'note',
+          instruction: accessibleOnly
+            ? `No step-free route from ${prev.title} to ${curr.title} is mapped. Ask at a service desk.`
+            : `No route from ${prev.title} to ${curr.title} is mapped.`,
+          x: curr.location.x,
+          y: curr.location.y,
+        });
+        pen.lineTo(curr.floor.id, [curr.location.x, curr.location.y]);
+      }
     }
-
     steps.push({
-      index: i + 1,
       floorId: curr.floor.id,
       floorLabel: curr.floor.label,
       kind: 'stop',
+      stop: i + 1,
       instruction: `${curr.title}: ${curr.instruction}`,
-      x: curr.x,
-      y: curr.y,
-      locationId: curr.locationId,
+      x: curr.location.x,
+      y: curr.location.y,
+      locationId: curr.location.id || undefined,
     });
-  }
+  });
 
   return {
     id: preset.id,
     title: preset.label,
-    accessible: preset.accessible ?? true,
-    floors: [...floorPaths.entries()].map(([floorId, points]) => ({ floorId, points })),
-    steps,
+    accessible: accessibleOnly,
+    ...(usedFallback ? { usedFallback: true } : {}),
+    ...(incomplete ? { incomplete: true } : {}),
+    floors: pen.result,
+    steps: numbered(steps),
   };
 }
