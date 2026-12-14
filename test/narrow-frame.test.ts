@@ -23,6 +23,7 @@ const MODULES = [
   'uvalib-confirm',
   'uvalib-tree',
   'uvalib-time-slots',
+  'uvalib-floorplan',
 ];
 
 /** A 2×1 PNG, as an App would pass an image (the CSP allows only data: URLs). */
@@ -121,6 +122,30 @@ const CASES: Record<string, string> = {
     <table class="uvalib-table"><caption>Narrow</caption>
       <tbody><tr><th scope="row">URL</th><td>https://search.lib.virginia.edu/sources/uva_library/items/u0000000000000000000000000001</td></tr></tbody>
     </table>`,
+  floorplan: `<uvalib-floorplan id="fp" label="${LONG}"></uvalib-floorplan>
+    <script type="module">
+      const fp = document.querySelector('#fp');
+      fp.data = {
+        building: 'Shannon Library',
+        floors: [
+          {
+            id: 'first',
+            label: 'First Floor',
+            shortLabel: '1st',
+            locations: [
+              { id: 'entry', name: 'South Entrance', kind: 'entrance', x: 500, y: 520, isEntrance: true },
+              { id: 'stacks', name: '${LONG}', kind: 'stacks', x: 250, y: 220, callNumbers: [{ from: 'H', to: 'J' }] }
+            ]
+          },
+          {
+            id: 'second',
+            label: 'Second Floor',
+            shortLabel: '2nd',
+            locations: [{ id: 'r214', name: 'Room 214', kind: 'room', roomNumber: '214', x: 600, y: 200 }]
+          }
+        ]
+      };
+    </script>`,
 };
 
 /** A same-origin frame, `width` wide and `height` tall, with the case's markup loaded. */

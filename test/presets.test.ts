@@ -89,6 +89,8 @@ describe('playground presets', function () {
       'image-regions',
       'image-versions',
       'places-map',
+      'floorplan',
+      'floorplan-music',
       'search-facets',
       'search-results',
       'pagefind-search',
@@ -180,7 +182,7 @@ describe('playground presets', function () {
       Tables: ['tables'],
       Texts: ['edition', 'audiobook'],
       Images: ['photo-grid', 'photo-grid-badges', 'page-images', 'image-regions', 'image-versions'],
-      Maps: ['places-map'],
+      Maps: ['places-map', 'floorplan', 'floorplan-music'],
       Search: [
         'search-facets',
         'search-results',

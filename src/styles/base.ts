@@ -277,7 +277,8 @@ export const base = css`
       uvalib-qr,
       uvalib-tree,
       uvalib-time-slots,
-      uvalib-copy
+      uvalib-copy,
+      uvalib-floorplan
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -534,6 +535,10 @@ export const base = css`
     font-size: 0.875rem;
     line-height: 1.5;
     color: var(--uva-color-text-muted, #4b5563);
+  }
+  uvalib-floorplan:not(:defined) {
+    display: block;
+    min-block-size: var(--uvalib-floorplan-height, 26rem);
   }
   /* A collapsed filter group (<uvalib-filter collapsible collapsed>) draws only its 44px
      legend button once it upgrades: hold that height. Low specificity, so the [hidden] rule
