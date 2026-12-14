@@ -8,6 +8,7 @@ import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js
 import clemons from '../src/floorplans/clemons.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
+import { recordAnalytics } from './helpers/analytics.js';
 
 const MODES = ['shadow', 'light'] as const;
 const attr = (mode: (typeof MODES)[number]) => (mode === 'light' ? 'no-shadow-dom' : '');
@@ -156,6 +157,175 @@ describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
         if (!matchMedia('(forced-colors: active)').matches) return;
         const li = root(el).querySelector<HTMLElement>('.fp-free-list li')!;
         expect(getComputedStyle(li).borderTopStyle).to.equal('solid');
+      });
+    });
+  }
+});
+
+describe('uvalib-floorplan: a booking action the App handles (#91)', function () {
+  this.timeout(20000);
+
+  for (const mode of MODES) {
+    describe(mode, () => {
+      it('book-action: a button that fires uvalib-floorplan-book for the App', async () => {
+        const [a, b] = gsc();
+        const rec = recordAnalytics();
+        const el = await make(`<uvalib-floorplan ${attr(mode)} book-action></uvalib-floorplan>`, {
+          data: clemons,
+          availability: {
+            [a!.libcal!.id]: {
+              status: 'available',
+              freeTimes: [{ start: '2026-12-20T14:00', end: '2026-12-20T15:00' }],
+            },
+          },
+        });
+        el.locate(a!.id);
+        await el.updateComplete;
+        const card = root(el).querySelector('.fp-card')!;
+        expect(card.querySelectorAll('a').length, 'no link leaves the App').to.equal(0);
+        const btn = [...card.querySelectorAll('button')].find(
+          (x) => text(x) === 'Book this space',
+        )!;
+        expect(btn.getBoundingClientRect().height).to.be.at.least(44);
+        const events: CustomEvent[] = [];
+        const take = (e: Event) => {
+          e.preventDefault();
+          events.push(e as CustomEvent);
+        };
+        document.addEventListener('uvalib-floorplan-book', take);
+        btn.click();
+        document.removeEventListener('uvalib-floorplan-book', take);
+        expect(events.length).to.equal(1);
+        const d = events[0]!.detail;
+        expect(d.libcalId).to.equal(a!.libcal!.id);
+        expect(d.id).to.equal(a!.id);
+        expect(d.location).to.equal(a);
+        expect(d.floor.id).to.equal('georges-student-center');
+        expect(d.availability).to.equal('available');
+        expect(d.freeTimes).to.have.length(1);
+        expect(events[0]!.composed && events[0]!.bubbles).to.equal(true);
+        await el.updateComplete;
+        const live = () => text(root(el).querySelector('[aria-live="polite"]'));
+        expect(live()).to.not.include("isn't available");
+        // Nobody takes it: it says so, never silently nothing.
+        btn.click();
+        await el.updateComplete;
+        expect(live()).to.equal(`Booking ${a!.name} isn't available here.`);
+        const books = rec
+          .of('uvalib-analytics-event')
+          .map((x) => x.event as unknown[])
+          .filter((x) => x[1] === 'book');
+        expect(books.map((x) => x.slice(0, 3))).to.deep.equal([
+          ['uvalib-floorplan', 'book', 'button'],
+          ['uvalib-floorplan', 'book', 'button'],
+        ]);
+        expect(typeof books[0]![3]).to.equal('number');
+        rec.restore();
+        await expectNoAxeViolations(el);
+        await inDarkMode(() => expectNoAxeViolations(el));
+        // A stack is not booked.
+        const stack = clemons.floors.flatMap((f) => f.locations).find((l) => l.kind === 'stacks');
+        if (stack) {
+          el.locate(stack.id);
+          await el.updateComplete;
+          expect(text(root(el).querySelector('.fp-card'))).to.not.include('Book this space');
+        }
+        void b;
+      });
+
+      it('book-action on hand-written data books reservable places, by their id', async () => {
+        const el = await make(`<uvalib-floorplan ${attr(mode)} book-action></uvalib-floorplan>`, {
+          data: {
+            floors: [
+              {
+                id: 'one',
+                label: 'First Floor',
+                locations: [
+                  { id: 'r1', name: 'Room 101', kind: 'room', x: 100, y: 100, reservable: true },
+                  { id: 'r2', name: 'Lobby', kind: 'amenity', x: 300, y: 100 },
+                ],
+              },
+            ],
+          },
+        });
+        el.locate('r1');
+        await el.updateComplete;
+        const got = new Promise<CustomEvent>((r) =>
+          el.addEventListener('uvalib-floorplan-book', (e) => r(e as CustomEvent), { once: true }),
+        );
+        [...root(el).querySelectorAll<HTMLButtonElement>('.fp-card button')]
+          .find((x) => text(x) === 'Book this space')!
+          .click();
+        const { detail } = await got;
+        expect(detail.id).to.equal('r1');
+        expect(detail.libcalId).to.equal(undefined);
+        el.locate('r2');
+        await el.updateComplete;
+        expect(text(root(el).querySelector('.fp-card'))).to.not.include('Book this space');
+      });
+
+      it('book-href stays a link; canceling the book event stops it', async () => {
+        const [a] = gsc();
+        const el = await make(
+          `<uvalib-floorplan ${attr(mode)} book-action book-href="https://cal.lib.virginia.edu/space/{id}"></uvalib-floorplan>`,
+          { data: clemons },
+        );
+        el.locate(a!.id);
+        await el.updateComplete;
+        const link = root(el).querySelector<HTMLAnchorElement>('.fp-card a.fp-action-link')!;
+        expect(text(link)).to.equal('Book this space');
+        let navigated = 0;
+        el.addEventListener('uvalib-floorplan-navigate', () => navigated++);
+        el.addEventListener('uvalib-floorplan-book', (e) => e.preventDefault(), { once: true });
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true, composed: true });
+        link.dispatchEvent(click);
+        expect(click.defaultPrevented, 'the link is not followed').to.equal(true);
+        expect(navigated).to.equal(0);
+        // Not canceled: the link's own navigate event, as before (canceled here: no navigation).
+        el.addEventListener('uvalib-floorplan-navigate', (e) => e.preventDefault(), { once: true });
+        link.click();
+        expect(navigated).to.equal(1);
+      });
+
+      it('the actions slot holds the App’s own buttons in the details', async () => {
+        const [a, b] = gsc();
+        const el = await make(
+          `<uvalib-floorplan ${attr(mode)}><button type="button" slot="actions" class="app-btn">Check times</button></uvalib-floorplan>`,
+          { data: clemons },
+        );
+        const appBtn = el.querySelector<HTMLButtonElement>('.app-btn')!;
+        // No place: not shown.
+        expect(appBtn.getClientRects().length).to.equal(0);
+        el.locate(a!.id);
+        await el.updateComplete;
+        await frame();
+        expect(appBtn.getClientRects().length, 'shown with the details').to.be.above(0);
+        if (mode === 'light') {
+          expect(appBtn.closest('.fp-card .fp-actions')).to.not.equal(null);
+        } else {
+          const slot = root(el).querySelector<HTMLSlotElement>('.fp-card slot[name="actions"]')!;
+          expect(slot.assignedElements()).to.deep.equal([appBtn]);
+        }
+        // It keeps focus across a re-render that keeps the details.
+        appBtn.focus();
+        el.availability = { [a!.libcal!.id]: 'busy' };
+        await el.updateComplete;
+        await frame();
+        expect(appBtn.matches(':focus')).to.equal(true);
+        // Another place, and back to the directory: it follows, then hides.
+        el.locate(b!.id);
+        await el.updateComplete;
+        await frame();
+        expect(appBtn.getClientRects().length).to.be.above(0);
+        [...root(el).querySelectorAll<HTMLButtonElement>('.fp-tab-btn')]
+          .find((x) => text(x).startsWith('Spaces'))!
+          .click();
+        await el.updateComplete;
+        await frame();
+        expect(appBtn.getClientRects().length).to.equal(0);
+        expect(appBtn.isConnected).to.equal(true);
+        // The directory still reads the data, never the button.
+        expect(text(root(el).querySelector('.fp-directory'))).to.not.include('Check times');
       });
     });
   }

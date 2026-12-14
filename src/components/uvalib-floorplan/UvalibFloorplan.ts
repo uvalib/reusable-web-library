@@ -642,6 +642,7 @@ const structuralRules = (host: string) => {
     ${host} .fp-libraries { display: flex; flex-wrap: wrap; gap: 0.375rem; min-inline-size: 0; margin: 0 0 0.75rem; }
     ${host} .fp-stage-col { display: grid; gap: 0.5rem; min-inline-size: 0; align-content: start; }
     ${host} .fp-legend { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+    ${host} .fp-app-actions { display: contents; }
     ${host} .fp-legend-caption { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
     ${host} .fp-free-times { margin: 0; display: grid; gap: 0.25rem; min-inline-size: 0; }
     ${host} .fp-free-list { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; margin: 0; padding: 0; list-style: none; }
@@ -822,6 +823,10 @@ const ORBIT_BUTTONS = [
   { label: 'Reset 3D view', tilt: 0, yaw: 0, reset: true, d: 'M4 9a5 5 0 1 1 1.5 3.5M4 5v4h4' },
 ];
 
+/** A place "Book this space" may book: a LibCal space, or a reservable hand-written place. */
+const isBookable = (loc: FloorplanLocation) =>
+  loc.libcal ? loc.libcal.type === 'space' : Boolean(loc.reservable);
+
 const hasFootprint = (loc: FloorplanLocation) => Boolean(loc.box || loc.polygon?.length || loc.d);
 
 /** "3 places match." (or, for a badge, "3 matches"). */
@@ -931,8 +936,10 @@ function footprintShape(
  * @fires uvalib-floorplan-call-number - A call number was looked up (`call-number`, `findCallNumber()`, the search box): `detail` is `{ callNumber, status, floorId, locationId, libcalId, stack, range }`, `status` being `found`, `not-mapped` (its floor is known, its stack is not marked on the map), `not-found` or `invalid`. Bubbles and is composed.
  * @fires uvalib-floorplan-library-change - The visitor chose a library in the picker: `detail` is `{ slug }`. Bubbles and is composed.
  * @fires uvalib-floorplan-route - Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed.
+ * @slot actions - The App's own buttons in a place's details, after the built-in ones (shown while a place's details are; in light DOM the `slot="actions"` children are moved there). Read the place from `uvalib-floorplan-select`.
+ * @fires uvalib-floorplan-book - "Book this space" was activated (the `book-action` button, or the `book-href` link): `detail` is `{ libcalId, id, location, floor, availability, availabilityLabel, freeTimes }`. Cancelable: cancel it to say the App books it (a link is then not followed). Bubbles and is composed.
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count) and `filter` `available` (the count). Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), and `book` (`button` or `link`, the place's position). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
  * @cssprop [--uva-brand-blue=#232D4B] - Primary brand accent in light mode.
  * @cssprop [--uva-brand-orange=#E57200] - Route line and focus/selection highlight.
@@ -1423,6 +1430,13 @@ export class UvalibFloorplan extends UvalibElement {
         text-decoration: none;
       }
 
+      button.fp-action-link {
+        border: 0;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
       .fp-action-link:hover {
         background: var(--uva-color-button-hover-bg, #005679);
         text-decoration: underline;
@@ -1634,6 +1648,15 @@ export class UvalibFloorplan extends UvalibElement {
    */
   @property({ type: String, attribute: 'book-href' }) bookHref = '';
 
+  /**
+   * A "Book this space" button in each bookable space's details (a LibCal space, or a
+   * `reservable` place in hand-written data) that fires `uvalib-floorplan-book` for the App to
+   * book with its own tools; nothing leaves the page. Call `preventDefault()` on the event to say
+   * you took it (otherwise the button says booking is not available here). With `book-href` the
+   * link is shown instead, and canceling the event stops the link.
+   */
+  @property({ type: Boolean, attribute: 'book-action' }) bookAction = false;
+
   /** Shows only the spaces whose availability is `available` (with `availability`). */
   @property({ type: Boolean, attribute: 'available-only', reflect: true }) availableOnly = false;
 
@@ -1804,7 +1827,39 @@ export class UvalibFloorplan extends UvalibElement {
     this.routeFresh = false;
   }
 
+  /** Light DOM: the author's `slot="actions"` nodes, kept across re-renders of the details. */
+  private appActions = new Set<Element>();
+
+  /**
+   * Light DOM has no slots: the `slot="actions"` children go into the details' actions while a
+   * place's details show, and back to the hidden source holder otherwise. A node already in
+   * place is not moved (so it keeps focus).
+   */
+  private placeAppActions(): void {
+    if (!this.lightDom) return;
+    const holder = this.querySelector<HTMLElement>(`:scope > .${this.localName}-source`);
+    if (holder) {
+      for (const n of holder.querySelectorAll(':scope > [slot="actions"]')) this.appActions.add(n);
+    }
+    const box = this.querySelector('.fp-app-actions');
+    for (const n of this.appActions) {
+      if (n.parentNode === holder && holder) {
+        if (box) box.append(n);
+        continue;
+      }
+      if (box && n.parentNode === box) continue;
+      if (n.parentNode && n.parentNode !== box && !n.parentElement?.closest('.fp-app-actions')) {
+        // Moved elsewhere by the author: no longer ours.
+        this.appActions.delete(n);
+        continue;
+      }
+      if (box) box.append(n);
+      else if (holder) holder.append(n);
+    }
+  }
+
   protected override updated(): void {
+    this.placeAppActions();
     const vp = this.renderRoot.querySelector('.fp-viewport');
     if (vp !== this.observed) {
       this.resizeObserver ??= new ResizeObserver(() => this.scheduleViewport());
@@ -2022,6 +2077,7 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private readSourceChildren(nodes: Node[]): void {
+    if (this.hasUpdated) this.placeAppActions();
     const elements = nodes.filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE);
     const sections = elements.filter((el) => el.localName === 'section');
     const lists = elements.filter((el) => el.localName === 'ul' || el.localName === 'ol');
@@ -2866,6 +2922,37 @@ export class UvalibFloorplan extends UvalibElement {
     this.announcement = step.instruction;
   }
 
+  /**
+   * "Book this space": fires `uvalib-floorplan-book` (cancelable). Returns `true` when nobody
+   * canceled it (a link is then followed; a button says booking is not available here).
+   */
+  private onBook(
+    loc: FloorplanLocation,
+    floor: FloorplanFloor,
+    source: 'button' | 'link',
+  ): boolean {
+    if (this.isInert) return false;
+    const info = this.availabilityInfoOf(loc);
+    const found = this.findLocationById(loc.id);
+    trackEvent(this, [TAG, 'book', source, found?.index ?? 0]);
+    return this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-book', {
+        detail: {
+          libcalId: loc.libcal?.id,
+          id: loc.id,
+          location: loc,
+          floor,
+          availability: info?.status,
+          availabilityLabel: info?.label,
+          freeTimes: info?.freeTimes,
+        },
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    );
+  }
+
   private onActionLinkClick(
     e: MouseEvent,
     loc: FloorplanLocation,
@@ -3564,9 +3651,14 @@ export class UvalibFloorplan extends UvalibElement {
         return a === b;
       }
     };
-    // One link to one place: the booking link replaces a link to the same address.
+    // One link to one place: the booking link replaces a link to the same address, and the
+    // App's booking button replaces a reservable place's own booking page.
+    const bookButton = !book && this.bookAction && isBookable(loc);
     const href =
-      loc.href && safeHref(loc.href, this.ownerDocument.baseURI) && !(book && same(book, loc.href))
+      loc.href &&
+      safeHref(loc.href, this.ownerDocument.baseURI) &&
+      !(book && same(book, loc.href)) &&
+      !(bookButton && loc.reservable)
         ? loc.href
         : null;
     const accessibleOk = loc.accessible !== false && loc.kind !== 'stairs';
@@ -3639,10 +3731,25 @@ export class UvalibFloorplan extends UvalibElement {
               ? html`<a
                   class="fp-action-link"
                   href=${book}
-                  @click=${(e: MouseEvent) => this.onActionLinkClick(e, loc, floor, book)}
+                  @click=${(e: MouseEvent) => {
+                    if (this.onBook(loc, floor, 'link'))
+                      this.onActionLinkClick(e, loc, floor, book);
+                    else e.preventDefault();
+                  }}
                   >Book this space</a
                 >`
-              : nothing
+              : bookButton
+                ? html`<button
+                    type="button"
+                    class="fp-action-link"
+                    @click=${() => {
+                      if (this.onBook(loc, floor, 'button'))
+                        this.announcement = `Booking ${loc.name} isn't available here.`;
+                    }}
+                  >
+                    Book this space
+                  </button>`
+                : nothing
           }
           ${
             href
@@ -3682,6 +3789,11 @@ export class UvalibFloorplan extends UvalibElement {
                   </button>
                 `
               : nothing
+          }
+          ${
+            this.lightDom
+              ? html`<span class="fp-app-actions"></span>`
+              : html`<slot name="actions"></slot>`
           }
         </div>
       </div>
