@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.21.1 — 2026-12-14
+
+### Fixes
+
+- re-observe the answer view after a move; reset the fit's history per view
+- the answer view's map takes what a 500px budget leaves
+
 ## v1.21.0 — 2026-12-14
 
 ### Features
