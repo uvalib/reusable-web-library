@@ -136,7 +136,7 @@ function safeImageSrc(src: string, doc: Document, remote: boolean): string | nul
   if (!remote) return null;
   try {
     const url = new URL(trimmed, doc.baseURI);
-    const origin = new URL(doc.baseURI).origin;
+    const origin = doc.defaultView?.location.origin ?? new URL(doc.URL).origin;
     if (!/^https?:$/.test(url.protocol) || url.origin !== origin) return null;
     if (/\.svgz?$/i.test(url.pathname)) return null;
     return url.href;
@@ -173,7 +173,18 @@ export function checkData(raw: unknown): string {
     ) {
       return 'each floor needs an id, a label and a list of locations.';
     }
+    const objects = (list?: unknown[]) => (list ?? []).every((x) => x && typeof x === 'object');
+    if (!objects(f.nodes) || !objects(f.edges) || !objects(f.architecture)) {
+      return 'nodes, edges and architecture entries must be objects.';
+    }
     for (const l of f.locations) {
+      if (
+        l?.callNumbers !== undefined &&
+        (!Array.isArray(l.callNumbers) ||
+          !l.callNumbers.every((r) => r && typeof r === 'object' && typeof r.from === 'string'))
+      ) {
+        return 'each call-number range needs a from call number.';
+      }
       if (
         !l ||
         typeof l !== 'object' ||
@@ -503,6 +514,11 @@ const structuralRules = (host: string) => {
     ${host} .fp-orbit button:focus-visible {
       outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
       outline-offset: -3px;
+    }
+    /* A second, contrasting ring inside: 3:1 on the hover fill as well as the surface. */
+    ${host} .fp-zoom button:focus-visible,
+    ${host} .fp-orbit button:focus-visible {
+      box-shadow: inset 0 0 0 5px var(--uva-color-text, #2b2b2b);
     }
     ${host} .fp-panel { min-inline-size: 0; display: grid; align-content: start; gap: 0.75rem; }
     ${host} .fp-tabs { display: flex; flex-wrap: wrap; gap: 0.375rem; }
@@ -1379,6 +1395,8 @@ export class UvalibFloorplan extends UvalibElement {
   private lastData: FloorplanData | null = null;
   /** The component set `selected` itself (it has already picked the floor and the tab). */
   private selectingInternally = false;
+  /** The route was computed since the last update, with the current data and setting. */
+  private routeFresh = false;
 
   constructor() {
     super();
@@ -1414,6 +1432,10 @@ export class UvalibFloorplan extends UvalibElement {
     this.inferredLevel = above === null ? 2 : Math.min(Math.max(above + 1, 2), 6);
     if (this.callNumber && !this.query) this.query = this.callNumber;
     this.syncDefaults();
+    // Reconnected after a disconnect aborted the load: start it again.
+    if (this.hasUpdated && this.wantsFetch && !this.fetchedData && !this.fetchController) {
+      void this.loadFromSrc(this.src);
+    }
   }
 
   override disconnectedCallback(): void {
@@ -1456,10 +1478,16 @@ export class UvalibFloorplan extends UvalibElement {
     const data = this.effectiveData;
     const dataChanged = data !== this.lastData;
     this.lastData = data;
-    // New data, or a new step-free setting: the route on screen is recomputed, never left stale.
-    if ((dataChanged || changed.has('accessibleRoute')) && (this.activeRoute || this.presetId)) {
+    // New data, or a new step-free setting: the route on screen is recomputed, never left stale
+    // (unless it was just computed with them, as showDirections() does).
+    if (
+      (dataChanged || changed.has('accessibleRoute')) &&
+      (this.activeRoute || this.presetId) &&
+      !this.routeFresh
+    ) {
       this.refreshRoute();
     }
+    this.routeFresh = false;
   }
 
   protected override updated(): void {
@@ -1910,6 +1938,7 @@ export class UvalibFloorplan extends UvalibElement {
     const data = this.effectiveData;
     if (!data) return null;
     const route = resolvePresetRoute(data, presetId, { accessibleOnly: this.accessibleRoute });
+    this.routeFresh = true;
     this.presetId = presetId;
     this.activeRoute = route;
     this.routeError = route ? '' : 'Unable to load the selected tour.';
@@ -1952,6 +1981,7 @@ export class UvalibFloorplan extends UvalibElement {
     const route = computeFloorplanRoute(data, this.fromId, this.toId, {
       accessibleOnly: this.accessibleRoute,
     });
+    this.routeFresh = true;
     this.presetId = '';
     this.activeRoute = route;
     if (!route) {
@@ -2290,8 +2320,9 @@ export class UvalibFloorplan extends UvalibElement {
   private onPointerDown(e: PointerEvent): void {
     if (this.isInert) return;
     if ((e.target as Element | null)?.closest('button, a, .fp-pin')) return;
+    // No pointer capture yet: a click on a footprint must still reach it. Capture starts
+    // once the pointer has moved far enough to be a drag (onPointerMove).
     const vp = e.currentTarget as HTMLElement;
-    vp.setPointerCapture?.(e.pointerId);
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (this.activePointers.size === 2) {
@@ -2328,6 +2359,9 @@ export class UvalibFloorplan extends UvalibElement {
 
     if (this.dragStart && this.zoom > 1) {
       const vp = e.currentTarget as HTMLElement;
+      const moved = Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y);
+      if (moved < 4 && !vp.hasPointerCapture?.(e.pointerId)) return;
+      if (!vp.hasPointerCapture?.(e.pointerId)) vp.setPointerCapture?.(e.pointerId);
       const f = this.activeFloor;
       const vw = (f?.width ?? DEFAULT_WIDTH) / this.zoom;
       const vh = (f?.height ?? DEFAULT_HEIGHT) / this.zoom;
@@ -2642,6 +2676,7 @@ export class UvalibFloorplan extends UvalibElement {
                 <button
                   type="button"
                   class="fp-stack-row ${isCurrent ? 'is-current' : ''} ${isDim ? 'is-dimmed' : ''}"
+                  aria-current=${isCurrent ? 'true' : nothing}
                   @click=${() => this.onFloorClick(f, index, 'overview')}
                 >
                   <span class="fp-slab-perspective">
@@ -2649,7 +2684,9 @@ export class UvalibFloorplan extends UvalibElement {
                       class="fp-slab-3d"
                       style=${`transform: rotateX(${this.tilt}deg) rotateZ(${this.yaw}deg);`}
                     >
-                      ${guard([f, version], () => this.renderSvg(f, true))}
+                      ${guard([f, version, this.remoteImagesAllowed], () =>
+                        this.renderSvg(f, true),
+                      )}
                     </span>
                   </span>
                   <span class="fp-slab-info">
@@ -3023,7 +3060,9 @@ export class UvalibFloorplan extends UvalibElement {
                     role="heading"
                     aria-level=${Math.min(this.level + 1, 6)}
                   >
-                    ${route.title}${route.accessible ? ' (step-free)' : ''}
+                    ${route.title}${route.accessible ? ' (step-free)' : ''}${
+                      route.incomplete ? ', with unmapped legs' : ''
+                    }
                   </div>
                   ${
                     route.usedFallback

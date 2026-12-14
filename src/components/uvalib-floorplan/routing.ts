@@ -394,13 +394,14 @@ function pinVisits(from: Located, to: Located, accessibleOnly: boolean): Visit[]
     from.location.x,
     from.location.y,
   );
-  // The same kind of connector on the other floor, the same one by name if it is there.
+  // The same kind of connector on the other floor, the same one by name if it is there. A
+  // step-free route needs that name match: nothing else shows two lift pins are one lift.
   const others = to.floor.locations.filter(
     (l) => isConnector(l) && (!fromConn || l.kind === fromConn.kind),
   );
+  const sameName = fromConn && others.find((l) => l.name === fromConn.name);
   const toConn =
-    (fromConn && others.find((l) => l.name === fromConn.name)) ??
-    (fromConn ? nearest(others, fromConn.x, fromConn.y) : undefined);
+    sameName ?? (fromConn && !accessibleOnly ? nearest(others, fromConn.x, fromConn.y) : undefined);
   if (accessibleOnly && (!fromConn || !toConn)) return null;
 
   const kind = fromConn?.kind;
@@ -555,8 +556,8 @@ export function resolvePresetRoute(
         usedFallback ||= routed.usedFallback;
         const legSteps: StepDraft[] = [];
         writeVisits(routed.visits, prev, curr, pen, legSteps);
-        // The stops carry the walking text; keep the floor changes between them.
-        steps.push(...legSteps.filter((s) => s.kind === 'transition'));
+        // The walking steps between the stops (the leg's own start and arrival are the stops).
+        steps.push(...legSteps.filter((s) => s.kind !== 'start' && s.kind !== 'arrive'));
       } else {
         incomplete = true;
         pen.lift();

@@ -1234,7 +1234,7 @@ describe('analytics catalogue', () => {
           tour.value = 't';
           tour.dispatchEvent(new Event('change', { bubbles: true }));
           await el.updateComplete;
-          expect(events().at(-1)).to.deep.equal(['uvalib-floorplan', 'route', 'tour', 2]);
+          expect(events().at(-1)).to.deep.equal(['uvalib-floorplan', 'route', 'tour', 3]);
         } finally {
           floorplanTiming.analytics = saved;
         }

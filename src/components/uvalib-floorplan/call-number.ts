@@ -205,6 +205,20 @@ export function matchCallNumberRange(
   return { matched: true, specificity: rangeSpecificity(from, to) };
 }
 
+/** Whether `outer` spans all of `inner` (and is not the same span). */
+function contains(outer: CallNumberRange, inner: CallNumberRange): boolean {
+  const [of, ot, inf, it] = [
+    outer.from,
+    outer.to ?? outer.from,
+    inner.from,
+    inner.to ?? inner.from,
+  ].map(parseCallNumber);
+  if (!of || !ot || !inf || !it) return false;
+  const lo = compareCallNumbers(of, inf);
+  const hi = compareCallNumbers(it, ot);
+  return lo <= 0 && hi <= 0 && (lo < 0 || hi < 0);
+}
+
 /**
  * Finds every floorplan location whose indexed `callNumbers` spans contain `query`,
  * ordered from the most specific shelf/range match to the broadest class match.
@@ -235,6 +249,9 @@ export function findCallNumberLocations(data: FloorplanData, query: string): Cal
 
   matches.sort((a, b) => {
     if (b.specificity !== a.specificity) return b.specificity - a.specificity;
+    // Equally specific: a range inside the other ranks first (.A4–.A6 inside .A1–.Z9).
+    if (contains(b.range, a.range)) return -1;
+    if (contains(a.range, b.range)) return 1;
     return a.location.name.localeCompare(b.location.name);
   });
   return matches;

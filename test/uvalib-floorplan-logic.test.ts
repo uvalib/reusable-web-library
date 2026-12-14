@@ -410,3 +410,49 @@ describe('uvalib-floorplan call numbers', () => {
     ]);
   });
 });
+
+describe('uvalib-floorplan review follow-ups', () => {
+  it('joins floors step-free only by lift pins with the same name', () => {
+    const data = pinData({ accessible: true });
+    data.floors[1]!.locations[1]!.name = 'Staff lift';
+    expect(computeFloorplanRoute(data, 'start', 'end', { accessibleOnly: true })).to.equal(null);
+  });
+
+  it('keeps the walking steps between tour stops', () => {
+    const r = resolvePresetRoute(graphData(), 'tour', { accessibleOnly: true })!;
+    expect(r.steps.map((s) => s.kind)).to.include.members(['stop', 'walk', 'transition']);
+  });
+
+  it('ranks a Cutter range inside another first', () => {
+    const data: FloorplanData = {
+      floors: [
+        {
+          id: 'f',
+          label: 'F',
+          locations: [
+            {
+              id: 'wide',
+              name: 'Alpha',
+              kind: 'stacks',
+              x: 1,
+              y: 1,
+              callNumbers: [{ from: 'HQ 100 .A1', to: 'HQ 100 .Z9' }],
+            },
+            {
+              id: 'narrow',
+              name: 'Beta',
+              kind: 'stacks',
+              x: 2,
+              y: 2,
+              callNumbers: [{ from: 'HQ 100 .A4', to: 'HQ 100 .A6' }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(findCallNumberLocations(data, 'HQ 100 .A5').map((m) => m.location.id)).to.deep.equal([
+      'narrow',
+      'wide',
+    ]);
+  });
+});

@@ -300,7 +300,7 @@ describe('uvalib-floorplan logic (call numbers & routing)', () => {
     expect(fb?.steps.some((s) => s.instruction.includes('north'))).to.equal(true);
 
     const tour = resolvePresetRoute(SAMPLE_DATA, 'tour-1');
-    expect(tour?.steps.length).to.equal(2);
+    expect(tour?.steps.filter((s) => s.kind === 'stop').length).to.equal(2);
     expect(tour?.floors[0]!.points.length).to.be.greaterThan(2);
   });
 });

@@ -2,7 +2,7 @@
 // colours, no-style, 320px, App frames (no fetches, images), events, data validation and the
 // cost of panning a large plan. Each case failed before its fix.
 import { expect, fixture, waitUntil } from '@open-wc/testing';
-import { emulateMedia, sendKeys, setViewport } from '@web/test-runner-commands';
+import { emulateMedia, sendKeys, sendMouse, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import type {
   FloorplanData,
@@ -124,6 +124,18 @@ describe('uvalib-floorplan review: map targets and keyboard', function () {
       expect(first.tabIndex).to.equal(-1);
     });
   }
+
+  it('a real click on a footprint selects it', async () => {
+    const el = await make();
+    const rect = root(el).querySelector('.fp-zone rect')!.getBoundingClientRect();
+    // A corner of the footprint, away from its place button.
+    await sendMouse({
+      type: 'click',
+      position: [Math.round(rect.left + 6), Math.round(rect.top + 6)],
+    });
+    await el.updateComplete;
+    expect(el.selected).to.equal('stacks');
+  });
 
   it('takes dimmed and zoomed-out-of-view places out of the tab order', async () => {
     const el = await make();
@@ -266,6 +278,15 @@ describe('uvalib-floorplan review: App frames', function () {
     expect(signal!.aborted).to.equal(true);
   });
 
+  it('shows a load error for nested entries that are not objects', async () => {
+    const el = await fixture<UvalibFloorplan>('<uvalib-floorplan label="Bad"></uvalib-floorplan>');
+    el.data = {
+      floors: [{ id: 'f', label: 'F', nodes: [null as never], locations: [] }],
+    };
+    await el.updateComplete;
+    expect(root(el).querySelector('.fp-error')!.textContent).to.include('must be objects');
+  });
+
   it('shows a load error for src data that is not a floorplan', async () => {
     window.fetch = (() =>
       Promise.resolve(new Response('{"rooms": []}', { status: 200 }))) as typeof fetch;
@@ -344,6 +365,15 @@ describe('uvalib-floorplan review: events', function () {
     input.form!.requestSubmit();
     await el.updateComplete;
     expect(log.splice(0)).to.deep.equal(['floor:first', 'select:stacks:HQ 1']);
+  });
+
+  it('sends one route event when showDirections() changes the step-free setting', async () => {
+    const el = await make();
+    let n = 0;
+    el.addEventListener('uvalib-floorplan-route', () => (n += 1));
+    el.showDirections('entry', 'printer', { accessibleOnly: true });
+    await el.updateComplete;
+    expect(n).to.equal(1);
   });
 
   it('routes tours step-free with accessible-route, and recomputes when it changes', async () => {
