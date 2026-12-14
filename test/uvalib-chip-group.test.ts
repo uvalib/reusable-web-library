@@ -490,8 +490,8 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         // Focus scrolls the last chip into view.
         const last = radios(row).at(-1)!;
         last.focus();
-        await nextFrame();
-        expect(g.scrollLeft).to.be.greaterThan(0);
+        // WebKit on Linux scrolls it into view a frame or two later.
+        await waitUntil(() => g.scrollLeft > 0, 'focus never scrolled the last chip into view');
         await waitUntil(() => rail.hasAttribute('data-more-left'), 'no fade on the left');
         await waitUntil(() => !rail.hasAttribute('data-more-right'), 'fade still on the right');
         await expectNoAxeViolations(row);
