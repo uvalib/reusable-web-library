@@ -72,7 +72,7 @@ const ATTRIBUTES: Record<string, RegExp> = {
   opacity: NUM,
   'stroke-width': NUM,
   'stroke-miterlimit': NUM,
-  'stroke-dasharray': NUMS,
+  'stroke-dasharray': /^(?:none|[-\d.eE,\s]*)$/,
   'stroke-dashoffset': NUM,
   'stroke-linecap': KEYWORD,
   'stroke-linejoin': KEYWORD,
@@ -80,7 +80,26 @@ const ATTRIBUTES: Record<string, RegExp> = {
   'clip-rule': KEYWORD,
 };
 
-/** The largest drawing accepted (the largest synced one is about 112 kB). */
+/**
+ * The inherited presentation values every drawing is drawn under (the SVG initial values), as
+ * the sync assumes when it leaves out what an element would inherit anyway.
+ */
+export const DRAWING_DEFAULTS: Readonly<Record<string, string>> = {
+  fill: '#000',
+  'fill-opacity': '1',
+  'fill-rule': 'nonzero',
+  stroke: 'none',
+  'stroke-width': '1',
+  'stroke-opacity': '1',
+  'stroke-linecap': 'butt',
+  'stroke-linejoin': 'miter',
+  'stroke-miterlimit': '4',
+  'stroke-dasharray': 'none',
+  'stroke-dashoffset': '0',
+  'clip-rule': 'nonzero',
+};
+
+/** The largest drawing accepted (the largest synced one is about 75 kB). */
 const MAX_LENGTH = 2_000_000;
 
 /** Why a drawing was refused (for the console), or `''` when it may be drawn. */
@@ -121,6 +140,9 @@ export function buildDrawing(markup: string, doc: Document): SVGGElement | null 
     }
   }
   const out = doc.createElementNS(SVG_NS, 'g');
+  // The values the synced drawings leave out (scripts/libmaps/svg.mjs, DRAWING_DEFAULTS): nothing
+  // in a drawing inherits from the page around it.
+  for (const [name, value] of Object.entries(DRAWING_DEFAULTS)) out.setAttribute(name, value);
   const copy = (from: Element, to: Element) => {
     for (const child of from.children) {
       if (child.namespaceURI !== SVG_NS || !ELEMENTS.has(child.localName)) continue;

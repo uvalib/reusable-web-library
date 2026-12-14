@@ -1,0 +1,120 @@
+{
+  "$comment": "Readable names for LibCal LibMaps hotspots that LibCal names only by their drawing's shape id (issue #94), by library slug, floor id and shape id. Written from each hotspot's own LibCal description and its place on the floor (north is up on these maps); used by scripts/libmaps-sync.mjs instead of the name it would make from the shape id. Review a change here like any copy on the website. docs/floorplans-data.md lists hotspots still named from their shape id, and labels that match no hotspot. When LibCal gives a hotspot a real name, delete its line here.",
+  "brown": {
+    "ground-floor": {
+      "ss1_g": "Hexagonal window desks",
+      "ss2_g": "Study alcove (north)",
+      "ss3_g": "Window desks",
+      "ss4_g": "Study alcove (south)",
+      "ss_carrels_g": "Study carrels"
+    },
+    "intermediate-floor": {
+      "ss1_I": "Window desks",
+      "ss2_I": "Quiet study room",
+      "ss3_I": "Study room with window tables",
+      "ss_carrels_I": "Study carrels"
+    },
+    "main-floor": {
+      "seating1_1": "Seating by the main entrance",
+      "seating2_1": "Seating by the Service & Information Desk",
+      "ss1_1": "Reading room with long tables",
+      "ss2_1": "Semi-private study desks",
+      "ss3_1": "High-ceilinged study room"
+    }
+  },
+  "clemons": {
+    "first-floor": {
+      "ss_1": "Study tables among the stacks"
+    },
+    "georges-student-center": {
+      "ss1_2": "Second floor study area",
+      "ss2_2": "Small study area (north)",
+      "ss3_2": "Small study area (south)",
+      "ss4_2": "Seating behind the information desk",
+      "ss5_2": "Booths by the vending area",
+      "ss_math_2": "Math help and study tables"
+    },
+    "third-floor-rmc": {
+      "ss_3": "Study tables",
+      "ss_glab_3": "G-Lab (Group Lab)",
+      "ss_vr-wall_3": "VizWall area"
+    },
+    "fourth-floor-main-level": {
+      "ss1_4": "Study area by the main entrance",
+      "ss2_4": "Gallery 4 and study area"
+    }
+  },
+  "fine-arts": {
+    "first-floor": {
+      "ss1_1": "Small study area (west)",
+      "ss2_1": "Small study area (east)",
+      "ss3_1": "Study area by the information desk"
+    },
+    "second-floor": {
+      "rs1_carrels_2": "Graduate carrels (north)",
+      "rs2_x5F_carrels_x5F_2": "Graduate carrels (south)",
+      "ss1_2": "Study spot with a view (north)",
+      "ss2_2": "Study spot with a view (south)",
+      "ss3_x5F_2": "Second floor study tables"
+    }
+  },
+  "harrison-small": {
+    "lower-level": {
+      "dec_exhibit_g": "Declaration of Independence exhibition",
+      "rs_aud_g": "Harrison/Small Auditorium"
+    },
+    "street-level": {
+      "main-gallery_1": "Main exhibition gallery"
+    },
+    "upper-level": {
+      "ss_2": "Upper level seating"
+    }
+  },
+  "music": {
+    "lower-level": {
+      "ss-tables_L": "Study tables among the shelves",
+      "ss1_L": "Study carrels",
+      "ss2_L": "Tables and study carrels",
+      "ss3_L": "Seating by the ramp",
+      "ss4_L": "Sitting room"
+    },
+    "first-floor": {
+      "ss_1": "Main floor seating"
+    }
+  },
+  "shannon": {
+    "second-floor": {
+      "ss_214-216-218_2": "Weinstein, Lamsam and McGregor Rooms (214, 216, 218)",
+      "ss_220_2": "Z Society Reading Room (220)",
+      "ss_courts_2": "Study courts"
+    },
+    "third-floor": {
+      "ss_318B_3": "Study room 318B",
+      "ss_329_3": "Study carrels, room 329",
+      "ss_center_3": "Lounge seating by the stairs",
+      "ss_stacks_3a": "Reading room (east)",
+      "ss_stacks_3w": "Reading room (west)"
+    },
+    "fourth-floor": {
+      "408-04-shannon": "Room 408 (reference and periodicals)",
+      "rect85": "Study carrels (northwest)",
+      "ss_418b_4": "Study room 418B",
+      "ss_428_4": "Study carrels, room 428",
+      "ss_a_4": "Tables among the open shelves (northwest)",
+      "ss_b_4": "Tables among the open shelves (southwest)",
+      "ss_c_4": "Tables among the open shelves (center)",
+      "ss_d_4": "Tables among the open shelves (northeast)",
+      "ss_e_4": "Tables among the open shelves (southeast)",
+      "ss_center_4": "Lounge seating by the stairs"
+    },
+    "fifth-floor": {
+      "ss_528_5": "Study carrels, room 528",
+      "ss_529_5": "Study carrels, room 529",
+      "ss_a_5": "Skylit study tables (northwest)",
+      "ss_b_5": "Skylit study tables (southwest)",
+      "ss_c_5": "Skylit study tables (northeast)",
+      "ss_d_5": "Skylit study tables (southeast)",
+      "ss_center_5": "Lounge seating by the stairs"
+    }
+  }
+}

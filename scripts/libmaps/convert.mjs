@@ -8,7 +8,14 @@ import {
   parseLanding,
   parseMapFragment,
 } from './source.mjs';
+import { readFileSync } from 'node:fs';
 import { hotspotGeometry, parseXml, sanitizeSvg } from './svg.mjs';
+
+/**
+ * The reviewed names for hotspots LibCal names only by shape id (scripts/libmaps/labels.json):
+ * `{ [slug]: { [floorId]: { [shape]: name } } }`.
+ */
+export const LABELS = JSON.parse(readFileSync(new URL('./labels.json', import.meta.url), 'utf8'));
 
 /** Module names for the libraries we know; any other library gets a slug from its name. */
 export const SLUGS = {
@@ -146,6 +153,13 @@ export function shapeWords(shape) {
     .trim();
 }
 
+/**
+ * Labels made from a shape id that say only what sort of place it is ("Study space 2", "Study
+ * space (center)", "Seating 1"): a reader can't tell one from another. Labels of a known kind
+ * ("Printers and copiers", "Classroom 223") are real names.
+ */
+export const GENERIC = /^(Study space|Seating|Carrels|Point of interest|Room)\b(?! \d{3})/;
+
 /** Kind, label and accent of an "other" hotspot from its id (and description). */
 export function describeOther(shape, description = '') {
   let words = shapeWords(shape);
@@ -197,11 +211,16 @@ const footprint = (g) => ({
 });
 
 /**
- * Converts the raw collection into `{ libraries: [LibmapsLibrary], index, unmatched, report }`.
- * `unmatched` here is what belongs to no library (an API location without a map); each library
- * has its own. `report` is a list of lines for the sync's output.
+ * Converts the raw collection into `{ libraries: [LibmapsLibrary], index, unmatched, report,
+ * names }`. `unmatched` here is what belongs to no library (an API location without a map); each
+ * library has its own. `report` is a list of lines for the sync's output. `names` says where each
+ * "other" hotspot's name came from (`libcal`; `label`: the `labels` table; `kind`: a real name
+ * made from its shape id, "Printers and copiers"; `shape`: a generic one, "Study space 2") and
+ * which labels matched no hotspot, for the data report.
  */
-export function convert(raw) {
+export function convert(raw, { labels = LABELS } = {}) {
+  const names = { hotspots: [], unusedLabels: [] };
+  const usedLabels = new Set();
   const cards = parseLanding(raw.landing);
   const report = [];
   const globalUnmatched = [];
@@ -414,9 +433,20 @@ export function convert(raw) {
         } else {
           const d = describeOther(h.shape, hover?.description ?? '');
           const named = h.name && h.name !== h.shape && !/^[\w-]+_\w+$/.test(h.name);
+          const floorLabels = labels?.[slug]?.[id];
+          const label =
+            floorLabels && Object.hasOwn(floorLabels, h.shape) ? floorLabels[h.shape] : undefined;
+          if (label && !named) usedLabels.add(`${slug}/${id}/${h.shape}`);
+          names.hotspots.push({
+            slug,
+            floorId: id,
+            id: h.id,
+            shape: h.shape,
+            from: named ? 'libcal' : label ? 'label' : GENERIC.test(d.label) ? 'shape' : 'kind',
+          });
           loc = {
             id: `hotspot-${h.id}`,
-            name: named ? h.name : d.label,
+            name: named ? h.name : (label ?? d.label),
             kind: d.kind,
             ...(d.accent ? { accent: d.accent } : {}),
             libcal,
@@ -569,7 +599,13 @@ export function convert(raw) {
     })),
     mapId: lib.libcal.mapId,
   }));
-  return { libraries, index, unmatched: globalUnmatched, report };
+  for (const [slug, floors] of Object.entries(labels ?? {}))
+    if (!slug.startsWith('$'))
+      for (const [floorId, shapes] of Object.entries(floors))
+        for (const shape of Object.keys(shapes))
+          if (!usedLabels.has(`${slug}/${floorId}/${shape}`))
+            names.unusedLabels.push({ slug, floorId, shape });
+  return { libraries, index, unmatched: globalUnmatched, report, names };
 }
 
 /** One line per library: floors, locations by LibCal type, joins and what did not join. */

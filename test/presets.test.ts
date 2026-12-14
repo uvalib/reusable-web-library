@@ -94,6 +94,7 @@ describe('playground presets', function () {
       'floorplan-brown',
       'floorplan-libcal-shannon',
       'floorplan-libcal-clemons',
+      'floorplan-app-answer',
       'search-facets',
       'search-results',
       'pagefind-search',
@@ -192,6 +193,7 @@ describe('playground presets', function () {
         'floorplan-brown',
         'floorplan-libcal-shannon',
         'floorplan-libcal-clemons',
+        'floorplan-app-answer',
       ],
       Search: [
         'search-facets',
@@ -826,6 +828,39 @@ describe('playground presets', function () {
       await waitUntil(() => r.querySelector('.fp-card a'));
       expect(r.querySelector('.fp-card a')!.getAttribute('href')).to.equal(
         'https://cal.lib.virginia.edu/space/15080',
+      );
+      await auditPage(doc);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  }).timeout(20000);
+
+  it('floorplan-app-answer: two answers, each under 500px; Book this space goes to the App; axe passes', async () => {
+    const p = presets.find((x) => x.id === 'floorplan-app-answer')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    iframe.style.height = '1400px';
+    try {
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-floorplan']);
+      const plans = [...doc.querySelectorAll('uvalib-floorplan')] as HTMLElement[];
+      await waitUntil(
+        () => plans.every((el) => el.shadowRoot?.querySelector('.fp-viewport')),
+        'both answers drawn',
+        { timeout: 8000 },
+      );
+      const room = doc.querySelector('#room') as HTMLElement;
+      await waitUntil(() => room.shadowRoot!.querySelector('.fp-answer-meta'), 'availability');
+      for (const el of plans) expect(el.getBoundingClientRect().height).to.be.at.most(500);
+      expect(room.shadowRoot!.querySelector('.fp-answer-meta')!.textContent).to.include(
+        'Free 2–4 pm',
+      );
+      [...room.shadowRoot!.querySelectorAll<HTMLButtonElement>('.fp-answer-actions button')]
+        .find((b) => b.textContent!.trim() === 'Book this space')!
+        .click();
+      expect(doc.querySelector('#result')!.textContent).to.equal(
+        'The App would book LibCal space 15080.',
       );
       await auditPage(doc);
       expect(errors).to.deep.equal([]);

@@ -13,6 +13,10 @@ import {
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
 import clemons from '../src/floorplans/clemons.js';
 import shannon from '../src/floorplans/shannon.js';
+import shannonDirectory from '../src/floorplans/shannon/directory.js';
+import shannonFourth from '../src/floorplans/shannon/fourth-floor.js';
+import musicFirst from '../src/floorplans/music/first-floor.js';
+import { withDrawings } from '../src/floorplans/index.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 import { recordAnalytics } from './helpers/analytics.js';
@@ -362,7 +366,9 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
     const saved = floorplanLoader.resolve;
     // A module that is not a library stands for one that fails (no request leaves the page).
     floorplanLoader.resolve = (name) =>
-      name === 'nowhere' ? 'data:text/javascript,export default 1' : `/src/floorplans/${name}.ts`;
+      name === 'nowhere/directory'
+        ? 'data:text/javascript,export default 1'
+        : `/src/floorplans/${name}.ts`;
     try {
       const el = await make('<uvalib-floorplan library="music"></uvalib-floorplan>');
       await waitUntil(() => text(root(el)).includes('Music'), 'music loaded', { timeout: 5000 });
@@ -385,6 +391,121 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
       expect(text(root(quiet).querySelector('[role="alert"]'))).to.include('not in this page');
     } finally {
       floorplanLoader.resolve = saved;
+    }
+  });
+
+  it('on a page, a floor’s drawing is imported only when the floor is shown (issue #93)', async () => {
+    const saved = floorplanLoader.resolve;
+    const asked: string[] = [];
+    floorplanLoader.resolve = (name) => {
+      asked.push(name);
+      return `/src/floorplans/${name}.ts`;
+    };
+    try {
+      const el = await make(
+        '<uvalib-floorplan library="shannon" view="floor" floor="fourth-floor"></uvalib-floorplan>',
+      );
+      await waitUntil(() => root(el).querySelector('.fp-viewport .fp-drawing'), 'drawn', {
+        timeout: 5000,
+      });
+      expect(asked).to.deep.equal(['shannon/directory', 'shannon/fourth-floor']);
+      expect(root(el).querySelector('.fp-drawing [data-shape="e-col4b-04-shannon"]')).to.not.equal(
+        null,
+      );
+      // Another floor: its drawing, once; back again: nothing more.
+      el.floor = 'third-floor';
+      await waitUntil(() => asked.includes('shannon/third-floor'), 'third', { timeout: 5000 });
+      el.floor = 'fourth-floor';
+      await el.updateComplete;
+      expect(asked.filter((n) => n === 'shannon/fourth-floor').length).to.equal(1);
+      // The 3D overview shows every floor: each drawing is imported for it.
+      el.view = 'overview';
+      await waitUntil(() => asked.length === 6, 'all floors', { timeout: 5000 });
+      expect([...asked].sort()).to.deep.equal(
+        ['shannon/directory', ...shannonDirectory.floors.map((f) => `shannon/${f.id}`)].sort(),
+      );
+    } finally {
+      floorplanLoader.resolve = saved;
+    }
+  });
+
+  it('the all-in-one library draws every floor with no import and no warning', async () => {
+    const saved = floorplanLoader.resolve;
+    const warn = console.warn;
+    const said: string[] = [];
+    console.warn = (m: string) => said.push(m);
+    let asked = 0;
+    floorplanLoader.resolve = (name) => {
+      asked += 1;
+      return `/src/floorplans/${name}.ts`;
+    };
+    try {
+      const el = await make('<uvalib-floorplan view="overview"></uvalib-floorplan>', {
+        data: shannon,
+      });
+      expect(root(el).querySelectorAll('.fp-stack-row .fp-drawing').length).to.equal(5);
+      el.view = 'floor';
+      el.floor = 'third-floor';
+      await el.updateComplete;
+      expect(root(el).querySelector('.fp-viewport .fp-drawing')).to.not.equal(null);
+      expect(asked).to.equal(0);
+      expect(said).to.deep.equal([]);
+    } finally {
+      floorplanLoader.resolve = saved;
+      console.warn = warn;
+    }
+  });
+
+  it('in an embedded view, a floor without its drawing is drawn from its places, never imported', async () => {
+    document.documentElement.setAttribute('data-uva-embedded', '');
+    const saved = floorplanLoader.resolve;
+    const warn = console.warn;
+    const said: string[] = [];
+    console.warn = (m: string) => said.push(m);
+    let asked = 0;
+    floorplanLoader.resolve = (name) => {
+      asked += 1;
+      return `/src/floorplans/${name}.ts`;
+    };
+    try {
+      const el = await make('<uvalib-floorplan view="floor"></uvalib-floorplan>', {
+        data: shannonDirectory,
+        floor: 'third-floor',
+      });
+      expect(root(el).querySelector('.fp-drawing')).to.equal(null);
+      const third = shannonDirectory.floors.find((f) => f.id === 'third-floor')!;
+      expect(root(el).querySelectorAll('.fp-pin').length).to.equal(third.locations.length);
+      expect(asked).to.equal(0);
+      expect(said.join()).to.include(
+        'import @uvalib/web-components/floorplans/shannon/third-floor.js and give withDrawings',
+      );
+      // The App gives the floors it shows: drawn, still with no import.
+      el.data = withDrawings(shannonDirectory, shannonFourth);
+      el.floor = 'fourth-floor';
+      await el.updateComplete;
+      expect(root(el).querySelector('.fp-viewport .fp-drawing')).to.not.equal(null);
+      expect(asked).to.equal(0);
+    } finally {
+      floorplanLoader.resolve = saved;
+      console.warn = warn;
+    }
+  });
+
+  it('withDrawings returns a new library with those floors drawn, leaving others out', () => {
+    const warn = console.warn;
+    const said: string[] = [];
+    console.warn = (m: string) => said.push(m);
+    try {
+      const lib = withDrawings(shannonDirectory, shannonFourth, musicFirst);
+      expect(lib).to.not.equal(shannonDirectory);
+      expect(lib.floors.find((f) => f.id === 'fourth-floor')!.svg).to.equal(shannonFourth.svg);
+      expect(lib.floors.filter((f) => f.svg).length).to.equal(1);
+      expect(shannonDirectory.floors.some((f) => f.svg)).to.equal(false);
+      expect(said).to.deep.equal([
+        'withDrawings: music/first-floor is not a floor of shannon: its drawing was left out.',
+      ]);
+    } finally {
+      console.warn = warn;
     }
   });
 
