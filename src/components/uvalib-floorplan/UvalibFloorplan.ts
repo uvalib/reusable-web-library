@@ -15,13 +15,16 @@ import {
   type CallNumberOptions,
   type CallNumberResult,
 } from './call-number.js';
+import { clock, dateInNewYork, longDate, parseInstant } from '../uvalib-time-slots/slot-time.js';
 import { drawingFor } from './drawing.js';
 import { computeFloorplanRoute, resolvePresetRoute } from './routing.js';
 import type {
   CallNumberMatch,
   CallNumberRange,
   FloorplanAvailability,
+  FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
+  FloorplanFreeTime,
   LibmapsIndexEntry,
   LibmapsLibrary,
   FloorplanComputedRoute,
@@ -38,9 +41,12 @@ export type {
   CallNumberMatch,
   CallNumberRange,
   FloorplanAvailability,
+  FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
+  FloorplanAvailabilityValue,
   FloorplanComputedRoute,
   FloorplanConnection,
+  FloorplanFreeTime,
   FloorplanData,
   FloorplanEdge,
   FloorplanFloor,
@@ -158,6 +164,49 @@ function availabilityGlyph(state: FloorplanAvailability) {
       return svg`<path d="M-2.6 -2.4a2.7 2.7 0 1 1 3.6 2.5c-0.8 0.4-1 0.9-1 1.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="0" cy="4.6" r="1.2" fill="currentColor"/>`;
   }
 }
+
+/** A per-space or window label: plain text, one line's worth. */
+const shortLabel = (v: unknown, max = 60): string => {
+  const t = typeof v === 'string' ? normalize(v) : '';
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+};
+
+/** `availability`'s entry for one space, checked: the state, a label and free times, or undefined. */
+function readAvailability(v: unknown): FloorplanAvailabilityInfo | undefined {
+  if (typeof v === 'string') {
+    return AVAILABILITY_STATES.includes(v as FloorplanAvailability)
+      ? { status: v as FloorplanAvailability }
+      : undefined;
+  }
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Partial<FloorplanAvailabilityInfo>;
+  if (!AVAILABILITY_STATES.includes(o.status as FloorplanAvailability)) return undefined;
+  const info: FloorplanAvailabilityInfo = { status: o.status as FloorplanAvailability };
+  const label = shortLabel(o.label);
+  if (label) info.label = label;
+  if (Array.isArray(o.freeTimes)) {
+    info.freeTimes = o.freeTimes.filter(
+      (t): t is FloorplanFreeTime =>
+        Boolean(t) &&
+        typeof t === 'object' &&
+        typeof t.start === 'string' &&
+        typeof t.end === 'string',
+    );
+  }
+  return info;
+}
+
+/** A space's free times in New York time, in order: `2pm–3pm`, each with its New York date. */
+function freeWindows(times: FloorplanFreeTime[]): { date: string; text: string }[] {
+  return times
+    .map((t) => ({ start: parseInstant(t.start), end: parseInstant(t.end) }))
+    .filter((t) => Number.isFinite(t.start) && Number.isFinite(t.end) && t.end > t.start)
+    .sort((a, b) => a.start - b.start)
+    .map((t) => ({ date: dateInNewYork(t.start), text: `${clock(t.start)}–${clock(t.end)}` }));
+}
+
+/** "today" or "Tuesday, December 15" for a New York date. */
+const dayName = (date: string) => (date === dateInNewYork(Date.now()) ? 'today' : longDate(date));
 
 const availabilityIcon = (state: FloorplanAvailability) =>
   html`<svg class="fp-avail-glyph" viewBox="-7 -7 14 14" width="14" height="14" aria-hidden="true">
@@ -593,6 +642,9 @@ const structuralRules = (host: string) => {
     ${host} .fp-libraries { display: flex; flex-wrap: wrap; gap: 0.375rem; min-inline-size: 0; margin: 0 0 0.75rem; }
     ${host} .fp-stage-col { display: grid; gap: 0.5rem; min-inline-size: 0; align-content: start; }
     ${host} .fp-legend { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+    ${host} .fp-legend-caption { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    ${host} .fp-free-times { margin: 0; display: grid; gap: 0.25rem; min-inline-size: 0; }
+    ${host} .fp-free-list { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; margin: 0; padding: 0; list-style: none; }
     ${host} .fp-preview-dot { fill: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b)); }
     ${host} .fp-route-casing { fill: none; stroke: var(--uva-color-surface, #ffffff); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
     ${host} .fp-route-line { fill: none; stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200)); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -795,12 +847,14 @@ function haystack(loc: FloorplanLocation): string {
 }
 
 /** A place button's name: "Group Study Room 214, Room 214, Room, Available". */
-function accessibleName(loc: FloorplanLocation, availability?: FloorplanAvailability): string {
+function accessibleName(loc: FloorplanLocation, availability?: FloorplanAvailabilityInfo): string {
   const parts = [loc.name];
   if (loc.roomNumber) parts.push(`Room ${loc.roomNumber}`);
   parts.push(KIND_NAME[loc.kind]);
-  if (availability) parts.push(AVAILABILITY_LABEL[availability]);
-  else if (loc.status) parts.push(STATUS_LABEL[loc.status]);
+  if (availability) {
+    parts.push(AVAILABILITY_LABEL[availability.status]);
+    if (availability.label) parts.push(availability.label);
+  } else if (loc.status) parts.push(STATUS_LABEL[loc.status]);
   if (loc.callNumbers?.length) {
     parts.push(
       `Call numbers ${loc.callNumbers.map((r) => (r.to ? `${r.from} to ${r.to}` : r.from)).join(', ')}`,
@@ -1325,6 +1379,19 @@ export class UvalibFloorplan extends UvalibElement {
         gap: 0.375rem;
       }
 
+      .fp-free-times {
+        font-size: 0.875rem;
+      }
+
+      .fp-free-list li {
+        padding: 0.0625rem 0.5rem;
+        border: 1px solid var(--uva-color-status-success-border, #4e9737);
+        border-radius: 999px;
+        background: var(--uva-color-surface, #ffffff);
+        color: var(--uva-color-text, #2b2b2b);
+        font-variant-numeric: tabular-nums;
+      }
+
       .fp-ranges li {
         padding: 0.375rem 0.5rem;
         border: 1px solid var(--uva-color-border, #dadada);
@@ -1544,13 +1611,22 @@ export class UvalibFloorplan extends UvalibElement {
   libraries: string | LibmapsLibrary[] = '';
 
   /**
-   * Each bookable space's availability now, from the page or App (never fetched):
-   * `{ [spaceId]: 'available' | 'busy' | 'closed' | 'unknown' }`, by LibCal space id
-   * (`location.libcal.id`; for data without LibCal ids, the location's `id`), or a function
-   * `(spaceId, location) => state`. Assign a new object to update it (after changing what a
-   * function reads, call `requestUpdate('availability')`). Shown in words with a glyph.
+   * Each bookable space's availability, from the page or App (never fetched), by LibCal space
+   * id (`location.libcal.id`; for data without LibCal ids, the location's `id`):
+   * `{ [spaceId]: 'available' | 'busy' | 'closed' | 'unknown' }` (now), or for a chosen time
+   * `{ [spaceId]: { status, label?, freeTimes?: [{ start, end }] } }` (`label` a few words for
+   * that space, such as "Free until 3pm"; `freeTimes` ISO 8601, shown in New York time in its
+   * details), or a function `(spaceId, location) => either`. Assign a new object to update it
+   * (after changing what a function reads, call `requestUpdate('availability')`). Shown in words
+   * with a glyph. Say which time it is for with `availability-label`.
    */
   @property({ attribute: false }) availability: FloorplanAvailabilityMap | null = null;
+
+  /**
+   * The time `availability` is for, in words ("Free 2–3 pm today"): the key's caption and the
+   * filter's name ("Free 2–3 pm today only"). Without it, availability is "now".
+   */
+  @property({ type: String, attribute: 'availability-label' }) availabilityLabel = '';
 
   /**
    * A booking link for each LibCal space: a URL template with `{id}` for the space id, e.g.
@@ -2141,8 +2217,13 @@ export class UvalibFloorplan extends UvalibElement {
     return this.matchMemo;
   }
 
-  /** A space's availability from `availability` (by LibCal space id, else the location's id). */
+  /** A space's availability state from `availability` (by LibCal space id, else its id). */
   private availabilityOf(loc: FloorplanLocation): FloorplanAvailability | undefined {
+    return this.availabilityInfoOf(loc)?.status;
+  }
+
+  /** A space's whole availability entry: state, label and free times (checked). */
+  private availabilityInfoOf(loc: FloorplanLocation): FloorplanAvailabilityInfo | undefined {
     const map = this.availability;
     if (!map) return undefined;
     const lc = loc.libcal;
@@ -2154,9 +2235,12 @@ export class UvalibFloorplan extends UvalibElement {
     } catch {
       v = undefined;
     }
-    return AVAILABILITY_STATES.includes(v as FloorplanAvailability)
-      ? (v as FloorplanAvailability)
-      : undefined;
+    return readAvailability(v);
+  }
+
+  /** `availability-label`, checked (plain text, one line). */
+  private get windowLabel(): string {
+    return shortLabel(this.availabilityLabel, 80);
   }
 
   /** Whether any place has an availability (the legend and the "Available now" filter). */
@@ -2408,6 +2492,8 @@ export class UvalibFloorplan extends UvalibElement {
           libcalId: found.location.libcal?.id,
           libcalType: found.location.libcal?.type,
           availability: this.availabilityOf(found.location),
+          availabilityLabel: this.availabilityInfoOf(found.location)?.label,
+          freeTimes: this.availabilityInfoOf(found.location)?.freeTimes,
         },
         bubbles: true,
         composed: true,
@@ -3185,7 +3271,8 @@ export class UvalibFloorplan extends UvalibElement {
       const isSel = loc.id === this.selected;
       const isDim = filtering && !ids.has(loc.id) && !isSel;
       const caption = !zone && !loc.mapLabel && KIND_TO_GROUP[loc.kind] !== 'amenity';
-      const avail = this.availabilityOf(loc);
+      const info = this.availabilityInfoOf(loc);
+      const avail = info?.status;
       return html`<button
         type="button"
         class="fp-pin kind-${loc.kind} ${zone ? 'is-zone' : ''} ${isSel ? 'is-selected' : ''} ${
@@ -3196,7 +3283,7 @@ export class UvalibFloorplan extends UvalibElement {
         data-loc=${loc.id}
         data-x=${loc.x}
         data-y=${loc.y}
-        aria-label=${accessibleName(loc, avail)}
+        aria-label=${accessibleName(loc, info)}
         aria-pressed=${isSel ? 'true' : 'false'}
         @click=${() => this.onLocationSelect(loc.id, 'map')}
         @keydown=${this.onPinKeyDown}
@@ -3410,11 +3497,37 @@ export class UvalibFloorplan extends UvalibElement {
     return Math.max(0, this.effectiveData?.floors.indexOf(floor) ?? 0);
   }
 
-  /** A badge with the availability's glyph and its words. */
-  private renderAvailability(state: FloorplanAvailability) {
+  /**
+   * A badge with the availability's glyph and its words: the space's own label when it has one
+   * (the state's word then said to screen readers only; the glyph shows it).
+   */
+  private renderAvailability(state: FloorplanAvailability, label = '') {
     return html`<span class="fp-badge fp-avail avail-${state}"
-      >${availabilityIcon(state)}${AVAILABILITY_LABEL[state]}</span
+      >${availabilityIcon(state)}${
+        label
+          ? html`<span class="visually-hidden">${AVAILABILITY_LABEL[state]}: </span>${label}`
+          : AVAILABILITY_LABEL[state]
+      }</span
     >`;
+  }
+
+  /** The details' free times: "Free times today: 2pm–3pm, 4pm–5pm.", grouped by day. */
+  private renderFreeTimes(info: FloorplanAvailabilityInfo | undefined) {
+    if (!info?.freeTimes) return nothing;
+    const windows = freeWindows(info.freeTimes);
+    if (!windows.length) {
+      return html`<p class="fp-free-times">No free times${this.windowLabel ? '' : ' listed'}.</p>`;
+    }
+    const days = [...new Set(windows.map((w) => w.date))];
+    return html`${days.map((d) => {
+      const list = windows.filter((w) => w.date === d);
+      return html`<div class="fp-free-times">
+        <strong>Free times ${dayName(d)}</strong>
+        <ul class="fp-free-list">
+          ${list.map((w) => html`<li>${w.text}</li>`)}
+        </ul>
+      </div>`;
+    })}`;
   }
 
   /** The booking link for a LibCal space (`book-href`), or `null`. */
@@ -3457,7 +3570,8 @@ export class UvalibFloorplan extends UvalibElement {
         ? loc.href
         : null;
     const accessibleOk = loc.accessible !== false && loc.kind !== 'stairs';
-    const avail = this.availabilityOf(loc);
+    const info = this.availabilityInfoOf(loc);
+    const avail = info?.status;
     const routable = this.routable;
 
     return html`
@@ -3467,7 +3581,7 @@ export class UvalibFloorplan extends UvalibElement {
           ${loc.roomNumber ? html`<span class="fp-badge">Room ${loc.roomNumber}</span>` : nothing}
           ${
             avail
-              ? this.renderAvailability(avail)
+              ? this.renderAvailability(avail, info?.label)
               : loc.status
                 ? html`<span class="fp-badge status-${loc.status}"
                     >${STATUS_LABEL[loc.status]}</span
@@ -3494,6 +3608,7 @@ export class UvalibFloorplan extends UvalibElement {
         </div>
 
         ${loc.description ? html`<p style="margin:0">${loc.description}</p>` : nothing}
+        ${this.renderFreeTimes(info)}
         ${
           loc.callNumbers?.length
             ? html`
@@ -3605,8 +3720,11 @@ export class UvalibFloorplan extends UvalibElement {
                       ${loc.name}${loc.roomNumber ? ` (${loc.roomNumber})` : ''}
                     </span>
                     ${
-                      this.availabilityOf(loc)
-                        ? this.renderAvailability(this.availabilityOf(loc)!)
+                      this.availabilityInfoOf(loc)
+                        ? this.renderAvailability(
+                            this.availabilityInfoOf(loc)!.status,
+                            this.availabilityInfoOf(loc)!.label,
+                          )
                         : loc.status
                           ? html`<span class="fp-badge status-${loc.status}"
                               >${STATUS_LABEL[loc.status]}</span
@@ -3953,9 +4071,11 @@ export class UvalibFloorplan extends UvalibElement {
   /** The availability key, when availability is given: each glyph with its words. */
   private renderLegend() {
     if (!this.hasAvailability) return nothing;
-    return html`<ul class="fp-legend" aria-label="Availability key">
-      ${AVAILABILITY_STATES.map((st) => html`<li>${this.renderAvailability(st)}</li>`)}
-    </ul>`;
+    const when = this.windowLabel;
+    return html`${when ? html`<p class="fp-legend-caption">${when}:</p>` : nothing}
+      <ul class="fp-legend" aria-label=${when ? `Availability key, ${when}` : 'Availability key'}>
+        ${AVAILABILITY_STATES.map((st) => html`<li>${this.renderAvailability(st)}</li>`)}
+      </ul>`;
   }
 
   protected override render() {
@@ -4099,7 +4219,8 @@ export class UvalibFloorplan extends UvalibElement {
                           aria-pressed=${this.availableOnly ? 'true' : 'false'}
                           @click=${this.onAvailableOnlyClick}
                         >
-                          ${availabilityIcon('available')} Available now only
+                          ${availabilityIcon('available')}
+                          ${this.windowLabel ? `${this.windowLabel} only` : 'Available now only'}
                         </button>
                       </div>`
                     : nothing
