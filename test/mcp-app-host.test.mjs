@@ -500,11 +500,17 @@ test('fakeMcpHost paint: each surface; no host colour paints the theme one', asy
       await context.close();
     }
   }
-  const { context, painted } = await openBlank({ theme: 'dark', paint: 'styles' });
-  try {
-    assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
-  } finally {
-    await context.close();
+  // No host colour, or one that is no colour: the theme's.
+  for (const hostContext of [
+    {},
+    { styles: { variables: { '--color-background-primary': 'var(--missing)' } } },
+  ]) {
+    const { context, painted } = await openBlank({ theme: 'dark', paint: 'styles', hostContext });
+    try {
+      assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
+    } finally {
+      await context.close();
+    }
   }
   const page = { route: async () => {}, goto: async () => {} };
   await assert.rejects(fakeMcpHost(page, { html: BLANK, surface: 'raised' }), /surface is one of/);
