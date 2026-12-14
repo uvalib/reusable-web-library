@@ -93,6 +93,9 @@ export interface FakeMcpHostOptions {
   /** How the host answers `ui/open-link` and `ui/download-file`: `false` (done), `'declined'` (`{ isError: true }`,
    * as a host does when the person declines) or `'error'` (a JSON-RPC error). Default `false`. */
   refuse?: false | 'declined' | 'error';
+  /** Keep the answers to `ui/open-link` and `ui/download-file` until `host.release()` (default `false`): a person
+   * still deciding, so a test can send another tool result before a link's answer arrives. */
+  holdAnswers?: boolean;
   /** The frame's CSP (default `MCP_APP_CSP`). */
   csp?: string;
   /** The frame's `allow` attribute, e.g. `clipboard-write` (default none). */
@@ -142,6 +145,9 @@ export interface FakeMcpHost<F extends HostFrame = HostFrame> {
   ready(options?: { timeout?: number }): Promise<void>;
   /** The frame's CSP violations (`<directive> <blocked URI>`). */
   violations(): Promise<string[]>;
+  /** With `holdAnswers`: answer every held `ui/open-link` and `ui/download-file` now, as `refuse` says (or as
+   * `refuse` given here says); resolves with how many were answered. */
+  release(refuse?: false | 'declined' | 'error'): Promise<number>;
 }
 
 const HOST_BACKGROUND = { light: '#ffffff', dark: '#1f1f1e' };
@@ -158,6 +164,7 @@ function hostScript(config: {
   toolResult: Record<string, unknown> | null;
   tools: Record<string, FakeToolAnswer>;
   refuse: false | 'declined' | 'error';
+  holdAnswers: boolean;
   initializeDelay: number;
 }): string {
   return `(() => {
@@ -208,10 +215,17 @@ function hostScript(config: {
     }
     send(params === undefined ? { method } : { method, params });
   };
-  const answerRefusable = (id) => {
-    if (config.refuse === 'declined') send({ id, result: { isError: true } });
-    else if (config.refuse === 'error') send({ id, error: { code: -32000, message: 'refused' } });
+  const answerWith = (id, refuse) => {
+    if (refuse === 'declined') send({ id, result: { isError: true } });
+    else if (refuse === 'error') send({ id, error: { code: -32000, message: 'refused' } });
     else send({ id, result: {} });
+  };
+  const held = [];
+  const answerRefusable = (id) => (config.holdAnswers ? held.push(id) : answerWith(id, config.refuse));
+  window.__fakeMcpHostRelease = (refuse) => {
+    const ids = held.splice(0);
+    for (const id of ids) answerWith(id, refuse === undefined ? config.refuse : refuse);
+    return ids.length;
   };
   // the SDK's McpUiDownloadFileRequestSchema: EmbeddedResource (uri and text or blob) or ResourceLink (uri and name)
   const validDownload = (params) => {
@@ -323,6 +337,7 @@ export async function fakeMcpHost(
     toolResult,
     tools = {},
     refuse = false,
+    holdAnswers = false,
     csp = MCP_APP_CSP,
     allow,
     width = 320,
@@ -342,7 +357,7 @@ export async function fakeMcpHost(
   const attr = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const hostPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fake MCP host</title>
-<script>${hostScript({ theme, paint, surface, colorScheme, backgrounds: HOST_BACKGROUND, hostContext, toolInput, toolResult: toolResult ?? null, tools, refuse, initializeDelay })}</script></head>
+<script>${hostScript({ theme, paint, surface, colorScheme, backgrounds: HOST_BACKGROUND, hostContext, toolInput, toolResult: toolResult ?? null, tools, refuse, holdAnswers, initializeDelay })}</script></head>
 <body style="margin:0;background:${HOST_BACKGROUND[theme]}"><h1 style="position:absolute;left:-9999px">Fake MCP host</h1>
 <iframe title="MCP App" sandbox="allow-scripts"${allow ? ` allow="${attr(allow)}"` : ''} src="${attr(appUrl)}"
  style="width:${width}px;height:${height}px;border:0;display:block"></iframe></body></html>`;
@@ -413,6 +428,16 @@ export async function fakeMcpHost(
         timeout === undefined ? {} : { timeout },
       );
     },
+    release: (refuseNow) =>
+      page.evaluate(
+        (r) =>
+          (
+            window as unknown as {
+              __fakeMcpHostRelease: (r?: false | 'declined' | 'error') => number;
+            }
+          ).__fakeMcpHostRelease(r ?? undefined),
+        refuseNow ?? null,
+      ),
     violations: async () => {
       const recorded = await frame.evaluate(
         () => (window as unknown as { __violations?: string[] }).__violations ?? null,
