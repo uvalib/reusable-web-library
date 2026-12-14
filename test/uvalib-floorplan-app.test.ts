@@ -412,6 +412,61 @@ const scrollers = (el: Element) =>
     return (oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1;
   });
 
+/** A study room's answer view: free times, Book and the App's own button (the tallest case). */
+async function spaceAnswer(mode: (typeof MODES)[number], extra = '') {
+  const [a] = gsc();
+  const day = '2026-12-20';
+  const freeTimes = [9, 10, 11, 13, 14, 15, 16, 18].map((h) => ({
+    start: `${day}T${String(h).padStart(2, '0')}:00`,
+    end: `${day}T${String(h).padStart(2, '0')}:30`,
+  }));
+  const el = await make(
+    `<uvalib-floorplan ${attr(mode)} ${extra} answer book-action availability-label="Free 2–3 pm Sunday"><button type="button" slot="actions" class="app-btn">Other times</button></uvalib-floorplan>`,
+    {
+      data: clemons,
+      availability: {
+        [a!.libcal!.id]: { status: 'available', label: 'Free until 5pm', freeTimes },
+      },
+    },
+  );
+  el.locate(a!.id);
+  await settle(el);
+  return el;
+}
+
+/** Lets the component re-render and its observers re-fit the map. */
+async function settle(el: UvalibFloorplan) {
+  for (let i = 0; i < 3; i++) {
+    await el.updateComplete;
+    await frame();
+  }
+}
+
+/** The answer's sentence, availability and actions: what the map makes room for. */
+const answerTextHeight = (el: Element) =>
+  ['.fp-callout.fp-answer', '.fp-answer-actions']
+    .map((s) => root(el).querySelector(s)!.getBoundingClientRect().height)
+    .reduce((a, b) => a + b, 0);
+
+/** A test-only style inside the element's styles (its shadow root, or the page); returns undo. */
+function injectStyle(el: Element, css: string): () => void {
+  const style = document.createElement('style');
+  style.textContent = css;
+  (el.shadowRoot ?? document.head).append(style);
+  return () => style.remove();
+}
+
+/** The selected place's button is shown, its centre inside the map. */
+function expectPlaceInView(el: Element) {
+  const vp = root(el).querySelector<HTMLElement>('.fp-viewport')!;
+  const pin = root(el).querySelector<HTMLButtonElement>('.fp-pin.is-selected')!;
+  expect(pin.hidden, 'the place is shown').to.equal(false);
+  const pr = pin.getBoundingClientRect();
+  const vr = vp.getBoundingClientRect();
+  expect(pr.left + pr.width / 2).to.be.within(vr.left, vr.right);
+  expect(pr.top + pr.height / 2).to.be.within(vr.top, vr.bottom);
+}
+
 describe('uvalib-floorplan: the answer view (#90)', function () {
   this.timeout(30000);
   afterEach(async () => {
@@ -515,6 +570,75 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
           expect(b.getBoundingClientRect().height).to.be.at.least(44);
         await expectNoAxeViolations(el);
         await inDarkMode(() => expectNoAxeViolations(el));
+      });
+
+      it('wider fonts: the map shrinks to what the text leaves, the place in view, ≤ 500px', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const el = await spaceAnswer(mode);
+        const stage = root(el).querySelector<HTMLElement>('.fp-stage')!;
+        const before = stage.getBoundingClientRect().height;
+        const t0 = answerTextHeight(el);
+        // Another platform's fallback fonts: the same words, wider and taller (Linux CI wraps
+        // ~75px more). Taller lines, a step at a time, until the text has grown by 80px.
+        const style = document.createElement('style');
+        (el.shadowRoot ?? document.head).append(style);
+        let grew = 0;
+        for (let lh = 1.5; lh < 4 && grew < 80; lh += 0.05) {
+          style.textContent = `.fp-answer-text, .fp-answer-meta { letter-spacing: 0.05em; line-height: ${lh}; }`;
+          await settle(el);
+          grew = answerTextHeight(el) - t0;
+        }
+        expect(grew, 'the text grew').to.be.at.least(80);
+        expect(el.getBoundingClientRect().height, 'height').to.be.at.most(500);
+        const after = stage.getBoundingClientRect().height;
+        expect(after, 'the map shrank').to.be.below(before - 40);
+        expect(after, 'not below 6rem').to.be.at.least(95.5);
+        expect(scrollers(el), 'no nested scrolling').to.deep.equal([]);
+        expectPlaceInView(el);
+        // The zoom buttons stay inside the map.
+        const sr = stage.getBoundingClientRect();
+        for (const b of root(el).querySelectorAll<HTMLElement>('.fp-zoom button')) {
+          const r = b.getBoundingClientRect();
+          expect(r.top).to.be.at.least(sr.top);
+          expect(r.bottom).to.be.at.most(sr.bottom);
+        }
+        // The text back as it was: the map grows back to its preferred height.
+        style.remove();
+        await settle(el);
+        expect(stage.getBoundingClientRect().height).to.be.closeTo(before, 1);
+        expect(el.getBoundingClientRect().height).to.be.at.most(500);
+        await expectNoAxeViolations(el);
+      });
+
+      it('--uvalib-floorplan-answer-max-height sets the budget; -answer-height the largest map', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const el = await spaceAnswer(mode, 'style="--uvalib-floorplan-answer-max-height: 26rem"');
+        const stage = root(el).querySelector<HTMLElement>('.fp-stage')!;
+        expect(el.getBoundingClientRect().height, 'height').to.be.at.most(416);
+        expect(stage.getBoundingClientRect().height).to.be.below(176);
+        expect(stage.getBoundingClientRect().height).to.be.at.least(95.5);
+        expect(scrollers(el)).to.deep.equal([]);
+        expectPlaceInView(el);
+        // A larger budget: the map stops at its preferred height.
+        el.style.setProperty('--uvalib-floorplan-answer-max-height', '900px');
+        await settle(el);
+        expect(stage.getBoundingClientRect().height).to.be.closeTo(176, 1);
+        el.style.setProperty('--uvalib-floorplan-answer-height', '8rem');
+        await settle(el);
+        expect(stage.getBoundingClientRect().height).to.be.closeTo(128, 1);
+      });
+
+      it('text too long for even the smallest map: 6rem, no nested scrolling', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const el = await spaceAnswer(mode);
+        const undo = injectStyle(el, '.fp-answer-text, .fp-answer-meta { letter-spacing: 1.5em; }');
+        await settle(el);
+        const stage = root(el).querySelector<HTMLElement>('.fp-stage')!;
+        expect(stage.getBoundingClientRect().height).to.be.closeTo(96, 1);
+        expect(scrollers(el), 'no nested scrolling').to.deep.equal([]);
+        expect(el.scrollWidth).to.be.at.most(el.clientWidth + 1);
+        expectPlaceInView(el);
+        undo();
       });
 
       it('Directions opens in place; Show the whole floor brings back the rest', async () => {

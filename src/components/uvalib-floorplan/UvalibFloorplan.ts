@@ -653,7 +653,17 @@ const structuralRules = (host: string) => {
     ${host} .fp-answer-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-inline-size: 0; }
     ${host} .fp-answer-free { overflow-wrap: anywhere; }
     ${host} .fp-book-note { margin: 0; }
-    ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-answer-height, 11rem); }
+    ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage {
+      /* The map takes what the budget leaves (fitAnswer() measures the rest): never above the
+         preferred height, never below 6rem (or the preferred height, if smaller). */
+      block-size: clamp(
+        min(6rem, var(--uvalib-floorplan-answer-height, 11rem)),
+        calc(var(--uvalib-floorplan-answer-max-height, 500px) - var(--fp-answer-rest, 0px)),
+        var(--uvalib-floorplan-answer-height, 11rem)
+      );
+    }
+    /* A map too short for the zoom column: two columns, closer to the edge. */
+    ${host} .fp-stage.is-short .fp-zoom { display: grid; grid-template-columns: repeat(2, auto); inset-block-end: 0.25rem; }
     ${host} .fp-legend-caption { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
     ${host} .fp-free-times { margin: 0; display: grid; gap: 0.25rem; min-inline-size: 0; }
     ${host} .fp-free-list { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; margin: 0; padding: 0; list-style: none; }
@@ -725,7 +735,13 @@ const structuralRules = (host: string) => {
       }
     }
     @container (width >= 30rem) {
-      ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-answer-height, 16rem); }
+      ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage {
+        block-size: clamp(
+          min(6rem, var(--uvalib-floorplan-answer-height, 16rem)),
+          calc(var(--uvalib-floorplan-answer-max-height, 500px) - var(--fp-answer-rest, 0px)),
+          var(--uvalib-floorplan-answer-height, 16rem)
+        );
+      }
     }
     @container (width >= 48rem) {
       ${hostIs(':not([compact])')} .fp-body {
@@ -956,7 +972,8 @@ function footprintShape(
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions` or `whole-floor`, 1). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
- * @cssprop [--uvalib-floorplan-answer-height] - The map's height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide): keep the view under 500px in an App.
+ * @cssprop [--uvalib-floorplan-answer-height] - The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`.
+ * @cssprop [--uvalib-floorplan-answer-max-height=500px] - The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels.
  * @cssprop [--uva-brand-blue=#232D4B] - Primary brand accent in light mode.
  * @cssprop [--uva-brand-orange=#E57200] - Route line and focus/selection highlight.
  * @cssprop [--uva-color-surface] - Dark-mode role token: stage and shell surface.
@@ -1167,6 +1184,11 @@ export class UvalibFloorplan extends UvalibElement {
 
       .fp-zoom button + button {
         border-block-start: 1px solid var(--uva-color-control-border, #808080);
+      }
+
+      .fp-stage.is-short .fp-zoom button:nth-child(2) {
+        border-block-start: 0;
+        border-inline-start: 1px solid var(--uva-color-control-border, #808080);
       }
 
       .fp-zoom button:disabled {
@@ -1608,8 +1630,10 @@ export class UvalibFloorplan extends UvalibElement {
    * sentence with its availability and free times, and "Book this space", "Directions" and
    * "Show the whole floor" buttons. The library picker, floor buttons, search, filters, tabs and
    * directory are not drawn (no tab stops) until "Show the whole floor" (which fires
-   * `uvalib-floorplan-expand`, and unless canceled turns `answer` off). About 470px tall at
-   * 320px wide; opening Directions adds to it.
+   * `uvalib-floorplan-expand`, and unless canceled turns `answer` off). At most 500px tall
+   * (`--uvalib-floorplan-answer-max-height`): the map takes what the text and actions leave
+   * (from `--uvalib-floorplan-answer-height` down to 6rem), whatever the fonts; opening
+   * Directions adds to it.
    */
   @property({ type: Boolean, reflect: true }) answer = false;
 
@@ -1734,6 +1758,12 @@ export class UvalibFloorplan extends UvalibElement {
   private frame = 0;
   private resizeObserver?: ResizeObserver;
   private observed: Element | null = null;
+  /** The answer view: watches the host and its shell, so the map takes what the budget leaves. */
+  private answerObserver?: ResizeObserver;
+  private answerObserved: Element | null = null;
+  private answerFrame = 0;
+  /** The last two heights written as the rest of the answer view, and when (A-B-A guard). */
+  private answerRests: [number, number][] = [];
   private orbitDrag: { x: number; y: number; tilt: number; yaw: number } | null = null;
 
   private readonly uid = `${TAG}-${++nextUid}`;
@@ -1810,6 +1840,10 @@ export class UvalibFloorplan extends UvalibElement {
     this.fetchController = undefined;
     this.resizeObserver?.disconnect();
     this.observed = null;
+    this.answerObserver?.disconnect();
+    this.answerObserved = null;
+    cancelAnimationFrame(this.answerFrame);
+    this.answerFrame = 0;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -1923,12 +1957,78 @@ export class UvalibFloorplan extends UvalibElement {
       this.observed = vp;
     }
     this.applyViewport();
+    this.observeAnswer();
     this.applyHover();
     if (this.refocusMap) {
       this.refocusMap = false;
       if (!this.matches(':focus-within'))
         this.renderRoot.querySelector<HTMLElement>('.fp-viewport')?.focus();
     }
+  }
+
+  /**
+   * The answer view: watch the host and its shell (text that wraps differently in other fonts,
+   * a font that loads late, new availability or a new place, another width) and fit the map.
+   */
+  private observeAnswer(): void {
+    const shell = this.answer ? this.renderRoot.querySelector('.fp-shell.is-answer') : null;
+    if (shell !== this.answerObserved) {
+      this.answerObserver?.disconnect();
+      this.answerObserved = shell;
+      if (shell) {
+        this.answerObserver ??= new ResizeObserver(() => this.scheduleAnswerFit());
+        this.answerObserver.observe(this);
+        this.answerObserver.observe(shell);
+        void this.ownerDocument.fonts?.ready.then(() => this.scheduleAnswerFit());
+      }
+    }
+    if (shell) this.fitAnswer();
+  }
+
+  /** Fits the answer view's map after the observers' layout, never inside their callback. */
+  private scheduleAnswerFit(): void {
+    if (this.answerFrame) return;
+    this.answerFrame = requestAnimationFrame(() => {
+      this.answerFrame = 0;
+      this.fitAnswer();
+    });
+  }
+
+  /**
+   * The answer view's map gets what `--uvalib-floorplan-answer-max-height` (500px) leaves after
+   * the title, sentence, free times and actions: the CSS clamps `budget - rest` between 6rem
+   * and `--uvalib-floorplan-answer-height`. The rest is written only when it changes by 1px or
+   * more; the map's own height is not part of it, so writing it never changes it again. Open
+   * Directions add to the view and keep the map as it was.
+   */
+  private fitAnswer(): void {
+    if (!this.answer || this.answerDirections) return;
+    const stage = this.renderRoot.querySelector<HTMLElement>('.fp-shell.is-answer > .fp-stage');
+    if (!stage) return;
+    const map = parseFloat(getComputedStyle(stage).blockSize);
+    // Not laid out (hidden, or not yet in a page): nothing to measure.
+    if (!Number.isFinite(map) || !this.getClientRects().length) return;
+    const rest = Math.ceil(this.getBoundingClientRect().height - map);
+    const prev = parseFloat(stage.style.getPropertyValue('--fp-answer-rest'));
+    // A-B-A within a second (a page scrollbar that comes and goes with the height, say): keep
+    // the larger rest, the smaller map, which fits either way.
+    const now = performance.now();
+    const [older] = this.answerRests.length === 2 ? this.answerRests : [];
+    let next = rest;
+    if (older && older[0] === rest && now - older[1] < 1000 && Number.isFinite(prev))
+      next = Math.max(rest, prev);
+    const write = !Number.isFinite(prev) || Math.abs(next - prev) >= 1;
+    if (write) {
+      this.answerRests = [...this.answerRests, [next, now] as [number, number]].slice(-2);
+      stage.style.setProperty('--fp-answer-rest', `${next}px`);
+    }
+    // Too short for the zoom column (three 44px buttons): two columns instead.
+    const zoomBtn = stage.querySelector<HTMLElement>('.fp-zoom button');
+    if (zoomBtn)
+      stage.classList.toggle('is-short', stage.clientHeight < zoomBtn.offsetHeight * 3 + 20);
+    if (!write) return;
+    // The viewBox keeps its centre (xMidYMid): the place stays where it was, in the middle.
+    this.applyViewport();
   }
 
   /**

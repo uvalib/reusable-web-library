@@ -1450,7 +1450,7 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | `call-number` | `string` | `''` | Library of Congress call number to index and highlight directly. |
 | `kind` | `string` | `'all'` | Active category filter (`all`, `space`, `room`, `stacks`, `resource`, `service`, `amenity`). |
 | `compact` | `boolean` | `false` | Forces the single-column mobile/agent layout regardless of container width. |
-| `answer` | `boolean` | `false` | The answer view, for an MCP App answering one question ("where is this book", "where is room 318 G"): the place's floor zoomed to and centred on it, highlighted, the answer in a sentence with its availability and free times, and "Book this space", "Directions" and "Show the whole floor" buttons. The library picker, floor buttons, search, filters, tabs and directory are not drawn (no tab stops) until "Show the whole floor" (which fires `uvalib-floorplan-expand`, and unless canceled turns `answer` off). About 470px tall at 320px wide; opening Directions adds to it. |
+| `answer` | `boolean` | `false` | The answer view, for an MCP App answering one question ("where is this book", "where is room 318 G"): the place's floor zoomed to and centred on it, highlighted, the answer in a sentence with its availability and free times, and "Book this space", "Directions" and "Show the whole floor" buttons. The library picker, floor buttons, search, filters, tabs and directory are not drawn (no tab stops) until "Show the whole floor" (which fires `uvalib-floorplan-expand`, and unless canceled turns `answer` off). At most 500px tall (`--uvalib-floorplan-answer-max-height`): the map takes what the text and actions leave (from `--uvalib-floorplan-answer-height` down to 6rem), whatever the fonts; opening Directions adds to it. |
 | `hide-search` | `boolean` | `false` | Hides the search box and category filter bar. |
 | `hide-directory` | `boolean` | `false` | Hides the directory list tab in the companion panel. The map's place buttons are then the only way to choose a place, and at narrow widths their 44px targets can overlap. |
 | `accessible-route` | `boolean` | `false` | Requires step-free routes for directions and tours: never stairs, nor anything marked `accessible: false`. |
@@ -1500,7 +1500,8 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | Property | Default | Description |
 |---|---|---|
 | `--uvalib-floorplan-height` |  | Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). |
-| `--uvalib-floorplan-answer-height` |  | The map's height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide): keep the view under 500px in an App. |
+| `--uvalib-floorplan-answer-height` |  | The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`. |
+| `--uvalib-floorplan-answer-max-height` | `500px` | The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels. |
 | `--uva-brand-blue` | `#232D4B` | Primary brand accent in light mode. |
 | `--uva-brand-orange` | `#E57200` | Route line and focus/selection highlight. |
 | `--uva-color-surface` |  | Dark-mode role token: stage and shell surface. |
