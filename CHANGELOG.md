@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.20.0 — 2026-12-14
+
+### Features
+
+- LibCal floor plans: library picker, drawings, availability, call numbers
+- LibCal LibMaps sync and the synced data for six libraries
+- mcp-app/jitless.js sets zod jitless before the SDK loads, documented with the sideEffects pitfall (issue #88)
+- request ids, isCurrent() and supply() so a stale answer never replaces the week shown (issue #89)
+
+### Fixes
+
+- review fixes for the LibCal floor plans
+- harden the drawing sanitiser and the token parse (review)
+- review fixes for issues #88 and #89 (codex)
+
+### Other
+
+- Merge branch 'feat/libmaps-floorplan': <uvalib-floorplan> bound to LibCal LibMaps (libraries, floors, spaces, stacks, amenities), with pnpm floorplans:sync and floorplans/<library>.js data entries
+- chip-group waits for focus to scroll the last chip into view (Linux WebKit scrolls a frame later)
+- Merge branch 'fix/mcp-requests': request ids and supply() for data requests (issue #89), mcp-app/jitless.js (issue #88)
+
 ## v1.19.0 — 2026-12-14
 
 ### Features
