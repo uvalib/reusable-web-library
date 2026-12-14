@@ -1142,7 +1142,7 @@ describe('analytics catalogue', () => {
     });
 
     describe(`uvalib-floorplan (${mode})`, () => {
-      it('floor, select, filter, route and debounced zoom, never queries or names', async () => {
+      it('floor, select, filter, route (directions and tours) and debounced zoom, fixed names only', async () => {
         const saved = floorplanTiming.analytics;
         floorplanTiming.analytics = 20;
         try {
@@ -1191,6 +1191,7 @@ describe('analytics catalogue', () => {
           input.value = 'HQ 796';
           input.dispatchEvent(new Event('input', { bubbles: true }));
           await el.updateComplete;
+          await waitUntil(() => events().length === 2, 'no filter');
 
           root(el).querySelector<HTMLButtonElement>('.fp-dir-btn')!.click();
           await el.updateComplete;
@@ -1204,14 +1205,36 @@ describe('analytics catalogue', () => {
           root(el).querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!.click();
           await waitUntil(() => events().length === 5, 'no zoom');
 
+          // Fixed names only: never the label, the building, a query or a place.
           expect(events()).to.deep.equal([
-            ['uvalib-floorplan', 'floor', 'Shannon Library', 2],
-            ['uvalib-floorplan', 'filter', 'Shannon Library', 1],
-            ['uvalib-floorplan', 'select', 'Shannon Library', 2],
-            ['uvalib-floorplan', 'route', 'Shannon Library', 3],
-            ['uvalib-floorplan', 'zoom', 'Shannon Library', 140],
+            ['uvalib-floorplan', 'floor', 'floors', 2],
+            ['uvalib-floorplan', 'filter', 'search', 1],
+            ['uvalib-floorplan', 'select', 'directory', 2],
+            ['uvalib-floorplan', 'route', 'directions', 3],
+            ['uvalib-floorplan', 'zoom', 'map', 140],
           ]);
-          expect(JSON.stringify(rec.events)).to.not.match(/Secret|HQ 796/);
+          expect(JSON.stringify(rec.events)).to.not.match(/Secret|HQ 796|Shannon/);
+
+          // A tour chosen by the visitor reports its route too.
+          el.data = {
+            ...el.data!,
+            routes: [
+              {
+                id: 't',
+                label: 'Secret tour',
+                stops: [
+                  { floorId: 'f1', locationId: 'entry', title: 'A', instruction: 'a' },
+                  { floorId: 'f1', locationId: 'stacks', title: 'B', instruction: 'b' },
+                ],
+              },
+            ],
+          };
+          await el.updateComplete;
+          const tour = root(el).querySelector<HTMLSelectElement>('select[id$="-tour"]')!;
+          tour.value = 't';
+          tour.dispatchEvent(new Event('change', { bubbles: true }));
+          await el.updateComplete;
+          expect(events().at(-1)).to.deep.equal(['uvalib-floorplan', 'route', 'tour', 2]);
         } finally {
           floorplanTiming.analytics = saved;
         }

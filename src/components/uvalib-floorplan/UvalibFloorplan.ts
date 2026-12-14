@@ -1,8 +1,10 @@
 import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { guard } from 'lit/directives/guard.js';
 import { trackEvent } from '../../base/analytics.js';
 import { precedingHeadingLevel } from '../../base/heading-level.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
+import { isEmbedded } from '../../base/navigate.js';
 import { normalize, safeHref, SourceChildren } from '../../base/source-children.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { accessible } from '../../styles/accessible.js';
@@ -120,11 +122,72 @@ const STATUS_LABEL: Record<FloorplanStatus, string> = {
 const VALID_KINDS = new Set<string>(Object.keys(KIND_NAME));
 const VALID_STATUSES = new Set<string>(Object.keys(STATUS_LABEL));
 
-function safeImageSrc(src: string, base: string): string | null {
+/**
+ * A backdrop image's URL, or `null` when it may not be used: a `data:` PNG, JPEG, GIF or WebP
+ * always; otherwise, only when `remote` (no `no-fetch`, not an embedded view), a same-origin
+ * http(s) raster file. Never SVG (an SVG image is a document) and never another origin.
+ */
+function safeImageSrc(src: string, doc: Document, remote: boolean): string | null {
   const trimmed = src.trim();
   if (!trimmed) return null;
-  if (/^data:image\/(png|jpeg|gif|webp|svg\+xml);/i.test(trimmed)) return trimmed;
-  return safeHref(trimmed, base) ? trimmed : null;
+  if (/^data:/i.test(trimmed)) {
+    return /^data:image\/(png|jpeg|gif|webp)[;,]/i.test(trimmed) ? trimmed : null;
+  }
+  if (!remote) return null;
+  try {
+    const url = new URL(trimmed, doc.baseURI);
+    const origin = new URL(doc.baseURI).origin;
+    if (!/^https?:$/.test(url.protocol) || url.origin !== origin) return null;
+    if (/\.svgz?$/i.test(url.pathname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+const isList = (v: unknown) => v === undefined || Array.isArray(v);
+
+/**
+ * Why `raw` is not floorplan data (a message for the load error), or `''` when it is: a
+ * `floors` list, each floor with an id, a label and a `locations` list, each location with an
+ * id, a name, a known kind and numeric x and y.
+ */
+export function checkData(raw: unknown): string {
+  const d = raw as FloorplanData | null;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.floors)) {
+    return 'the data has no floors list.';
+  }
+  if (!isList(d.connections) || !isList(d.routes)) {
+    return 'connections and routes must be lists.';
+  }
+  for (const f of d.floors) {
+    if (
+      !f ||
+      typeof f !== 'object' ||
+      typeof f.id !== 'string' ||
+      typeof f.label !== 'string' ||
+      !Array.isArray(f.locations) ||
+      !isList(f.nodes) ||
+      !isList(f.edges) ||
+      !isList(f.architecture)
+    ) {
+      return 'each floor needs an id, a label and a list of locations.';
+    }
+    for (const l of f.locations) {
+      if (
+        !l ||
+        typeof l !== 'object' ||
+        typeof l.id !== 'string' ||
+        typeof l.name !== 'string' ||
+        !VALID_KINDS.has(l.kind) ||
+        !Number.isFinite(l.x) ||
+        !Number.isFinite(l.y)
+      ) {
+        return 'each location needs an id, a name, a known kind, and x and y numbers.';
+      }
+    }
+  }
+  return '';
 }
 
 function parseCallNumberAttr(raw: string): CallNumberRange[] {
@@ -211,7 +274,7 @@ const structuralRules = (host: string) => {
       position: relative;
       display: grid;
       gap: 0.75rem;
-      padding: 2.75rem 0.75rem 0.875rem;
+      padding: 0.75rem;
       min-inline-size: 0;
       max-inline-size: 100%;
       overflow: hidden;
@@ -256,14 +319,15 @@ const structuralRules = (host: string) => {
       min-inline-size: 0;
       overflow-wrap: anywhere;
     }
+    ${host} .fp-overview-hint { margin: 0; justify-self: start; }
     ${host} .fp-orbit {
-      position: absolute;
-      inset-inline-end: 0.5rem;
-      inset-block-end: 0.5rem;
       display: flex;
-      z-index: 5;
+      flex-wrap: wrap;
+      justify-self: end;
+      max-inline-size: 100%;
     }
     ${host} .fp-viewport {
+      position: relative;
       inline-size: 100%;
       block-size: 100%;
       overflow: hidden;
@@ -291,6 +355,154 @@ const structuralRules = (host: string) => {
       gap: 0.375rem;
       pointer-events: none;
       z-index: 4;
+    }
+    ${host} .fp-stage-top .fp-pill { pointer-events: none; }
+    ${host} .fp-pins { position: absolute; inset: 0; pointer-events: none; }
+    ${host} .fp-pin {
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: 0;
+      inline-size: 44px;
+      block-size: 44px;
+      margin: -22px 0 0 -22px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    ${host} .fp-pin:disabled { cursor: default; pointer-events: none; opacity: 0.45; }
+    ${host} .fp-pin-dot {
+      inline-size: 28px;
+      block-size: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
+      color: var(--uva-color-on-accent, #ffffff);
+      border: 2px solid var(--uva-color-on-accent, #ffffff);
+      box-shadow: 0 1px 3px var(--uva-color-shadow, rgba(0, 0, 0, 0.3));
+    }
+    ${host} .fp-pin.kind-service .fp-pin-dot,
+    ${host} .fp-pin.kind-entrance .fp-pin-dot {
+      background: var(--uva-color-button-bg, #007bac);
+    }
+    ${host} .fp-pin-glyph { display: block; overflow: visible; }
+    /* Selected or hovered: a ring and a larger dot, not colour alone. */
+    ${host} .fp-pin:is(.is-selected, .is-hover) .fp-pin-dot {
+      outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      outline-offset: 2px;
+    }
+    ${host} .fp-pin.is-selected .fp-pin-dot { transform: scale(1.15); }
+    ${host} .fp-pin:focus-visible {
+      outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      outline-offset: -3px;
+    }
+    ${host} .fp-pin-caption {
+      position: absolute;
+      inset-block-start: calc(100% - 6px);
+      inset-inline-start: 50%;
+      transform: translateX(-50%);
+      display: none;
+      max-inline-size: 9rem;
+      padding: 0 0.25rem;
+      border-radius: 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--uva-color-text, #2b2b2b);
+      background: var(--uva-color-surface, #ffffff);
+      pointer-events: none;
+    }
+    ${host} .fp-pin:is(.has-caption, .is-selected, .is-hover, :focus-visible) .fp-pin-caption {
+      display: block;
+    }
+    ${host} .fp-pins.is-small .fp-pin.has-caption:not(.is-selected, .is-hover, :focus-visible) .fp-pin-caption,
+    ${host} .fp-pin:disabled .fp-pin-caption {
+      display: none;
+    }
+    /* The SVG map's own paint: kept with no-style (a map without it is blank). */
+    ${host} .fp-arch-shell { fill: var(--uva-color-surface, #ffffff); stroke: var(--uva-color-text, #2b2b2b); stroke-width: 2.5; }
+    ${host} .fp-arch-corridor { fill: var(--uva-color-surface-raised, #ffffff); stroke: var(--uva-color-border, #dadada); stroke-width: 1.5; }
+    ${host} .fp-arch-block { fill: var(--uva-color-track, #e5e7eb); stroke: var(--uva-color-control-border, #808080); stroke-width: 1.5; }
+    ${host} .fp-arch-wall { fill: none; stroke: var(--uva-color-control-border, #808080); stroke-width: 1.5; }
+    ${host} .fp-arch-entry { fill: none; stroke: var(--uva-color-text-muted, #4b5563); stroke-width: 2; stroke-dasharray: 6 5; }
+    ${host} .fp-arch-label {
+      fill: var(--uva-color-text-muted, #4b5563);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+    ${host} .fp-hatch { fill: none; stroke: var(--uva-color-control-border, #808080); stroke-width: 1.3; opacity: 0.55; }
+    ${host} .fp-hatch-fill { stroke: none; pointer-events: none; }
+    ${host} .fp-zone { cursor: pointer; }
+    ${host} .fp-footprint { fill: var(--uva-color-surface-raised, #ffffff); stroke: var(--uva-color-control-border, #808080); stroke-width: 1.5; }
+    ${host} .fp-footprint.is-selected,
+    ${host} .fp-zone.is-hover .fp-footprint {
+      stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      stroke-width: 4;
+    }
+    ${host} .fp-footprint.is-selected { stroke-dasharray: none; stroke-width: 5; }
+    ${host} .fp-footprint.is-dimmed { opacity: 0.28; }
+    ${host} .fp-footprint-label {
+      fill: var(--uva-color-text, #2b2b2b);
+      font-size: 13px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      paint-order: stroke;
+      stroke: var(--uva-color-surface, #ffffff);
+      stroke-width: 3.5px;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    ${host} .fp-preview-dot { fill: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b)); }
+    ${host} .fp-route-casing { fill: none; stroke: var(--uva-color-surface, #ffffff); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+    ${host} .fp-route-line { fill: none; stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200)); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+    ${host} .fp-route-line.is-fallback { stroke-dasharray: 8 6; }
+    ${host} .fp-route-arrow { fill: var(--uva-color-focus, var(--uva-brand-orange, #e57200)); }
+    ${host} .fp-stop-badge {
+      fill: var(--uva-color-highlight, var(--uva-brand-orange-200, #ffc999));
+      stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      stroke-width: 2.5;
+    }
+    ${host} .fp-stop-text {
+      fill: var(--uva-color-on-highlight, var(--uva-grey-darkest, #2b2b2b));
+      font-size: 12px;
+      font-weight: 800;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+    /* Pressed: underlined, not colour alone. Data-driven labels wrap at 320px. */
+    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'] {
+      text-decoration: underline;
+      text-decoration-thickness: 0.15em;
+      text-underline-offset: 0.25em;
+    }
+    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip, .fp-btn, .fp-action-link, .fp-step-btn, .fp-dir-btn, .fp-pill, .fp-badge, .fp-stack-row, .fp-card-title, .fp-route-title) {
+      max-inline-size: 100%;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    ${host} .fp-select { inline-size: 100%; min-inline-size: 0; }
+    ${host} .fp-callout > span { min-inline-size: 0; overflow-wrap: anywhere; }
+    /* Focus rings drawn inside: never clipped by the stage or a control group. */
+    ${host} .fp-viewport:focus-visible,
+    ${host} .fp-zoom button:focus-visible,
+    ${host} .fp-orbit button:focus-visible {
+      outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      outline-offset: -3px;
     }
     ${host} .fp-panel { min-inline-size: 0; display: grid; align-content: start; gap: 0.75rem; }
     ${host} .fp-tabs { display: flex; flex-wrap: wrap; gap: 0.375rem; }
@@ -344,11 +556,30 @@ const structuralRules = (host: string) => {
       ${host} .fp-action-link {
         border: 1px solid ButtonText !important;
       }
-      ${host} .fp-pin-ring { stroke: Highlight !important; }
       ${host} .fp-route-line { stroke: Highlight !important; }
-      ${host} :is(button, a, select, input, .fp-viewport, [role="button"]):focus-visible {
-        outline: 3px solid Highlight !important;
-        outline-offset: 2px;
+      ${host} .fp-route-arrow { fill: Highlight !important; }
+      ${host} .fp-route-casing { stroke: Canvas !important; }
+      ${host} .fp-footprint.is-selected,
+      ${host} .fp-zone.is-hover .fp-footprint { stroke: Highlight !important; }
+      ${host} .fp-stop-badge { fill: Highlight !important; stroke: CanvasText !important; }
+      ${host} .fp-stop-text { fill: HighlightText !important; }
+      ${host} .fp-pin-dot {
+        forced-color-adjust: none;
+        background: ButtonText !important;
+        color: ButtonFace !important;
+        border-color: ButtonFace !important;
+      }
+      ${host} .fp-pin:is(.is-selected, .is-hover) .fp-pin-dot,
+      ${host} .fp-stack-row.is-current .fp-slab-3d { outline-color: Highlight; border-color: Highlight !important; }
+      ${host} .fp-pin-caption { forced-color-adjust: none; background: Canvas; color: CanvasText; }
+      ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'] {
+        forced-color-adjust: none;
+        background: Highlight !important;
+        color: HighlightText !important;
+        border-color: Highlight !important;
+      }
+      ${host} :is(button, a, select, input, .fp-viewport, [tabindex]):focus-visible {
+        outline-color: Highlight !important;
       }
     }
   `;
@@ -382,6 +613,75 @@ function kindIcon(kind: FloorplanLocationKind) {
   }
 }
 
+const ARCH_CLASS: Record<string, string> = {
+  shell: 'fp-arch-shell',
+  corridor: 'fp-arch-corridor',
+  block: 'fp-arch-block',
+  wall: 'fp-arch-wall',
+  'entry-path': 'fp-arch-entry',
+  'stacks-grid': 'fp-arch-shell',
+  label: 'fp-arch-shell',
+};
+
+/** The overview's buttons: each does what dragging it does (WCAG 2.5.7). */
+const ORBIT_BUTTONS = [
+  { label: 'Tilt up', tilt: -8, yaw: 0, d: 'M4 11l5-5 5 5' },
+  { label: 'Tilt down', tilt: 8, yaw: 0, d: 'M4 7l5 5 5-5' },
+  { label: 'Rotate left', tilt: 0, yaw: -10, d: 'M11 4L6 9l5 5' },
+  { label: 'Rotate right', tilt: 0, yaw: 10, d: 'M7 4l5 5-5 5' },
+  { label: 'Reset 3D view', tilt: 0, yaw: 0, reset: true, d: 'M4 9a5 5 0 1 1 1.5 3.5M4 5v4h4' },
+];
+
+const hasFootprint = (loc: FloorplanLocation) => Boolean(loc.box || loc.polygon?.length || loc.d);
+
+/** "3 places match." (or, for a badge, "3 matches"). */
+const matchesText = (n: number, sentence = true) =>
+  sentence
+    ? `${n} ${n === 1 ? 'place matches' : 'places match'}.`
+    : `${n} ${n === 1 ? 'match' : 'matches'}`;
+
+/** The text a query is looked for in (lower case). */
+function haystack(loc: FloorplanLocation): string {
+  return [
+    loc.name,
+    loc.roomNumber,
+    loc.zone,
+    loc.description,
+    KIND_NAME[loc.kind],
+    ...(loc.keywords ?? []),
+    ...(loc.callNumbers?.flatMap((r) => [r.from, r.to, r.label, r.shelf]) ?? []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+/** A place button's name: "Group Study Room 214, Room 214, Room, Available". */
+function accessibleName(loc: FloorplanLocation): string {
+  const parts = [loc.name];
+  if (loc.roomNumber) parts.push(`Room ${loc.roomNumber}`);
+  parts.push(KIND_NAME[loc.kind]);
+  if (loc.status) parts.push(STATUS_LABEL[loc.status]);
+  if (loc.callNumbers?.length) {
+    parts.push(
+      `Call numbers ${loc.callNumbers.map((r) => (r.to ? `${r.from} to ${r.to}` : r.from)).join(', ')}`,
+    );
+  }
+  return parts.join(', ');
+}
+
+function footprintShape(loc: FloorplanLocation, cls: string, patternId: string) {
+  const hatch = loc.kind === 'stacks' || loc.accent === 'stacks';
+  const fill = `url(#${patternId})`;
+  const shape = (c: string, f?: string) =>
+    loc.box
+      ? svg`<rect class=${c} x=${loc.box[0]} y=${loc.box[1]} width=${loc.box[2]} height=${loc.box[3]} rx="3" fill=${f ?? nothing} />`
+      : loc.d
+        ? svg`<path class=${c} d=${loc.d} fill=${f ?? nothing} />`
+        : svg`<polygon class=${c} points=${loc.polygon!.map((p) => p.join(',')).join(' ')} fill=${f ?? nothing} />`;
+  return svg`${shape(cls)}${hatch ? shape('fp-hatch-fill', fill) : nothing}`;
+}
+
 /**
  * Interactive, accessible UVA Library floorplan component for finding rooms, study spaces,
  * resources, and Library of Congress call-number stack ranges, with single-floor, multi-floor,
@@ -390,18 +690,29 @@ function kindIcon(kind: FloorplanLocationKind) {
  * Works across desktop, tablet, mobile, and sandboxed AI Agent / MCP App frames with zero
  * third-party map dependencies.
  *
+ * The directory (Spaces) is the main way to choose a place; the map repeats it. Each place on
+ * the map is a 44px button placed in screen space (its size never depends on the zoom or the
+ * frame's width), and the buttons are one tab stop: the arrow keys, Home and End move between
+ * the ones in view; places a filter leaves out are disabled. The map itself is one image named
+ * with the floor and its `imageAlt`. With the map focused, + and − zoom and the arrow keys pan.
+ * Choosing a place from the directory moves focus to its Details heading (one level below the
+ * component's). The 3D overview's floors are buttons; Tilt and Rotate buttons do what dragging
+ * it does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is
+ * fetched: no `src`, and only `data:` PNG, JPEG, GIF or WebP backdrops (otherwise a backdrop
+ * must be a same-origin raster file; never SVG).
+ *
  * @tagname uvalib-floorplan
  * @slot - Optional fallback HTML markup (`<section data-floor>` or `<ul>`/`<ol>` of locations) used when `data` is not set.
  * @csspart header - The title and floor-switcher bar.
  * @csspart stage - The interactive floorplan viewport and zoom controls.
  * @csspart panel - The companion directory, details, and directions panel.
  * @csspart directory - The list of matching spaces and rooms.
- * @fires uvalib-floorplan-floor-change - Active floor changed: `detail` is `{ floorId, floor }`. Bubbles and is composed.
+ * @fires uvalib-floorplan-floor-change - Active floor changed by the component or its methods (floor buttons, the overview, a chosen place, a call number, directions, a tour or its steps; not by setting `floor`): `detail` is `{ floorId, floor }`. Bubbles and is composed.
  * @fires uvalib-floorplan-view-change - View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed.
- * @fires uvalib-floorplan-select - A location was chosen: `detail` is `{ location, floor, matchedRange }`. Bubbles and is composed.
+ * @fires uvalib-floorplan-select - A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange }`. Bubbles and is composed.
  * @fires uvalib-floorplan-route - Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed.
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-floorplan', 'floor' | 'select' | 'route' | 'filter' | 'zoom', '<label>', <number>]`. Never personal data or search text. Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
  * @cssprop [--uva-brand-blue=#232D4B] - Primary brand accent in light mode.
  * @cssprop [--uva-brand-orange=#E57200] - Route line and focus/selection highlight.
@@ -671,8 +982,9 @@ export class UvalibFloorplan extends UvalibElement {
           0 14px 22px var(--uva-color-shadow, rgba(0, 0, 0, 0.24));
       }
 
-      .fp-stack-row.is-dimmed {
-        opacity: 0.55;
+      /* A floor with no match: its picture fades, its text keeps full contrast. */
+      .fp-stack-row.is-dimmed .fp-slab-3d {
+        opacity: 0.5;
       }
 
       .fp-slab-head {
@@ -725,53 +1037,7 @@ export class UvalibFloorplan extends UvalibElement {
         background: var(--uva-color-surface-hover, #dadada);
       }
 
-      .fp-arch-shell {
-        fill: var(--uva-color-surface, #ffffff);
-        stroke: var(--uva-color-text, #2b2b2b);
-        stroke-width: 2.5;
-      }
-
-      .fp-arch-corridor {
-        fill: var(--uva-color-surface-raised, #ffffff);
-        stroke: var(--uva-color-border, #dadada);
-        stroke-width: 1.5;
-      }
-
-      .fp-arch-block {
-        fill: var(--uva-color-track, #e5e7eb);
-        stroke: var(--uva-color-control-border, #808080);
-        stroke-width: 1.5;
-      }
-
-      .fp-arch-wall {
-        fill: none;
-        stroke: var(--uva-color-control-border, #808080);
-        stroke-width: 1.5;
-      }
-
-      .fp-arch-entry {
-        fill: none;
-        stroke: var(--uva-color-text-muted, #4b5563);
-        stroke-width: 2;
-        stroke-dasharray: 6 5;
-      }
-
-      .fp-arch-label {
-        fill: var(--uva-color-text-muted, #4b5563);
-        font-size: 14px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-anchor: middle;
-        dominant-baseline: central;
-      }
-
-      .fp-footprint {
-        fill: var(--uva-color-surface-raised, #ffffff);
-        stroke: var(--uva-color-control-border, #808080);
-        stroke-width: 1.5;
-        cursor: pointer;
-      }
-
+      /* Footprint fills by kind (the outlines are structural) */
       .fp-footprint.kind-stacks,
       .fp-footprint.accent-stacks {
         fill: var(--uva-color-alert-info-bg, #bfe7f7);
@@ -803,115 +1069,6 @@ export class UvalibFloorplan extends UvalibElement {
         fill-opacity: 0.9;
       }
 
-      .fp-pin.is-selected .fp-footprint,
-      .fp-footprint.is-selected {
-        stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
-        stroke-width: 3.5;
-      }
-
-      .fp-pin.is-dimmed .fp-footprint,
-      .fp-footprint.is-dimmed {
-        opacity: 0.28;
-      }
-
-      .fp-footprint-label {
-        fill: var(--uva-color-text, #2b2b2b);
-        font-size: 13px;
-        font-weight: 700;
-        text-anchor: middle;
-        dominant-baseline: central;
-        paint-order: stroke;
-        stroke: var(--uva-color-surface, #ffffff);
-        stroke-width: 3.5px;
-        stroke-linejoin: round;
-        pointer-events: none;
-      }
-
-      .fp-route-casing {
-        fill: none;
-        stroke: var(--uva-color-surface, #ffffff);
-        stroke-width: 8;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-
-      .fp-route-line {
-        fill: none;
-        stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
-        stroke-width: 4.5;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-
-      .fp-route-line.is-fallback {
-        stroke-dasharray: 8 6;
-      }
-
-      .fp-pin {
-        cursor: pointer;
-        outline: none;
-      }
-
-      .fp-pin.is-dimmed {
-        opacity: 0.3;
-      }
-
-      .fp-pin-bg {
-        fill: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
-        stroke: var(--uva-color-on-accent, #ffffff);
-        stroke-width: 2;
-      }
-
-      .fp-pin.kind-service .fp-pin-bg,
-      .fp-pin.kind-entrance .fp-pin-bg {
-        fill: var(--uva-color-button-bg, #007bac);
-      }
-
-      .fp-pin.kind-stacks .fp-pin-bg {
-        fill: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
-      }
-
-      .fp-pin-glyph {
-        color: var(--uva-color-on-accent, #ffffff);
-      }
-
-      .fp-pin-ring {
-        fill: none;
-        stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
-        stroke-width: 3.5;
-      }
-
-      .fp-pin:focus-visible .fp-pin-ring {
-        stroke-width: 4.5;
-      }
-
-      .fp-pin-caption {
-        fill: var(--uva-color-text, #2b2b2b);
-        font-size: 12px;
-        font-weight: 700;
-        text-anchor: middle;
-        paint-order: stroke;
-        stroke: var(--uva-color-surface, #ffffff);
-        stroke-width: 3.5px;
-        stroke-linejoin: round;
-        pointer-events: none;
-      }
-
-      .fp-stop-badge {
-        fill: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
-        stroke: var(--uva-color-surface, #ffffff);
-        stroke-width: 2;
-      }
-
-      .fp-stop-text {
-        fill: #10172b;
-        font-size: 12px;
-        font-weight: 800;
-        text-anchor: middle;
-        dominant-baseline: central;
-        pointer-events: none;
-      }
-
       /* Panel, cards & directory */
       .fp-card {
         border: 1px solid var(--uva-color-control-border, #808080);
@@ -923,7 +1080,8 @@ export class UvalibFloorplan extends UvalibElement {
         min-inline-size: 0;
       }
 
-      .fp-card-title {
+      .fp-card-title,
+      .fp-route-title {
         margin: 0;
         font-size: 1.0625rem;
         font-weight: 700;
@@ -1092,6 +1250,11 @@ export class UvalibFloorplan extends UvalibElement {
         background: var(--uva-color-surface-hover, #dadada);
       }
 
+      .fp-step-btn.is-note {
+        border-style: dashed;
+        font-style: italic;
+      }
+
       .fp-step-btn.is-active {
         border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
         border-inline-start-width: 4px;
@@ -1108,9 +1271,6 @@ export class UvalibFloorplan extends UvalibElement {
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .fp-pin,
-        .fp-footprint,
-        .fp-route-line,
         .fp-stack-row,
         .fp-slab-3d {
           transition: none;
@@ -1122,10 +1282,16 @@ export class UvalibFloorplan extends UvalibElement {
   /** Complete multi-floor floorplan data. Overrides child markup when set. */
   @property({ attribute: false }) data: FloorplanData | null = null;
 
-  /** Optional URL to fetch JSON `FloorplanData` from (ignored when `data` or `no-fetch` is set). */
+  /**
+   * Optional URL to fetch JSON `FloorplanData` from (ignored when `data` or `no-fetch` is set,
+   * and in an embedded view, `<html data-uva-embedded>`, which gets its data by property).
+   */
   @property({ type: String }) src = '';
 
-  /** Prevents automatic fetching from `src` (for MCP App views or host-supplied `data`). */
+  /**
+   * Fetches nothing: no `src`, and no backdrop image except a `data:` one. Set it in an MCP App
+   * view (an embedded view behaves this way anyway) or when the host supplies `data`.
+   */
   @property({ type: Boolean, attribute: 'no-fetch' }) noFetch = false;
 
   /** Accessible name and default heading for the floorplan component. */
@@ -1158,10 +1324,16 @@ export class UvalibFloorplan extends UvalibElement {
   /** Hides the search box and category filter bar. */
   @property({ type: Boolean, attribute: 'hide-search' }) hideSearch = false;
 
-  /** Hides the directory list tab in the companion panel. */
+  /**
+   * Hides the directory list tab in the companion panel. The map's place buttons are then the
+   * only way to choose a place, and at narrow widths their 44px targets can overlap.
+   */
   @property({ type: Boolean, attribute: 'hide-directory' }) hideDirectory = false;
 
-  /** Requires step-free accessible routes (excluding stairs). */
+  /**
+   * Requires step-free routes for directions and tours: never stairs, nor anything marked
+   * `accessible: false`.
+   */
   @property({ type: Boolean, attribute: 'accessible-route', reflect: true }) accessibleRoute =
     false;
 
@@ -1169,31 +1341,44 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private sourceData: FloorplanData | null = null;
   @state() private loadError = '';
   @state() private activeTab: PanelTab = 'spaces';
-  @state() private hoveredId = '';
   @state() private fromId = '';
   @state() private toId = '';
   @state() private presetId = '';
   @state() private activeRoute: FloorplanComputedRoute | null = null;
   @state() private routeError = '';
   @state() private activeStepIndex = -1;
-  @state() private zoom = 1;
-  @state() private panX = 0;
-  @state() private panY = 0;
-  @state() private dragging = false;
   @state() private tilt = DEFAULT_TILT;
   @state() private yaw = DEFAULT_YAW;
-  @state() private hoveredFloorId = '';
   @state() private announcement = '';
   @state() private inferredLevel = 2;
+
+  // The map view is not reactive: panning, zooming and hovering write the SVG's viewBox and the
+  // place buttons' positions directly (applyViewport), and never re-render the floor.
+  private zoom = 1;
+  private panX = 0;
+  private panY = 0;
+  private hoveredId = '';
+  private rovingId = '';
+  private pinOrder: HTMLButtonElement[] = [];
+  private frame = 0;
+  private resizeObserver?: ResizeObserver;
+  private observed: Element | null = null;
   private orbitDrag: { x: number; y: number; tilt: number; yaw: number } | null = null;
 
   private readonly uid = `${TAG}-${++nextUid}`;
   private sourceKey = '';
   private fetchController?: AbortController;
   private zoomTimer?: ReturnType<typeof setTimeout>;
+  private filterTimer?: ReturnType<typeof setTimeout>;
   private activePointers = new Map<number, { x: number; y: number }>();
   private dragStart: { x: number; y: number; panX: number; panY: number } | null = null;
   private pinchStart: { dist: number; zoom: number } | null = null;
+  private dataMemo: { raw: FloorplanData | null; error: string } | null = null;
+  private matchMemo: MatchState | null = null;
+  private matchVersion = 0;
+  private lastData: FloorplanData | null = null;
+  /** The component set `selected` itself (it has already picked the floor and the tab). */
+  private selectingInternally = false;
 
   constructor() {
     super();
@@ -1234,15 +1419,23 @@ export class UvalibFloorplan extends UvalibElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     clearTimeout(this.zoomTimer);
+    clearTimeout(this.filterTimer);
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
     this.fetchController?.abort();
+    this.fetchController = undefined;
+    this.resizeObserver?.disconnect();
+    this.observed = null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('src') || changed.has('noFetch') || changed.has('data')) {
-      if (this.src && !this.noFetch && !this.data) {
+      if (this.wantsFetch) {
         void this.loadFromSrc(this.src);
-      } else if (!this.src || this.data) {
+      } else {
+        // no-fetch, data, an embedded view or no src: stop a load already on its way.
         this.fetchController?.abort();
+        this.fetchController = undefined;
         this.loadError = '';
       }
     }
@@ -1259,19 +1452,44 @@ export class UvalibFloorplan extends UvalibElement {
     ) {
       this.syncDefaults(changed);
     }
-    if (
-      changed.has('accessibleRoute') &&
-      this.fromId &&
-      this.toId &&
-      !this.presetId &&
-      this.activeRoute
-    ) {
-      this.recomputeDirections(false);
+    this.selectingInternally = false;
+    const data = this.effectiveData;
+    const dataChanged = data !== this.lastData;
+    this.lastData = data;
+    // New data, or a new step-free setting: the route on screen is recomputed, never left stale.
+    if ((dataChanged || changed.has('accessibleRoute')) && (this.activeRoute || this.presetId)) {
+      this.refreshRoute();
     }
   }
 
+  protected override updated(): void {
+    const vp = this.renderRoot.querySelector('.fp-viewport');
+    if (vp !== this.observed) {
+      this.resizeObserver ??= new ResizeObserver(() => this.scheduleViewport());
+      if (this.observed) this.resizeObserver.unobserve(this.observed);
+      if (vp) this.resizeObserver.observe(vp);
+      this.observed = vp;
+    }
+    this.applyViewport();
+    this.applyHover();
+  }
+
+  private get wantsFetch(): boolean {
+    return Boolean(this.src) && !this.noFetch && !this.data && !isEmbedded(this.ownerDocument);
+  }
+
+  /** The data in use (`data`, then `src`, then the child markup), or `null` when it is not valid. */
   private get effectiveData(): FloorplanData | null {
-    return this.data ?? this.fetchedData ?? this.sourceData;
+    const raw = this.data ?? this.fetchedData ?? this.sourceData;
+    if (this.dataMemo?.raw !== raw) {
+      this.dataMemo = { raw, error: raw ? checkData(raw) : '' };
+    }
+    return this.dataMemo.error ? null : raw;
+  }
+
+  private get dataError(): string {
+    void this.effectiveData;
+    return this.dataMemo?.error ?? '';
   }
 
   private get level(): number {
@@ -1283,7 +1501,7 @@ export class UvalibFloorplan extends UvalibElement {
     return Boolean(this.closest('[inert]'));
   }
 
-  private get analyticsLabel(): string {
+  private get titleText(): string {
     return normalize(this.label || this.effectiveData?.building) || DEFAULT_LABEL;
   }
 
@@ -1299,11 +1517,12 @@ export class UvalibFloorplan extends UvalibElement {
     if (this.selected) {
       const found = this.findLocationById(this.selected);
       if (found) {
-        if (changed?.has('selected') && found.floor.id !== this.floor) {
+        const external = changed?.has('selected') && !this.selectingInternally;
+        if (external && found.floor.id !== this.floor) {
           this.floor = found.floor.id;
           this.resetViewState();
         }
-        if (changed?.has('selected')) this.activeTab = 'details';
+        if (external) this.activeTab = 'details';
       } else {
         this.selected = '';
       }
@@ -1343,9 +1562,14 @@ export class UvalibFloorplan extends UvalibElement {
     try {
       const res = await fetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as FloorplanData;
+      const json: unknown = await res.json();
       if (ctrl.signal.aborted) return;
-      this.fetchedData = json;
+      const error = checkData(json);
+      if (error) {
+        this.loadError = error;
+        return;
+      }
+      this.fetchedData = json as FloorplanData;
     } catch (err) {
       if (ctrl.signal.aborted) return;
       this.loadError = err instanceof Error ? err.message : 'Unable to load floorplan data';
@@ -1444,7 +1668,7 @@ export class UvalibFloorplan extends UvalibElement {
         description: ds.description || undefined,
         status,
         reservable: ds.reservable !== undefined && ds.reservable !== 'false',
-        accessible: ds.accessible === 'false' ? false : undefined,
+        accessible: ds.accessible === 'false' ? false : ds.accessible === 'true' ? true : undefined,
         isEntrance: ds.entrance !== undefined && ds.entrance !== 'false',
         href: link?.getAttribute('href') || ds.href || undefined,
         callNumbers: ds.callNumbers ? parseCallNumberAttr(ds.callNumbers) : undefined,
@@ -1480,68 +1704,50 @@ export class UvalibFloorplan extends UvalibElement {
     return data.floors.find((f) => f.id === this.floor) ?? data.floors[0]!;
   }
 
-  private get callNumberMatches(): CallNumberMatch[] {
+  /**
+   * The call-number matches and the filtered directory for the current data, query, category
+   * and floor: computed once per change of those, not on every render.
+   */
+  private get matchState(): MatchState {
     const data = this.effectiveData;
-    if (!data || !this.query.trim()) return [];
-    if (!isCallNumberQuery(this.query)) return [];
-    return findCallNumberLocations(data, this.query);
-  }
-
-  private get filteredLocations(): {
-    floor: FloorplanFloor;
-    location: FloorplanLocation;
-    matchedRange?: CallNumberRange;
-  }[] {
-    const data = this.effectiveData;
-    if (!data) return [];
-    const q = this.query.trim().toLowerCase();
-    const cnMatches = this.callNumberMatches;
-    const cnMap = new Map<string, CallNumberMatch>();
-    for (const m of cnMatches) {
-      if (!cnMap.has(m.location.id)) cnMap.set(m.location.id, m);
+    const query = this.query;
+    const kind = (this.kind || 'all') as FilterGroup;
+    const floor = this.floor;
+    const m = this.matchMemo;
+    if (m && m.data === data && m.query === query && m.kind === kind && m.floor === floor) {
+      return m;
     }
-
-    const groupFilter = (this.kind || 'all') as FilterGroup;
-    const out: {
-      floor: FloorplanFloor;
-      location: FloorplanLocation;
-      matchedRange?: CallNumberRange;
-    }[] = [];
-
-    for (const floor of data.floors) {
-      for (const loc of floor.locations) {
-        if (groupFilter !== 'all' && KIND_TO_GROUP[loc.kind] !== groupFilter) continue;
-        const cn = cnMap.get(loc.id);
-        if (q) {
-          const hay = [
-            loc.name,
-            loc.roomNumber,
-            loc.zone,
-            loc.description,
-            KIND_NAME[loc.kind],
-            ...(loc.keywords ?? []),
-            ...(loc.callNumbers?.flatMap((r) => [r.from, r.to, r.label, r.shelf]) ?? []),
-          ]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase();
-          if (!cn && !hay.includes(q)) continue;
-        }
-        out.push({ floor, location: loc, matchedRange: cn?.range });
+    const q = query.trim().toLowerCase();
+    const cn = data && q && isCallNumberQuery(query) ? findCallNumberLocations(data, query) : [];
+    const cnMap = new Map<string, CallNumberMatch>();
+    for (const match of cn) {
+      if (!cnMap.has(match.location.id)) cnMap.set(match.location.id, match);
+    }
+    const filtered: Filtered[] = [];
+    for (const f of data?.floors ?? []) {
+      for (const loc of f.locations) {
+        if (kind !== 'all' && KIND_TO_GROUP[loc.kind] !== kind) continue;
+        const hit = cnMap.get(loc.id);
+        if (q && !hit && !haystack(loc).includes(q)) continue;
+        filtered.push({ floor: f, location: loc, matchedRange: hit?.range });
       }
     }
-
-    // Prioritize current floor, then call-number specificity
-    const currentId = this.activeFloor?.id;
-    out.sort((a, b) => {
-      const aScore =
-        (cnMap.get(a.location.id)?.specificity ?? 0) + (a.floor.id === currentId ? 0.5 : 0);
-      const bScore =
-        (cnMap.get(b.location.id)?.specificity ?? 0) + (b.floor.id === currentId ? 0.5 : 0);
-      if (bScore !== aScore) return bScore - aScore;
-      return 0;
-    });
-    return out;
+    // The current floor first, then call-number specificity (a stable sort keeps data order).
+    const score = (r: Filtered) =>
+      (cnMap.get(r.location.id)?.specificity ?? 0) + (r.floor.id === floor ? 0.5 : 0);
+    filtered.sort((a, b) => score(b) - score(a));
+    this.matchMemo = {
+      data,
+      query,
+      kind,
+      floor,
+      cn,
+      filtered,
+      ids: new Set(filtered.map((r) => r.location.id)),
+      filtering: Boolean(q) || kind !== 'all',
+      version: ++this.matchVersion,
+    };
+    return this.matchMemo;
   }
 
   // ---------------------------------------------------------------- public API
@@ -1566,35 +1772,11 @@ export class UvalibFloorplan extends UvalibElement {
 
   /** Switches to `floorId`, enters top-down floor view, and resets zoom/pan. Returns `false` if unknown. */
   selectFloor(floorId: string): boolean {
-    const data = this.effectiveData;
-    if (!data) return false;
-    const idx = data.floors.findIndex((f) => f.id === floorId);
-    if (idx < 0) return false;
-    const nextFloor = data.floors[idx]!;
-    const floorChanged = this.floor !== nextFloor.id;
-    const viewChanged = this.view !== 'floor';
-    this.floor = nextFloor.id;
-    this.view = 'floor';
-    if (floorChanged) this.resetViewState();
+    const nextFloor = this.effectiveData?.floors.find((f) => f.id === floorId);
+    if (!nextFloor) return false;
+    this.goToFloor(nextFloor.id);
+    this.setView('floor');
     this.announcement = `Showing ${nextFloor.label}.`;
-    if (viewChanged) {
-      this.dispatchEvent(
-        new CustomEvent('uvalib-floorplan-view-change', {
-          detail: { view: 'floor' },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-    }
-    if (floorChanged) {
-      this.dispatchEvent(
-        new CustomEvent('uvalib-floorplan-floor-change', {
-          detail: { floorId: nextFloor.id, floor: nextFloor },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-    }
     return true;
   }
 
@@ -1602,10 +1784,7 @@ export class UvalibFloorplan extends UvalibElement {
   locate(locationId: string): boolean {
     const found = this.findLocationById(locationId);
     if (!found) return false;
-    this.floor = found.floor.id;
-    this.setView('floor');
-    this.selected = found.location.id;
-    this.activeTab = 'details';
+    this.choose(found);
     this.resetViewState();
     this.announcement = `${found.location.name} on ${found.floor.label}.`;
     return true;
@@ -1623,10 +1802,7 @@ export class UvalibFloorplan extends UvalibElement {
     const matches = findCallNumberLocations(data, callNumber);
     if (matches.length) {
       const top = matches[0]!;
-      this.floor = top.floor.id;
-      this.setView('floor');
-      this.selected = top.location.id;
-      this.activeTab = 'details';
+      this.choose(top, top.range);
       this.resetViewState();
       this.announcement = `Call number ${top.normalized} is in ${top.location.name} on ${top.floor.label}.`;
     } else {
@@ -1648,36 +1824,17 @@ export class UvalibFloorplan extends UvalibElement {
     }
     this.fromId = fromId;
     this.toId = toId;
-    this.presetId = '';
     this.activeTab = 'directions';
     this.setView('floor');
     return this.recomputeDirections(false);
   }
 
-  /** Activates a curated tour or preset route by ID. */
+  /**
+   * Activates a curated tour or preset route by ID. Its legs are step-free when the tour is
+   * marked `accessible` or `accessible-route` is set.
+   */
   showTour(presetId: string): FloorplanComputedRoute | null {
-    const data = this.effectiveData;
-    if (!data) return null;
-    const route = resolvePresetRoute(data, presetId);
-    this.presetId = presetId;
-    this.activeRoute = route;
-    this.routeError = route ? '' : 'Unable to load the selected tour.';
-    this.activeStepIndex = route?.steps.length ? 0 : -1;
-    this.activeTab = 'directions';
-    if (route?.steps[0]) {
-      this.floor = route.steps[0].floorId;
-      this.setView('floor');
-      if (route.steps[0].locationId) this.selected = route.steps[0].locationId;
-      this.announcement = `${route.title}, ${route.steps.length} stops.`;
-    }
-    this.dispatchEvent(
-      new CustomEvent('uvalib-floorplan-route', {
-        detail: { route },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-    return route;
+    return this.startTour(presetId, false);
   }
 
   /** Clears any active directions or guided tour. */
@@ -1687,21 +1844,15 @@ export class UvalibFloorplan extends UvalibElement {
     this.presetId = '';
     this.activeStepIndex = -1;
     this.announcement = 'Directions cleared.';
-    this.dispatchEvent(
-      new CustomEvent('uvalib-floorplan-route', {
-        detail: { route: null },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    this.dispatchRoute(null);
   }
 
   zoomIn(): void {
-    this.setZoom(Math.min(MAX_ZOOM, Number((this.zoom * 1.4).toFixed(2))));
+    this.setZoom(Number((this.zoom * 1.4).toFixed(2)));
   }
 
   zoomOut(): void {
-    this.setZoom(Math.max(MIN_ZOOM, Number((this.zoom / 1.4).toFixed(2))));
+    this.setZoom(Number((this.zoom / 1.4).toFixed(2)));
   }
 
   resetView(): void {
@@ -1709,72 +1860,33 @@ export class UvalibFloorplan extends UvalibElement {
     this.announcement = 'Map view reset.';
   }
 
-  // ---------------------------------------------------------------- interaction handlers
+  // ---------------------------------------------------------------- state changes
 
-  private resetViewState(): void {
-    this.zoom = 1;
-    this.panX = 0;
-    this.panY = 0;
+  /** Every floor change the component makes goes through here: one floor-change event each. */
+  private goToFloor(floorId: string): void {
+    if (this.floor === floorId) return;
+    this.floor = floorId;
+    this.resetViewState();
+    this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-floor-change', {
+        detail: { floorId, floor: this.effectiveData?.floors.find((f) => f.id === floorId) },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
-  private setZoom(next: number, track = false): void {
-    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
-    if (clamped === 1) {
-      this.panX = 0;
-      this.panY = 0;
-    } else {
-      this.clampPan(clamped);
-    }
-    this.zoom = clamped;
-    if (track) this.trackZoom();
-  }
-
-  private clampPan(z = this.zoom): void {
-    const f = this.activeFloor;
-    const w = f?.width ?? DEFAULT_WIDTH;
-    const h = f?.height ?? DEFAULT_HEIGHT;
-    const maxPanX = (w - w / z) / 2;
-    const maxPanY = (h - h / z) / 2;
-    this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX));
-    this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY));
-  }
-
-  private trackZoom(): void {
-    clearTimeout(this.zoomTimer);
-    this.zoomTimer = setTimeout(() => {
-      if (!this.isConnected) return;
-      trackEvent(this, [TAG, 'zoom', this.analyticsLabel, Math.round(this.zoom * 100)]);
-    }, floorplanTiming.analytics);
-  }
-
-  private onFloorClick(floor: FloorplanFloor, index: number): void {
-    if (this.isInert) return;
-    if (this.floor === floor.id && this.view === 'floor') return;
-    const changed = this.floor !== floor.id;
-    this.selectFloor(floor.id);
-    if (changed) {
-      trackEvent(this, [TAG, 'floor', this.analyticsLabel, index + 1]);
-    }
-  }
-
-  private onOverviewClick(): void {
-    if (this.isInert) return;
-    this.setView('overview');
-  }
-
-  private onLocationSelect(id: string, switchFloor = true): void {
-    if (this.isInert) return;
-    const found = this.findLocationById(id);
-    if (!found) return;
-    if (switchFloor && found.floor.id !== this.floor) {
-      this.floor = found.floor.id;
-      this.resetViewState();
-    }
+  /** Every selection the component makes goes through here: one select event each. */
+  private choose(
+    found: { floor: FloorplanFloor; location: FloorplanLocation },
+    matchedRange?: CallNumberRange,
+    openDetails = true,
+  ): void {
+    this.goToFloor(found.floor.id);
     this.setView('floor');
+    this.selectingInternally = true;
     this.selected = found.location.id;
-    this.activeTab = 'details';
-    const matchedRange = this.callNumberMatches.find((m) => m.location.id === id)?.range;
-    this.announcement = `${found.location.name} selected on ${found.floor.label}.`;
+    if (openDetails) this.activeTab = 'details';
     this.dispatchEvent(
       new CustomEvent('uvalib-floorplan-select', {
         detail: { location: found.location, floor: found.floor, matchedRange },
@@ -1782,48 +1894,65 @@ export class UvalibFloorplan extends UvalibElement {
         composed: true,
       }),
     );
-    trackEvent(this, [TAG, 'select', this.analyticsLabel, found.index]);
   }
 
-  private onQueryInput(e: Event): void {
-    if (this.isInert) return;
-    const input = e.target as HTMLInputElement;
-    this.query = input.value;
-    if (!this.hideDirectory && this.activeTab === 'details' && !this.selected) {
-      this.activeTab = 'spaces';
+  private dispatchRoute(route: FloorplanComputedRoute | null): void {
+    this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-route', {
+        detail: { route },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private startTour(presetId: string, analytics: boolean): FloorplanComputedRoute | null {
+    const data = this.effectiveData;
+    if (!data) return null;
+    const route = resolvePresetRoute(data, presetId, { accessibleOnly: this.accessibleRoute });
+    this.presetId = presetId;
+    this.activeRoute = route;
+    this.routeError = route ? '' : 'Unable to load the selected tour.';
+    this.activeStepIndex = route?.steps.length ? 0 : -1;
+    this.activeTab = 'directions';
+    const first = route?.steps[0];
+    if (route && first) {
+      this.goToFloor(first.floorId);
+      this.setView('floor');
+      const found = first.locationId ? this.findLocationById(first.locationId) : null;
+      if (found) this.choose(found, undefined, false);
+      this.announcement = `${route.title}, ${route.steps.filter((s) => s.kind === 'stop').length} stops.`;
+      if (analytics) trackEvent(this, [TAG, 'route', 'tour', route.steps.length]);
     }
-    const matches = this.filteredLocations;
-    trackEvent(this, [TAG, 'filter', this.analyticsLabel, matches.length]);
+    this.dispatchRoute(route);
+    return route;
   }
 
-  private onClearSearch(): void {
-    if (this.isInert) return;
-    this.query = '';
-    this.callNumber = '';
-    if (!this.hideDirectory) this.activeTab = 'spaces';
-    trackEvent(this, [TAG, 'filter', this.analyticsLabel, this.filteredLocations.length]);
+  /** The data or the step-free setting changed: recompute the route on screen. */
+  private refreshRoute(): void {
+    const data = this.effectiveData;
+    if (this.presetId) {
+      const route = data
+        ? resolvePresetRoute(data, this.presetId, { accessibleOnly: this.accessibleRoute })
+        : null;
+      this.activeRoute = route;
+      this.routeError = route ? '' : 'Unable to load the selected tour.';
+      this.activeStepIndex = route ? Math.min(this.activeStepIndex, route.steps.length - 1) : -1;
+      this.dispatchRoute(route);
+    } else if (this.fromId && this.toId) {
+      this.recomputeDirections(false, false);
+    } else {
+      this.clearRoute();
+    }
   }
 
-  private onChipClick(groupId: FilterGroup): void {
-    if (this.isInert) return;
-    this.kind = groupId;
-    const matches = this.filteredLocations;
-    this.announcement = `Filtered to ${matches.length} ${matches.length === 1 ? 'location' : 'locations'}.`;
-    trackEvent(this, [TAG, 'filter', this.analyticsLabel, matches.length]);
-  }
-
-  private onGetDirections(): void {
-    if (this.isInert) return;
-    this.presetId = '';
-    this.recomputeDirections(true);
-  }
-
-  private recomputeDirections(analytics: boolean): FloorplanComputedRoute | null {
+  private recomputeDirections(analytics: boolean, jump = true): FloorplanComputedRoute | null {
     const data = this.effectiveData;
     if (!data || !this.fromId || !this.toId) return null;
     const route = computeFloorplanRoute(data, this.fromId, this.toId, {
       accessibleOnly: this.accessibleRoute,
     });
+    this.presetId = '';
     this.activeRoute = route;
     if (!route) {
       this.routeError = this.accessibleRoute
@@ -1835,20 +1964,234 @@ export class UvalibFloorplan extends UvalibElement {
       this.routeError = '';
       this.activeStepIndex = 0;
       const first = route.steps[0];
-      if (first) this.floor = first.floorId;
+      if (first && jump) this.goToFloor(first.floorId);
       this.announcement = `${route.title}: ${route.steps.length} steps.`;
-      if (analytics) {
-        trackEvent(this, [TAG, 'route', this.analyticsLabel, route.steps.length]);
-      }
+      if (analytics) trackEvent(this, [TAG, 'route', 'directions', route.steps.length]);
     }
-    this.dispatchEvent(
-      new CustomEvent('uvalib-floorplan-route', {
-        detail: { route },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    this.dispatchRoute(route);
     return route;
+  }
+
+  // ---------------------------------------------------------------- map view
+
+  private resetViewState(): void {
+    this.zoom = 1;
+    this.panX = 0;
+    this.panY = 0;
+    if (this.hasUpdated) this.applyViewport();
+  }
+
+  private setZoom(next: number, track = false): void {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
+    this.zoom = clamped;
+    if (clamped === 1) {
+      this.panX = 0;
+      this.panY = 0;
+    } else {
+      this.clampPan();
+    }
+    this.applyViewport();
+    if (track) this.trackZoom();
+  }
+
+  private clampPan(): void {
+    const f = this.activeFloor;
+    const w = f?.width ?? DEFAULT_WIDTH;
+    const h = f?.height ?? DEFAULT_HEIGHT;
+    const maxPanX = (w - w / this.zoom) / 2;
+    const maxPanY = (h - h / this.zoom) / 2;
+    this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX));
+    this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY));
+  }
+
+  private scheduleViewport(): void {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.applyViewport();
+    });
+  }
+
+  /**
+   * Writes the zoom and pan: the SVG's viewBox, each place button's screen position (44px
+   * targets that keep their size at any zoom, as in `<uvalib-map>`), which are in view, the
+   * one tab stop among them, and the zoom buttons' states. No re-render.
+   */
+  private applyViewport(): void {
+    const vp = this.renderRoot.querySelector<HTMLElement>('.fp-viewport');
+    const floor = this.activeFloor;
+    if (!vp || !floor) return;
+    const w = floor.width ?? DEFAULT_WIDTH;
+    const h = floor.height ?? DEFAULT_HEIGHT;
+    const vw = w / this.zoom;
+    const vh = h / this.zoom;
+    const vx = (w - vw) / 2 + this.panX;
+    const vy = (h - vh) / 2 + this.panY;
+    vp.querySelector('.fp-svg')?.setAttribute(
+      'viewBox',
+      `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`,
+    );
+    vp.classList.toggle('is-zoomed', this.zoom > 1);
+
+    // preserveAspectRatio="xMidYMid meet": one scale, centred.
+    const cw = vp.clientWidth;
+    const ch = vp.clientHeight;
+    const scale = Math.min(cw / vw, ch / vh);
+    const ox = (cw - vw * scale) / 2;
+    const oy = (ch - vh * scale) / 2;
+    vp.querySelector('.fp-pins')?.classList.toggle('is-small', scale < 0.6);
+    const order: HTMLButtonElement[] = [];
+    for (const pin of vp.querySelectorAll<HTMLButtonElement>('.fp-pin')) {
+      const sx = ox + (Number(pin.dataset.x) - vx) * scale;
+      const sy = oy + (Number(pin.dataset.y) - vy) * scale;
+      const inView = cw > 0 && sx >= 0 && sx <= cw && sy >= 0 && sy <= ch;
+      pin.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+      pin.hidden = !inView;
+      if (inView && !pin.classList.contains('is-dimmed')) order.push(pin);
+    }
+    this.pinOrder = order;
+    this.syncRoving();
+
+    const stage = vp.parentElement;
+    const btn = (name: string) =>
+      stage?.querySelector<HTMLButtonElement>(`.fp-zoom button[data-zoom="${name}"]`);
+    const zin = btn('in');
+    const zout = btn('out');
+    const zreset = btn('reset');
+    if (zin) zin.disabled = this.zoom >= MAX_ZOOM;
+    if (zout) zout.disabled = this.zoom <= MIN_ZOOM;
+    if (zreset) zreset.disabled = this.zoom === 1 && this.panX === 0 && this.panY === 0;
+  }
+
+  /** One tab stop among the place buttons: the last focused, else the selected, else the first. */
+  private syncRoving(): void {
+    const order = this.pinOrder;
+    const keep =
+      order.find((p) => p.dataset.loc === this.rovingId) ??
+      order.find((p) => p.dataset.loc === this.selected) ??
+      order[0];
+    for (const pin of this.renderRoot.querySelectorAll<HTMLButtonElement>('.fp-pin')) {
+      pin.tabIndex = pin === keep ? 0 : -1;
+    }
+  }
+
+  /** Hover is a class on the place's button, footprint and directory entry: no re-render. */
+  private setHover(id: string): void {
+    if (this.hoveredId === id) return;
+    this.hoveredId = id;
+    this.applyHover();
+  }
+
+  private applyHover(): void {
+    for (const el of this.renderRoot.querySelectorAll<HTMLElement | SVGElement>('[data-loc]')) {
+      el.classList.toggle('is-hover', Boolean(this.hoveredId) && el.dataset.loc === this.hoveredId);
+    }
+  }
+
+  private trackZoom(): void {
+    clearTimeout(this.zoomTimer);
+    this.zoomTimer = setTimeout(() => {
+      if (!this.isConnected) return;
+      trackEvent(this, [TAG, 'zoom', 'map', Math.round(this.zoom * 100)]);
+    }, floorplanTiming.analytics);
+  }
+
+  // ---------------------------------------------------------------- interaction handlers
+
+  private onFloorClick(floor: FloorplanFloor, index: number, source: 'floors' | 'overview'): void {
+    if (this.isInert) return;
+    if (this.floor === floor.id && this.view === 'floor') return;
+    const changed = this.floor !== floor.id;
+    this.selectFloor(floor.id);
+    if (changed) trackEvent(this, [TAG, 'floor', source, index + 1]);
+    if (source === 'overview') {
+      // The overview's row is gone: focus goes to the floor's map.
+      void this.updateComplete.then(() =>
+        this.renderRoot.querySelector<HTMLElement>('.fp-viewport')?.focus(),
+      );
+    }
+  }
+
+  private onOverviewClick(): void {
+    if (this.isInert) return;
+    this.setView('overview');
+  }
+
+  private onLocationSelect(id: string, source: 'map' | 'directory' | 'search'): void {
+    if (this.isInert) return;
+    const found = this.findLocationById(id);
+    if (!found) return;
+    const matchedRange = this.matchState.cn.find((m) => m.location.id === id)?.range;
+    this.choose(found, matchedRange);
+    this.announcement = `${found.location.name} selected on ${found.floor.label}.`;
+    trackEvent(this, [TAG, 'select', source, found.index]);
+    if (source !== 'map') {
+      // The directory (or the search) the choice came from is replaced by the details.
+      void this.updateComplete.then(() =>
+        this.renderRoot.querySelector<HTMLElement>('.fp-card-title')?.focus(),
+      );
+    }
+  }
+
+  private onQueryInput(e: Event): void {
+    if (this.isInert) return;
+    this.query = (e.target as HTMLInputElement).value;
+    if (!this.hideDirectory) this.activeTab = 'spaces';
+    // The count is announced and reported once typing pauses, never the text.
+    clearTimeout(this.filterTimer);
+    this.filterTimer = setTimeout(() => {
+      if (!this.isConnected) return;
+      const n = this.matchState.filtered.length;
+      if (this.query.trim()) this.announcement = matchesText(n);
+      trackEvent(this, [TAG, 'filter', 'search', n]);
+    }, floorplanTiming.analytics);
+  }
+
+  /** Enter in the search box: a call number goes to its shelf; other text shows its matches. */
+  private onSearchSubmit(e: Event): void {
+    e.preventDefault();
+    if (this.isInert || !this.query.trim()) return;
+    const { cn, filtered } = this.matchState;
+    const top = cn[0];
+    if (top) {
+      this.onLocationSelect(top.location.id, 'search');
+      this.announcement = `Call number ${top.normalized} is in ${top.location.name} on ${top.floor.label}.`;
+      return;
+    }
+    if (!this.hideDirectory) this.activeTab = 'spaces';
+    this.announcement = `${matchesText(filtered.length)}`;
+  }
+
+  private onClearSearch(): void {
+    if (this.isInert) return;
+    clearTimeout(this.filterTimer);
+    this.query = '';
+    this.callNumber = '';
+    if (!this.hideDirectory) this.activeTab = 'spaces';
+    trackEvent(this, [TAG, 'filter', 'search', this.matchState.filtered.length]);
+  }
+
+  private onChipClick(groupId: FilterGroup): void {
+    if (this.isInert) return;
+    this.kind = groupId;
+    const n = this.matchState.filtered.length;
+    this.announcement = `Filtered to ${n} ${n === 1 ? 'location' : 'locations'}.`;
+    trackEvent(this, [TAG, 'filter', 'category', n]);
+  }
+
+  private onGetDirections(): void {
+    if (this.isInert) return;
+    this.recomputeDirections(true);
+  }
+
+  /** A new start or destination: the old route never stays on screen. */
+  private onEndpointChange(which: 'from' | 'to', id: string): void {
+    if (which === 'from') this.fromId = id;
+    else this.toId = id;
+    if (this.activeRoute && !this.presetId) {
+      if (this.fromId && this.toId) this.recomputeDirections(false);
+      else this.clearRoute();
+    }
   }
 
   private onStepClick(step: FloorplanRouteStep, idx: number): void {
@@ -1856,12 +2199,13 @@ export class UvalibFloorplan extends UvalibElement {
     this.activeStepIndex = idx;
     const targetFloor =
       step.toFloorId && step.kind === 'transition' ? step.toFloorId : step.floorId;
-    if (targetFloor !== this.floor) {
-      this.floor = targetFloor;
-      this.resetViewState();
-    }
+    this.goToFloor(targetFloor);
     this.setView('floor');
-    if (step.locationId) this.selected = step.locationId;
+    const found =
+      step.locationId && targetFloor === step.floorId
+        ? this.findLocationById(step.locationId)
+        : null;
+    if (found && this.selected !== found.location.id) this.choose(found, undefined, false);
     this.announcement = step.instruction;
   }
 
@@ -1888,10 +2232,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   private onViewportKeyDown(e: KeyboardEvent): void {
     if (this.isInert) return;
-    // Ignore key events originating inside child pin buttons except zoom shortcuts
-    const target = e.target as Element | null;
-    const isViewport = target?.classList.contains('fp-viewport');
-
+    const isViewport = (e.target as Element | null)?.classList.contains('fp-viewport');
     if (e.key === '+' || e.key === '=') {
       e.preventDefault();
       this.setZoom(this.zoom * 1.4, true);
@@ -1904,24 +2245,39 @@ export class UvalibFloorplan extends UvalibElement {
       this.trackZoom();
     } else if (isViewport && this.zoom > 1) {
       const step = 45 / this.zoom;
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        this.panX -= step;
-        this.clampPan();
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        this.panX += step;
-        this.clampPan();
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        this.panY -= step;
-        this.clampPan();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        this.panY += step;
-        this.clampPan();
-      }
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      if (!dx && !dy) return;
+      e.preventDefault();
+      this.panX += dx;
+      this.panY += dy;
+      this.clampPan();
+      this.applyViewport();
     }
+  }
+
+  /** Arrow keys, Home and End move between the place buttons in view (one tab stop). */
+  private onPinKeyDown(e: KeyboardEvent): void {
+    const order = this.pinOrder;
+    const at = order.indexOf(e.currentTarget as HTMLButtonElement);
+    let next: HTMLButtonElement | undefined;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = order[at + 1];
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+      next = at > 0 ? order[at - 1] : undefined;
+    else if (e.key === 'Home') next = order[0];
+    else if (e.key === 'End') next = order[order.length - 1];
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!next) return;
+    this.rovingId = next.dataset.loc ?? '';
+    this.syncRoving();
+    next.focus();
+  }
+
+  private onPinFocus(id: string): void {
+    this.rovingId = id;
+    this.syncRoving();
   }
 
   private onViewportWheel(e: WheelEvent): void {
@@ -1933,7 +2289,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   private onPointerDown(e: PointerEvent): void {
     if (this.isInert) return;
-    if ((e.target as Element | null)?.closest('[role="button"], button, a')) return;
+    if ((e.target as Element | null)?.closest('button, a, .fp-pin')) return;
     const vp = e.currentTarget as HTMLElement;
     vp.setPointerCapture?.(e.pointerId);
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1945,10 +2301,10 @@ export class UvalibFloorplan extends UvalibElement {
         zoom: this.zoom,
       };
       this.dragStart = null;
-      this.dragging = false;
+      vp.classList.remove('is-dragging');
     } else if (this.activePointers.size === 1 && this.zoom > 1) {
       this.dragStart = { x: e.clientX, y: e.clientY, panX: this.panX, panY: this.panY };
-      this.dragging = true;
+      vp.classList.add('is-dragging');
     }
   }
 
@@ -1960,21 +2316,26 @@ export class UvalibFloorplan extends UvalibElement {
       const pts = [...this.activePointers.values()];
       const d = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
       if (this.pinchStart.dist > 0) {
-        this.setZoom(this.pinchStart.zoom * (d / this.pinchStart.dist));
+        this.zoom = Math.max(
+          MIN_ZOOM,
+          Math.min(MAX_ZOOM, this.pinchStart.zoom * (d / this.pinchStart.dist)),
+        );
+        this.clampPan();
+        this.scheduleViewport();
       }
       return;
     }
 
     if (this.dragStart && this.zoom > 1) {
       const vp = e.currentTarget as HTMLElement;
-      const rect = vp.getBoundingClientRect();
       const f = this.activeFloor;
       const vw = (f?.width ?? DEFAULT_WIDTH) / this.zoom;
       const vh = (f?.height ?? DEFAULT_HEIGHT) / this.zoom;
-      const scale = Math.max(vw / Math.max(1, rect.width), vh / Math.max(1, rect.height));
+      const scale = Math.max(vw / Math.max(1, vp.clientWidth), vh / Math.max(1, vp.clientHeight));
       this.panX = this.dragStart.panX - (e.clientX - this.dragStart.x) * scale;
       this.panY = this.dragStart.panY - (e.clientY - this.dragStart.y) * scale;
       this.clampPan();
+      this.scheduleViewport();
     }
   }
 
@@ -1983,7 +2344,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (this.activePointers.size < 2) this.pinchStart = null;
     if (this.activePointers.size === 0) {
       this.dragStart = null;
-      this.dragging = false;
+      (e.currentTarget as HTMLElement).classList.remove('is-dragging');
     }
   }
 
@@ -2007,23 +2368,19 @@ export class UvalibFloorplan extends UvalibElement {
     this.orbitDrag = null;
   }
 
-  private rotateYaw(delta: number): void {
+  /** The buttons that do what dragging the overview does (WCAG 2.5.7), with a spoken result. */
+  private orbit(dTilt: number, dYaw: number): void {
     if (this.isInert) return;
-    this.yaw = Math.max(MIN_YAW, Math.min(MAX_YAW, this.yaw + delta));
+    this.tilt = Math.max(MIN_TILT, Math.min(MAX_TILT, this.tilt + dTilt));
+    this.yaw = Math.max(MIN_YAW, Math.min(MAX_YAW, this.yaw + dYaw));
+    this.announcement = `3D view tilted ${this.tilt} degrees, turned ${this.yaw} degrees.`;
   }
 
   private resetOrbit(): void {
     if (this.isInert) return;
     this.tilt = DEFAULT_TILT;
     this.yaw = DEFAULT_YAW;
-  }
-
-  private onPinKeyDown(e: KeyboardEvent, id: string): void {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      e.stopPropagation();
-      this.onLocationSelect(id);
-    }
+    this.announcement = '3D view reset.';
   }
 
   // ---------------------------------------------------------------- rendering
@@ -2038,122 +2395,66 @@ export class UvalibFloorplan extends UvalibElement {
     return FILTER_LABELS.filter((g) => g.id === 'all' || present.has(g.id));
   }
 
-  private computeViewBox(floor: FloorplanFloor): string {
-    const baseW = floor.width ?? DEFAULT_WIDTH;
-    const baseH = floor.height ?? DEFAULT_HEIGHT;
-    const vw = baseW / this.zoom;
-    const vh = baseH / this.zoom;
-    const x = (baseW - vw) / 2 + this.panX;
-    const y = (baseH - vh) / 2 + this.panY;
-    return `${x.toFixed(1)} ${y.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`;
+  /** Backdrops fetch nothing unless allowed: `data:` raster images, else same-origin raster files. */
+  private get remoteImagesAllowed(): boolean {
+    return !this.noFetch && !isEmbedded(this.ownerDocument);
   }
 
-  private renderSvg(floor: FloorplanFloor, options?: { preview?: boolean }) {
-    const preview = Boolean(options?.preview);
+  private renderSvg(floor: FloorplanFloor, preview = false) {
     const baseW = floor.width ?? DEFAULT_WIDTH;
     const baseH = floor.height ?? DEFAULT_HEIGHT;
-    const viewBox = preview ? `0 0 ${baseW} ${baseH}` : this.computeViewBox(floor);
-    const matches = new Set(this.filteredLocations.map((m) => m.location.id));
-    const filteringActive = Boolean(this.query.trim()) || (this.kind && this.kind !== 'all');
-    const routePath = this.activeRoute?.floors.find((fp) => fp.floorId === floor.id);
-    const routeStops = this.activeRoute?.steps.filter((s) => s.floorId === floor.id) ?? [];
-    const imgHref = floor.image ? safeImageSrc(floor.image, this.ownerDocument.baseURI) : null;
+    const { ids, filtering } = this.matchState;
+    const route = preview ? null : this.activeRoute;
+    const lines = route?.floors.filter((fp) => fp.floorId === floor.id) ?? [];
+    const routeStops = route?.steps.filter((s) => s.floorId === floor.id) ?? [];
+    const imgHref = floor.image
+      ? safeImageSrc(floor.image, this.ownerDocument, this.remoteImagesAllowed)
+      : null;
     const arrowId = `${this.uid}-${floor.id}-arrow`;
-    const stacksPatternId = `${this.uid}-${floor.id}-stacks`;
-
-    const hasFootprint = (loc: FloorplanLocation) =>
-      Boolean(loc.box || loc.polygon?.length || loc.d);
-
-    const accessibleName = (loc: FloorplanLocation) => {
-      const parts = [loc.name];
-      if (loc.roomNumber) parts.push(`Room ${loc.roomNumber}`);
-      parts.push(KIND_NAME[loc.kind]);
-      if (loc.status) parts.push(STATUS_LABEL[loc.status]);
-      if (loc.callNumbers?.length) {
-        parts.push(
-          `Call numbers ${loc.callNumbers.map((r) => (r.to ? `${r.from} to ${r.to}` : r.from)).join(', ')}`,
-        );
-      }
-      return parts.join(', ');
-    };
-
-    const footprintShape = (loc: FloorplanLocation, cls: string) => {
-      const showHatch = loc.kind === 'stacks' || loc.accent === 'stacks';
-      return svg`
-        ${
-          loc.box
-            ? svg`<rect class=${cls} x=${loc.box[0]} y=${loc.box[1]} width=${loc.box[2]} height=${loc.box[3]} rx="3" />`
-            : loc.d
-              ? svg`<path class=${cls} d=${loc.d} />`
-              : svg`<polygon class=${cls} points=${loc.polygon!.map((p) => p.join(',')).join(' ')} />`
-        }
-        ${
-          showHatch
-            ? loc.box
-              ? svg`<rect x=${loc.box[0]} y=${loc.box[1]} width=${loc.box[2]} height=${loc.box[3]} rx="3" fill=${`url(#${stacksPatternId})`} pointer-events="none" aria-hidden="true" />`
-              : loc.d
-                ? svg`<path d=${loc.d} fill=${`url(#${stacksPatternId})`} pointer-events="none" aria-hidden="true" />`
-                : svg`<polygon points=${loc.polygon!.map((p) => p.join(',')).join(' ')} fill=${`url(#${stacksPatternId})`} pointer-events="none" aria-hidden="true" />`
-            : nothing
-        }
-      `;
-    };
-
+    const stacksPatternId = `${this.uid}-${floor.id}${preview ? '-p' : ''}-stacks`;
     const footprintLocs = floor.locations.filter(hasFootprint);
     const pointLocs = floor.locations.filter((l) => !hasFootprint(l));
+    const description = normalize(floor.imageAlt);
 
     return svg`
       <svg
         class="fp-svg"
-        viewBox=${viewBox}
+        viewBox=${`0 0 ${baseW} ${baseH}`}
+        preserveAspectRatio="xMidYMid meet"
+        role=${preview ? nothing : 'img'}
         aria-hidden=${preview ? 'true' : nothing}
-        aria-label=${preview ? nothing : `${this.analyticsLabel}, ${floor.label}`}
+        aria-label=${preview ? nothing : `Map of ${floor.label}${description ? `: ${description}` : ''}`}
       >
         <defs>
-          <pattern
-            id=${stacksPatternId}
-            width="14"
-            height="12"
-            patternUnits="userSpaceOnUse"
-          >
-            <path
-              d="M 1 3 H 13 M 1 9 H 13"
-              stroke="var(--uva-color-control-border, #808080)"
-              stroke-width="1.3"
-              opacity="0.55"
-            />
+          <pattern id=${stacksPatternId} width="14" height="12" patternUnits="userSpaceOnUse">
+            <path class="fp-hatch" d="M 1 3 H 13 M 1 9 H 13" />
           </pattern>
-          <marker
-            id=${arrowId}
-            viewBox="0 0 10 10"
-            refX="7"
-            refY="5"
-            markerWidth="5"
-            markerHeight="5"
-            orient="auto-start-reverse"
-          >
-            <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--uva-color-focus, #e57200)" />
-          </marker>
+          ${
+            preview
+              ? nothing
+              : svg`<marker
+                  id=${arrowId}
+                  viewBox="0 0 10 10"
+                  refX="7"
+                  refY="5"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto-start-reverse"
+                >
+                  <path class="fp-route-arrow" d="M 1 1 L 9 5 L 1 9 z" />
+                </marker>`
+          }
         </defs>
 
         ${
           imgHref
-            ? svg`<image href=${imgHref} x="0" y="0" width=${baseW} height=${baseH} preserveAspectRatio="xMidYMid meet" aria-hidden="true" />`
+            ? svg`<image href=${imgHref} x="0" y="0" width=${baseW} height=${baseH} preserveAspectRatio="xMidYMid meet" />`
             : nothing
         }
 
-        <g class="fp-arch-layer" aria-hidden="true">
+        <g class="fp-arch-layer">
           ${(floor.architecture ?? []).map((w) => {
-            const cls =
-              w.role === 'corridor'
-                ? 'fp-arch-corridor'
-                : w.role === 'block'
-                  ? 'fp-arch-block'
-                  : w.role === 'wall'
-                    ? 'fp-arch-wall'
-                    : w.role === 'entry-path'
-                      ? 'fp-arch-entry'
-                      : 'fp-arch-shell';
+            const cls = ARCH_CLASS[w.role ?? 'shell'] ?? 'fp-arch-shell';
             const fillAttr = w.role === 'stacks-grid' ? `url(#${stacksPatternId})` : nothing;
             return svg`
               ${
@@ -2180,121 +2481,53 @@ export class UvalibFloorplan extends UvalibElement {
           })}
         </g>
 
-        ${
-          preview
-            ? svg`
-              <g class="fp-footprints-layer" aria-hidden="true">
-                ${footprintLocs.map((loc) => {
-                  const isDim = filteringActive && !matches.has(loc.id);
-                  const cls = `fp-footprint kind-${loc.kind} ${loc.accent ? `accent-${loc.accent}` : ''} ${isDim ? 'is-dimmed' : ''}`;
-                  return footprintShape(loc, cls);
-                })}
-                ${pointLocs.map((loc) =>
+        <g class="fp-footprints-layer">
+          ${footprintLocs.map((loc) => {
+            const isSel = !preview && loc.id === this.selected;
+            const isDim = filtering && !ids.has(loc.id) && !isSel;
+            const cls = `fp-footprint kind-${loc.kind} ${loc.accent ? `accent-${loc.accent}` : ''} ${isSel ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}`;
+            return preview
+              ? footprintShape(loc, cls, stacksPatternId)
+              : svg`<g
+                  class="fp-zone"
+                  data-loc=${loc.id}
+                  @click=${() => this.onLocationSelect(loc.id, 'map')}
+                  @pointerenter=${() => this.setHover(loc.id)}
+                  @pointerleave=${() => this.setHover('')}
+                >${footprintShape(loc, cls, stacksPatternId)}</g>`;
+          })}
+          ${
+            preview
+              ? pointLocs.map((loc) =>
                   loc.kind === 'service' || loc.kind === 'entrance'
-                    ? svg`<circle cx=${loc.x} cy=${loc.y} r="10" fill="var(--uva-color-accent-bg, #232d4b)" />`
+                    ? svg`<circle class="fp-preview-dot" cx=${loc.x} cy=${loc.y} r="10" />`
                     : nothing,
-                )}
-              </g>
-            `
-            : svg`
-              <g class="fp-pins-layer">
-                ${footprintLocs.map((loc) => {
-                  const isSel = loc.id === this.selected;
-                  const isHover = loc.id === this.hoveredId;
-                  const isDim = filteringActive && !matches.has(loc.id) && !isSel;
-                  const fpCls = `fp-footprint kind-${loc.kind} ${loc.accent ? `accent-${loc.accent}` : ''} ${isSel || isHover ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}`;
-                  return svg`
-                    <g
-                      class="fp-pin fp-zone kind-${loc.kind} ${isSel ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}"
-                      role="button"
-                      tabindex="0"
-                      aria-label=${accessibleName(loc)}
-                      aria-pressed=${isSel ? 'true' : 'false'}
-                      @click=${() => this.onLocationSelect(loc.id, false)}
-                      @keydown=${(e: KeyboardEvent) => this.onPinKeyDown(e, loc.id)}
-                      @pointerenter=${() => {
-                        this.hoveredId = loc.id;
-                      }}
-                      @pointerleave=${() => {
-                        if (this.hoveredId === loc.id) this.hoveredId = '';
-                      }}
-                    >
-                      ${footprintShape(loc, fpCls)}
-                    </g>
-                  `;
-                })}
-                <g class="fp-zone-labels" aria-hidden="true" style="pointer-events: none;">
-                  ${footprintLocs.map((loc) => {
-                    if (!loc.mapLabel) return nothing;
-                    const lx = loc.x ?? (loc.box ? loc.box[0] + loc.box[2] / 2 : 0);
-                    const ly = loc.y ?? (loc.box ? loc.box[1] + loc.box[3] / 2 : 0);
-                    return svg`<text class="fp-footprint-label" x=${lx} y=${ly}>${loc.mapLabel}</text>`;
-                  })}
-                </g>
-                ${pointLocs.map((loc) => {
-                  const isSel = loc.id === this.selected;
-                  const isHover = loc.id === this.hoveredId;
-                  const isDim = filteringActive && !matches.has(loc.id) && !isSel;
-                  const showCaption = isSel || isHover || (!loc.mapLabel && loc.kind !== 'amenity');
-                  return svg`
-                    <g
-                      class="fp-pin kind-${loc.kind} ${isSel ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}"
-                      transform=${`translate(${loc.x}, ${loc.y})`}
-                      role="button"
-                      tabindex="0"
-                      aria-label=${accessibleName(loc)}
-                      aria-pressed=${isSel ? 'true' : 'false'}
-                      @click=${() => this.onLocationSelect(loc.id, false)}
-                      @keydown=${(e: KeyboardEvent) => this.onPinKeyDown(e, loc.id)}
-                      @pointerenter=${() => {
-                        this.hoveredId = loc.id;
-                      }}
-                      @pointerleave=${() => {
-                        if (this.hoveredId === loc.id) this.hoveredId = '';
-                      }}
-                    >
-                      <circle r="22" fill="transparent" />
-                      ${
-                        isSel || isHover
-                          ? svg`<circle class="fp-pin-ring" r="18" aria-hidden="true" />`
-                          : nothing
-                      }
-                      <circle class="fp-pin-bg" r="13" aria-hidden="true" />
-                      <g class="fp-pin-glyph" aria-hidden="true">${kindIcon(loc.kind)}</g>
-                      ${
-                        showCaption
-                          ? svg`<text class="fp-pin-caption" y="25" aria-hidden="true">${loc.roomNumber || loc.name}</text>`
-                          : nothing
-                      }
-                    </g>
-                  `;
-                })}
-              </g>
-            `
-        }
+                )
+              : footprintLocs.map((loc) =>
+                  loc.mapLabel
+                    ? svg`<text class="fp-footprint-label" x=${loc.x} y=${loc.y}>${loc.mapLabel}</text>`
+                    : nothing,
+                )
+          }
+        </g>
+
+        ${lines.map(
+          (line) => svg`
+            <g class="fp-route-layer">
+              <polyline class="fp-route-casing" points=${line.points.map((p) => p.join(',')).join(' ')} />
+              <polyline
+                class="fp-route-line ${route?.usedFallback ? 'is-fallback' : ''}"
+                points=${line.points.map((p) => p.join(',')).join(' ')}
+                marker-end=${`url(#${arrowId})`}
+              />
+            </g>
+          `,
+        )}
 
         ${
-          routePath && routePath.points.length > 1
+          routeStops.length
             ? svg`
-              <g class="fp-route-layer" aria-hidden="true">
-                <polyline
-                  class="fp-route-casing"
-                  points=${routePath.points.map((p) => p.join(',')).join(' ')}
-                />
-                <polyline
-                  class="fp-route-line ${this.activeRoute?.usedFallback ? 'is-fallback' : ''}"
-                  points=${routePath.points.map((p) => p.join(',')).join(' ')}
-                  marker-end=${`url(#${arrowId})`}
-                />
-              </g>
-            `
-            : nothing
-        }
-
-        ${
-          !preview && routeStops.length
-            ? svg`
-              <g class="fp-stops-layer" aria-hidden="true">
+              <g class="fp-stops-layer">
                 ${routeStops.map((s) => {
                   const badge =
                     s.kind === 'start'
@@ -2302,11 +2535,11 @@ export class UvalibFloorplan extends UvalibElement {
                       : s.kind === 'arrive'
                         ? 'B'
                         : s.kind === 'stop'
-                          ? String(s.index)
+                          ? String(s.stop ?? s.index)
                           : '';
                   if (!badge) return nothing;
                   return svg`
-                    <g transform=${`translate(${s.x}, ${s.y - 20})`}>
+                    <g transform=${`translate(${s.x}, ${s.y - 30})`}>
                       <circle class="fp-stop-badge" r="11" />
                       <text class="fp-stop-text">${badge}</text>
                     </g>
@@ -2320,34 +2553,86 @@ export class UvalibFloorplan extends UvalibElement {
     `;
   }
 
+  /**
+   * The place buttons over the map: 44px HTML buttons placed in screen space by applyViewport,
+   * so their size never depends on the zoom or the frame's width.
+   */
+  private renderPins(floor: FloorplanFloor) {
+    const { ids, filtering } = this.matchState;
+    const zones = floor.locations.filter(hasFootprint);
+    const points = floor.locations.filter((l) => !hasFootprint(l));
+    const pin = (loc: FloorplanLocation, zone: boolean) => {
+      const isSel = loc.id === this.selected;
+      const isDim = filtering && !ids.has(loc.id) && !isSel;
+      const caption = !zone && !loc.mapLabel && KIND_TO_GROUP[loc.kind] !== 'amenity';
+      return html`<button
+        type="button"
+        class="fp-pin kind-${loc.kind} ${zone ? 'is-zone' : ''} ${isSel ? 'is-selected' : ''} ${
+          isDim ? 'is-dimmed' : ''
+        } ${caption ? 'has-caption' : ''}"
+        tabindex="-1"
+        ?disabled=${isDim}
+        data-loc=${loc.id}
+        data-x=${loc.x}
+        data-y=${loc.y}
+        aria-label=${accessibleName(loc)}
+        aria-pressed=${isSel ? 'true' : 'false'}
+        @click=${() => this.onLocationSelect(loc.id, 'map')}
+        @keydown=${this.onPinKeyDown}
+        @focus=${() => this.onPinFocus(loc.id)}
+        @pointerenter=${() => this.setHover(loc.id)}
+        @pointerleave=${() => this.setHover('')}
+      >
+        ${
+          zone
+            ? nothing
+            : html`<span class="fp-pin-dot" aria-hidden="true"
+                ><svg viewBox="-9 -9 18 18" width="16" height="16" class="fp-pin-glyph">
+                  ${kindIcon(loc.kind)}
+                </svg></span
+              >`
+        }
+        ${
+          zone
+            ? nothing
+            : html`<span class="fp-pin-caption" aria-hidden="true"
+                >${loc.roomNumber || loc.name}</span
+              >`
+        }
+      </button>`;
+    };
+    return html`<div class="fp-pins" role="group" aria-label=${`Places on ${floor.label}`}>
+      ${zones.map((l) => pin(l, true))} ${points.map((l) => pin(l, false))}
+    </div>`;
+  }
+
   private renderOverview(data: FloorplanData, titleText: string) {
     const ordered = [...data.floors]
       .map((f, index) => ({ f, index, order: f.level ?? data.floors.length - index }))
       .sort((a, b) => b.order - a.order);
 
-    const filteringActive = Boolean(this.query.trim()) || (this.kind && this.kind !== 'all');
-    const filteredIds = new Set(this.filteredLocations.map((m) => m.location.id));
-    const cnFloorIds = new Set(this.callNumberMatches.map((m) => m.floor.id));
-    const routeFloorIds = new Set(this.activeRoute?.floors.map((fp) => fp.floorId) ?? []);
+    const { ids, filtering, cn, version } = this.matchState;
+    const cnFloorIds = new Set(cn.map((m) => m.floor.id));
+    const routeFloorIds = new Set([
+      ...(this.activeRoute?.floors.map((fp) => fp.floorId) ?? []),
+      ...(this.activeRoute?.steps.map((s) => s.floorId) ?? []),
+    ]);
 
     return html`
       <div
         class="fp-stage-3d"
         role="region"
-        aria-label=${`${titleText} — 3D stacked floors. Select a floor to open its top-down map.`}
+        aria-label=${`${titleText}: 3D stack of floors, top floor first`}
         @pointerdown=${this.onOverviewPointerDown}
         @pointermove=${this.onOverviewPointerMove}
         @pointerup=${this.onOverviewPointerUp}
         @pointercancel=${this.onOverviewPointerUp}
       >
-        <div class="fp-stage-top">
-          <span class="fp-pill">3D Building Stack — Select a floor</span>
-        </div>
-
-        <ul class="fp-stack-list" aria-label="Stacked floorplans">
+        <p class="fp-overview-hint fp-pill">Choose a floor to open its map.</p>
+        <ul class="fp-stack-list" aria-label="Floors">
           ${ordered.map(({ f, index }) => {
-            const matchCount = f.locations.filter((l) => filteredIds.has(l.id)).length;
-            const isDim = filteringActive && matchCount === 0;
+            const matchCount = f.locations.filter((l) => ids.has(l.id)).length;
+            const isDim = filtering && matchCount === 0;
             const isCurrent = f.id === this.floor;
             const hasCn = cnFloorIds.has(f.id);
             const hasRoute = routeFloorIds.has(f.id);
@@ -2357,34 +2642,27 @@ export class UvalibFloorplan extends UvalibElement {
                 <button
                   type="button"
                   class="fp-stack-row ${isCurrent ? 'is-current' : ''} ${isDim ? 'is-dimmed' : ''}"
-                  @click=${() => this.onFloorClick(f, index)}
-                  @pointerenter=${() => {
-                    this.hoveredFloorId = f.id;
-                  }}
-                  @pointerleave=${() => {
-                    if (this.hoveredFloorId === f.id) this.hoveredFloorId = '';
-                  }}
+                  @click=${() => this.onFloorClick(f, index, 'overview')}
                 >
                   <span class="fp-slab-perspective">
                     <span
                       class="fp-slab-3d"
                       style=${`transform: rotateX(${this.tilt}deg) rotateZ(${this.yaw}deg);`}
                     >
-                      ${this.renderSvg(f, { preview: true })}
+                      ${guard([f, version], () => this.renderSvg(f, true))}
                     </span>
                   </span>
                   <span class="fp-slab-info">
                     <span class="fp-slab-head">
                       <span class="fp-slab-title">${f.label}</span>
+                      ${isCurrent ? html`<span class="fp-badge">Current floor</span>` : nothing}
                       ${hasCn ? html`<span class="fp-badge status-available">Call number match</span>` : nothing}
                       ${
-                        !hasCn && filteringActive && matchCount > 0
-                          ? html`<span class="fp-badge"
-                              >${matchCount} ${matchCount === 1 ? 'match' : 'matches'}</span
-                            >`
+                        !hasCn && filtering
+                          ? html`<span class="fp-badge">${matchesText(matchCount, false)}</span>`
                           : nothing
                       }
-                      ${hasRoute ? html`<span class="fp-badge">Route</span>` : nothing}
+                      ${hasRoute ? html`<span class="fp-badge">On the route</span>` : nothing}
                     </span>
                     ${
                       summaryLines.length
@@ -2400,43 +2678,26 @@ export class UvalibFloorplan extends UvalibElement {
           })}
         </ul>
 
-        <div class="fp-orbit" role="group" aria-label="3D view orientation">
-          <button type="button" aria-label="Rotate left" @click=${() => this.rotateYaw(-10)}>
-            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-              <path
-                d="M11 4L6 9l5 5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
-          <button type="button" aria-label="Rotate right" @click=${() => this.rotateYaw(10)}>
-            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-              <path
-                d="M7 4l5 5-5 5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
-          <button type="button" aria-label="Reset 3D view" @click=${this.resetOrbit}>
-            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-              <path
-                d="M4 9a5 5 0 1 1 1.5 3.5M4 5v4h4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
+        <div class="fp-orbit" role="group" aria-label="Turn the 3D view">
+          ${ORBIT_BUTTONS.map(
+            (b) =>
+              html`<button
+                type="button"
+                aria-label=${b.label}
+                @click=${() => (b.reset ? this.resetOrbit() : this.orbit(b.tilt, b.yaw))}
+              >
+                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                  <path
+                    d=${b.d}
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>`,
+          )}
         </div>
       </div>
     `;
@@ -2444,8 +2705,10 @@ export class UvalibFloorplan extends UvalibElement {
 
   private renderCallNumberBanner() {
     if (!this.query.trim() || !isCallNumberQuery(this.query)) return nothing;
-    const matches = this.callNumberMatches;
+    const matches = this.matchState.cn;
     if (!matches.length) {
+      // Two lower-case letters are as likely a word as a class: say nothing about them.
+      if (/^[a-z]{1,2}$/.test(this.query.trim())) return nothing;
       return html`
         <div class="fp-callout is-empty" role="status">
           <span
@@ -2467,7 +2730,7 @@ export class UvalibFloorplan extends UvalibElement {
           <button
             type="button"
             class="fp-btn"
-            @click=${() => this.onLocationSelect(top.location.id, true)}
+            @click=${() => this.onLocationSelect(top.location.id, 'search')}
           >
             Show on map
           </button>
@@ -2501,7 +2764,7 @@ export class UvalibFloorplan extends UvalibElement {
     }
 
     const { location: loc, floor } = found;
-    const matchedRange = this.callNumberMatches.find((m) => m.location.id === loc.id)?.range;
+    const matchedRange = this.matchState.cn.find((m) => m.location.id === loc.id)?.range;
     const href = loc.href && safeHref(loc.href, this.ownerDocument.baseURI) ? loc.href : null;
     const accessibleOk = loc.accessible !== false && loc.kind !== 'stairs';
 
@@ -2518,7 +2781,14 @@ export class UvalibFloorplan extends UvalibElement {
           ${loc.reservable ? html`<span class="fp-badge">Reservable</span>` : nothing}
         </div>
 
-        <h3 class="fp-card-title">${loc.name}</h3>
+        <div
+          class="fp-card-title"
+          role="heading"
+          aria-level=${Math.min(this.level + 1, 6)}
+          tabindex="-1"
+        >
+          ${loc.name}
+        </div>
         <div class="fp-muted">
           ${floor.label}${loc.zone ? ` • ${loc.zone}` : ''}${
             loc.capacity ? ` • Seats ${loc.capacity}` : ''
@@ -2538,6 +2808,7 @@ export class UvalibFloorplan extends UvalibElement {
                       const span = r.to ? `${r.from}–${r.to}` : r.from;
                       return html`
                         <li class=${isMatch ? 'is-matched' : ''}>
+                          ${isMatch ? html`<span class="fp-badge">Your call number</span> ` : nothing}
                           <strong>${span}</strong>${r.label ? ` — ${r.label}` : ''}${
                             r.shelf ? html`<div class="fp-muted">${r.shelf}</div>` : nothing
                           }
@@ -2567,7 +2838,6 @@ export class UvalibFloorplan extends UvalibElement {
             class="fp-btn"
             @click=${() => {
               this.toId = loc.id;
-              this.presetId = '';
               this.activeTab = 'directions';
               if (this.fromId) this.recomputeDirections(true);
             }}
@@ -2579,7 +2849,6 @@ export class UvalibFloorplan extends UvalibElement {
             class="fp-btn"
             @click=${() => {
               this.fromId = loc.id;
-              this.presetId = '';
               this.activeTab = 'directions';
               if (this.toId) this.recomputeDirections(true);
             }}
@@ -2592,7 +2861,7 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private renderDirectory() {
-    const items = this.filteredLocations;
+    const items = this.matchState.filtered;
     const listId = `${this.uid}-dir`;
     if (!items.length) {
       return html`
@@ -2612,16 +2881,13 @@ export class UvalibFloorplan extends UvalibElement {
                 <button
                   type="button"
                   class="fp-dir-btn ${active ? 'is-active' : ''}"
+                  data-loc=${loc.id}
                   aria-pressed=${active ? 'true' : 'false'}
-                  @click=${() => this.onLocationSelect(loc.id, true)}
-                  @pointerenter=${() => {
-                    this.hoveredId = loc.id;
-                  }}
-                  @pointerleave=${() => {
-                    if (this.hoveredId === loc.id) this.hoveredId = '';
-                  }}
+                  @click=${() => this.onLocationSelect(loc.id, 'directory')}
+                  @pointerenter=${() => this.setHover(loc.id)}
+                  @pointerleave=${() => this.setHover('')}
                 >
-                  <div class="fp-dir-top">
+                  <span class="fp-dir-top">
                     <span class="fp-dir-name">
                       ${loc.name}${loc.roomNumber ? ` (${loc.roomNumber})` : ''}
                     </span>
@@ -2632,8 +2898,8 @@ export class UvalibFloorplan extends UvalibElement {
                           >`
                         : nothing
                     }
-                  </div>
-                  <div class="fp-muted">
+                  </span>
+                  <span class="fp-muted">
                     ${floor.shortLabel || floor.label} •
                     ${KIND_NAME[loc.kind]}${
                       matchedRange
@@ -2642,7 +2908,7 @@ export class UvalibFloorplan extends UvalibElement {
                           ? ` • ${loc.callNumbers.map((r) => (r.to ? `${r.from}–${r.to}` : r.from)).join(', ')}`
                           : ''
                     }
-                  </div>
+                  </span>
                 </button>
               </li>
             `;
@@ -2656,6 +2922,17 @@ export class UvalibFloorplan extends UvalibElement {
     const fromSelectId = `${this.uid}-from`;
     const toSelectId = `${this.uid}-to`;
     const tourSelectId = `${this.uid}-tour`;
+    const route = this.activeRoute;
+    const options = (current: string) =>
+      data.floors.map(
+        (f) => html`
+          <optgroup label=${f.label}>
+            ${f.locations.map(
+              (l) => html`<option value=${l.id} ?selected=${l.id === current}>${l.name}</option>`,
+            )}
+          </optgroup>
+        `,
+      );
 
     return html`
       <div class="fp-card">
@@ -2665,22 +2942,10 @@ export class UvalibFloorplan extends UvalibElement {
             id=${fromSelectId}
             class="fp-select"
             .value=${this.fromId}
-            @change=${(e: Event) => {
-              this.fromId = (e.target as HTMLSelectElement).value;
-            }}
+            @change=${(e: Event) =>
+              this.onEndpointChange('from', (e.target as HTMLSelectElement).value)}
           >
-            ${data.floors.map(
-              (f) => html`
-                <optgroup label=${f.label}>
-                  ${f.locations.map(
-                    (l) =>
-                      html`<option value=${l.id} ?selected=${l.id === this.fromId}>
-                        ${l.name}
-                      </option>`,
-                  )}
-                </optgroup>
-              `,
-            )}
+            ${options(this.fromId)}
           </select>
         </div>
 
@@ -2690,23 +2955,11 @@ export class UvalibFloorplan extends UvalibElement {
             id=${toSelectId}
             class="fp-select"
             .value=${this.toId}
-            @change=${(e: Event) => {
-              this.toId = (e.target as HTMLSelectElement).value;
-            }}
+            @change=${(e: Event) =>
+              this.onEndpointChange('to', (e.target as HTMLSelectElement).value)}
           >
             <option value="">Choose a destination…</option>
-            ${data.floors.map(
-              (f) => html`
-                <optgroup label=${f.label}>
-                  ${f.locations.map(
-                    (l) =>
-                      html`<option value=${l.id} ?selected=${l.id === this.toId}>
-                        ${l.name}
-                      </option>`,
-                  )}
-                </optgroup>
-              `,
-            )}
+            ${options(this.toId)}
           </select>
         </div>
 
@@ -2730,11 +2983,7 @@ export class UvalibFloorplan extends UvalibElement {
           >
             Show directions
           </button>
-          ${
-            this.activeRoute
-              ? html`<button type="button" class="fp-btn" @click=${this.clearRoute}>Clear</button>`
-              : nothing
-          }
+          ${route ? html`<button type="button" class="fp-btn" @click=${this.clearRoute}>Clear</button>` : nothing}
         </div>
 
         ${
@@ -2748,7 +2997,7 @@ export class UvalibFloorplan extends UvalibElement {
                     .value=${this.presetId}
                     @change=${(e: Event) => {
                       const val = (e.target as HTMLSelectElement).value;
-                      if (val) this.showTour(val);
+                      if (val) this.startTour(val, true);
                       else this.clearRoute();
                     }}
                   >
@@ -2766,31 +3015,45 @@ export class UvalibFloorplan extends UvalibElement {
         }
         ${this.routeError ? html`<div class="fp-error" role="alert">${this.routeError}</div>` : nothing}
         ${
-          this.activeRoute
+          route
             ? html`
                 <div>
-                  <div style="font-weight:700; margin-bottom:0.375rem">
-                    ${this.activeRoute.title}
+                  <div
+                    class="fp-route-title"
+                    role="heading"
+                    aria-level=${Math.min(this.level + 1, 6)}
+                  >
+                    ${route.title}${route.accessible ? ' (step-free)' : ''}
                   </div>
+                  ${
+                    route.usedFallback
+                      ? html`<p class="fp-muted">
+                          The dashed line is approximate: this floor has no mapped corridors.
+                        </p>`
+                      : nothing
+                  }
                   <ol class="fp-steps">
-                    ${this.activeRoute.steps.map(
+                    ${route.steps.map(
                       (step, idx) => html`
                         <li>
                           <button
                             type="button"
-                            class="fp-step-btn ${idx === this.activeStepIndex ? 'is-active' : ''}"
+                            class="fp-step-btn ${idx === this.activeStepIndex ? 'is-active' : ''} ${
+                              step.kind === 'note' ? 'is-note' : ''
+                            }"
+                            aria-current=${idx === this.activeStepIndex ? 'step' : nothing}
                             @click=${() => this.onStepClick(step, idx)}
                           >
                             ${step.instruction}
                             ${
                               step.kind === 'transition' && step.toFloorId
-                                ? html`<div class="fp-muted">
+                                ? html`<span class="fp-muted">
                                     Switch to
                                     ${
                                       data.floors.find((f) => f.id === step.toFloorId)?.label ??
                                       step.toFloorId
                                     }
-                                  </div>`
+                                  </span>`
                                 : nothing
                             }
                           </button>
@@ -2806,12 +3069,102 @@ export class UvalibFloorplan extends UvalibElement {
     `;
   }
 
+  private renderFloorView(activeFloor: FloorplanFloor, titleText: string) {
+    const northAngle = activeFloor.northAngle === undefined ? 0 : activeFloor.northAngle;
+    const { version } = this.matchState;
+    const imageKey = this.remoteImagesAllowed;
+    return html`
+      <div class="fp-stage-top">
+        <span class="fp-pill">${activeFloor.label}</span>
+        ${activeFloor.note ? html`<span class="fp-pill">${activeFloor.note}</span>` : nothing}
+        ${
+          northAngle !== null
+            ? html`
+                <span
+                  class="fp-pill"
+                  role="img"
+                  aria-label=${`North is ${northAngle} degrees clockwise from up`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                    <g transform=${`rotate(${northAngle} 8 8)`}>
+                      <path d="M8 2L11 11L8 9L5 11Z" fill="currentColor" />
+                    </g>
+                  </svg>
+                  <span aria-hidden="true">N</span>
+                </span>
+              `
+            : nothing
+        }
+      </div>
+
+      <div
+        class="fp-viewport"
+        tabindex="0"
+        role="region"
+        aria-label=${`${titleText}, ${activeFloor.label} map. Plus and minus zoom; arrow keys pan when zoomed.`}
+        @keydown=${this.onViewportKeyDown}
+        @wheel=${this.onViewportWheel}
+        @pointerdown=${this.onPointerDown}
+        @pointermove=${this.onPointerMove}
+        @pointerup=${this.onPointerUp}
+        @pointercancel=${this.onPointerUp}
+        @dblclick=${(e: MouseEvent) => {
+          if ((e.target as Element).closest('.fp-pin')) return;
+          this.setZoom(this.zoom >= MAX_ZOOM ? 1 : this.zoom * 1.6, true);
+        }}
+      >
+        ${guard(
+          [activeFloor, version, this.selected, this.activeRoute, imageKey],
+          () => html`${this.renderSvg(activeFloor)}${this.renderPins(activeFloor)}`,
+        )}
+      </div>
+
+      <div class="fp-zoom" role="group" aria-label="Map zoom controls">
+        <button
+          type="button"
+          data-zoom="in"
+          aria-label="Zoom in"
+          @click=${() => this.setZoom(this.zoom * 1.4, true)}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          data-zoom="out"
+          aria-label="Zoom out"
+          @click=${() => this.setZoom(this.zoom / 1.4, true)}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          data-zoom="reset"
+          aria-label="Reset zoom"
+          @click=${() => {
+            this.resetViewState();
+            this.trackZoom();
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <path
+              d="M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    `;
+  }
+
   protected override render() {
     const data = this.effectiveData;
-    if (this.loadError) {
-      return html`<div class="fp-error" role="alert">
-        Could not load floorplan: ${this.loadError}
-      </div>`;
+    const error = this.loadError || this.dataError;
+    if (error) {
+      return html`<div class="fp-error" role="alert">Could not load floorplan: ${error}</div>`;
     }
     if (!data?.floors.length) {
       return html`
@@ -2826,8 +3179,9 @@ export class UvalibFloorplan extends UvalibElement {
     const searchId = `${this.uid}-search`;
     const panelId = `${this.uid}-panel`;
     const groups = this.availableFilterGroups;
-    const titleText = normalize(this.label || data.building) || DEFAULT_LABEL;
-    const northAngle = activeFloor.northAngle === undefined ? 0 : activeFloor.northAngle;
+    const titleText = this.titleText;
+    const overview = this.view === 'overview' && data.floors.length > 1;
+    const count = this.matchState.filtered.length;
 
     return html`
       <div class="fp-shell">
@@ -2836,9 +3190,8 @@ export class UvalibFloorplan extends UvalibElement {
           class="fp-skip"
           @click=${() => {
             if (!this.hideDirectory) this.activeTab = 'spaces';
-            this.updateComplete.then(() => {
-              const target = this.renderRoot.querySelector<HTMLElement>(`#${panelId}`);
-              target?.focus();
+            void this.updateComplete.then(() => {
+              this.renderRoot.querySelector<HTMLElement>(`#${panelId}`)?.focus();
             });
           }}
         >
@@ -2858,7 +3211,7 @@ export class UvalibFloorplan extends UvalibElement {
                     <button
                       type="button"
                       class="fp-view-btn"
-                      aria-pressed=${this.view === 'overview' ? 'true' : 'false'}
+                      aria-pressed=${overview ? 'true' : 'false'}
                       @click=${this.onOverviewClick}
                     >
                       3D Stack
@@ -2868,8 +3221,8 @@ export class UvalibFloorplan extends UvalibElement {
                         <button
                           type="button"
                           class="fp-floor-btn"
-                          aria-pressed=${this.view === 'floor' && f.id === activeFloor.id ? 'true' : 'false'}
-                          @click=${() => this.onFloorClick(f, i)}
+                          aria-pressed=${!overview && f.id === activeFloor.id ? 'true' : 'false'}
+                          @click=${() => this.onFloorClick(f, i, 'floors')}
                         >
                           ${f.shortLabel || f.label}
                         </button>
@@ -2885,7 +3238,7 @@ export class UvalibFloorplan extends UvalibElement {
           this.hideSearch
             ? nothing
             : html`
-                <div class="fp-search-row">
+                <form class="fp-search-row" role="search" @submit=${this.onSearchSubmit}>
                   <div class="fp-search-field">
                     <label class="fp-search-label" for=${searchId}>
                       Find room, space, resource, or call number
@@ -2895,6 +3248,7 @@ export class UvalibFloorplan extends UvalibElement {
                         id=${searchId}
                         class="fp-search-input"
                         type="search"
+                        enterkeyhint="search"
                         placeholder="e.g. Room 214, printer, or HQ 796"
                         .value=${this.query}
                         @input=${this.onQueryInput}
@@ -2908,7 +3262,7 @@ export class UvalibFloorplan extends UvalibElement {
                       }
                     </div>
                   </div>
-                </div>
+                </form>
                 ${
                   groups.length > 2
                     ? html`
@@ -2934,101 +3288,8 @@ export class UvalibFloorplan extends UvalibElement {
         }
 
         <div class="fp-body">
-          <div
-            class="fp-stage ${this.view === 'overview' && data.floors.length > 1 ? 'is-overview' : ''}"
-            part="stage"
-          >
-            ${
-              this.view === 'overview' && data.floors.length > 1
-                ? this.renderOverview(data, titleText)
-                : html`
-                    <div class="fp-stage-top">
-                      <div style="display:flex; flex-wrap:wrap; gap:0.375rem;">
-                        <span class="fp-pill">${activeFloor.label}</span>
-                        ${
-                          activeFloor.note
-                            ? html`<span class="fp-pill">${activeFloor.note}</span>`
-                            : nothing
-                        }
-                      </div>
-                      ${
-                        northAngle !== null
-                          ? html`
-                              <span
-                                class="fp-pill"
-                                aria-label=${`North orientation ${northAngle} degrees`}
-                              >
-                                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                                  <g transform=${`rotate(${northAngle} 8 8)`}>
-                                    <path d="M8 2L11 11L8 9L5 11Z" fill="currentColor" />
-                                  </g>
-                                </svg>
-                                N
-                              </span>
-                            `
-                          : nothing
-                      }
-                    </div>
-
-                    <div
-                      class="fp-viewport ${this.zoom > 1 ? 'is-zoomed' : ''} ${
-                        this.dragging ? 'is-dragging' : ''
-                      }"
-                      tabindex="0"
-                      role="region"
-                      aria-label=${`${titleText} — ${activeFloor.label}. Use + and − to zoom, arrows to pan when zoomed.`}
-                      @keydown=${this.onViewportKeyDown}
-                      @wheel=${this.onViewportWheel}
-                      @pointerdown=${this.onPointerDown}
-                      @pointermove=${this.onPointerMove}
-                      @pointerup=${this.onPointerUp}
-                      @pointercancel=${this.onPointerUp}
-                      @dblclick=${() =>
-                        this.setZoom(this.zoom >= MAX_ZOOM ? 1 : this.zoom * 1.6, true)}
-                    >
-                      ${this.renderSvg(activeFloor)}
-                    </div>
-
-                    <div class="fp-zoom" role="group" aria-label="Map zoom controls">
-                      <button
-                        type="button"
-                        aria-label="Zoom in"
-                        ?disabled=${this.zoom >= MAX_ZOOM}
-                        @click=${() => this.setZoom(this.zoom * 1.4, true)}
-                      >
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Zoom out"
-                        ?disabled=${this.zoom <= MIN_ZOOM}
-                        @click=${() => this.setZoom(this.zoom / 1.4, true)}
-                      >
-                        −
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Reset zoom"
-                        ?disabled=${this.zoom === 1 && this.panX === 0 && this.panY === 0}
-                        @click=${() => {
-                          this.resetViewState();
-                          this.trackZoom();
-                        }}
-                      >
-                        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-                          <path
-                            d="M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    </div>
-                  `
-            }
+          <div class="fp-stage ${overview ? 'is-overview' : ''}" part="stage">
+            ${overview ? this.renderOverview(data, titleText) : this.renderFloorView(activeFloor, titleText)}
           </div>
 
           <div class="fp-panel" part="panel" id=${panelId} tabindex="-1">
@@ -3045,7 +3306,7 @@ export class UvalibFloorplan extends UvalibElement {
                           this.activeTab = 'spaces';
                         }}
                       >
-                        Spaces (${this.filteredLocations.length})
+                        Spaces (${count})
                       </button>
                     `
               }
@@ -3086,4 +3347,23 @@ export class UvalibFloorplan extends UvalibElement {
       </div>
     `;
   }
+}
+
+interface Filtered {
+  floor: FloorplanFloor;
+  location: FloorplanLocation;
+  matchedRange?: CallNumberRange;
+}
+
+interface MatchState {
+  data: FloorplanData | null;
+  query: string;
+  kind: FilterGroup;
+  floor: string;
+  cn: CallNumberMatch[];
+  filtered: Filtered[];
+  ids: Set<string>;
+  filtering: boolean;
+  /** Bumped on every recomputation: the key that lets guard() skip unchanged floors. */
+  version: number;
 }
