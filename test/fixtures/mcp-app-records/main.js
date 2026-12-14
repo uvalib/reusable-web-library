@@ -16,6 +16,15 @@ app.ontoolresult = (result) => {
   document.getElementById('record-link').href = record.url ?? 'https://search.lib.virginia.edu/';
   window.__records = (window.__records ?? 0) + 1;
 };
+// Count the host's answers to links, so the test knows when one has been read.
+const openLink = app.openLink.bind(app);
+app.openLink = async (params) => {
+  try {
+    return await openLink(params);
+  } finally {
+    window.__answers = (window.__answers ?? 0) + 1;
+  }
+};
 connection = connectMcpApp(app, {
   ready: app.connect(),
   resetOnToolResult: mode === 'option',

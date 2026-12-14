@@ -482,8 +482,9 @@ for (const mode of ['explicit', 'option', 'none']) {
         );
         return;
       }
-      // the answer's round trip and the helper's 50 ms announcement delay, with room to spare
-      await page.waitForTimeout(400);
+      // A's answer has been read; then past the helper's 50 ms announcement delay
+      await host.frame.waitForFunction(() => window.__answers === 1, null, { timeout: 5000 });
+      await page.waitForTimeout(200);
       assert.equal(await linkStatus(host.frame), '', "no word about A's link under B");
       // B's own link is handled as usual
       await clickLink();

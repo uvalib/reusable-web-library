@@ -50,7 +50,7 @@ export interface McpAppLike {
   downloadFile?(params: McpDownloadRequest): Promise<HostResult> | HostResult;
   getHostContext?(): McpHostContext | undefined;
   getHostCapabilities?(): { openLinks?: object; downloadFile?: object } | undefined;
-  /** `'toolresult'` is used only with `resetOnToolResult`. */
+  /** `'toolresult'` (its handler gets the tool result) is used only with `resetOnToolResult`. */
   addEventListener?(
     event: 'hostcontextchanged' | 'toolresult',
     handler: (ctx: McpHostContext) => void,
@@ -134,7 +134,8 @@ export interface ConnectMcpAppOptions {
   /**
    * `resetLinkStatus()` whenever the host delivers a tool result (`ui/notifications/tool-result`),
    * for an App that renders each result as a new view: a refusal of the last view's link then never
-   * shows under the new one (issue #86). With the SDK's `addEventListener('toolresult')` (it runs
+   * shows under the new one (issue #86). An App whose render is asynchronous (or that renders a
+   * record fetched with `callServerTool`) calls `resetLinkStatus()` when the new view is shown. With the SDK's `addEventListener('toolresult')` (it runs
    * after the App's `ontoolresult`, whenever that is set); else the SDK's `ontoolresult` is
    * chained, the reset first, and stays chained when the App sets it later. Default `false`.
    */
@@ -329,18 +330,37 @@ function applySafeArea(root: HTMLElement, insets: McpHostContext['safeAreaInsets
 function chainToolResult(app: McpAppLike, reset: () => void): () => void {
   type Handler = (this: unknown, result: unknown) => void;
   let own = app.ontoolresult as Handler | undefined;
-  const chained = function (this: unknown, result: unknown) {
-    reset();
-    if (typeof own === 'function') own.call(this, result);
+  const wrap = (h: () => Handler | undefined): Handler =>
+    function (this: unknown, result: unknown) {
+      reset();
+      const handler = h();
+      if (typeof handler === 'function') handler.call(this, result);
+    };
+  // What an SDK setter is given: the reset, then the App's handler of the moment.
+  const chained = wrap(() => own);
+  // What reading it gives: the reset, then the App's handler as it is now, so an App that wraps
+  // what it reads (`const prev = app.ontoolresult`) never calls itself.
+  let read: { h: Handler | undefined; f: Handler } | undefined;
+  const get = () => {
+    if (!read || read.h !== own) {
+      const h = own;
+      read = { h, f: wrap(() => h) };
+    }
+    return read.f;
   };
-  const saved = Object.getOwnPropertyDescriptor(app, 'ontoolresult');
-  let setter: ((v: unknown) => void) | undefined;
-  for (let o: object | null = app; o && !setter; o = Object.getPrototypeOf(o))
-    setter = Object.getOwnPropertyDescriptor(o, 'ontoolresult')?.set;
-  const get = () => chained;
   const set = (v: unknown) => {
     own = v as Handler | undefined;
   };
+  // The nearest descriptor: the App's own property, or the SDK's on its prototype.
+  const saved = Object.getOwnPropertyDescriptor(app, 'ontoolresult');
+  let found = saved;
+  for (
+    let o = Object.getPrototypeOf(app) as object | null;
+    o && !found;
+    o = Object.getPrototypeOf(o)
+  )
+    found = Object.getOwnPropertyDescriptor(o, 'ontoolresult');
+  const setter = found?.set;
   try {
     Object.defineProperty(app, 'ontoolresult', { get, set, configurable: true, enumerable: true });
   } catch {
@@ -350,11 +370,17 @@ function chainToolResult(app: McpAppLike, reset: () => void): () => void {
   return () => {
     if (Object.getOwnPropertyDescriptor(app, 'ontoolresult')?.get !== get) return; // not ours now
     delete (app as { ontoolresult?: unknown }).ontoolresult;
-    if (saved && 'value' in saved)
-      Object.defineProperty(app, 'ontoolresult', { ...saved, value: own });
-    else {
-      if (saved) Object.defineProperty(app, 'ontoolresult', saved);
-      if (setter || (!saved && own !== undefined)) app.ontoolresult = own;
+    try {
+      if (saved)
+        Object.defineProperty(
+          app,
+          'ontoolresult',
+          'value' in saved ? { ...saved, value: own } : saved,
+        );
+      if (setter) setter.call(app, own);
+      else if (!saved && (!found || found.writable) && own !== undefined) app.ontoolresult = own;
+    } catch {
+      /* a property that won't take it back: left as it is */
     }
   };
 }
@@ -562,10 +588,17 @@ export function connectMcpApp(
   };
   if (options.resetOnToolResult) {
     const onResult = () => resetLinkStatus();
+    let listening = false;
     if (app.addEventListener && app.removeEventListener) {
-      app.addEventListener('toolresult', onResult);
-      cleanups.push(() => app.removeEventListener!('toolresult', onResult));
-    } else cleanups.push(chainToolResult(app, onResult));
+      try {
+        app.addEventListener('toolresult', onResult);
+        listening = true;
+        cleanups.push(() => app.removeEventListener!('toolresult', onResult));
+      } catch {
+        /* an App object that only knows 'hostcontextchanged': chain ontoolresult instead */
+      }
+    }
+    if (!listening) cleanups.push(chainToolResult(app, onResult));
   }
 
   // javascript: links never run, however they are spelled (the parsed URL's protocol).

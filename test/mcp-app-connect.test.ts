@@ -585,6 +585,44 @@ describe('connectMcpApp', () => {
     click(doc, 'virgo'); // no longer routed
     old.send('F');
     expect(seen.at(-1)).to.equal('old after F');
+    // an App that wraps the handler it reads: no loop, each handler once
+    const composed: McpAppLike & { ontoolresult?: unknown } = {
+      openLink: () => Promise.resolve({}),
+      ontoolresult: () => seen.push('first'),
+    };
+    disconnect = connect(composed, { resetOnToolResult: true });
+    const prev = composed.ontoolresult as (r: unknown) => void;
+    composed.ontoolresult = (r: unknown) => {
+      prev(r);
+      seen.push('second');
+    };
+    deliver(composed, 'G');
+    expect(seen.slice(-2)).to.deep.equal(['first', 'second']);
+    disconnect();
+
+    // a getter-only handler on the prototype, and an addEventListener without 'toolresult'
+    class Strict implements McpAppLike {
+      get ontoolresult() {
+        return undefined;
+      }
+      openLink() {
+        return Promise.resolve({ isError: true });
+      }
+      addEventListener(event: string) {
+        if (event !== 'hostcontextchanged') throw new Error(`no ${event}`);
+      }
+      removeEventListener() {}
+    }
+    const strict = new Strict();
+    disconnect = connect(strict, { resetOnToolResult: true });
+    click(doc, 'virgo');
+    deliver(strict, 'H'); // chained instead
+    await settle();
+    expect(statusText(doc)).to.equal('');
+    disconnect(); // no throw, and the rest undone
+    expect(Object.getOwnPropertyDescriptor(strict, 'ontoolresult')).to.equal(undefined);
+    expect(doc.documentElement.style.getPropertyValue('--uva-safe-area-top')).to.equal('');
+
     // not configurable: left alone, and resetLinkStatus() still there
     const fixed: McpAppLike = { openLink: () => Promise.resolve({}) };
     const theirs = () => seen.push('fixed');
