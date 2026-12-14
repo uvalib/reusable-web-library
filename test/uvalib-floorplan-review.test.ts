@@ -4,6 +4,7 @@
 import { expect, fixture, waitUntil } from '@open-wc/testing';
 import { emulateMedia, sendKeys, sendMouse, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
+import { TAB } from './helpers/engine.js';
 import type {
   FloorplanData,
   UvalibFloorplan,
@@ -160,12 +161,19 @@ describe('uvalib-floorplan review: map targets and keyboard', function () {
   it('draws focus rings inside the stage and its control groups', async () => {
     const el = await make();
     const zoomIn = root(el).querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!;
-    await sendKeys({ press: 'Shift' });
+    const zoomOut = root(el).querySelector<HTMLButtonElement>('button[aria-label="Zoom out"]')!;
+    zoomIn.click();
     zoomIn.focus();
-    expect(getComputedStyle(zoomIn).outlineOffset).to.equal('-3px');
+    await sendKeys({ press: TAB });
+    expect(active(el) === zoomOut).to.equal(true);
+    expect(getComputedStyle(zoomOut).outlineOffset).to.equal('-3px');
+    // Arrow keys move between place buttons: keyboard focus, drawn inside the button.
     const pin = pins(el).find((p) => p.tabIndex === 0)!;
     pin.focus();
-    expect(getComputedStyle(pin).outlineOffset).to.equal('-3px');
+    await sendKeys({ press: 'ArrowRight' });
+    const next = active(el) as HTMLElement;
+    expect(next.classList.contains('fp-pin')).to.equal(true);
+    expect(getComputedStyle(next).outlineOffset).to.equal('-3px');
   });
 
   it('moves focus to the Details heading, one level below its own', async () => {
