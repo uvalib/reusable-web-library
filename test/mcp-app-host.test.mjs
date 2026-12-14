@@ -685,3 +685,284 @@ for (const mode of ['explicit', 'option', 'none']) {
     }
   });
 }
+
+// Issue #89: the visitor pages on to a week the data lacks (request A; the host holds the
+// tools/call answer), then back to a covered week (no request). A's answer then arrives, as data
+// for A's week or as an error: with supply() the week shown stays as it is. ?mode=latest is the
+// control: the README's old pattern (drop an answer only when a newer request was made) lets A's
+// answer replace the data, or put the covered week in its error state.
+let requestsHtml;
+async function buildRequests() {
+  if (requestsHtml) return requestsHtml;
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-app-requests-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      root: join(root, 'test/fixtures/mcp-app-requests'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    requestsHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  return requestsHtml;
+}
+
+/** The week shown by the fixture's <library-weekly-hours>: its heading, state and first day. */
+const shownWeek = (frame) =>
+  frame.evaluate(() => {
+    const el = document.querySelector('library-weekly-hours');
+    const r = el.shadowRoot ?? el;
+    return {
+      heading: (r.querySelector('[role=heading]')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      state: el.state,
+      error: el.error,
+    };
+  }, null);
+const weekButton = (frame, name) =>
+  frame.evaluate((n) => {
+    const el = document.querySelector('library-weekly-hours');
+    [...(el.shadowRoot ?? el).querySelectorAll('button')]
+      .find((b) => b.textContent.trim() === n)
+      .click();
+  }, name);
+
+for (const mode of ['supply', 'latest'])
+  for (const answer of ['data', 'error'])
+    test(`a late answer (${answer}) after paging back to a covered week (${mode})`, async (t) => {
+      if (skip(t)) return;
+      const { context, page, host, errors } = await open({
+        html: await buildRequests(),
+        appUrl: `https://app.test/?mode=${mode}`,
+        toolResult: undefined,
+        holdTools: true,
+      });
+      try {
+        await host.ready();
+        await host.frame.waitForFunction(
+          () => document.querySelector('library-weekly-hours')?.state === 'ready',
+          null,
+          { timeout: 5000 },
+        );
+        const before = await shownWeek(host.frame);
+        await weekButton(host.frame, 'Next week');
+        await host.frame.waitForFunction(
+          () => document.querySelector('library-weekly-hours').state === 'loading',
+          null,
+          { timeout: 5000 },
+        );
+        // request A, held by the host; its arguments are what they were before issue #89
+        let calls = (await host.state()).toolCalls;
+        for (let i = 0; !calls.length && i < 50; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          calls = (await host.state()).toolCalls;
+        }
+        assert.equal(calls.length, 1);
+        assert.deepEqual(Object.keys(calls[0].arguments).sort(), [
+          'from',
+          'library',
+          'reason',
+          'to',
+        ]);
+        const { from } = calls[0].arguments;
+        await weekButton(host.frame, 'Previous week');
+        await host.frame.waitForFunction(
+          () => document.querySelector('library-weekly-hours').state === 'ready',
+          null,
+          { timeout: 5000 },
+        );
+        assert.deepEqual(await shownWeek(host.frame), before, 'back on the covered week');
+        // A's answer: only A's week (what a server returns for the range asked), or a failure
+        const aWeek = {
+          libraries: [
+            {
+              id: 'clemons',
+              name: 'Clemons Library',
+              url: 'https://www.library.virginia.edu/libraries/clemons',
+              days: Array.from({ length: 7 }, (_, i) => {
+                const d = new Date(`${from}T12:00:00Z`);
+                d.setUTCDate(d.getUTCDate() + i);
+                return { date: d.toISOString().slice(0, 10), status: 'closed' };
+              }),
+            },
+          ],
+        };
+        assert.equal(
+          await host.releaseTools(
+            answer === 'data'
+              ? { content: [{ type: 'text', text: 'hours' }], structuredContent: aWeek }
+              : { error: 'the hours service timed out' },
+          ),
+          1,
+        );
+        await host.frame.waitForFunction(() => window.__fixture.answers === 1, null, {
+          timeout: 5000,
+        });
+        if (mode === 'latest' && answer === 'data')
+          await page.waitForFunction(() => window.__fakeMcpHost.toolCalls.length === 2, null, {
+            timeout: 5000,
+          });
+        else
+          await host.frame.evaluate(
+            () => document.querySelector('library-weekly-hours').updateComplete,
+            null,
+          );
+        const after = await shownWeek(host.frame);
+        if (mode === 'supply') {
+          assert.deepEqual(after, before, 'the week shown did not change');
+          assert.deepEqual(
+            await host.frame.evaluate(() => window.__fixture.applied, null),
+            [false],
+            'supply() ignored the stale answer',
+          );
+          assert.equal((await host.state()).toolCalls.length, 1, 'nothing more was asked');
+        } else if (answer === 'data') {
+          // the control: A's week replaced the data, so the covered week is gone (asked for again)
+          assert.equal(after.state, 'loading');
+          assert.equal((await host.state()).toolCalls.length, 2);
+        } else {
+          // the control: the covered week shows the error state
+          assert.deepEqual([after.state, after.error], ['error', true]);
+        }
+        assert.deepEqual(errors(), [], 'no console error');
+        assert.deepEqual(await host.violations(), [], 'no CSP violation');
+        assert.deepEqual((await host.state()).protocolErrors, []);
+      } finally {
+        await context.close();
+      }
+    });
+
+test('a current answer applies: the week asked for shows (supply)', async (t) => {
+  if (skip(t)) return;
+  const { context, host, errors } = await open({
+    html: await buildRequests(),
+    appUrl: 'https://app.test/?mode=supply',
+    toolResult: undefined,
+    holdTools: true,
+  });
+  try {
+    await host.ready();
+    await host.frame.waitForFunction(
+      () => document.querySelector('library-weekly-hours')?.state === 'ready',
+      null,
+      { timeout: 5000 },
+    );
+    const before = await shownWeek(host.frame);
+    await weekButton(host.frame, 'Next week');
+    let calls = [];
+    for (let i = 0; !calls.length && i < 100; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      calls = (await host.state()).toolCalls;
+    }
+    const { from } = calls[0].arguments;
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(`${from}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + i);
+      return { date: d.toISOString().slice(0, 10), status: 'closed' };
+    });
+    const structuredContent = {
+      libraries: [
+        { id: 'clemons', name: 'Clemons Library', url: 'https://www.library.virginia.edu/', days },
+      ],
+    };
+    assert.equal(await host.releaseTools({ content: [], structuredContent }), 1);
+    await host.frame.waitForFunction(
+      () => document.querySelector('library-weekly-hours').state === 'ready',
+      null,
+      { timeout: 5000 },
+    );
+    const after = await shownWeek(host.frame);
+    assert.notEqual(after.heading, before.heading, "A's week shows");
+    assert.deepEqual(await host.frame.evaluate(() => window.__fixture.applied, null), [true]);
+    assert.deepEqual(errors(), []);
+  } finally {
+    await context.close();
+  }
+});
+
+// Issue #88: zod (the SDK's schema library) tries `new Function('')` while the SDK loads unless
+// it is jitless by then; under an App frame's CSP that is a securitypolicyviolation. Each fixture
+// imports the SDK; @uvalib/web-components/mcp-app/jitless.js (a bare import) first, not at all
+// (the control), or after the SDK (too late: it warns).
+const fixtureBuilds = new Map();
+async function buildFixture(dir) {
+  if (!fixtureBuilds.has(dir)) {
+    const { build } = await import('vite');
+    const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-fixture-'));
+    try {
+      await build({
+        configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+        root: join(root, 'test/fixtures', dir),
+        build: { outDir },
+        logLevel: 'error',
+      });
+      fixtureBuilds.set(dir, readFileSync(join(outDir, 'index.html'), 'utf8'));
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  }
+  return fixtureBuilds.get(dir);
+}
+
+for (const [dir, query, expected] of [
+  ['mcp-jitless-first', '', { eval: false, warnings: [] }],
+  ['mcp-jitless-none', '', { eval: true, warnings: [] }],
+  ['mcp-jitless-late', '', { eval: true, warnings: ['jitless.js: zod loaded before it'] }],
+  [
+    'mcp-jitless-none',
+    '?unsafe=1',
+    { eval: true, warnings: ['connectMcpApp: zod is not jitless'] },
+  ],
+])
+  test(`zod jitless: ${dir}${query}`, async (t) => {
+    if (skip(t)) return;
+    const html = await buildFixture(dir);
+    // the bare import is in the bundle: the package's sideEffects list keeps it
+    assert.equal(html.includes('zod loaded before it'), dir !== 'mcp-jitless-none');
+    const context = await browser.newContext({ viewport: { width: 800, height: 1000 } });
+    const page = await context.newPage();
+    const warnings = [];
+    const errors = [];
+    page.on('console', (m) => {
+      if (m.type() === 'warning') warnings.push(m.text());
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    try {
+      const host = await fakeMcpHost(page, { html, appUrl: `https://app.test/${query}` });
+      await host.ready();
+      // past the SDK's start-up and connectMcpApp
+      await host.frame.waitForFunction(
+        () => document.documentElement.dataset.uvaColorScheme,
+        null,
+        {
+          timeout: 5000,
+        },
+      );
+      await page.waitForTimeout(100);
+      const violations = await host.violations();
+      // WebKit blocks the attempt without reporting it (no event, no console message): there
+      // only the first fixture's "no violation" and the warnings can be checked
+      const reports = browser.browserType().name() !== 'webkit';
+      assert.equal(
+        violations.some((v) => /^script-src(-elem)? eval\b/.test(v)),
+        expected.eval && reports,
+        `CSP violations: ${JSON.stringify(violations)}`,
+      );
+      if (!expected.eval) assert.deepEqual(violations, []);
+      const ours = warnings.filter((w) => /jitless|zod/i.test(w));
+      assert.equal(ours.length, expected.warnings.length, JSON.stringify(warnings));
+      expected.warnings.forEach((w, i) => assert.ok(ours[i].includes(w), ours[i]));
+      assert.deepEqual(host.requests, []);
+      assert.deepEqual(
+        errors.filter(
+          (e) => !/Lit is in dev mode|Content Security Policy|unsafe-eval|eval/i.test(e),
+        ),
+        [],
+      );
+    } finally {
+      await context.close();
+    }
+  });

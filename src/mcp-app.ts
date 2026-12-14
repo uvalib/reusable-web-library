@@ -388,6 +388,28 @@ function chainToolResult(app: McpAppLike, reset: () => void): () => void {
 /** The App each document is connected to, so a second call replaces the first. */
 const connected = new WeakMap<Document, McpAppConnection>();
 
+/** Whether connectMcpApp has said that zod is not jitless (issue #88): once per page. */
+let warnedEval = false;
+
+/**
+ * Warn once if zod is not jitless now (issue #88). What can be told without importing zod: zod 4
+ * keeps its configuration on `globalThis.__zod_globalConfig`, and by the time an App connects the
+ * SDK's `App` constructor has set `jitless` (unless the App asked for `allowUnsafeEval: true`).
+ * So `jitless` still off means zod will compile validators with eval, which an App frame's CSP
+ * blocks. Whether zod already tried eval while the SDK loaded, before the constructor ran (the
+ * usual mistake), cannot be told here: the constructor has set `jitless` by now either way, and
+ * zod keeps that first attempt's outcome to itself. `@uvalib/web-components/mcp-app/jitless.js`,
+ * imported first, prevents it, and warns itself when it is imported too late.
+ */
+function warnIfEval(win: Window) {
+  const zod = (win as unknown as { __zod_globalConfig?: { jitless?: unknown } }).__zod_globalConfig;
+  if (warnedEval || !zod || typeof zod !== 'object' || zod.jitless === true) return;
+  warnedEval = true;
+  console.warn(
+    "connectMcpApp: zod is not jitless, so it will try eval, which an MCP App frame's CSP blocks (a securitypolicyviolation). Import '@uvalib/web-components/mcp-app/jitless.js' before the MCP Apps SDK, and leave the App's allowUnsafeEval off.",
+  );
+}
+
 /**
  * Connect an MCP App view to its host (issue #77). Pass the SDK's `App`; returns `disconnect()`,
  * which removes everything this added (the theme stays as it is), with `disconnect` and
@@ -417,6 +439,7 @@ export function connectMcpApp(
   const doc = root.ownerDocument;
   const win = doc.defaultView ?? window;
   connected.get(doc)?.();
+  warnIfEval(win);
   let live = true;
   const cleanups: (() => void)[] = [];
 

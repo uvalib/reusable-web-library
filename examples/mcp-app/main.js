@@ -1,6 +1,9 @@
 // An MCP App view built with @uvalib/web-components (issue #66). The bundler puts this script,
 // the components it imports and the two stylesheets into index.html, so the App loads nothing
 // at run time: the frame's CSP allows no outside scripts, styles, fonts or requests.
+// First, before the MCP Apps SDK: zod (the SDK's schema library) set to jitless, so it never tries
+// eval while the SDK loads, which the frame's CSP would report as a violation (issue #88).
+import '@uvalib/web-components/mcp-app/jitless.js';
 import '@uvalib/web-components/tokens.css';
 import '@uvalib/web-components/base.css';
 import { connectMcpApp } from '@uvalib/web-components/mcp-app.js';
@@ -16,7 +19,6 @@ import '@uvalib/web-components/uvalib-citation.js';
 import '@uvalib/web-components/uvalib-dialog.js';
 import { availabilityStatus, uniqueAuthors } from '@uvalib/web-components/catalog.js';
 import '@uvalib/web-components/uvalib-copy.js';
-import { JITLESS } from './zod-jitless.js'; // before the SDK (see that file)
 import { App } from '@modelcontextprotocol/ext-apps';
 import { demoData } from './demo-data.js';
 
@@ -62,7 +64,6 @@ if (standalone) render(demoData());
 
 // The MCP Apps SDK (@modelcontextprotocol/ext-apps on npm). test/mcp-app-host.test.mjs runs this
 // App in the fake host from @uvalib/web-components/testing (fakeMcpHost).
-if (!JITLESS) console.warn('zod is not jitless: the strict CSP will report an eval probe');
 const app = new App({ name: 'UVA Library', version: '1.0.0' }, {}, { autoResize: true });
 let connected = false;
 let fromHost = false;
@@ -78,26 +79,27 @@ app.ontoolresult = (result) => {
   }
 };
 
-// An element needs data it was not given (another week, Retry): ask the server. If the call fails
-// (it throws, or the result has isError), show the element's error state: its Retry asks again.
-// Without that, the week would wait 30 seconds before giving up. An answer to an older request
-// (the visitor paged on meanwhile) is dropped.
-const latest = new WeakMap();
+// An element needs data it was not given (another week, Retry): ask the server, and answer the
+// element with supply(request, …) (issue #89): { data }, or { error } when the call fails (it
+// throws, or the result has isError), which shows the element's error state (its Retry asks
+// again; without it the week would wait 30 seconds before giving up). The element ignores an
+// answer it no longer wants: the visitor paged on, or back to a week it already has.
 document.addEventListener('uvalib-data-request', async (e) => {
   const el = e.target;
-  latest.set(el, e.detail);
-  let result;
+  const { request, reason, ...range } = e.detail;
+  const key = el.localName === 'events-section' ? 'events' : 'hours';
+  let answer;
   try {
-    result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
+    const result = await app.callServerTool({
+      name: key === 'events' ? 'get_library_events' : 'get_library_hours',
+      arguments: { reason, ...range },
+    });
+    const data = result.isError ? undefined : result.structuredContent?.[key];
+    answer = data === undefined ? { error: true } : { data };
   } catch {
-    result = { isError: true };
+    answer = { error: true };
   }
-  if (latest.get(el) !== e.detail) return;
-  if (result.isError || !result.structuredContent) el.error = true;
-  else {
-    el.error = false;
-    render(result.structuredContent);
-  }
+  el.supply(request, answer);
 });
 
 // The host's theme (the system's until it answers) and safe-area insets (--uva-safe-area-*,

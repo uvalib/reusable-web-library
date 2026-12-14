@@ -356,6 +356,223 @@ describe('host data: library-weekly-hours', () => {
   });
 });
 
+// Issue #89: a stale answer never replaces the week shown. The element names each request
+// (`detail.request`); `supply(request, answer)` applies only an answer it still wants.
+describe('host data: answers to requests the element no longer wants (issue #89)', () => {
+  beforeEach(resetHours);
+  after(resetHours);
+
+  const button = (el: HTMLElement, name: string) =>
+    [...root(el).querySelectorAll('button')].find((b) => text(b) === name)!;
+  const heading = (el: HTMLElement) => text(root(el).querySelector('[role=heading]'));
+  const WEEK = 'Nov 08. 2026 - Nov 14. 2026';
+  const NEXT = 'Nov 15. 2026 - Nov 21. 2026';
+
+  /** The `request` id of each detail (issue #89): read-only, not enumerable. */
+  const ids = (asked: DataRequestDetail[]) => asked.map((d) => d.request);
+
+  /** This week from data; then Next week: request A, for a week the data lacks. */
+  const pagedOn = async (attrs = '') => {
+    const el = await fixture<LibraryWeeklyHours>(
+      `<library-weekly-hours library-slug="clemons" no-fetch ${attrs}></library-weekly-hours>`,
+    );
+    const shown = { libraries, hours: hoursFor('2026-11-08', '2026-11-14') };
+    el.data = shown;
+    await el.updateComplete;
+    const asked = requests(el);
+    button(el, 'Next week').click();
+    await el.updateComplete;
+    expect(el.state).to.equal('loading');
+    expect(asked).to.have.length(1);
+    return { el, asked, shown, a: ids(asked)[0]! };
+  };
+
+  for (const [mode, attrs] of Object.entries(MODES)) {
+    it(`${mode}: back to a covered week, A's answer (data or error) is ignored`, async () => {
+      const { el, a, shown, asked } = await pagedOn(attrs);
+      expect(el.isCurrent(a)).to.equal(true);
+      button(el, 'Previous week').click();
+      // stale at once, before the element re-renders
+      expect(el.isCurrent(a)).to.equal(false);
+      await el.updateComplete;
+      expect(el.state).to.equal('ready');
+      expect(heading(el)).to.equal(WEEK);
+      expect(asked).to.have.length(1); // a covered week asks for nothing
+
+      const late = { libraries, hours: hoursFor('2026-11-15', '2026-11-21') };
+      expect(el.supply(a, { data: late })).to.equal(false);
+      expect(el.supply(a, { error: new Error('timed out') })).to.equal(false);
+      await el.updateComplete;
+      expect(el.data === shown).to.equal(true, 'data unchanged');
+      expect(el.error).to.equal(false);
+      expect(el.state).to.equal('ready');
+      expect(heading(el)).to.equal(WEEK);
+    });
+  }
+
+  it('the control: the old pattern (A is still the latest request) puts the covered week in error', async () => {
+    const { el } = await pagedOn();
+    button(el, 'Previous week').click();
+    await el.updateComplete;
+    el.error = true; // what `if (asked !== latest) return; el.error = true` did
+    await el.updateComplete;
+    expect(el.state).to.equal('error');
+  });
+
+  it('a current answer applies once: data shows the week; a second answer is ignored', async () => {
+    const { el, a, asked } = await pagedOn();
+    // The id rides along unseen: a detail passed on as tool arguments is what it was.
+    expect(a).to.be.a('number');
+    expect(JSON.parse(JSON.stringify(asked[0]))).to.deep.equal({
+      reason: 'range',
+      from: '2026-11-15',
+      to: '2026-11-21',
+      library: 'clemons',
+    });
+    expect(() => ((asked[0] as { request: number }).request = 0)).to.throw(TypeError);
+    const answer = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+    expect(el.supply(a, { data: answer })).to.equal(true);
+    expect(el.isCurrent(a)).to.equal(false);
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+    expect(heading(el)).to.equal(NEXT);
+    expect(el.supply(a, { error: true })).to.equal(false);
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+  });
+
+  it('a current error answer shows the error state; Retry is a new request, its data clears error', async () => {
+    const { el, a, asked } = await pagedOn();
+    expect(el.supply({ ...asked[0]!, request: a }, { error: true })).to.equal(true);
+    await el.updateComplete;
+    expect(el.state).to.equal('error');
+    button(el, 'Retry').click();
+    const r = ids(asked)[1]!;
+    expect(asked[1]!.reason).to.equal('retry');
+    expect(r).to.be.greaterThan(a);
+    expect(el.isCurrent(a)).to.equal(false);
+    expect(el.isCurrent(r)).to.equal(true);
+    expect(
+      el.supply(r, { data: { libraries, hours: hoursFor('2026-11-08', '2026-11-21') } }),
+    ).to.equal(true);
+    await el.updateComplete;
+    expect(el.error).to.equal(false);
+    expect(el.state).to.equal('ready');
+    expect(heading(el)).to.equal(NEXT);
+  });
+
+  it('data set directly makes a request stale at once, before the element re-renders', async () => {
+    const { el, a } = await pagedOn();
+    el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+    expect(el.isCurrent(a)).to.equal(false);
+    expect(el.supply(a, { error: true })).to.equal(false);
+    await el.updateComplete;
+    expect([el.state, heading(el)]).to.deep.equal(['ready', NEXT]);
+  });
+
+  it('a stale answer is ignored even when malformed; isCurrent is false before connecting', async () => {
+    const { el, a } = await pagedOn();
+    button(el, 'Previous week').click();
+    expect(el.supply(a, {} as never)).to.equal(false);
+    const loose = document.createElement('library-weekly-hours') as LibraryWeeklyHours;
+    loose.noFetch = true;
+    expect(loose.isCurrent(1)).to.equal(false);
+  });
+
+  it('a newer request supersedes an older one; data set directly settles it', async () => {
+    const { el, a, asked } = await pagedOn();
+    button(el, 'Next week').click();
+    await el.updateComplete;
+    const b = ids(asked)[1]!;
+    expect([el.isCurrent(a), el.isCurrent(b)]).to.deep.equal([false, true]);
+    const again = await pagedOn();
+    again.el.data = { libraries, hours: hoursFor('2026-11-08', '2026-11-21') };
+    await again.el.updateComplete;
+    expect(again.el.state).to.equal('ready');
+    expect(again.el.isCurrent(again.a)).to.equal(false);
+  });
+
+  it('after giving up (hostWait), a late answer to the same week still applies', async () => {
+    hoursTiming.hostWait = 60;
+    const { el, a } = await pagedOn();
+    await waitUntil(() => el.state === 'error', 'still loading', { timeout: 2000 });
+    expect(el.isCurrent(a)).to.equal(true);
+    expect(
+      el.supply(a, { data: { libraries, hours: hoursFor('2026-11-08', '2026-11-21') } }),
+    ).to.equal(true);
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+  });
+
+  it('an answer that is neither { data } nor { error } throws', async () => {
+    const { el, a } = await pagedOn();
+    for (const bad of [undefined, {}, { data: undefined }, { error: null }])
+      expect(() => el.supply(a, bad as never)).to.throw(TypeError);
+    expect(el.isCurrent(a)).to.equal(true);
+  });
+
+  it("site-hours-section: today's request; data with today settles it, a late answer is ignored", async () => {
+    const el = await fixture<SiteHoursSection>(`<site-hours-section limited></site-hours-section>`);
+    const asked = requests(el);
+    el.data = { libraries, hours: hoursFor('2026-11-13', '2026-11-13') };
+    await el.updateComplete;
+    await el.updateComplete;
+    expect(asked).to.have.length(1);
+    const a = ids(asked)[0]!;
+    expect(el.isCurrent(a)).to.equal(true);
+    const today = { libraries, hours: hoursFor('2026-11-14', '2026-11-14') };
+    el.data = today;
+    await el.updateComplete;
+    expect(el.isCurrent(a)).to.equal(false);
+    expect(el.supply(a, { error: true })).to.equal(false);
+    await el.updateComplete;
+    expect(el.state).to.equal('ready');
+    expect(el.data === today).to.equal(true);
+  });
+
+  it('site-hours-section: an error answer leaves the list ready (no Retry there)', async () => {
+    const el = await fixture<SiteHoursSection>(`<site-hours-section limited></site-hours-section>`);
+    const asked = requests(el);
+    el.data = { libraries, hours: hoursFor('2026-11-13', '2026-11-13') };
+    await el.updateComplete;
+    await el.updateComplete;
+    const a = ids(asked)[0]!;
+    expect(el.supply(a, { error: true })).to.equal(true);
+    await el.updateComplete;
+    expect([el.state, el.error, el.isCurrent(a)]).to.deep.equal(['ready', false, false]);
+  });
+
+  it('events-section: a Retry is answered once; data set meanwhile makes it stale', async () => {
+    await setClock('2026-11-16T14:00:00Z');
+    resetEvents();
+    try {
+      const el = await fixture<EventsSection>(`<events-section no-fetch error></events-section>`);
+      const asked = requests(el);
+      await el.updateComplete;
+      root(el).querySelector<HTMLButtonElement>('.events-status button')!.click();
+      const r = ids(asked)[0]!;
+      expect(asked).to.deep.equal([{ reason: 'retry' }]);
+      expect(el.supply(r, { data: events })).to.equal(true);
+      await el.updateComplete;
+      expect([el.error, el.state]).to.deep.equal([false, 'ready']);
+      el.error = true;
+      await el.updateComplete;
+      root(el).querySelector<HTMLButtonElement>('.events-status button')!.click();
+      const r2 = ids(asked)[1]!;
+      el.error = false;
+      el.data = events; // the App's next tool result
+      await el.updateComplete;
+      expect(el.isCurrent(r2)).to.equal(false);
+      expect(el.supply(r2, { error: true })).to.equal(false);
+      await el.updateComplete;
+      expect(el.state).to.equal('ready');
+    } finally {
+      await setClock(NOW);
+      resetEvents();
+    }
+  });
+});
+
 describe('host data: site-hours-section', () => {
   beforeEach(resetHours);
   after(resetHours);

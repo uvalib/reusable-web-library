@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Test fixture (test/mcp-app-host.test.mjs, issue #89): an App with <library-weekly-hours> whose
+     data covers this week only; another week is asked for with the get_library_hours tool. The
+     App's address says how it answers: ?mode=supply (el.supply(request, answer), which drops an
+     answer the element no longer wants) or ?mode=latest (the old README pattern: drop an answer
+     only when a newer request was made since). Not an example to copy. -->
+<html lang="en" data-uva-embedded>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UVA Library hours (test fixture)</title>
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <h1>Clemons Library hours</h1>
+      <div class="uvalib-table-scroll" role="region" tabindex="0" aria-label="Weekly hours">
+        <library-weekly-hours library-slug="clemons" no-fetch></library-weekly-hours>
+      </div>
+    </main>
+  </body>
+</html>

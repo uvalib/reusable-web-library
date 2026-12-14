@@ -5,7 +5,13 @@ import { UvalibElement } from '../../base/UvalibElement.js';
 import { precedingHeadingLevel } from '../../base/heading-level.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
-import { requestData, type DataRequestDetail } from '../../data/host-data.js';
+import {
+  DataRequests,
+  readAnswer,
+  requestData,
+  type DataAnswer,
+  type DataRequestDetail,
+} from '../../data/host-data.js';
 import {
   addDays,
   coversDates,
@@ -90,7 +96,7 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
  * embedded view such as an MCP App, which reaches data only through its host.
  *
  * @fires uvalib-analytics-event - For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' | 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed.
- * @fires uvalib-data-request - With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed.
+ * @fires uvalib-data-request - With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to, library, request }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to, library, request }` (Retry in the error state). `request` is the request's id: answer with `supply(request, { data } | { error })`, which ignores the answer once the visitor has moved to another week (`isCurrent(request)`). Bubbles and is composed.
  * @csspart building-hours - The "Building hours" table row (shadow mode).
  * @cssprop [--library-weekly-hours-min-height=0] - Height the element keeps during its first load (while it has the `loading` attribute, before any rows show), so content below does not jump when the hours arrive. Applies with `no-style` too. Pages can reserve the same height before the element upgrades with `library-weekly-hours:not(:defined) { display: block; min-height: … }`.
  * @cssprop [--uva-brand-orange=#e57200] - Border of today's column; focus ring colour.
@@ -256,6 +262,8 @@ export class LibraryWeeklyHours extends UvalibElement {
   private dataRequest?: DataRequestDetail;
   /** The last range asked for, so one week is asked for once per data value. */
   private requestedRange = '';
+  /** The request still wanted (issue #89): `supply` applies only its answer. */
+  private readonly requests = new DataRequests();
   /** Waiting for host data covering `waitKey` (a range asked for): gives up after `hoursTiming.hostWait`. */
   private waitTimer?: ReturnType<typeof setTimeout>;
   private waitKey = '';
@@ -265,6 +273,59 @@ export class LibraryWeeklyHours extends UvalibElement {
   /** Whether the host gives the data (the element never fetches). */
   private get hostData(): boolean {
     return this.noFetch || this.data !== undefined;
+  }
+
+  /** What the element shows now: its library and week (read live, not from the last render). */
+  private get shownKey(): string {
+    const days = this.days;
+    return `${this.librarySlug} ${days[0]}/${days[6]}`;
+  }
+
+  /**
+   * Host data (issue #89): whether `request` (the `request` id of a `uvalib-data-request`
+   * detail, or the detail) is still wanted: the latest one this element made, not yet answered
+   * through `supply`, for the library and week it still shows, which data set since does not
+   * cover. Paging to another week makes it stale at once.
+   */
+  isCurrent(request: number | DataRequestDetail): boolean {
+    return (
+      this.hostData &&
+      !!this.today &&
+      this.requests.isCurrent(request, this.shownKey) &&
+      !this.dataCoversShownWeek()
+    );
+  }
+
+  /** Whether `data` as it is now (set, perhaps not yet rendered) has the week shown. */
+  private dataCoversShownWeek(): boolean {
+    if (!this.data || !this.librarySlug) return false;
+    const libraries = hostLibraries(this.data);
+    const library = libraries.find((l) => l.slug === this.librarySlug);
+    if (!library) return false;
+    const ids = [library, ...libraries.filter((l) => l.parent === library.id)].map((l) => l.calId);
+    const days = this.days;
+    return coversDates(hostHours(this.data), ids, days[0]!, days[6]!);
+  }
+
+  /**
+   * Host data (issue #89): answer a `uvalib-data-request`. `{ data }` sets `data` (and clears
+   * `error`), `{ error }` shows the error state, but only if `isCurrent(request)`; otherwise
+   * nothing changes. Returns whether the answer was applied. Setting `data` or `error`
+   * directly still works, without that check.
+   */
+  supply(
+    request: number | DataRequestDetail,
+    answer: DataAnswer<HoursData | SimpleHoursData | null>,
+  ): boolean {
+    if (!this.isCurrent(request)) return false;
+    const read = readAnswer(answer);
+    this.requests.settle();
+    if (read.error) this.error = true;
+    else {
+      this.error = false;
+      this.data = read.data;
+    }
+    return true;
   }
 
   protected override createRenderRoot(): HTMLElement | DocumentFragment {
@@ -441,7 +502,7 @@ export class LibraryWeeklyHours extends UvalibElement {
       if (!this.view) this.pending = { days, library, spaces };
       if (this.requestedRange !== key) {
         this.requestedRange = key;
-        this.dataRequest = { reason: 'range', ...range, library: slug };
+        this.dataRequest = this.requests.next({ reason: 'range', ...range, library: slug }, key);
       }
       this.waitFor(key);
       return;
@@ -449,6 +510,7 @@ export class LibraryWeeklyHours extends UvalibElement {
     this.stopWait();
     this.requestedRange = '';
     this.gaveUp = '';
+    this.requests.settle(); // the week is shown: no answer is wanted any more
     this.view = { days, library, spaces, hours };
     this.pending = undefined;
     this._state = 'ready';
@@ -540,12 +602,13 @@ export class LibraryWeeklyHours extends UvalibElement {
     if (this.hostData) {
       this.refocus = this.focusedInside();
       const days = this.days;
-      requestData(this, {
-        reason: 'retry',
-        from: days[0]!,
-        to: days[6]!,
-        library: this.librarySlug,
-      });
+      requestData(
+        this,
+        this.requests.next(
+          { reason: 'retry', from: days[0]!, to: days[6]!, library: this.librarySlug },
+          this.shownKey,
+        ),
+      );
       return;
     }
     const hadFocus = this.focusedInside();

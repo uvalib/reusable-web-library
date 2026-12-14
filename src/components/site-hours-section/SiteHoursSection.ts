@@ -5,7 +5,13 @@ import { repeat } from 'lit/directives/repeat.js';
 import { trackError, trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { accessible } from '../../styles/accessible.js';
-import { requestData, type DataRequestDetail } from '../../data/host-data.js';
+import {
+  DataRequests,
+  readAnswer,
+  requestData,
+  type DataAnswer,
+  type DataRequestDetail,
+} from '../../data/host-data.js';
 import {
   coversDates,
   formatDay,
@@ -40,7 +46,7 @@ import type { HoursState } from '../library-weekly-hours/LibraryWeeklyHours.js';
  * With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an
  * embedded view such as an MCP App, which reaches data only through its host.
  *
- * @fires uvalib-data-request - With host data only: `{ reason: 'range', from, to }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). Bubbles and is composed.
+ * @fires uvalib-data-request - With host data only: `{ reason: 'range', from, to, request }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). `request` is the request's id: answer with `supply(request, { data } | { error })`, which ignores the answer once the day has changed or data with today's hours has been set (`isCurrent(request)`). `{ error }` leaves the list as it is (no error state: there is no Retry here; it asks again the next day). Bubbles and is composed.
  * @fires got-library-hours - The hours were loaded. `detail` is `{ message }`. Bubbles and is composed.
  * @fires got-libraries - The libraries were loaded (fired after `got-library-hours`). `detail` is `{ message }`. Bubbles and is composed.
  * @cssprop [--uva-brand-blue=#232d4b] - Heading and link colour.
@@ -148,6 +154,52 @@ export class SiteHoursSection extends UvalibElement {
   /** A data request to fire once the update is done, and the last day asked for. */
   private dataRequest?: DataRequestDetail;
   private requestedDay = '';
+  /** The request still wanted (issue #89): `supply` applies only its answer. */
+  private readonly requests = new DataRequests();
+
+  /**
+   * Host data (issue #89): whether `request` (the `request` id of a `uvalib-data-request`
+   * detail, or the detail) is still wanted: the latest one this element made, not yet answered
+   * through `supply`, for the day it still shows, whose hours data set since does not have.
+   */
+  isCurrent(request: number | DataRequestDetail): boolean {
+    return (
+      this.hostData &&
+      !!this.data &&
+      this.requests.isCurrent(request, this.today) &&
+      this.missingToday(hostLibraries(this.data), hostHours(this.data))
+    );
+  }
+
+  /** Whether a library shown with a calendar lacks today's hours in `hours`. */
+  private missingToday(libraries: LibraryInfo[], hours: HoursByCalendar): boolean {
+    const today = this.today;
+    return this.filtered(libraries).some(
+      (l) => l.calId !== undefined && !coversDates(hours, [l.calId], today, today),
+    );
+  }
+
+  /**
+   * Host data (issue #89): answer a `uvalib-data-request`. `{ data }` sets `data` (and clears
+   * `error`); `{ error }` leaves the list as it is (there is no Retry: it asks again the next
+   * day). Either only if `isCurrent(request)`; otherwise nothing changes. Returns whether the
+   * answer was taken.
+   */
+  supply(
+    request: number | DataRequestDetail,
+    answer: DataAnswer<HoursData | SimpleHoursData | null>,
+  ): boolean {
+    if (!this.isCurrent(request)) return false;
+    const read = readAnswer(answer);
+    this.requests.settle();
+    // No Retry here: a failure leaves the list as it is (a library without today's hours says
+    // “Hours unavailable”), and the element asks again the next day.
+    if (!read.error) {
+      this.error = false;
+      this.data = read.data;
+    }
+    return true;
+  }
 
   /** `loading` (the default, until data arrives), `ready` or `error`. Read-only. */
   get state(): HoursState {
@@ -226,12 +278,12 @@ export class SiteHoursSection extends UvalibElement {
     this.hoursDate = today;
     this._state = 'ready';
     // Every library shown with a calendar needs today's hours.
-    const missing = this.shown.some(
-      (l) => l.calId !== undefined && !coversDates(hours, [l.calId], today, today),
-    );
-    if (missing && this.requestedDay !== today) {
+    const missing = this.missingToday(this.libraries, hours);
+    if (!missing)
+      this.requests.settle(); // today's hours are here: no answer is wanted
+    else if (this.requestedDay !== today) {
       this.requestedDay = today;
-      this.dataRequest = { reason: 'range', from: today, to: today };
+      this.dataRequest = this.requests.next({ reason: 'range', from: today, to: today }, today);
     }
   }
 
@@ -276,7 +328,12 @@ export class SiteHoursSection extends UvalibElement {
   }
 
   private get shown(): LibraryInfo[] {
-    return this.libraries
+    return this.filtered(this.libraries);
+  }
+
+  /** `libraries` as this element shows them (`place-type`, `limited`). */
+  private filtered(libraries: LibraryInfo[]): LibraryInfo[] {
+    return libraries
       .filter((l) => !this.placeType || l.placeType === this.placeType)
       .filter((l) => !this.limited || (l.priorityPlacement ?? 0) > 0);
   }
