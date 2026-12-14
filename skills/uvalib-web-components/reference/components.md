@@ -1500,6 +1500,7 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | Property | Default | Description |
 |---|---|---|
 | `--uvalib-floorplan-height` |  | Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). |
+| `--uvalib-floorplan-answer-height` |  | The map's height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide): keep the view under 500px in an App. |
 | `--uva-brand-blue` | `#232D4B` | Primary brand accent in light mode. |
 | `--uva-brand-orange` | `#E57200` | Route line and focus/selection highlight. |
 | `--uva-color-surface` |  | Dark-mode role token: stage and shell surface. |

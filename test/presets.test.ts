@@ -853,7 +853,7 @@ describe('playground presets', function () {
       const room = doc.querySelector('#room') as HTMLElement;
       await waitUntil(() => room.shadowRoot!.querySelector('.fp-answer-meta'), 'availability');
       for (const el of plans) expect(el.getBoundingClientRect().height).to.be.at.most(500);
-      expect(room.shadowRoot!.querySelector('.fp-answer-text')!.textContent).to.include(
+      expect(room.shadowRoot!.querySelector('.fp-answer-meta')!.textContent).to.include(
         'Free 2–4 pm',
       );
       [...room.shadowRoot!.querySelectorAll<HTMLButtonElement>('.fp-answer-actions button')]

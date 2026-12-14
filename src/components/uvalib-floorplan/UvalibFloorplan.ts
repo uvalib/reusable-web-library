@@ -648,7 +648,8 @@ const structuralRules = (host: string) => {
     ${host} .fp-answer-text { margin: 0; overflow-wrap: anywhere; }
     ${host} .fp-answer-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-inline-size: 0; }
     ${host} .fp-answer-free { overflow-wrap: anywhere; }
-    ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-height, 11rem); }
+    ${host} .fp-book-note { margin: 0; }
+    ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-answer-height, 11rem); }
     ${host} .fp-legend-caption { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
     ${host} .fp-free-times { margin: 0; display: grid; gap: 0.25rem; min-inline-size: 0; }
     ${host} .fp-free-list { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; margin: 0; padding: 0; list-style: none; }
@@ -720,7 +721,7 @@ const structuralRules = (host: string) => {
       }
     }
     @container (width >= 30rem) {
-      ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-height, 16rem); }
+      ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-answer-height, 16rem); }
     }
     @container (width >= 48rem) {
       ${hostIs(':not([compact])')} .fp-body {
@@ -951,6 +952,7 @@ function footprintShape(
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions` or `whole-floor`, 1). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
+ * @cssprop [--uvalib-floorplan-answer-height] - The map's height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide): keep the view under 500px in an App.
  * @cssprop [--uva-brand-blue=#232D4B] - Primary brand accent in light mode.
  * @cssprop [--uva-brand-orange=#E57200] - Route line and focus/selection highlight.
  * @cssprop [--uva-color-surface] - Dark-mode role token: stage and shell surface.
@@ -1706,6 +1708,8 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private yaw = DEFAULT_YAW;
   @state() private announcement = '';
   @state() private inferredLevel = 2;
+  /** The place whose "Book this space" nobody took (a note says so). */
+  @state() private bookRefused = '';
   /** The answer view's Directions disclosure is open. */
   @state() private answerDirections = false;
   /** What the answer view last centred on: [floor, place, request]. */
@@ -1805,6 +1809,7 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has('selected')) this.bookRefused = '';
     if (changed.has('answer') && this.hasUpdated) {
       this.answerDirections = false;
       this.centredKey = '';
@@ -1883,6 +1888,11 @@ export class UvalibFloorplan extends UvalibElement {
     }
     const box = this.querySelector('.fp-app-actions');
     for (const n of this.appActions) {
+      if (!n.parentNode) {
+        // Removed by the author: no longer ours.
+        this.appActions.delete(n);
+        continue;
+      }
       if (n.parentNode === holder && holder) {
         if (box) box.append(n);
         continue;
@@ -1922,6 +1932,8 @@ export class UvalibFloorplan extends UvalibElement {
    * per place, floor or new choice; the visitor's own zooming afterwards is kept.
    */
   private centreAnswer(): void {
+    // A route on screen is the visitor's to follow: never cropped to the place.
+    if (this.activeRoute) return;
     const floor = this.activeFloor;
     const found = this.selected ? this.findLocationById(this.selected) : null;
     const key = `${floor?.id}|${found?.floor === floor ? this.selected : ''}|${this.centreRequest}`;
@@ -2615,6 +2627,7 @@ export class UvalibFloorplan extends UvalibElement {
     this.selected = found.location.id;
     this.centreRequest += 1;
     if (openDetails) this.activeTab = 'details';
+    const info = this.availabilityInfoOf(found.location);
     this.dispatchEvent(
       new CustomEvent('uvalib-floorplan-select', {
         detail: {
@@ -2624,9 +2637,9 @@ export class UvalibFloorplan extends UvalibElement {
           kind: found.location.kind,
           libcalId: found.location.libcal?.id,
           libcalType: found.location.libcal?.type,
-          availability: this.availabilityOf(found.location),
-          availabilityLabel: this.availabilityInfoOf(found.location)?.label,
-          freeTimes: this.availabilityInfoOf(found.location)?.freeTimes,
+          availability: info?.status,
+          availabilityLabel: info?.label,
+          freeTimes: info?.freeTimes,
         },
         bubbles: true,
         composed: true,
@@ -2997,6 +3010,22 @@ export class UvalibFloorplan extends UvalibElement {
         : null;
     if (found && this.selected !== found.location.id) this.choose(found, undefined, false);
     this.announcement = step.instruction;
+  }
+
+  /** The `book-action` button: when nobody takes the event, it says so, seen and heard. */
+  private onBookButton(loc: FloorplanLocation, floor: FloorplanFloor): void {
+    if (!this.onBook(loc, floor, 'button')) return;
+    this.bookRefused = loc.id;
+    const msg = `Booking ${loc.name} isn't available here.`;
+    // The same words again are announced again.
+    this.announcement = this.announcement === msg ? `${msg}\u00a0` : msg;
+  }
+
+  /** The note under the actions when booking the place was not taken. */
+  private renderBookRefused(loc: FloorplanLocation) {
+    return this.bookRefused === loc.id
+      ? html`<p class="fp-muted fp-book-note">Booking isn't available here.</p>`
+      : nothing;
   }
 
   /**
@@ -3678,10 +3707,10 @@ export class UvalibFloorplan extends UvalibElement {
   /** The details' free times: "Free times today: 2pm–3pm, 4pm–5pm.", grouped by day. */
   private renderFreeTimes(info: FloorplanAvailabilityInfo | undefined) {
     if (!info?.freeTimes) return nothing;
+    // An empty list says none; a list with nothing readable says nothing (not "none").
+    if (!info.freeTimes.length) return html`<p class="fp-free-times">No free times.</p>`;
     const windows = freeWindows(info.freeTimes);
-    if (!windows.length) {
-      return html`<p class="fp-free-times">No free times${this.windowLabel ? '' : ' listed'}.</p>`;
-    }
+    if (!windows.length) return nothing;
     const days = [...new Set(windows.map((w) => w.date))];
     return html`${days.map((d) => {
       const list = windows.filter((w) => w.date === d);
@@ -3819,10 +3848,7 @@ export class UvalibFloorplan extends UvalibElement {
                 ? html`<button
                     type="button"
                     class="fp-action-link"
-                    @click=${() => {
-                      if (this.onBook(loc, floor, 'button'))
-                        this.announcement = `Booking ${loc.name} isn't available here.`;
-                    }}
+                    @click=${() => this.onBookButton(loc, floor)}
                   >
                     Book this space
                   </button>`
@@ -3873,6 +3899,7 @@ export class UvalibFloorplan extends UvalibElement {
               : html`<slot name="actions"></slot>`
           }
         </div>
+        ${this.renderBookRefused(loc)}
       </div>
     `;
   }
@@ -3893,6 +3920,7 @@ export class UvalibFloorplan extends UvalibElement {
         <ul class="fp-directory" part="directory" aria-label="Floorplan directory">
           ${items.map(({ floor, location: loc, matchedRange }) => {
             const active = loc.id === this.selected;
+            const info = this.availabilityInfoOf(loc);
             return html`
               <li>
                 <button
@@ -3909,11 +3937,8 @@ export class UvalibFloorplan extends UvalibElement {
                       ${loc.name}${loc.roomNumber ? ` (${loc.roomNumber})` : ''}
                     </span>
                     ${
-                      this.availabilityInfoOf(loc)
-                        ? this.renderAvailability(
-                            this.availabilityInfoOf(loc)!.status,
-                            this.availabilityInfoOf(loc)!.label,
-                          )
+                      info
+                        ? this.renderAvailability(info.status, info.label)
                         : loc.status
                           ? html`<span class="fp-badge status-${loc.status}"
                               >${STATUS_LABEL[loc.status]}</span
@@ -4291,13 +4316,9 @@ export class UvalibFloorplan extends UvalibElement {
     if (!found) return { text: 'Choose a place on the map for its details.', tone: '', map: true };
     const { location: loc, floor } = found;
     const building = data.building ? ` of ${data.building}` : '';
-    const info = this.availabilityInfoOf(loc);
-    const when = this.windowLabel;
-    const state = info
-      ? ` ${info.label || `${AVAILABILITY_LABEL[info.status]}${when ? `: ${when}` : ''}`}.`
-      : '';
+    // Its availability is the badge beside the sentence, said once.
     return {
-      text: `${loc.name}${loc.roomNumber ? ` (room ${loc.roomNumber})` : ''} is on ${floor.label}${building}.${state}`,
+      text: `${loc.name}${loc.roomNumber ? ` (room ${loc.roomNumber})` : ''} is on ${floor.label}${building}.`,
       tone: '',
       map: true,
     };
@@ -4306,16 +4327,18 @@ export class UvalibFloorplan extends UvalibElement {
   /** The answer view's free times: one line, the first four ("and 3 more"). */
   private renderAnswerFreeTimes(info: FloorplanAvailabilityInfo | undefined) {
     if (!info?.freeTimes) return nothing;
+    if (!info.freeTimes.length) return html`<span class="fp-answer-free">No free times.</span>`;
     const windows = freeWindows(info.freeTimes);
-    if (!windows.length) return html`<span class="fp-answer-free">No free times.</span>`;
+    if (!windows.length) return nothing;
     const days = new Set(windows.map((w) => w.date));
+    const several = days.size > 1;
     const shown = windows
       .slice(0, 4)
-      .map((w) => (days.size > 1 ? `${w.text} (${longDate(w.date)})` : w.text));
+      .map((w) => (several ? `${w.text} ${dayName(w.date)}` : w.text));
     const more = windows.length - shown.length;
+    const head = several ? 'Free times' : `Free times ${dayName(windows[0]!.date)}`;
     return html`<span class="fp-answer-free"
-      >Free times ${days.size > 1 ? '' : `${dayName(windows[0]!.date)}`}:
-      ${shown.join(', ')}${more ? ` and ${more} more` : ''}.</span
+      >${head}: ${shown.join(', ')}${more ? ` and ${more} more` : ''}.</span
     >`;
   }
 
@@ -4345,7 +4368,11 @@ export class UvalibFloorplan extends UvalibElement {
           ${
             info
               ? html`<span class="fp-answer-meta"
-                  >${this.renderAvailability(info.status, info.label)}${this.renderAnswerFreeTimes(info)}</span
+                  >${this.renderAvailability(info.status, info.label)}${
+                    !info.label && this.windowLabel
+                      ? html`<span class="fp-answer-free">${this.windowLabel}</span>`
+                      : nothing
+                  }${this.renderAnswerFreeTimes(info)}</span
                 >`
               : nothing
           }
@@ -4374,10 +4401,7 @@ export class UvalibFloorplan extends UvalibElement {
                 ? html`<button
                     type="button"
                     class="fp-action-link"
-                    @click=${() => {
-                      if (this.onBook(loc, found.floor, 'button'))
-                        this.announcement = `Booking ${loc.name} isn't available here.`;
-                    }}
+                    @click=${() => this.onBookButton(loc, found.floor)}
                   >
                     Book this space
                   </button>`
@@ -4391,7 +4415,7 @@ export class UvalibFloorplan extends UvalibElement {
               : nothing
           }
           ${
-            found || map
+            found
               ? html`<button
                   type="button"
                   class="fp-btn"
@@ -4407,6 +4431,7 @@ export class UvalibFloorplan extends UvalibElement {
             ${map ? 'Show the whole floor' : 'Show the floor plans'}
           </button>
         </div>
+        ${loc ? this.renderBookRefused(loc) : nothing}
         <div class="fp-answer-directions" id=${directionsId} ?hidden=${!this.answerDirections}>
           ${this.answerDirections ? this.renderDirectionsPanel(data) : nothing}
         </div>
@@ -4422,8 +4447,8 @@ export class UvalibFloorplan extends UvalibElement {
     if (!this.answerDirections) return;
     trackEvent(this, [TAG, 'answer', 'directions', 1]);
     if (this.routable && this.selected) {
+      // The place as destination; the route waits for "Show directions" (the map stays put).
       this.toId = this.selected;
-      if (this.fromId) this.recomputeDirections(true);
     }
   }
 

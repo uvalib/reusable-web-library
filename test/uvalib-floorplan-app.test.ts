@@ -141,6 +141,39 @@ describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
         expect(strong).to.match(/^Free times (today|\w+day, \w+ \d+)$/);
       });
 
+      it('unreadable free times say nothing; several days name each day', async () => {
+        const [a, b] = gsc();
+        const el = await make(`<uvalib-floorplan ${attr(mode)} answer></uvalib-floorplan>`, {
+          data: clemons,
+          availability: {
+            [a!.libcal!.id]: { status: 'available', freeTimes: [{ start: 'x', end: 'y' }] },
+            [b!.libcal!.id]: {
+              status: 'available',
+              freeTimes: [
+                { start: '2026-12-21T09:00', end: '2026-12-21T10:00' },
+                { start: '2026-12-20T14:00', end: '2026-12-20T15:00' },
+              ],
+            },
+          },
+        });
+        el.locate(a!.id);
+        await el.updateComplete;
+        expect(text(root(el).querySelector('.fp-answer-meta'))).to.equal('Available');
+        el.locate(b!.id);
+        await el.updateComplete;
+        expect(text(root(el).querySelector('.fp-answer-meta'))).to.include(
+          'Free times: 2pm–3pm Sunday, December 20, 9am–10am Monday, December 21.',
+        );
+        el.answer = false;
+        await el.updateComplete;
+        expect(
+          [...root(el).querySelectorAll('.fp-card .fp-free-times strong')].map((n) => text(n)),
+        ).to.deep.equal(['Free times Sunday, December 20', 'Free times Monday, December 21']);
+        el.locate(a!.id);
+        await el.updateComplete;
+        expect(root(el).querySelector('.fp-card .fp-free-times')).to.equal(null);
+      });
+
       it('free times keep their look in forced colours', async () => {
         const [a] = gsc();
         const el = await make(`<uvalib-floorplan ${attr(mode)}></uvalib-floorplan>`, {
@@ -212,11 +245,21 @@ describe('uvalib-floorplan: a booking action the App handles (#91)', function ()
         btn.click();
         await el.updateComplete;
         expect(live()).to.equal(`Booking ${a!.name} isn't available here.`);
+        // Seen as well as heard, and said again on another try.
+        expect(text(root(el).querySelector('.fp-book-note'))).to.equal(
+          "Booking isn't available here.",
+        );
+        btn.click();
+        await el.updateComplete;
+        const raw = root(el).querySelector('[aria-live="polite"]')!.textContent!;
+        expect(raw).to.include('\u00a0');
+        expect(live()).to.equal(`Booking ${a!.name} isn't available here.`);
         const books = rec
           .of('uvalib-analytics-event')
           .map((x) => x.event as unknown[])
           .filter((x) => x[1] === 'book');
         expect(books.map((x) => x.slice(0, 3))).to.deep.equal([
+          ['uvalib-floorplan', 'book', 'button'],
           ['uvalib-floorplan', 'book', 'button'],
           ['uvalib-floorplan', 'book', 'button'],
         ]);
@@ -327,6 +370,12 @@ describe('uvalib-floorplan: a booking action the App handles (#91)', function ()
         expect(appBtn.isConnected).to.equal(true);
         // The directory still reads the data, never the button.
         expect(text(root(el).querySelector('.fp-directory'))).to.not.include('Check times');
+        // Removed by the App: it stays gone.
+        appBtn.remove();
+        el.locate(a!.id);
+        await el.updateComplete;
+        await frame();
+        expect(appBtn.isConnected).to.equal(false);
       });
     });
   }
@@ -442,12 +491,14 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         await frame();
         const sentence = text(root(el).querySelector('.fp-answer-text'));
         expect(sentence).to.equal(
-          `${a!.name}${a!.roomNumber ? ` (room ${a!.roomNumber})` : ''} is on Georges Student Center of Clemons Library. Free until 5pm.`.replace(
+          `${a!.name}${a!.roomNumber ? ` (room ${a!.roomNumber})` : ''} is on Georges Student Center of Clemons Library.`.replace(
             'Georges Student Center',
             clemons.floors.find((f) => f.id === 'georges-student-center')!.label,
           ),
         );
         const meta = text(root(el).querySelector('.fp-answer-meta'));
+        // Its state is said once, in the badge beside the sentence.
+        expect(meta.startsWith('Available: Free until 5pm')).to.equal(true);
         expect(meta).to.include(
           'Free times Sunday, December 20: 9am–9:30am, 10am–10:30am, 11am–11:30am, 1pm–1:30pm and 4 more.',
         );
@@ -528,6 +579,61 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         expect(root(el).querySelector('.fp-floors')).to.equal(null);
         const vb2 = root(el).querySelector('.fp-viewport svg')!.getAttribute('viewBox')!;
         expect(vb2).to.not.equal(vb);
+      });
+
+      it('Directions on mapped data keeps the answer’s floor and zoom until asked', async () => {
+        const el = await make(`<uvalib-floorplan ${attr(mode)} answer></uvalib-floorplan>`, {
+          data: {
+            floors: [
+              {
+                id: 'one',
+                label: 'First Floor',
+                level: 1,
+                locations: [
+                  {
+                    id: 'door',
+                    name: 'Entrance',
+                    kind: 'entrance',
+                    x: 100,
+                    y: 300,
+                    isEntrance: true,
+                  },
+                  { id: 'lift1', name: 'Elevator', kind: 'elevator', x: 500, y: 300 },
+                ],
+              },
+              {
+                id: 'two',
+                label: 'Second Floor',
+                level: 2,
+                locations: [
+                  { id: 'lift2', name: 'Elevator', kind: 'elevator', x: 500, y: 300 },
+                  {
+                    id: 'r214',
+                    name: 'Room 214',
+                    kind: 'room',
+                    x: 800,
+                    y: 200,
+                    box: [760, 170, 80, 60],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        el.locate('r214');
+        await el.updateComplete;
+        await frame();
+        const viewBox = () => root(el).querySelector('.fp-viewport svg')!.getAttribute('viewBox');
+        const before = viewBox();
+        expect(el.floor).to.equal('two');
+        [...root(el).querySelectorAll<HTMLButtonElement>('.fp-answer-actions button')]
+          .find((b) => text(b) === 'Directions')!
+          .click();
+        await el.updateComplete;
+        await frame();
+        expect(el.floor).to.equal('two');
+        expect(viewBox()).to.equal(before);
+        expect(root(el).querySelector('.fp-answer-directions select')).to.not.equal(null);
       });
 
       it('not on these plans: the sentence, no map; no place: the floor and a prompt', async () => {
