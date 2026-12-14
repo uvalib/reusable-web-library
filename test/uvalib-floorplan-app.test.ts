@@ -32,6 +32,25 @@ const spaces = (lib: LibmapsLibrary) =>
 // Five rooms on Clemons' second floor (the Georges Student Center).
 const gsc = () => spaces(clemons).filter((l) => l.id.startsWith('space-15'));
 
+/**
+ * The answer view's fit rule (issue #90): the map is as tall as the budget leaves, between 6rem
+ * and its preferred height, so the view is within the budget unless the text alone (with the
+ * smallest map) is taller; then the view grows rather than scroll. Checked as a rule, not as fixed
+ * pixels, because fallback fonts differ by platform (Linux CI's wrap about 75px more).
+ */
+function expectFits(el: HTMLElement, budget: number, preferred = 176, min = 96): void {
+  const stage = (el.shadowRoot ?? el).querySelector<HTMLElement>('.fp-stage')!;
+  const height = el.getBoundingClientRect().height;
+  const map = stage.getBoundingClientRect().height;
+  const rest = height - map;
+  const want = Math.min(preferred, Math.max(Math.min(min, preferred), budget - rest));
+  expect(map, `map height (rest ${rest.toFixed(1)}px, budget ${budget}px)`).to.be.closeTo(
+    want,
+    1.5,
+  );
+  expect(height, 'height').to.be.at.most(Math.max(budget, rest + min) + 1);
+}
+
 describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
   this.timeout(20000);
   afterEach(async () => {
@@ -589,7 +608,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
           grew = answerTextHeight(el) - t0;
         }
         expect(grew, 'the text grew').to.be.at.least(80);
-        expect(el.getBoundingClientRect().height, 'height').to.be.at.most(500);
+        expectFits(el, 500);
         const after = stage.getBoundingClientRect().height;
         expect(after, 'the map shrank').to.be.below(before - 40);
         expect(after, 'not below 6rem').to.be.at.least(95.5);
@@ -606,7 +625,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         style.remove();
         await settle(el);
         expect(stage.getBoundingClientRect().height).to.be.closeTo(before, 1);
-        expect(el.getBoundingClientRect().height).to.be.at.most(500);
+        expectFits(el, 500);
         await expectNoAxeViolations(el);
       });
 
@@ -614,7 +633,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         await setViewport({ width: 320, height: 800 });
         const el = await spaceAnswer(mode, 'style="--uvalib-floorplan-answer-max-height: 26rem"');
         const stage = root(el).querySelector<HTMLElement>('.fp-stage')!;
-        expect(el.getBoundingClientRect().height, 'height').to.be.at.most(416);
+        expectFits(el, 416);
         expect(stage.getBoundingClientRect().height).to.be.below(176);
         expect(stage.getBoundingClientRect().height).to.be.at.least(95.5);
         expect(scrollers(el)).to.deep.equal([]);
@@ -634,7 +653,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         el.style.removeProperty('--uvalib-floorplan-answer-height');
         el.style.setProperty('--uvalib-floorplan-answer-max-height', '26rem');
         await settle(el);
-        expect(el.getBoundingClientRect().height, 'height after a move').to.be.at.most(416);
+        expectFits(el, 416);
         const moved = root(el).querySelector<HTMLElement>('.fp-stage')!;
         expect(moved.getBoundingClientRect().height).to.be.below(176);
       });
