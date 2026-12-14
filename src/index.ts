@@ -160,5 +160,6 @@ export type {
   FloorplanRouteStep,
   FloorplanStatus,
   FloorplanTourStop,
+  FloorplanViewMode,
   FloorplanWall,
 } from './components/uvalib-floorplan/types.js';

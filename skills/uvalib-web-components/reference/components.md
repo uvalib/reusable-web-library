@@ -1442,6 +1442,7 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | `no-fetch` | `boolean` | `false` | Prevents automatic fetching from `src` (for MCP App views or host-supplied `data`). |
 | `label` |  | `DEFAULT_LABEL` | Accessible name and default heading for the floorplan component. |
 | `heading-level` | `number \| undefined` |  | Heading level (2–6). Defaults to one below the preceding heading in the page. |
+| `view` | `FloorplanViewMode` | `'floor'` | Active presentation mode: `'overview'` (3D tilted floor stack) or `'floor'` (top-down floor view). |
 | `floor` | `string` | `''` | Active floor ID. |
 | `selected` | `string` | `''` | Currently selected location ID. |
 | `query` | `string` | `''` | Search query matching rooms, spaces, resources, keywords, or LC call numbers. |
@@ -1473,6 +1474,7 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 
 | Event | Description |
 |---|---|
+| `uvalib-floorplan-view-change` | View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed. |
 | `uvalib-floorplan-floor-change` | Active floor changed: `detail` is `{ floorId, floor }`. Bubbles and is composed. |
 | `uvalib-floorplan-route` | Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed. |
 | `uvalib-floorplan-select` | A location was chosen: `detail` is `{ location, floor, matchedRange }`. Bubbles and is composed. |

@@ -1110,7 +1110,7 @@ map.addEventListener('select', (e) => console.log(e.detail.item.id));
 
 ### Floorplan (`<uvalib-floorplan>`)
 
-`<uvalib-floorplan>` renders an accessible, responsive SVG building floorplan for locating rooms, study spaces, printers/resources, and indexed Library of Congress call-number shelf ranges, with single-floor, multi-floor, and step-free accessible wayfinding as well as curated self-guided tours. Entry: `uvalib-floorplan.js` on the CDN, `@uvalib/web-components/uvalib-floorplan.js` on npm. See the [Floorplan](https://uvalib.github.io/reusable-web-library/#floorplan) and [Music Library](https://uvalib.github.io/reusable-web-library/#floorplan-music) examples.
+`<uvalib-floorplan>` renders an accessible, responsive SVG building floorplan—with an optional interactive 3D tilted floor-stack overview (`view="overview"`) that transitions into detailed top-down floor views—for locating rooms, study spaces, printers/resources, and indexed Library of Congress call-number shelf ranges, with single-floor, multi-floor, and step-free accessible wayfinding as well as curated self-guided tours. Entry: `uvalib-floorplan.js` on the CDN, `@uvalib/web-components/uvalib-floorplan.js` on npm. See the [Shannon Library](https://uvalib.github.io/reusable-web-library/#floorplan), [Music Library](https://uvalib.github.io/reusable-web-library/#floorplan-music), and [Brown Science & Engineering Library](https://uvalib.github.io/reusable-web-library/#floorplan-brown) examples.
 
 ```js
 import '@uvalib/web-components/uvalib-floorplan.js';
@@ -1141,11 +1141,11 @@ el.findCallNumber('HQ 796');
 el.showDirections('entry', 'stacks-hj', { accessibleOnly: true });
 ```
 
-- **Zero external map dependencies.** Renders crisp architectural SVG geometry and optional `data:` or same-origin image backdrops directly, so it works on desktop, tablet, mobile, and sandboxed AI Agent / MCP App frames with zero network tile requests.
+- **Zero external map dependencies & 3D floor stack.** Renders crisp architectural SVG geometry (`box` or custom SVG `d` path strings for curved wings and zones, `role: 'stacks-grid' | 'entry-path' | 'wall'` details, and semantic `accent` tones) directly—including CSS 3D tilted floor stacks (`view="overview"`, orbit controls, and per-floor `summary` highlights) that transition cleanly to top-down floor plans—so it works on desktop, tablet, mobile, and sandboxed AI Agent / MCP App frames with zero network tile requests.
 - **Call-number indexing.** `callNumbers` on any location accepts LC spans (`{ from: 'H', to: 'J' }`, `{ from: 'HQ 1', to: 'HQ 2044' }`). Searching or calling `findCallNumber()` parses LC classes, numeric divisions, and Cutter decimals (`.C65` < `.C7`), selects the most specific match, switches to its floor, and links straight to directions.
 - **Accessible & multi-floor directions.** Supply `nodes`, `edges`, and inter-floor `connections` (`elevator`, `stairs`, `ramp`, `passage`) to compute shortest paths. Checking `accessible-route` excludes stairs and non-accessible edges. Without a corridor graph, the component falls back to compass-oriented dashed guidance.
 - **Declarative HTML fallback.** When `data` is omitted, child `<section data-floor data-label>` elements or a `<ul>`/`<ol>` of `<li data-x data-y data-kind data-call-numbers>` items populate the floorplan.
-- **Events and analytics.** Fires `uvalib-floorplan-floor-change`, `uvalib-floorplan-select`, `uvalib-floorplan-route`, and cancelable `uvalib-floorplan-navigate` (and participates in `uvalib-navigate` under `<html data-uva-embedded>`). Analytics reports `floor`, `select`, `route`, `filter`, and debounced `zoom` with the floorplan's `label` and counts/positions only—never search text, call numbers, or room names.
+- **Events and analytics.** Fires `uvalib-floorplan-floor-change`, `uvalib-floorplan-view-change`, `uvalib-floorplan-select`, `uvalib-floorplan-route`, and cancelable `uvalib-floorplan-navigate` (and participates in `uvalib-navigate` under `<html data-uva-embedded>`). Analytics reports `floor`, `select`, `route`, `filter`, and debounced `zoom` with the floorplan's `label` and counts/positions only—never search text, call numbers, or room names.
 
 ## Rendering modes
 
@@ -4445,6 +4445,7 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | `no-fetch` | `boolean` | `false` | Prevents automatic fetching from `src` (for MCP App views or host-supplied `data`). |
 | `label` |  | `DEFAULT_LABEL` | Accessible name and default heading for the floorplan component. |
 | `heading-level` | `number \| undefined` |  | Heading level (2–6). Defaults to one below the preceding heading in the page. |
+| `view` | `FloorplanViewMode` | `'floor'` | Active presentation mode: `'overview'` (3D tilted floor stack) or `'floor'` (top-down floor view). |
 | `floor` | `string` | `''` | Active floor ID. |
 | `selected` | `string` | `''` | Currently selected location ID. |
 | `query` | `string` | `''` | Search query matching rooms, spaces, resources, keywords, or LC call numbers. |
@@ -4476,6 +4477,7 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 
 | Event | Description |
 |---|---|
+| `uvalib-floorplan-view-change` | View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed. |
 | `uvalib-floorplan-floor-change` | Active floor changed: `detail` is `{ floorId, floor }`. Bubbles and is composed. |
 | `uvalib-floorplan-route` | Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed. |
 | `uvalib-floorplan-select` | A location was chosen: `detail` is `{ location, floor, matchedRange }`. Bubbles and is composed. |

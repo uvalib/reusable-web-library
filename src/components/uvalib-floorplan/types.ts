@@ -1,3 +1,6 @@
+/** Presentation mode: 3D tilted stacked overview (`overview`) or top-down floor view (`floor`). */
+export type FloorplanViewMode = 'overview' | 'floor';
+
 /** Category of a mapped location on a library floorplan. */
 export type FloorplanLocationKind =
   | 'room'
@@ -40,6 +43,10 @@ export interface FloorplanLocation {
   box?: [number, number, number, number];
   /** Optional polygonal footprint `[[x, y], ...]` in floorplan SVG user units. */
   polygon?: [number, number][];
+  /** Optional SVG path data (`d`) for curved or irregular architectural footprints. */
+  d?: string;
+  /** Semantic architectural fill accent harmonized with UVA Library maps. */
+  accent?: 'study' | 'reservable' | 'cafe' | 'desk' | 'stacks' | 'accessible';
   /** Short label drawn directly inside a large footprint on the map. */
   mapLabel?: string;
   description?: string;
@@ -86,7 +93,8 @@ export interface FloorplanWall {
   label?: string;
   x?: number;
   y?: number;
-  role?: 'shell' | 'corridor' | 'block' | 'label';
+  role?: 'shell' | 'corridor' | 'block' | 'wall' | 'stacks-grid' | 'entry-path' | 'label';
+  strokeDasharray?: string;
 }
 
 /** One floor level in a building floorplan. */
@@ -106,6 +114,8 @@ export interface FloorplanFloor {
   northAngle?: number | null;
   /** Short floor-level summary pill (for example `"Call numbers H–J"`). */
   note?: string;
+  /** Short bullet highlights shown beside this floor's tilted slab in 3D overview mode. */
+  summary?: string[];
   architecture?: FloorplanWall[];
   locations: FloorplanLocation[];
   nodes?: FloorplanNode[];
