@@ -15,6 +15,20 @@ export type FloorplanLocationKind =
   | 'ramp'
   | 'restroom';
 
+/**
+ * A bookable space's availability right now, from the page or App (`availability`): never
+ * fetched by the component.
+ */
+export type FloorplanAvailability = 'available' | 'busy' | 'closed' | 'unknown';
+
+/**
+ * The `availability` property: by LibCal space id (`location.libcal.id` of a `space` hotspot;
+ * for hand-written data, the location's `id`), or a function asked for each space.
+ */
+export type FloorplanAvailabilityMap =
+  | Record<string, FloorplanAvailability>
+  | ((spaceId: number | string, location: FloorplanLocation) => FloorplanAvailability | undefined);
+
 /** Live or static availability status for a room or space. */
 export type FloorplanStatus = 'available' | 'occupied' | 'unavailable' | 'restricted';
 

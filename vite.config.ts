@@ -65,6 +65,9 @@ const floorplans = Object.fromEntries(
 // Library mode, ES output: one self-contained entry per component, with Lit and shared
 // code split into hashed chunks. Nothing is external, so a page needs no import map.
 export default defineConfig({
+  // <uvalib-floorplan library="…"> imports the package's own floor plans from beside it on the
+  // CDN (floorplans/<slug>.js); the npm build leaves this undefined (no computed import there).
+  define: { __UVALIB_FLOORPLANS_BASE__: JSON.stringify('./floorplans/') },
   build: {
     outDir: 'dist-cdn',
     emptyOutDir: true,

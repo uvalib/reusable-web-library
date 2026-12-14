@@ -141,10 +141,19 @@ export {
   isCallNumberQuery,
   matchCallNumberRange,
   findCallNumberLocations,
+  locateCallNumber,
+  matchSudocRange,
+  floorplanLoader,
   computeFloorplanRoute,
   resolvePresetRoute,
 } from './components/uvalib-floorplan/UvalibFloorplan.js';
 export type {
+  CallNumberOptions,
+  CallNumberResult,
+} from './components/uvalib-floorplan/UvalibFloorplan.js';
+export type {
+  FloorplanAvailability,
+  FloorplanAvailabilityMap,
   CallNumberMatch,
   CallNumberRange,
   CallNumberScheme,

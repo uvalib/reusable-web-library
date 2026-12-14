@@ -1,4 +1,11 @@
-import type { CallNumberMatch, CallNumberRange, FloorplanData } from './types.js';
+import type {
+  CallNumberMatch,
+  CallNumberRange,
+  CallNumberScheme,
+  FloorplanData,
+  FloorplanFloor,
+  LibmapsUnmatched,
+} from './types.js';
 
 /** Structured representation of a Library of Congress call number. */
 export interface ParsedCallNumber {
@@ -219,26 +226,100 @@ function contains(outer: CallNumberRange, inner: CallNumberRange): boolean {
   return lo <= 0 && hi <= 0 && (lo < 0 || hi < 0);
 }
 
+/** Options for call-number matching. */
+export interface CallNumberOptions {
+  /**
+   * The item's collection, as LibCal names it (`"Graphic Novels"`, `"Current Periodicals"`):
+   * only ranges of that collection match (case is ignored). Without it, ranges whose
+   * `collection` is set and is not `"Stacks"` (the general collection) are skipped: a call number
+   * alone does not say an item is in a special collection, and those collections reuse the
+   * general stacks' call numbers. Ranges with no `collection` (hand-written data) always count.
+   */
+  collection?: string;
+  /**
+   * The call number's scheme: `LC` (the default) or `SuDoc` (U.S. government documents, e.g.
+   * `"Y 4.2:F 76/2"`). A query with a colon after its class stem is read as SuDoc.
+   */
+  scheme?: Extract<CallNumberScheme, 'LC' | 'SuDoc'>;
+}
+
+/** A SuDoc number as comparable parts: `"Y 4.2:F 76/2"` → `['Y', 4, 2, 'F', 76, 2]`. */
+function sudocParts(input: string): (string | number)[] | null {
+  const raw = input.trim().toUpperCase();
+  if (!/^[A-Z]{1,4}\s*\d/.test(raw) && !/^[A-Z]{1,4}$/.test(raw)) return null;
+  return [...raw.matchAll(/[A-Z]+|\d+/g)].map((m) => (/\d/.test(m[0]) ? Number(m[0]) : m[0]));
+}
+
+function compareSudoc(a: (string | number)[], b: (string | number)[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (x === y) continue;
+    if (typeof x === 'number' && typeof y === 'number') return x - y;
+    if (typeof x === 'string' && typeof y === 'string') return x < y ? -1 : 1;
+    return typeof x === 'number' ? -1 : 1; // numbers file before letters
+  }
+  return a.length - b.length;
+}
+
+/** Whether a SuDoc `query` is within `range` (its end holds everything filed under it). */
+export function matchSudocRange(query: string, range: CallNumberRange): boolean {
+  const q = sudocParts(query);
+  const from = sudocParts(range.from);
+  const to = sudocParts(range.to ?? range.from);
+  if (!q || !from || !to) return false;
+  const underTo = to.every((p, i) => q[i] === p);
+  return compareSudoc(q, from) >= 0 && (compareSudoc(q, to) <= 0 || underTo);
+}
+
+/** A query's scheme: SuDoc when asked, or when its stem is followed by a colon (`A 1.1:`). */
+const schemeOf = (query: string, options?: CallNumberOptions) =>
+  options?.scheme ?? (/^[A-Za-z]{1,4}\s*\d+(?:\.\d+)*\s*:/.test(query.trim()) ? 'SuDoc' : 'LC');
+
+/** A whole-alphabet range (`A`–`Z`): it says nothing about where a call number is. */
+const isWholeAlphabet = (r: CallNumberRange) =>
+  r.from.trim().toUpperCase() === 'A' && (r.to ?? '').trim().toUpperCase() === 'Z';
+
+/** Whether `range` may answer a query under `options` (scheme and collection rules). */
+function rangeApplies(range: CallNumberRange, scheme: string, options?: CallNumberOptions) {
+  if ((range.scheme ?? 'LC') !== scheme) return false;
+  const wanted = options?.collection?.trim().toLowerCase();
+  const own = range.collection?.trim().toLowerCase();
+  if (wanted) return own === undefined || own === wanted;
+  // SuDoc numbers are a collection of their own (government documents): no collection rule.
+  if (scheme === 'LC' && own !== undefined && own !== 'stacks') return false;
+  return !isWholeAlphabet(range);
+}
+
 /**
  * Finds every floorplan location whose indexed `callNumbers` spans contain `query`,
- * ordered from the most specific shelf/range match to the broadest class match.
+ * ordered from the most specific shelf/range match to the broadest class match. Ranges in
+ * another scheme, a special collection or spanning A–Z are skipped (see `CallNumberOptions`).
  */
-export function findCallNumberLocations(data: FloorplanData, query: string): CallNumberMatch[] {
-  const parsed = parseCallNumber(query);
-  if (!parsed) return [];
+export function findCallNumberLocations(
+  data: FloorplanData,
+  query: string,
+  options?: CallNumberOptions,
+): CallNumberMatch[] {
+  const scheme = schemeOf(query, options);
+  const parsed = scheme === 'LC' ? parseCallNumber(query) : null;
+  if (scheme === 'LC' ? !parsed : !sudocParts(query)) return [];
+  const normalized = parsed?.normalized ?? query.trim().replace(/\s+/g, ' ');
   const matches: CallNumberMatch[] = [];
 
   for (const floor of data.floors) {
     for (const location of floor.locations) {
       if (!location.callNumbers?.length) continue;
       for (const range of location.callNumbers) {
-        // SuDoc and alphabetical ranges are listed, never matched as LC call numbers.
-        if (range.scheme && range.scheme !== 'LC') continue;
-        const res = matchCallNumberRange(query, range);
+        if (!rangeApplies(range, scheme, options)) continue;
+        const res =
+          scheme === 'LC'
+            ? matchCallNumberRange(query, range)
+            : { matched: matchSudocRange(query, range), specificity: 1 };
         if (res.matched) {
           matches.push({
             query,
-            normalized: parsed.normalized,
+            normalized,
             floor,
             location,
             range,
@@ -257,4 +338,65 @@ export function findCallNumberLocations(data: FloorplanData, query: string): Cal
     return a.location.name.localeCompare(b.location.name);
   });
   return matches;
+}
+
+/** Where a call number is, in words a page can rely on (`locateCallNumber`). */
+export interface CallNumberResult {
+  /**
+   * `found`: on a mapped stack (`match`); `not-mapped`: on a floor whose stack is not marked on
+   * its map (`floor`, `stack`); `not-found`: no range holds it; `invalid`: not a call number.
+   */
+  status: 'found' | 'not-mapped' | 'not-found' | 'invalid';
+  /** The call number as given, trimmed. */
+  callNumber: string;
+  /** The call number normalised (LC: `PS3545 .I345` → `PS 3545 .I345`). */
+  normalized: string;
+  /** `found`: the best match (the others are `findCallNumberLocations`'). */
+  match?: CallNumberMatch;
+  /** `found` and `not-mapped`: the floor. */
+  floor?: FloorplanFloor;
+  /** `not-mapped`: the stack LibCal names (in the data's `unmatched`) and its range. */
+  stack?: { name: string; range: CallNumberRange };
+}
+
+/**
+ * Where `query` is shelved: on a mapped stack, else on a stack that LibCal lists for a floor but
+ * the floor's map does not mark (a `LibmapsLibrary`'s `unmatched` stacks), else nowhere.
+ */
+export function locateCallNumber(
+  data: FloorplanData & { unmatched?: LibmapsUnmatched[] },
+  query: string,
+  options?: CallNumberOptions,
+): CallNumberResult {
+  const callNumber = query.trim().replace(/\s+/g, ' ');
+  const scheme = schemeOf(callNumber, options);
+  const parsed = scheme === 'LC' ? parseCallNumber(callNumber) : null;
+  const valid = scheme === 'LC' ? parsed !== null : sudocParts(callNumber) !== null;
+  const normalized = parsed?.normalized ?? callNumber;
+  if (!callNumber || !valid) return { status: 'invalid', callNumber, normalized };
+  const [match] = findCallNumberLocations(data, callNumber, options);
+  if (match) return { status: 'found', callNumber, normalized, match, floor: match.floor };
+  let best: { u: LibmapsUnmatched; range: CallNumberRange; specificity: number } | null = null;
+  for (const u of data.unmatched ?? []) {
+    if (u.kind !== 'stack' || !u.floorId || !u.callNumbers?.length) continue;
+    for (const range of u.callNumbers) {
+      if (!rangeApplies(range, scheme, options)) continue;
+      const res =
+        scheme === 'LC'
+          ? matchCallNumberRange(callNumber, range)
+          : { matched: matchSudocRange(callNumber, range), specificity: 1 };
+      if (res.matched && (!best || res.specificity > best.specificity))
+        best = { u, range, specificity: res.specificity };
+    }
+  }
+  const floor = best && data.floors.find((f) => f.id === best.u.floorId);
+  if (best && floor)
+    return {
+      status: 'not-mapped',
+      callNumber,
+      normalized,
+      floor,
+      stack: { name: best.u.name, range: best.range },
+    };
+  return { status: 'not-found', callNumber, normalized };
 }

@@ -713,3 +713,64 @@ for (const engine of await launchers()) {
       assert.deepEqual(errors(), [], 'no console error, no uncaught error');
     });
 }
+
+// The Library's floor plans synced from LibCal, in an App: the libraries it offers bundled
+// (given as data), LibCal's drawings drawn inline, a call number, availability and the picker;
+// no request, no CSP violation, and no other library in the bundle.
+for (const engine of await launchers()) {
+  test(`${engine.name}: LibCal floor plans bundled in a sandboxed 320px App`, async (t) => {
+    const html = await buildApp('test/fixtures/mcp-app-floorplan');
+    assert.match(html, /Fifth Floor West Central South/, 'Shannon is in the bundle');
+    assert.doesNotMatch(html, /Clemons 202/, 'a library the App does not import is not');
+    const opened = await openApp(t, engine, html);
+    if (!opened) return;
+    const { frame, requests, navigations, errors } = opened;
+    await frame.waitForFunction(() => window.__ready);
+    await frame.waitForFunction(() =>
+      document.querySelector('uvalib-floorplan')?.shadowRoot?.querySelector('.fp-drawing'),
+    );
+    const state = await frame.evaluate(() => {
+      const el = document.querySelector('uvalib-floorplan');
+      const r = el.shadowRoot;
+      const text = (n) => (n?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      return {
+        floor: el.floor,
+        callout: text(r.querySelector('.fp-callout')),
+        libraries: [...r.querySelectorAll('.fp-library-btn')].map(text),
+        shapes: r.querySelectorAll('.fp-drawing path, .fp-drawing rect').length,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        callNumber: window.__host.callNumber,
+      };
+    });
+    assert.equal(state.floor, 'fifth-floor');
+    assert.match(state.callout, /Fifth Floor West Central South.*not marked on this floor's map/);
+    assert.deepEqual(state.libraries, ['Shannon Library', 'Music Library']);
+    assert.ok(state.shapes > 100, `the drawing has ${state.shapes} shapes`);
+    assert.equal(state.overflow, 0, 'nothing scrolls sideways at 320px');
+    assert.deepEqual(state.callNumber, ['not-mapped']);
+
+    // The picker: Music, its 3D stack, a floor, a space with its availability.
+    await frame.locator('uvalib-floorplan >> css=.fp-library-btn').nth(1).click();
+    await frame.waitForFunction(() =>
+      document.querySelector('uvalib-floorplan').shadowRoot.querySelector('.fp-stack-row'),
+    );
+    await frame.locator('uvalib-floorplan >> css=.fp-stack-row').first().click();
+    await frame.locator('uvalib-floorplan >> css=.fp-tab-btn').first().click();
+    const row = frame.locator('uvalib-floorplan >> css=.fp-dir-btn:has(.avail-available)');
+    await row.click();
+    const host = await frame.evaluate(() => structuredClone(window.__host));
+    assert.equal(host.modelContext.length, 1);
+    assert.match(
+      await frame.evaluate(
+        () =>
+          document.querySelector('uvalib-floorplan').shadowRoot.querySelector('.fp-card')
+            .textContent,
+      ),
+      /Available[\s\S]*Book this space/,
+    );
+    assert.deepEqual(requests, [], 'no request');
+    assert.deepEqual(await frame.evaluate(() => window.__violations), [], 'no CSP violation');
+    assert.deepEqual(await navigations(), [], 'the frame never navigated');
+    assert.deepEqual(errors(), [], 'no console error, no uncaught error');
+  });
+}
