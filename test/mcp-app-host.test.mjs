@@ -416,3 +416,272 @@ test("the App's own relative link opens on the library site; mailto: and javascr
     await context.close();
   }
 });
+
+// Issue #87: the fake host models its own page. `paint: 'styles'` paints it with the background
+// it tells the App about (`hostContext.styles`, in its theme), `colorScheme: 'follow'` sets its
+// color-scheme from the theme, and both follow host-context changes, as a real host page does.
+const CREAM = {
+  '--color-background-primary': 'light-dark(#ffffff, #1f1f1e)',
+  '--color-background-secondary': 'light-dark(#f5f4ef, #262624)',
+  '--color-background-tertiary': 'light-dark(#faf9f5, #141413)',
+};
+const BLANK =
+  '<!doctype html><html lang="en"><head><title>App</title></head><body><p>App</p></body></html>';
+async function openBlank(options) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const host = await fakeMcpHost(page, { html: BLANK, ...options });
+  const painted = () =>
+    page.evaluate(
+      () => [
+        getComputedStyle(document.body).backgroundColor,
+        document.documentElement.style.colorScheme,
+      ],
+      null,
+    );
+  return { context, page, host, painted };
+}
+
+test("fakeMcpHost paint: 'theme' (the default) follows theme changes; color-scheme stays unset", async (t) => {
+  if (skip(t)) return;
+  const { context, host, painted } = await openBlank({});
+  try {
+    assert.deepEqual(await painted(), ['rgb(255, 255, 255)', '']);
+    await host.notify('ui/notifications/host-context-changed', { theme: 'dark' });
+    assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
+  } finally {
+    await context.close();
+  }
+});
+
+test("fakeMcpHost paint: 'styles' paints the host's background in its theme, on every change", async (t) => {
+  if (skip(t)) return;
+  const { context, host, painted } = await openBlank({
+    hostContext: { styles: { variables: CREAM } },
+    paint: 'styles',
+    surface: 'secondary',
+    colorScheme: 'follow',
+  });
+  try {
+    assert.deepEqual(await painted(), ['rgb(245, 244, 239)', 'light']);
+    await host.notify('ui/notifications/host-context-changed', { theme: 'dark' });
+    assert.deepEqual(await painted(), ['rgb(38, 38, 36)', 'dark']);
+    // New styles: the new colour, still in the dark theme; var() of the host's other variables.
+    await host.notify('ui/notifications/host-context-changed', {
+      styles: {
+        variables: {
+          '--gray-900': '#303030',
+          '--color-background-secondary': 'light-dark(#f9f9f9, var(--gray-900))',
+        },
+      },
+    });
+    assert.deepEqual(await painted(), ['rgb(48, 48, 48)', 'dark']);
+  } finally {
+    await context.close();
+  }
+});
+
+test('fakeMcpHost paint: each surface; no host colour paints the theme one', async (t) => {
+  if (skip(t)) return;
+  for (const [surface, theme, want] of [
+    ['primary', 'light', 'rgb(255, 255, 255)'],
+    ['tertiary', 'light', 'rgb(250, 249, 245)'],
+    ['tertiary', 'dark', 'rgb(20, 20, 19)'],
+  ]) {
+    const { context, painted } = await openBlank({
+      theme,
+      hostContext: { styles: { variables: CREAM } },
+      paint: 'styles',
+      surface,
+    });
+    try {
+      assert.deepEqual(await painted(), [want, ''], `${surface} in ${theme}`);
+    } finally {
+      await context.close();
+    }
+  }
+  // No host colour, or one that is no colour: the theme's.
+  for (const hostContext of [
+    {},
+    { styles: { variables: { '--color-background-primary': 'var(--missing)' } } },
+  ]) {
+    const { context, painted } = await openBlank({ theme: 'dark', paint: 'styles', hostContext });
+    try {
+      assert.deepEqual(await painted(), ['rgb(31, 31, 30)', '']);
+    } finally {
+      await context.close();
+    }
+  }
+  const page = { route: async () => {}, goto: async () => {} };
+  await assert.rejects(fakeMcpHost(page, { html: BLANK, surface: 'raised' }), /surface is one of/);
+});
+
+// Issue #85: a transparent App (test/fixtures/mcp-transparent) on the issue's host colours, with
+// the fake host painting the background its frame sits on (issue #87). UVA's button blue
+// (#007bac) is 4.31:1 on the cream secondary surface: it takes UVA's dark blue-alt there, the page
+// stays see-through, and strict axe on that very colour finds nothing.
+let transparentHtml;
+async function buildTransparent() {
+  if (transparentHtml) return transparentHtml;
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-transparent-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      root: join(root, 'test/fixtures/mcp-transparent'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    transparentHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  return transparentHtml;
+}
+
+for (const surface of ['primary', 'secondary', 'tertiary'])
+  for (const theme of ['light', 'dark'])
+    test(`transparent App on the ${surface} cream-host surface in ${theme}: see-through, strict axe on the host's colour`, async (t) => {
+      if (skip(t)) return;
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      try {
+        const host = await fakeMcpHost(page, {
+          html: await buildTransparent(),
+          theme,
+          hostContext: { styles: { variables: CREAM } },
+          paint: 'styles',
+          surface,
+          colorScheme: 'follow',
+        });
+        await host.ready();
+        await host.frame.waitForFunction(
+          () =>
+            document.documentElement.style.getPropertyValue('--uvalib-page-background') &&
+            customElements.get('uvalib-chip-group'),
+          null,
+          { timeout: 5000 },
+        );
+        const look = () =>
+          host.frame.evaluate(() => {
+            const b = getComputedStyle(document.getElementById('online'));
+            return {
+              page: getComputedStyle(document.documentElement).backgroundColor,
+              label: b.color,
+              border: b.borderTopColor,
+            };
+          }, null);
+        // In light, UVA's dark blue-alt on every surface: the App can sit on any the host sent.
+        const blue = theme === 'dark' ? 'rgb(85, 196, 236)' : 'rgb(0, 86, 121)';
+        assert.deepEqual(await look(), { page: 'rgba(0, 0, 0, 0)', label: blue, border: blue });
+        const contrast = async () =>
+          formatViolations(
+            (await strictAxe(page, { frame: 'iframe', backdrop: 'host' })).violations,
+          );
+        assert.deepEqual(await contrast(), []);
+        if (theme === 'light' && surface === 'secondary') {
+          // The check bites: UVA's usual button blue on this cream fails strict axe.
+          await host.frame.evaluate(() => {
+            document.getElementById('online').style.color = '#007bac';
+          }, null);
+          assert.deepEqual(await contrast(), ['serious color-contrast: iframe #online']);
+        }
+        assert.deepEqual(host.requests, []);
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+      }
+    });
+
+// Issue #86: a record per tool result in the same frame. The host declines record A's link only
+// after record B's result has arrived (holdAnswers, then release()): the refusal must not show
+// under B, whether the App calls resetLinkStatus() itself or passes resetOnToolResult. ?reset=none
+// is the control (the race as the MCP team saw it).
+let recordsHtml;
+async function buildRecords() {
+  if (recordsHtml) return recordsHtml;
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-app-records-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      root: join(root, 'test/fixtures/mcp-app-records'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    recordsHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  return recordsHtml;
+}
+const RECORD_A = 'https://search.lib.virginia.edu/sources/uva_library/items/a1';
+const RECORD_B = 'https://search.lib.virginia.edu/sources/uva_library/items/b2';
+const record = (title, url) => ({
+  content: [{ type: 'text', text: title }],
+  structuredContent: { title, url },
+});
+const linkStatus = (frame) =>
+  frame.evaluate(
+    () => document.getElementById('link-status').textContent.replace(/\s+/g, ' ').trim(),
+    null,
+  );
+
+for (const mode of ['explicit', 'option', 'none']) {
+  test(`a late refusal of the last record's link (reset: ${mode})`, async (t) => {
+    if (skip(t)) return;
+    const { context, page, host, errors } = await open({
+      html: await buildRecords(),
+      appUrl: `https://app.test/?reset=${mode}`,
+      toolResult: record('Record A', RECORD_A),
+      refuse: 'declined',
+      holdAnswers: true,
+    });
+    try {
+      await host.ready();
+      await host.frame.waitForFunction(() => window.__records === 1, null, { timeout: 5000 });
+      const clickLink = () =>
+        host.frame.evaluate(() => document.getElementById('record-link').click(), null);
+      await clickLink();
+      await page.waitForFunction(() => window.__fakeMcpHost.links.length === 1, null, {
+        timeout: 5000,
+      });
+      // record B arrives while the host is still deciding about A's link
+      await host.notify('ui/notifications/tool-result', record('Record B', RECORD_B));
+      await host.frame.waitForFunction(() => window.__records === 2, null, { timeout: 5000 });
+      assert.equal(await host.release(), 1, "A's answer: declined");
+      if (mode === 'none') {
+        await host.frame.waitForFunction(
+          (a) => document.getElementById('link-status').textContent.includes(a),
+          RECORD_A,
+          { timeout: 5000 },
+        );
+        return;
+      }
+      // A's answer has been read; then past the helper's 50 ms announcement delay
+      await host.frame.waitForFunction(() => window.__answers === 1, null, { timeout: 5000 });
+      await page.waitForTimeout(200);
+      assert.equal(await linkStatus(host.frame), '', "no word about A's link under B");
+      // B's own link is handled as usual
+      await clickLink();
+      await page.waitForFunction(() => window.__fakeMcpHost.links.length === 2, null, {
+        timeout: 5000,
+      });
+      assert.equal((await host.state()).links[1], RECORD_B);
+      assert.equal(await host.release(), 1);
+      await host.frame.waitForFunction(
+        (b) => document.getElementById('link-status').textContent.includes(b),
+        RECORD_B,
+        { timeout: 5000 },
+      );
+      assert.match(await linkStatus(host.frame), /^The link couldn't be opened from here\./);
+      assert.deepEqual(errors(), [], 'no console error');
+      assert.deepEqual(await host.violations(), [], 'no CSP violation');
+      assert.deepEqual((await host.state()).protocolErrors, []);
+    } finally {
+      await context.close();
+    }
+  });
+}

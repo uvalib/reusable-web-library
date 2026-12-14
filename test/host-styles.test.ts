@@ -3,10 +3,12 @@
 // where every pair meets WCAG AA in each scheme (else UVA's colour stays, with a warning).
 import { expect, fixture } from '@open-wc/testing';
 import '../src/components/uvalib-card/uvalib-card.js';
+import '../src/components/uvalib-chip-group/uvalib-chip-group.js';
 import { applyHostStyles, setColorScheme } from '../src/base.js';
 import * as root from '../src/index.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { base } from '../src/styles/base.js';
+import { controls } from '../src/styles/controls.js';
 
 const html = document.documentElement;
 const tokenOf = (name: string) => html.style.getPropertyValue(`--uva-color-${name}`);
@@ -84,6 +86,19 @@ describe('applyHostStyles', () => {
     expect(tokenIn('focus', 'dark')).to.equal('rgb(255, 179, 112)');
     expect(html.style.getPropertyValue('--font-sans')).to.equal('');
     expect(html.style.fontFamily).to.equal('');
+  });
+
+  it("a cream host surface: the outline buttons' blue takes UVA's darker blue (issue #85)", () => {
+    // #007bac is 4.31:1 on #f5f4ef, under 4.5:1 for the secondary button's label.
+    const { applied } = applyHostStyles({
+      '--color-background-primary': 'light-dark(#ffffff, #1f1f1e)',
+      '--color-background-secondary': 'light-dark(#f5f4ef, #262624)',
+    });
+    expect(tokenIn('surface-raised', 'light')).to.equal('rgb(245, 244, 239)');
+    expect(applied).to.include.members(['--uva-color-button-bg', '--uva-color-button-hover-bg']);
+    expect(tokenIn('button-bg', 'light')).to.equal('rgb(0, 86, 121)');
+    expect(tokenIn('button-hover-bg', 'light')).to.equal('rgb(20, 30, 60)');
+    expect(tokenOf('accent-bg')).to.equal('');
   });
 
   it('the body follows the scheme setColorScheme picks', () => {
@@ -320,6 +335,104 @@ describe('applyHostStyles with data-uva-transparent', () => {
     // colors: false takes none of the host's colours for the role tokens.
     expect(tokenOf('surface')).to.equal('');
     expect(r.applied).to.deep.equal(['--uva-color-focus', '--uva-color-current']);
+  });
+
+  // Issue #85: the issue's host colours, a cream secondary surface. The secondary button's label
+  // (UVA's button blue, #007bac) is 4.31:1 on #f5f4ef: the blue gives way to UVA's dark blue-alt
+  // (7.31:1), its hover to the darkest (so hover still differs), and the page stays see-through.
+  const CREAM = {
+    '--color-background-primary': 'light-dark(#ffffff, #1f1f1e)',
+    '--color-background-secondary': 'light-dark(#f5f4ef, #262624)',
+    '--color-background-tertiary': 'light-dark(#faf9f5, #141413)',
+  };
+  it("a cream secondary surface: the button blue takes UVA's dark blue-alt rather than fail", () => {
+    const r = applyHostStyles({ variables: CREAM }, { colors: false });
+    expect(r.transparent).to.deep.equal({ light: true, dark: true });
+    expect(tokenIn('button-bg', 'light')).to.equal('rgb(0, 86, 121)');
+    expect(tokenIn('button-hover-bg', 'light')).to.equal('rgb(20, 30, 60)');
+    expect(tokenIn('focus', 'light')).to.equal('rgb(179, 89, 0)');
+    // Dark keeps UVA's light blue (7.58:1 on #262624).
+    expect(tokenIn('button-bg', 'dark')).to.equal('rgb(85, 196, 236)');
+    expect(tokenIn('button-hover-bg', 'dark')).to.equal('rgb(145, 216, 242)');
+    expect(r.applied).to.have.members([
+      '--uva-color-focus',
+      '--uva-color-current',
+      '--uva-color-button-bg',
+      '--uva-color-button-hover-bg',
+    ]);
+    expect(page()).to.equal('light-dark(transparent, transparent)');
+    expect(warnings).to.deep.equal([]);
+  });
+
+  it('the secondary button on the page meets 4.5:1 on the cream surface it shows through to', async () => {
+    applyHostStyles({ variables: CREAM }, { colors: false });
+    setColorScheme('light');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, controls.styleSheet!];
+    const el = await fixture<HTMLButtonElement>(
+      '<button type="button" class="uvalib-button uvalib-button--secondary">Online access</button>',
+    );
+    const holder = document.createElement('div');
+    holder.style.background = '#f5f4ef';
+    el.replaceWith(holder);
+    holder.append(el);
+    try {
+      expect(getComputedStyle(el).color).to.equal('rgb(0, 86, 121)');
+      expect(getComputedStyle(el).borderTopColor).to.equal('rgb(0, 86, 121)');
+      await expectNoAxeViolations(holder);
+    } finally {
+      holder.remove();
+    }
+  });
+
+  it("a scrolling chip row fades into nothing on a see-through page, not UVA's white", async () => {
+    applyHostStyles({ variables: CREAM }, { colors: false });
+    setColorScheme('light');
+    const el = await fixture<HTMLElement>(
+      `<uvalib-chip-group label="Year" scroll style="inline-size: 200px">${Array.from(
+        { length: 12 },
+        (_, i) => `<button type="button">${2000 + i}</button>`,
+      ).join('')}</uvalib-chip-group>`,
+    );
+    await (el as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+    const rail = el.shadowRoot!.querySelector('.rail')!;
+    const fade = getComputedStyle(rail, '::after').backgroundImage;
+    expect(fade).to.contain('linear-gradient');
+    expect(fade).not.to.contain('rgb(255, 255, 255)');
+    // Opaque in a scheme: the fade is to the surface painted there.
+    applyHostStyles({ variables: { '--color-background-primary': '#8a8a8a' } }, { colors: false });
+    expect(getComputedStyle(rail, '::after').backgroundImage).to.contain('rgb(255, 255, 255)');
+  });
+
+  it("a pair no darker shade fixes keeps the page opaque, and UVA's own shades", () => {
+    // A mid-grey light host: UVA's text and the button blue both fail on it.
+    const r = applyHostStyles(
+      { variables: { '--color-background-primary': 'light-dark(#8a8a8a, #1f1f1e)' } },
+      { colors: false },
+    );
+    expect(r.transparent).to.deep.equal({ light: false, dark: true });
+    expect(r.opaque[0]).to.match(/^--uvalib-page-background \(light\): --uva-color-text is/);
+    // Nothing swapped: the opaque UVA surface keeps UVA's usual shades.
+    expect(tokenOf('button-bg')).to.equal('');
+    expect(tokenOf('focus')).to.equal('');
+  });
+
+  it('every failing pair is named in the warning, the button colours included', () => {
+    // A mid-blue dark host background: UVA's dark text still passes, its light blues do not.
+    const r = applyHostStyles(
+      { variables: { '--color-background-primary': 'light-dark(#ffffff, #3a5a8a)' } },
+      { colors: false },
+    );
+    expect(r.transparent).to.deep.equal({ light: true, dark: false });
+    const line = r.opaque[0]!;
+    for (const t of ['link', 'button-bg', 'accent-bg'])
+      expect(line).to.match(
+        new RegExp(
+          `--uva-color-${t} is [\\d.]+:1 on the host's --color-background-primary, under 4\\.5:1`,
+        ),
+      );
+    expect(line).to.match(/; painted the opaque surface$/);
+    expect(warnings).to.have.length(1);
+    expect(warnings[0]).to.contain('--uva-color-button-bg is');
   });
 
   it('a host that sent only its current theme: no warning about the other scheme', () => {

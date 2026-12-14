@@ -35,6 +35,7 @@ import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
 import '../src/components/uvalib-time-slots/uvalib-time-slots.js';
 import '../src/components/uvalib-tree/uvalib-tree.js';
+import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import * as Leaflet from 'leaflet/dist/leaflet-src.esm.js';
 import '../src/components/bento-box/bento-box.js';
 import type { SiteHeader } from '../src/components/site-header/SiteHeader.js';
@@ -71,6 +72,10 @@ import {
   type UvalibTimeSlots,
 } from '../src/components/uvalib-time-slots/UvalibTimeSlots.js';
 import type { UvalibTree } from '../src/components/uvalib-tree/UvalibTree.js';
+import {
+  floorplanTiming,
+  type UvalibFloorplan,
+} from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -1133,6 +1138,106 @@ describe('analytics catalogue', () => {
         root(el).querySelector('button')!.click();
         expect(events()).to.deep.equal([['uvalib-pager', 'load-more', '', 3]]);
         expect(JSON.stringify(rec.events)).to.not.include('Stories about the Lawn');
+      });
+    });
+
+    describe(`uvalib-floorplan (${mode})`, () => {
+      it('floor, select, filter, route (directions and tours) and debounced zoom, fixed names only', async () => {
+        const saved = floorplanTiming.analytics;
+        floorplanTiming.analytics = 20;
+        try {
+          const el = await fixture<UvalibFloorplan>(
+            `<uvalib-floorplan ${attr(mode)} label="Shannon Library"></uvalib-floorplan>`,
+          );
+          el.data = {
+            building: 'Shannon Library',
+            floors: [
+              {
+                id: 'f1',
+                label: 'First Floor',
+                locations: [
+                  {
+                    id: 'entry',
+                    name: 'Secret Lobby',
+                    kind: 'entrance',
+                    x: 100,
+                    y: 100,
+                    isEntrance: true,
+                  },
+                  {
+                    id: 'stacks',
+                    name: 'Secret Stacks',
+                    kind: 'stacks',
+                    x: 300,
+                    y: 200,
+                    callNumbers: [{ from: 'HQ 1', to: 'HQ 999' }],
+                  },
+                ],
+              },
+              {
+                id: 'f2',
+                label: 'Second Floor',
+                locations: [{ id: 'room', name: 'Secret Room 214', kind: 'room', x: 200, y: 200 }],
+              },
+            ],
+          };
+          await quietRender(el);
+
+          const floorBtns = root(el).querySelectorAll<HTMLButtonElement>('.fp-floor-btn');
+          floorBtns[1]!.click();
+          await el.updateComplete;
+
+          const input = root(el).querySelector<HTMLInputElement>('.fp-search-input')!;
+          input.value = 'HQ 796';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          await el.updateComplete;
+          await waitUntil(() => events().length === 2, 'no filter');
+
+          root(el).querySelector<HTMLButtonElement>('.fp-dir-btn')!.click();
+          await el.updateComplete;
+
+          const dirBtn = [...root(el).querySelectorAll<HTMLButtonElement>('.fp-btn')].find((b) =>
+            b.textContent!.includes('Directions to here'),
+          )!;
+          dirBtn.click();
+          await el.updateComplete;
+
+          root(el).querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!.click();
+          await waitUntil(() => events().length === 5, 'no zoom');
+
+          // Fixed names only: never the label, the building, a query or a place.
+          expect(events()).to.deep.equal([
+            ['uvalib-floorplan', 'floor', 'floors', 2],
+            ['uvalib-floorplan', 'filter', 'search', 1],
+            ['uvalib-floorplan', 'select', 'directory', 2],
+            ['uvalib-floorplan', 'route', 'directions', 3],
+            ['uvalib-floorplan', 'zoom', 'map', 140],
+          ]);
+          expect(JSON.stringify(rec.events)).to.not.match(/Secret|HQ 796|Shannon/);
+
+          // A tour chosen by the visitor reports its route too.
+          el.data = {
+            ...el.data!,
+            routes: [
+              {
+                id: 't',
+                label: 'Secret tour',
+                stops: [
+                  { floorId: 'f1', locationId: 'entry', title: 'A', instruction: 'a' },
+                  { floorId: 'f1', locationId: 'stacks', title: 'B', instruction: 'b' },
+                ],
+              },
+            ],
+          };
+          await el.updateComplete;
+          const tour = root(el).querySelector<HTMLSelectElement>('select[id$="-tour"]')!;
+          tour.value = 't';
+          tour.dispatchEvent(new Event('change', { bubbles: true }));
+          await el.updateComplete;
+          expect(events().at(-1)).to.deep.equal(['uvalib-floorplan', 'route', 'tour', 3]);
+        } finally {
+          floorplanTiming.analytics = saved;
+        }
       });
     });
   }

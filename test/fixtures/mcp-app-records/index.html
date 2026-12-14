@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Test fixture (test/mcp-app-host.test.mjs, issue #86): an App that shows one record per tool
+     result in the same frame, with a link the host may decline. The App's address says how it
+     starts over for a new record: ?reset=explicit (resetLinkStatus() in ontoolresult),
+     ?reset=option (resetOnToolResult: true) or ?reset=none. Not an example to copy. -->
+<html lang="en" data-uva-embedded>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UVA Library record (test fixture)</title>
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <h1 id="record-title">No record yet</h1>
+      <p><a id="record-link" href="https://search.lib.virginia.edu/">The record in Virgo</a></p>
+      <div id="link-status" role="status" aria-atomic="true" data-uva-link-status></div>
+    </main>
+  </body>
+</html>

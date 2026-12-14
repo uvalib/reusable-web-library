@@ -1375,3 +1375,58 @@ describe('base.css before <uvalib-copy> is defined', function () {
     }
   });
 });
+
+/**
+ * base.css before <uvalib-floorplan> is defined: holds the height its map will have once it
+ * upgrades (16rem in a narrow frame, 26rem from 48rem wide; `--uvalib-floorplan-height` when
+ * set), so the page does not jump by the difference, and a hidden one stays hidden.
+ */
+describe('base.css before <uvalib-floorplan> is defined', function () {
+  this.timeout(15000);
+  for (const width of [320, 900]) {
+    it(`holds the upgraded map's height at ${width}px and keeps hidden elements hidden`, async () => {
+      const iframe = document.createElement('iframe');
+      iframe.style.cssText = `width: ${width}px; height: 900px; border: 0`;
+      iframe.srcdoc = `<!doctype html><html lang="en"><head>
+        <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" />
+        <style>body { margin: 0 }</style></head><body>
+        <uvalib-floorplan id="d" hide-search></uvalib-floorplan>
+        <uvalib-floorplan id="a" style="--uvalib-floorplan-height: 20rem"></uvalib-floorplan>
+        <uvalib-floorplan id="h" hidden></uvalib-floorplan>
+        <p id="after">After</p></body></html>`;
+      document.body.append(iframe);
+      await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+      try {
+        const doc = iframe.contentDocument!;
+        const win = iframe.contentWindow!;
+        const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize);
+        const held = doc.getElementById('d')!.getBoundingClientRect().height;
+        expect(Math.round(doc.getElementById('a')!.getBoundingClientRect().height)).to.equal(
+          Math.round(20 * rem),
+        );
+        expect(win.getComputedStyle(doc.getElementById('h')!).display).to.equal('none');
+        const s = doc.createElement('script');
+        s.type = 'module';
+        s.src = `${location.origin}/dist-cdn/uvalib-floorplan.js`;
+        doc.head.append(s);
+        await new Promise((r) => s.addEventListener('load', r, { once: true }));
+        const el = doc.getElementById('d') as HTMLElement & {
+          updateComplete: Promise<unknown>;
+          data: unknown;
+        };
+        el.data = {
+          floors: [
+            { id: 'f', label: 'F', locations: [{ id: 'a', name: 'A', kind: 'room', x: 1, y: 1 }] },
+          ],
+        };
+        await el.updateComplete;
+        const stage = (el.shadowRoot ?? el).querySelector('.fp-stage')!;
+        expect(Math.round(held)).to.equal(Math.round(stage.getBoundingClientRect().height));
+        expect(Math.round(held)).to.equal(Math.round((width < 768 ? 16 : 26) * rem));
+        expect(win.getComputedStyle(doc.getElementById('h')!).display).to.equal('none');
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
+});

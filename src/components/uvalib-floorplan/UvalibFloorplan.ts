@@ -1,0 +1,3408 @@
+import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from 'lit';
+import { property, state } from 'lit/decorators.js';
+import { guard } from 'lit/directives/guard.js';
+import { trackEvent } from '../../base/analytics.js';
+import { precedingHeadingLevel } from '../../base/heading-level.js';
+import { installLightDomStyles } from '../../base/light-dom-styles.js';
+import { isEmbedded } from '../../base/navigate.js';
+import { normalize, safeHref, SourceChildren } from '../../base/source-children.js';
+import { UvalibElement } from '../../base/UvalibElement.js';
+import { accessible } from '../../styles/accessible.js';
+import { findCallNumberLocations, isCallNumberQuery } from './call-number.js';
+import { computeFloorplanRoute, resolvePresetRoute } from './routing.js';
+import type {
+  CallNumberMatch,
+  CallNumberRange,
+  FloorplanComputedRoute,
+  FloorplanData,
+  FloorplanFloor,
+  FloorplanLocation,
+  FloorplanLocationKind,
+  FloorplanRouteStep,
+  FloorplanStatus,
+  FloorplanViewMode,
+} from './types.js';
+
+export type {
+  CallNumberMatch,
+  CallNumberRange,
+  FloorplanComputedRoute,
+  FloorplanConnection,
+  FloorplanData,
+  FloorplanEdge,
+  FloorplanFloor,
+  FloorplanFloorPath,
+  FloorplanLocation,
+  FloorplanLocationKind,
+  FloorplanNode,
+  FloorplanRoutePreset,
+  FloorplanRouteStep,
+  FloorplanStatus,
+  FloorplanTourStop,
+  FloorplanViewMode,
+  FloorplanWall,
+} from './types.js';
+
+export {
+  compareCallNumbers,
+  findCallNumberLocations,
+  isCallNumberQuery,
+  matchCallNumberRange,
+  parseCallNumber,
+} from './call-number.js';
+export { computeFloorplanRoute, resolvePresetRoute } from './routing.js';
+
+const TAG = 'uvalib-floorplan';
+const DEFAULT_LABEL = 'Library floorplan';
+const DEFAULT_WIDTH = 1000;
+const DEFAULT_HEIGHT = 640;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4;
+const DEFAULT_TILT = 54;
+const DEFAULT_YAW = -22;
+const MIN_TILT = 34;
+const MAX_TILT = 68;
+const MIN_YAW = -42;
+const MAX_YAW = 42;
+
+/** The analytics debounce: one `zoom` event a second after the last zoom button press. */
+export const floorplanTiming = { analytics: 1000 };
+
+let nextUid = 0;
+
+type PanelTab = 'spaces' | 'details' | 'directions';
+
+type FilterGroup = 'all' | 'space' | 'room' | 'stacks' | 'resource' | 'service' | 'amenity';
+
+const FILTER_LABELS: { id: FilterGroup; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'space', label: 'Study spaces' },
+  { id: 'room', label: 'Rooms' },
+  { id: 'stacks', label: 'Stacks & books' },
+  { id: 'resource', label: 'Resources' },
+  { id: 'service', label: 'Services' },
+  { id: 'amenity', label: 'Wayfinding' },
+];
+
+const KIND_TO_GROUP: Record<FloorplanLocationKind, FilterGroup> = {
+  space: 'space',
+  room: 'room',
+  stacks: 'stacks',
+  resource: 'resource',
+  service: 'service',
+  amenity: 'amenity',
+  entrance: 'amenity',
+  stairs: 'amenity',
+  elevator: 'amenity',
+  ramp: 'amenity',
+  restroom: 'amenity',
+};
+
+const KIND_NAME: Record<FloorplanLocationKind, string> = {
+  room: 'Room',
+  space: 'Study space',
+  stacks: 'Book stacks',
+  resource: 'Resource',
+  service: 'Service desk',
+  amenity: 'Amenity',
+  entrance: 'Entrance',
+  stairs: 'Stairs',
+  elevator: 'Elevator',
+  ramp: 'Accessible ramp',
+  restroom: 'Restrooms',
+};
+
+const STATUS_LABEL: Record<FloorplanStatus, string> = {
+  available: 'Available',
+  occupied: 'In use',
+  unavailable: 'Unavailable',
+  restricted: 'Staff / restricted',
+};
+
+const VALID_KINDS = new Set<string>(Object.keys(KIND_NAME));
+const VALID_STATUSES = new Set<string>(Object.keys(STATUS_LABEL));
+
+/**
+ * A backdrop image's URL, or `null` when it may not be used: a `data:` PNG, JPEG, GIF or WebP
+ * always; otherwise, only when `remote` (no `no-fetch`, not an embedded view), a same-origin
+ * http(s) raster file. Never SVG (an SVG image is a document) and never another origin.
+ */
+function safeImageSrc(src: string, doc: Document, remote: boolean): string | null {
+  const trimmed = src.trim();
+  if (!trimmed) return null;
+  if (/^data:/i.test(trimmed)) {
+    return /^data:image\/(png|jpeg|gif|webp)[;,]/i.test(trimmed) ? trimmed : null;
+  }
+  if (!remote) return null;
+  try {
+    const url = new URL(trimmed, doc.baseURI);
+    const origin = doc.defaultView?.location.origin ?? new URL(doc.URL).origin;
+    if (!/^https?:$/.test(url.protocol) || url.origin !== origin) return null;
+    if (/\.svgz?$/i.test(url.pathname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+const isList = (v: unknown) => v === undefined || Array.isArray(v);
+
+/**
+ * Why `raw` is not floorplan data (a message for the load error), or `''` when it is: a
+ * `floors` list, each floor with an id, a label and a `locations` list, each location with an
+ * id, a name, a known kind and numeric x and y.
+ */
+export function checkData(raw: unknown): string {
+  const d = raw as FloorplanData | null;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.floors)) {
+    return 'the data has no floors list.';
+  }
+  if (!isList(d.connections) || !isList(d.routes)) {
+    return 'connections and routes must be lists.';
+  }
+  for (const f of d.floors) {
+    if (
+      !f ||
+      typeof f !== 'object' ||
+      typeof f.id !== 'string' ||
+      typeof f.label !== 'string' ||
+      !Array.isArray(f.locations) ||
+      !isList(f.nodes) ||
+      !isList(f.edges) ||
+      !isList(f.architecture)
+    ) {
+      return 'each floor needs an id, a label and a list of locations.';
+    }
+    const objects = (list?: unknown[]) => (list ?? []).every((x) => x && typeof x === 'object');
+    if (!objects(f.nodes) || !objects(f.edges) || !objects(f.architecture)) {
+      return 'nodes, edges and architecture entries must be objects.';
+    }
+    for (const l of f.locations) {
+      if (
+        l?.callNumbers !== undefined &&
+        (!Array.isArray(l.callNumbers) ||
+          !l.callNumbers.every((r) => r && typeof r === 'object' && typeof r.from === 'string'))
+      ) {
+        return 'each call-number range needs a from call number.';
+      }
+      if (
+        !l ||
+        typeof l !== 'object' ||
+        typeof l.id !== 'string' ||
+        typeof l.name !== 'string' ||
+        !VALID_KINDS.has(l.kind) ||
+        !Number.isFinite(l.x) ||
+        !Number.isFinite(l.y)
+      ) {
+        return 'each location needs an id, a name, a known kind, and x and y numbers.';
+      }
+    }
+  }
+  return '';
+}
+
+function parseCallNumberAttr(raw: string): CallNumberRange[] {
+  return raw
+    .split(';')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const m = /^(.+?)\s*[-–—]\s*(.+)$/.exec(part);
+      if (m) return { from: m[1]!.trim(), to: m[2]!.trim() };
+      return { from: part };
+    });
+}
+
+/**
+ * Kept with `no-style`: container query responsive layout, visually-hidden live & skip regions,
+ * stage sizing without viewport units (for MCP App auto-height frames), 44px controls, and
+ * `[hidden]`. `host` is `:host` or the tag.
+ */
+const structuralRules = (host: string) => {
+  const hostIs = (sel: string) => (host === ':host' ? `:host(${sel})` : `${host}${sel}`);
+  return `
+    ${host} {
+      display: block;
+      position: relative;
+      container-type: inline-size;
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      box-sizing: border-box;
+    }
+    ${host} *, ${host} *::before, ${host} *::after { box-sizing: border-box; }
+    ${host}[hidden], ${host} [hidden] { display: none !important; }
+    ${host} .visually-hidden {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      clip: rect(0, 0, 0, 0) !important;
+      white-space: nowrap !important;
+      border: 0 !important;
+    }
+    ${host} .fp-skip {
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: 0;
+      z-index: 20;
+      transform: translateY(-140%);
+      min-block-size: 44px;
+      padding: 0.5rem 0.75rem;
+    }
+    ${host} .fp-skip:focus-visible { transform: translateY(0); }
+    ${host} .fp-shell { display: grid; gap: 0.75rem; min-inline-size: 0; }
+    ${host} .fp-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      min-inline-size: 0;
+    }
+    ${host} .fp-title-group { min-inline-size: 0; flex: 1 1 12rem; }
+    ${host} .fp-heading { margin: 0; overflow-wrap: anywhere; }
+    ${host} .fp-subtitle { margin: 0.125rem 0 0; overflow-wrap: anywhere; }
+    ${host} .fp-floors { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+    ${host} .fp-search-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; min-inline-size: 0; }
+    ${host} .fp-search-field { flex: 1 1 14rem; min-inline-size: 0; display: grid; gap: 0.25rem; }
+    ${host} .fp-search-input-wrap { display: flex; gap: 0.375rem; min-inline-size: 0; }
+    ${host} .fp-search-input { flex: 1 1 auto; min-inline-size: 0; min-block-size: 44px; }
+    ${host} .fp-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; min-inline-size: 0; }
+    ${host} .fp-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; min-inline-size: 0; }
+    ${host} .fp-stage {
+      position: relative;
+      min-inline-size: 0;
+      block-size: var(--uvalib-floorplan-height, 16rem);
+      overflow: hidden;
+    }
+    ${host} .fp-stage.is-overview {
+      block-size: auto;
+      min-block-size: var(--uvalib-floorplan-height, 18rem);
+    }
+    ${host} .fp-stage-3d {
+      position: relative;
+      display: grid;
+      gap: 0.75rem;
+      padding: 0.75rem;
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      overflow: hidden;
+    }
+    ${host} .fp-stack-list {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      min-inline-size: 0;
+    }
+    ${host} .fp-stack-row {
+      inline-size: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+      align-items: center;
+      text-align: start;
+      padding: 0.5rem 0.625rem;
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+    ${host} .fp-slab-perspective {
+      perspective: 900px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: 0;
+      overflow: hidden;
+      padding: 0.5rem 0.25rem;
+    }
+    ${host} .fp-slab-3d {
+      inline-size: min(100%, 9.5rem);
+      aspect-ratio: 4 / 3;
+      transform-style: preserve-3d;
+      pointer-events: none;
+    }
+    ${host} .fp-slab-info {
+      display: grid;
+      gap: 0.25rem;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    ${host} .fp-overview-hint { margin: 0; justify-self: start; }
+    ${host} .fp-orbit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-self: end;
+      max-inline-size: 100%;
+    }
+    ${host} .fp-viewport {
+      position: relative;
+      inline-size: 100%;
+      block-size: 100%;
+      overflow: hidden;
+      touch-action: pan-y pinch-zoom;
+    }
+    ${host} .fp-viewport.is-zoomed { touch-action: none; }
+    ${host} .fp-svg { display: block; inline-size: 100%; block-size: 100%; user-select: none; }
+    ${host} .fp-zoom {
+      position: absolute;
+      inset-inline-end: 0.5rem;
+      inset-block-end: 0.5rem;
+      display: flex;
+      flex-direction: column;
+      z-index: 5;
+    }
+    ${host} .fp-stage-top {
+      position: absolute;
+      inset-inline-start: 0.5rem;
+      inset-inline-end: 0.5rem;
+      inset-block-start: 0.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.375rem;
+      pointer-events: none;
+      z-index: 4;
+    }
+    ${host} .fp-stage-top .fp-pill { pointer-events: none; }
+    ${host} .fp-pins { position: absolute; inset: 0; pointer-events: none; }
+    ${host} .fp-pin {
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: 0;
+      inline-size: 44px;
+      block-size: 44px;
+      margin: -22px 0 0 -22px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    ${host} .fp-pin:disabled { cursor: default; pointer-events: none; opacity: 0.45; }
+    ${host} .fp-pin-dot {
+      inline-size: 28px;
+      block-size: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
+      color: var(--uva-color-on-accent, #ffffff);
+      border: 2px solid var(--uva-color-on-accent, #ffffff);
+      box-shadow: 0 1px 3px var(--uva-color-shadow, rgba(0, 0, 0, 0.3));
+    }
+    ${host} .fp-pin.kind-service .fp-pin-dot,
+    ${host} .fp-pin.kind-entrance .fp-pin-dot {
+      background: var(--uva-color-button-bg, #007bac);
+    }
+    ${host} .fp-pin-glyph { display: block; overflow: visible; }
+    /* Selected or hovered: a ring and a larger dot, not colour alone. */
+    ${host} .fp-pin:is(.is-selected, .is-hover) .fp-pin-dot {
+      outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      outline-offset: 2px;
+    }
+    ${host} .fp-pin.is-selected .fp-pin-dot { transform: scale(1.15); }
+    ${host} .fp-pin:focus-visible {
+      outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      outline-offset: -3px;
+    }
+    ${host} .fp-pin-caption {
+      position: absolute;
+      inset-block-start: calc(100% - 6px);
+      inset-inline-start: 50%;
+      transform: translateX(-50%);
+      display: none;
+      max-inline-size: 9rem;
+      padding: 0 0.25rem;
+      border-radius: 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--uva-color-text, #2b2b2b);
+      background: var(--uva-color-surface, #ffffff);
+      pointer-events: none;
+    }
+    ${host} .fp-pin:is(.has-caption, .is-selected, .is-hover, :focus-visible) .fp-pin-caption {
+      display: block;
+    }
+    ${host} .fp-pins.is-small .fp-pin.has-caption:not(.is-selected, .is-hover, :focus-visible) .fp-pin-caption,
+    ${host} .fp-pin:disabled .fp-pin-caption {
+      display: none;
+    }
+    /* The SVG map's own paint: kept with no-style (a map without it is blank). */
+    ${host} .fp-arch-shell { fill: var(--uva-color-surface, #ffffff); stroke: var(--uva-color-text, #2b2b2b); stroke-width: 2.5; }
+    ${host} .fp-arch-corridor { fill: var(--uva-color-surface-raised, #ffffff); stroke: var(--uva-color-border, #dadada); stroke-width: 1.5; }
+    ${host} .fp-arch-block { fill: var(--uva-color-track, #e5e7eb); stroke: var(--uva-color-control-border, #808080); stroke-width: 1.5; }
+    ${host} .fp-arch-wall { fill: none; stroke: var(--uva-color-control-border, #808080); stroke-width: 1.5; }
+    ${host} .fp-arch-entry { fill: none; stroke: var(--uva-color-text-muted, #4b5563); stroke-width: 2; stroke-dasharray: 6 5; }
+    ${host} .fp-arch-label {
+      fill: var(--uva-color-text-muted, #4b5563);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+    ${host} .fp-hatch { fill: none; stroke: var(--uva-color-control-border, #808080); stroke-width: 1.3; opacity: 0.55; }
+    ${host} .fp-hatch-fill { stroke: none; pointer-events: none; }
+    ${host} .fp-zone { cursor: pointer; }
+    ${host} .fp-footprint { fill: var(--uva-color-surface-raised, #ffffff); stroke: var(--uva-color-control-border, #808080); stroke-width: 1.5; }
+    ${host} .fp-footprint.is-selected,
+    ${host} .fp-zone.is-hover .fp-footprint {
+      stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      stroke-width: 4;
+    }
+    ${host} .fp-footprint.is-selected { stroke-dasharray: none; stroke-width: 5; }
+    ${host} .fp-footprint.is-dimmed { opacity: 0.28; }
+    ${host} .fp-footprint-label {
+      fill: var(--uva-color-text, #2b2b2b);
+      font-size: 13px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      paint-order: stroke;
+      stroke: var(--uva-color-surface, #ffffff);
+      stroke-width: 3.5px;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    ${host} .fp-preview-dot { fill: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b)); }
+    ${host} .fp-route-casing { fill: none; stroke: var(--uva-color-surface, #ffffff); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+    ${host} .fp-route-line { fill: none; stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200)); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+    ${host} .fp-route-line.is-fallback { stroke-dasharray: 8 6; }
+    ${host} .fp-route-arrow { fill: var(--uva-color-focus, var(--uva-brand-orange, #e57200)); }
+    ${host} .fp-stop-badge {
+      fill: var(--uva-color-highlight, var(--uva-brand-orange-200, #ffc999));
+      stroke: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      stroke-width: 2.5;
+    }
+    ${host} .fp-stop-text {
+      fill: var(--uva-color-on-highlight, var(--uva-grey-darkest, #2b2b2b));
+      font-size: 12px;
+      font-weight: 800;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+    /* Pressed: underlined, not colour alone. Data-driven labels wrap at 320px. */
+    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'] {
+      text-decoration: underline;
+      text-decoration-thickness: 0.15em;
+      text-underline-offset: 0.25em;
+    }
+    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip, .fp-btn, .fp-action-link, .fp-step-btn, .fp-dir-btn, .fp-pill, .fp-badge, .fp-stack-row, .fp-card-title, .fp-route-title) {
+      max-inline-size: 100%;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    ${host} .fp-select { inline-size: 100%; min-inline-size: 0; }
+    ${host} .fp-callout > span { min-inline-size: 0; overflow-wrap: anywhere; }
+    /* Focus rings drawn inside: never clipped by the stage or a control group. */
+    ${host} .fp-viewport:focus-visible,
+    ${host} .fp-zoom button:focus-visible,
+    ${host} .fp-orbit button:focus-visible {
+      outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      outline-offset: -3px;
+    }
+    /* A second, contrasting ring inside: 3:1 on the hover fill as well as the surface. */
+    ${host} .fp-zoom button:focus-visible,
+    ${host} .fp-orbit button:focus-visible {
+      box-shadow: inset 0 0 0 5px var(--uva-color-text, #2b2b2b);
+    }
+    ${host} .fp-panel { min-inline-size: 0; display: grid; align-content: start; gap: 0.75rem; }
+    ${host} .fp-tabs { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+    ${host} .fp-directory { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.375rem; }
+    ${host} .fp-steps { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 0.5rem; }
+    ${host} button, ${host} .fp-action-link {
+      min-block-size: 44px;
+      min-inline-size: 44px;
+    }
+    @container (width >= 26rem) {
+      ${host} .fp-stack-row {
+        grid-template-columns: minmax(7.5rem, 11rem) minmax(0, 1fr);
+        gap: 0.75rem;
+      }
+      ${host} .fp-slab-3d {
+        inline-size: min(100%, 10.5rem);
+      }
+    }
+    @container (width >= 30rem) {
+      ${host} .fp-stage { block-size: var(--uvalib-floorplan-height, 21rem); }
+      ${host} .fp-stage.is-overview {
+        block-size: auto;
+        min-block-size: var(--uvalib-floorplan-height, 22rem);
+      }
+    }
+    @container (width >= 48rem) {
+      ${hostIs(':not([compact])')} .fp-body {
+        grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+        align-items: start;
+      }
+      ${hostIs(':not([compact])')} .fp-stage {
+        block-size: var(--uvalib-floorplan-height, 26rem);
+      }
+      ${hostIs(':not([compact])')} .fp-stage.is-overview {
+        block-size: auto;
+        min-block-size: var(--uvalib-floorplan-height, 26rem);
+      }
+    }
+    @media (forced-colors: active) {
+      ${host} .fp-stage,
+      ${host} .fp-card,
+      ${host} .fp-dir-btn,
+      ${host} .fp-stack-row,
+      ${host} .fp-slab-3d,
+      ${host} .fp-chip,
+      ${host} .fp-floor-btn,
+      ${host} .fp-view-btn,
+      ${host} .fp-tab-btn,
+      ${host} .fp-zoom button,
+      ${host} .fp-orbit button,
+      ${host} .fp-action-link {
+        border: 1px solid ButtonText !important;
+      }
+      ${host} .fp-route-line { stroke: Highlight !important; }
+      ${host} .fp-route-arrow { fill: Highlight !important; }
+      ${host} .fp-route-casing { stroke: Canvas !important; }
+      ${host} .fp-footprint.is-selected,
+      ${host} .fp-zone.is-hover .fp-footprint { stroke: Highlight !important; }
+      ${host} .fp-stop-badge { fill: Highlight !important; stroke: CanvasText !important; }
+      ${host} .fp-stop-text { fill: HighlightText !important; }
+      ${host} .fp-pin-dot {
+        forced-color-adjust: none;
+        background: ButtonText !important;
+        color: ButtonFace !important;
+        border-color: ButtonFace !important;
+      }
+      ${host} .fp-pin:is(.is-selected, .is-hover) .fp-pin-dot,
+      ${host} .fp-stack-row.is-current .fp-slab-3d { outline-color: Highlight; border-color: Highlight !important; }
+      ${host} .fp-pin-caption { forced-color-adjust: none; background: Canvas; color: CanvasText; }
+      ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'] {
+        forced-color-adjust: none;
+        background: Highlight !important;
+        color: HighlightText !important;
+        border-color: Highlight !important;
+      }
+      ${host} :is(button, a, select, input, .fp-viewport, [tabindex]):focus-visible {
+        outline-color: Highlight !important;
+      }
+    }
+  `;
+};
+
+const shadowStructure = unsafeCSS(structuralRules(':host'));
+
+function kindIcon(kind: FloorplanLocationKind) {
+  switch (kind) {
+    case 'room':
+      return svg`<rect x="-6" y="-5" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M-2 5v-3h4v3" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+    case 'stacks':
+      return svg`<path d="M-6 -6v12M-2 -6v12M2 -6v12M6 -6v12M-7 6h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`;
+    case 'resource':
+      return svg`<rect x="-6" y="-3" width="12" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M-4 -3v-3h8v3M-3 4v3h6v-3" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+    case 'service':
+      return svg`<circle cx="0" cy="-3.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M-6 6c0-3 2.7-4.5 6-4.5s6 1.5 6 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`;
+    case 'elevator':
+      return svg`<rect x="-6" y="-6" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M-2.5 -1L0 -3.5 2.5 -1M-2.5 1L0 3.5 2.5 1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case 'stairs':
+      return svg`<path d="M-6 5h4v-3.5h4v-3.5h4V-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case 'ramp':
+      return svg`<path d="M-6 5L6 -3M-6 5h12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case 'entrance':
+      return svg`<path d="M-2 -6h7v12h-7M-6 0h7m-2-2.5L2 0l-3 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case 'restroom':
+      return svg`<circle cx="-3" cy="-4" r="1.5" fill="currentColor"/><path d="M-3 -1.5v7M3 -1.5v7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="3" cy="-4" r="1.5" fill="currentColor"/>`;
+    case 'space':
+    default:
+      return svg`<circle cx="0" cy="0" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="0" cy="0" r="1.5" fill="currentColor"/>`;
+  }
+}
+
+const ARCH_CLASS: Record<string, string> = {
+  shell: 'fp-arch-shell',
+  corridor: 'fp-arch-corridor',
+  block: 'fp-arch-block',
+  wall: 'fp-arch-wall',
+  'entry-path': 'fp-arch-entry',
+  'stacks-grid': 'fp-arch-shell',
+  label: 'fp-arch-shell',
+};
+
+/** The overview's buttons: each does what dragging it does (WCAG 2.5.7). */
+const ORBIT_BUTTONS = [
+  { label: 'Tilt up', tilt: -8, yaw: 0, d: 'M4 11l5-5 5 5' },
+  { label: 'Tilt down', tilt: 8, yaw: 0, d: 'M4 7l5 5 5-5' },
+  { label: 'Rotate left', tilt: 0, yaw: -10, d: 'M11 4L6 9l5 5' },
+  { label: 'Rotate right', tilt: 0, yaw: 10, d: 'M7 4l5 5-5 5' },
+  { label: 'Reset 3D view', tilt: 0, yaw: 0, reset: true, d: 'M4 9a5 5 0 1 1 1.5 3.5M4 5v4h4' },
+];
+
+const hasFootprint = (loc: FloorplanLocation) => Boolean(loc.box || loc.polygon?.length || loc.d);
+
+/** "3 places match." (or, for a badge, "3 matches"). */
+const matchesText = (n: number, sentence = true) =>
+  sentence
+    ? `${n} ${n === 1 ? 'place matches' : 'places match'}.`
+    : `${n} ${n === 1 ? 'match' : 'matches'}`;
+
+/** The text a query is looked for in (lower case). */
+function haystack(loc: FloorplanLocation): string {
+  return [
+    loc.name,
+    loc.roomNumber,
+    loc.zone,
+    loc.description,
+    KIND_NAME[loc.kind],
+    ...(loc.keywords ?? []),
+    ...(loc.callNumbers?.flatMap((r) => [r.from, r.to, r.label, r.shelf]) ?? []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+/** A place button's name: "Group Study Room 214, Room 214, Room, Available". */
+function accessibleName(loc: FloorplanLocation): string {
+  const parts = [loc.name];
+  if (loc.roomNumber) parts.push(`Room ${loc.roomNumber}`);
+  parts.push(KIND_NAME[loc.kind]);
+  if (loc.status) parts.push(STATUS_LABEL[loc.status]);
+  if (loc.callNumbers?.length) {
+    parts.push(
+      `Call numbers ${loc.callNumbers.map((r) => (r.to ? `${r.from} to ${r.to}` : r.from)).join(', ')}`,
+    );
+  }
+  return parts.join(', ');
+}
+
+function footprintShape(loc: FloorplanLocation, cls: string, patternId: string) {
+  const hatch = loc.kind === 'stacks' || loc.accent === 'stacks';
+  const fill = `url(#${patternId})`;
+  const shape = (c: string, f?: string) =>
+    loc.box
+      ? svg`<rect class=${c} x=${loc.box[0]} y=${loc.box[1]} width=${loc.box[2]} height=${loc.box[3]} rx="3" fill=${f ?? nothing} />`
+      : loc.d
+        ? svg`<path class=${c} d=${loc.d} fill=${f ?? nothing} />`
+        : svg`<polygon class=${c} points=${loc.polygon!.map((p) => p.join(',')).join(' ')} fill=${f ?? nothing} />`;
+  return svg`${shape(cls)}${hatch ? shape('fp-hatch-fill', fill) : nothing}`;
+}
+
+/**
+ * Interactive, accessible UVA Library floorplan component for finding rooms, study spaces,
+ * resources, and Library of Congress call-number stack ranges, with single-floor, multi-floor,
+ * and step-free accessible directions as well as curated self-guided tours.
+ *
+ * Works across desktop, tablet, mobile, and sandboxed AI Agent / MCP App frames with zero
+ * third-party map dependencies.
+ *
+ * The directory (Spaces) is the main way to choose a place; the map repeats it. Each place on
+ * the map is a 44px button placed in screen space (its size never depends on the zoom or the
+ * frame's width), and the buttons are one tab stop: the arrow keys, Home and End move between
+ * the ones in view; places a filter leaves out are disabled. The map itself is one image named
+ * with the floor and its `imageAlt`. With the map focused, + and − zoom and the arrow keys pan.
+ * Choosing a place from the directory moves focus to its Details heading (one level below the
+ * component's). The 3D overview's floors are buttons; Tilt and Rotate buttons do what dragging
+ * it does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is
+ * fetched: no `src`, and only `data:` PNG, JPEG, GIF or WebP backdrops (otherwise a backdrop
+ * must be a same-origin raster file; never SVG).
+ *
+ * @tagname uvalib-floorplan
+ * @slot - Optional fallback HTML markup (`<section data-floor>` or `<ul>`/`<ol>` of locations) used when `data` is not set.
+ * @csspart header - The title and floor-switcher bar.
+ * @csspart stage - The interactive floorplan viewport and zoom controls.
+ * @csspart panel - The companion directory, details, and directions panel.
+ * @csspart directory - The list of matching spaces and rooms.
+ * @fires uvalib-floorplan-floor-change - Active floor changed by the component or its methods (floor buttons, the overview, a chosen place, a call number, directions, a tour or its steps; not by setting `floor`): `detail` is `{ floorId, floor }`. Bubbles and is composed.
+ * @fires uvalib-floorplan-view-change - View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed.
+ * @fires uvalib-floorplan-select - A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange }`. Bubbles and is composed.
+ * @fires uvalib-floorplan-route - Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed.
+ * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change). Bubbles and is composed.
+ * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
+ * @cssprop [--uva-brand-blue=#232D4B] - Primary brand accent in light mode.
+ * @cssprop [--uva-brand-orange=#E57200] - Route line and focus/selection highlight.
+ * @cssprop [--uva-color-surface] - Dark-mode role token: stage and shell surface.
+ * @cssprop [--uva-color-surface-raised] - Dark-mode role token: cards and controls.
+ * @cssprop [--uva-color-surface-hover] - Dark-mode role token: hovered controls and directory rows.
+ * @cssprop [--uva-color-track] - Dark-mode role token: floorplan background blocks and badges.
+ * @cssprop [--uva-color-text] - Dark-mode role token: primary text.
+ * @cssprop [--uva-color-text-muted] - Dark-mode role token: muted text and labels.
+ * @cssprop [--uva-color-link] - Dark-mode role token: links and active accents.
+ * @cssprop [--uva-color-accent-bg] - Dark-mode role token: filled active buttons and primary pins.
+ * @cssprop [--uva-color-on-accent] - Dark-mode role token: text/icons on accent fills.
+ * @cssprop [--uva-color-focus] - Dark-mode role token: focus rings, selection outlines, and route paths.
+ * @cssprop [--uva-color-control-border] - Dark-mode role token: control borders.
+ */
+export class UvalibFloorplan extends UvalibElement {
+  static styles = [
+    accessible,
+    shadowStructure,
+    css`
+      :host {
+        font-family: var(--uva-font-family, inherit);
+        color: var(--uva-color-text, var(--uva-grey-darkest, #2b2b2b));
+        line-height: 1.5;
+      }
+
+      .fp-skip {
+        border: 2px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        border-radius: 4px;
+        background: var(--uva-color-surface-raised, #fff);
+        color: var(--uva-color-link, var(--uva-brand-blue, #232d4b));
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .fp-panel:focus {
+        outline: none;
+      }
+
+      .fp-panel:focus-visible {
+        outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        outline-offset: 2px;
+      }
+
+      .fp-heading {
+        font-size: 1.25rem;
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--uva-color-text, var(--uva-grey-darkest, #2b2b2b));
+      }
+
+      .fp-subtitle {
+        font-size: 0.875rem;
+        color: var(--uva-color-text-muted, #4b5563);
+      }
+
+      .fp-floor-btn,
+      .fp-view-btn,
+      .fp-chip,
+      .fp-tab-btn,
+      .fp-btn,
+      .fp-zoom button,
+      .fp-dir-btn {
+        font: inherit;
+        cursor: pointer;
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 4px;
+        background: var(--uva-color-surface-raised, #fff);
+        color: var(--uva-color-text, var(--uva-grey-darkest, #2b2b2b));
+      }
+
+      .fp-floor-btn,
+      .fp-view-btn,
+      .fp-tab-btn,
+      .fp-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.375rem;
+        padding: 0.375rem 0.75rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+      }
+
+      .fp-floor-btn[aria-pressed='true'],
+      .fp-view-btn[aria-pressed='true'],
+      .fp-tab-btn[aria-pressed='true'],
+      .fp-chip[aria-pressed='true'] {
+        background: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
+        border-color: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
+        color: var(--uva-color-on-accent, #ffffff);
+      }
+
+      .fp-floor-btn:hover:not([aria-pressed='true']),
+      .fp-view-btn:hover:not([aria-pressed='true']),
+      .fp-tab-btn:hover:not([aria-pressed='true']),
+      .fp-chip:hover:not([aria-pressed='true']),
+      .fp-btn:hover,
+      .fp-zoom button:hover:not(:disabled),
+      .fp-dir-btn:hover {
+        background: var(--uva-color-surface-hover, #dadada);
+      }
+
+      .fp-search-label {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--uva-color-text, var(--uva-grey-darkest, #2b2b2b));
+      }
+
+      .fp-search-input,
+      .fp-select {
+        padding: 0.4375rem 0.625rem;
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 4px;
+        background: var(--uva-color-surface-raised, #fff);
+        color: var(--uva-color-input-text, var(--uva-color-text, #1f2937));
+        font: inherit;
+        min-block-size: 44px;
+        max-inline-size: 100%;
+      }
+
+      .fp-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+
+      .fp-callout {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 0.75rem;
+        padding: 0.625rem 0.75rem;
+        border: 1px solid var(--uva-color-alert-info-border, #007bac);
+        border-inline-start-width: 0.375rem;
+        border-radius: 4px;
+        background: var(--uva-color-alert-info-bg, #bfe7f7);
+        color: var(--uva-color-alert-text, #2b2b2b);
+        font-size: 0.9375rem;
+      }
+
+      .fp-callout.is-empty {
+        border-color: var(--uva-color-alert-warning-border, #ecc602);
+        background: var(--uva-color-alert-warning-bg, #fef6c8);
+      }
+
+      .fp-stage {
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 6px;
+        background: var(--uva-color-track, #e5e7eb);
+      }
+
+      .fp-viewport {
+        cursor: grab;
+      }
+
+      .fp-viewport.is-dragging {
+        cursor: grabbing;
+      }
+
+      .fp-viewport:focus-visible,
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      [role='button']:focus-visible {
+        outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        outline-offset: 2px;
+      }
+
+      .fp-pill {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.1875rem 0.5rem;
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 999px;
+        background: var(--uva-color-surface-raised, #ffffff);
+        color: var(--uva-color-text, #2b2b2b);
+        font-size: 0.8125rem;
+        font-weight: 600;
+      }
+
+      .fp-zoom {
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 4px;
+        overflow: hidden;
+        background: var(--uva-color-surface-raised, #fff);
+        box-shadow: 0 1px 4px var(--uva-color-shadow, rgba(0, 0, 0, 0.2));
+      }
+
+      .fp-zoom button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 0;
+        font-size: 1.125rem;
+        font-weight: 700;
+        line-height: 1;
+        padding: 0;
+      }
+
+      .fp-zoom button + button {
+        border-block-start: 1px solid var(--uva-color-control-border, #808080);
+      }
+
+      .fp-zoom button:disabled {
+        background: var(--uva-color-track, #e5e7eb);
+        color: var(--uva-color-text-muted, #4b5563);
+        cursor: not-allowed;
+      }
+
+      /* SVG floorplan elements */
+      .fp-stage-3d {
+        background-color: var(--uva-color-surface, #ffffff);
+        background-image:
+          linear-gradient(to right, var(--uva-color-border, #dadada) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--uva-color-border, #dadada) 1px, transparent 1px);
+        background-size: 24px 24px;
+      }
+
+      .fp-stack-row {
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--uva-color-surface-raised, #ffffff) 92%, transparent);
+        color: var(--uva-color-text, #2b2b2b);
+        font: inherit;
+        cursor: pointer;
+        transition:
+          border-color 0.16s ease,
+          background-color 0.16s ease;
+      }
+
+      .fp-stack-row:hover,
+      .fp-stack-row:focus-visible {
+        border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        background: var(--uva-color-surface-raised, #ffffff);
+      }
+
+      .fp-slab-3d {
+        border: 2px solid var(--uva-color-control-border, #808080);
+        border-radius: 6px;
+        background: var(--uva-color-surface, #ffffff);
+        box-shadow:
+          0 5px 0 var(--uva-color-border, #dadada),
+          0 10px 18px var(--uva-color-shadow, rgba(0, 0, 0, 0.18));
+        overflow: hidden;
+        transition:
+          transform 0.2s ease,
+          border-color 0.16s ease,
+          box-shadow 0.2s ease;
+      }
+
+      .fp-stack-row:hover .fp-slab-3d,
+      .fp-stack-row:focus-visible .fp-slab-3d,
+      .fp-stack-row.is-current .fp-slab-3d {
+        border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        box-shadow:
+          0 6px 0 var(--uva-color-focus, var(--uva-brand-orange, #e57200)),
+          0 14px 22px var(--uva-color-shadow, rgba(0, 0, 0, 0.24));
+      }
+
+      /* A floor with no match: its picture fades, its text keeps full contrast. */
+      .fp-stack-row.is-dimmed .fp-slab-3d {
+        opacity: 0.5;
+      }
+
+      .fp-slab-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+      }
+
+      .fp-slab-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--uva-color-text, #2b2b2b);
+      }
+
+      .fp-slab-summary {
+        margin: 0;
+        padding-inline-start: 1.125rem;
+        font-size: 0.8125rem;
+        color: var(--uva-color-text-muted, #4b5563);
+        display: grid;
+        gap: 0.125rem;
+      }
+
+      .fp-orbit {
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 4px;
+        overflow: hidden;
+        background: var(--uva-color-surface-raised, #fff);
+        box-shadow: 0 1px 4px var(--uva-color-shadow, rgba(0, 0, 0, 0.2));
+      }
+
+      .fp-orbit button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 0;
+        background: var(--uva-color-surface-raised, #fff);
+        color: var(--uva-color-text, #2b2b2b);
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .fp-orbit button + button {
+        border-inline-start: 1px solid var(--uva-color-control-border, #808080);
+      }
+
+      .fp-orbit button:hover {
+        background: var(--uva-color-surface-hover, #dadada);
+      }
+
+      /* Footprint fills by kind (the outlines are structural) */
+      .fp-footprint.kind-stacks,
+      .fp-footprint.accent-stacks {
+        fill: var(--uva-color-alert-info-bg, #bfe7f7);
+        fill-opacity: 0.32;
+      }
+
+      .fp-footprint.kind-room,
+      .fp-footprint.accent-reservable {
+        fill: var(--uva-color-alert-regional-info-bg, #c8f2f4);
+        fill-opacity: 0.65;
+      }
+
+      .fp-footprint.kind-space,
+      .fp-footprint.accent-study {
+        fill: var(--uva-color-alert-info-bg, #bfe7f7);
+        fill-opacity: 0.72;
+      }
+
+      .fp-footprint.kind-service,
+      .fp-footprint.accent-cafe,
+      .fp-footprint.accent-accessible {
+        fill: var(--uva-color-alert-warning-bg, #fef6c8);
+        fill-opacity: 0.85;
+      }
+
+      .fp-footprint.accent-desk {
+        fill: var(--uva-color-alert-critical-border, #b30000);
+        stroke: var(--uva-color-alert-critical-border, #b30000);
+        fill-opacity: 0.9;
+      }
+
+      /* Panel, cards & directory */
+      .fp-card {
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 6px;
+        padding: 0.75rem;
+        background: var(--uva-color-surface-raised, #fff);
+        display: grid;
+        gap: 0.625rem;
+        min-inline-size: 0;
+      }
+
+      .fp-card-title,
+      .fp-route-title {
+        margin: 0;
+        font-size: 1.0625rem;
+        font-weight: 700;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+
+      .fp-meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.375rem;
+        align-items: center;
+      }
+
+      .fp-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.125rem 0.5rem;
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-radius: 999px;
+        background: var(--uva-color-track, #e5e7eb);
+        color: var(--uva-color-text, #2b2b2b);
+        font-size: 0.8125rem;
+        font-weight: 600;
+      }
+
+      .fp-badge.status-available {
+        background: var(--uva-color-status-success-bg, #ddefdc);
+        border-color: var(--uva-color-status-success-border, #4e9737);
+        color: var(--uva-color-alert-text, #2b2b2b);
+      }
+
+      .fp-badge.status-occupied {
+        background: var(--uva-color-alert-warning-bg, #fef6c8);
+        border-color: var(--uva-color-alert-warning-border, #ecc602);
+        color: var(--uva-color-alert-text, #2b2b2b);
+      }
+
+      .fp-badge.status-unavailable,
+      .fp-badge.status-restricted {
+        background: var(--uva-color-alert-critical-bg, #fbcfda);
+        border-color: var(--uva-color-alert-critical-border, #b30000);
+        color: var(--uva-color-alert-text, #2b2b2b);
+      }
+
+      .fp-muted {
+        color: var(--uva-color-text-muted, #4b5563);
+        font-size: 0.875rem;
+      }
+
+      .fp-ranges {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.375rem;
+      }
+
+      .fp-ranges li {
+        padding: 0.375rem 0.5rem;
+        border: 1px solid var(--uva-color-border, #dadada);
+        border-radius: 4px;
+        background: var(--uva-color-surface, #ffffff);
+        font-size: 0.875rem;
+      }
+
+      .fp-ranges li.is-matched {
+        border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        border-inline-start-width: 4px;
+      }
+
+      .fp-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .fp-action-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.4375rem 0.875rem;
+        border-radius: 4px;
+        background: var(--uva-color-button-bg, #007bac);
+        color: var(--uva-color-button-text, #ffffff);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .fp-action-link:hover {
+        background: var(--uva-color-button-hover-bg, #005679);
+        text-decoration: underline;
+      }
+
+      .fp-directory-wrap {
+        max-block-size: 20rem;
+        overflow-y: auto;
+        padding-inline-end: 0.125rem;
+      }
+
+      .fp-dir-btn {
+        inline-size: 100%;
+        display: grid;
+        gap: 0.1875rem;
+        text-align: start;
+        padding: 0.5rem 0.625rem;
+      }
+
+      .fp-dir-btn.is-active {
+        border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        border-inline-start-width: 0.3125rem;
+        background: var(--uva-color-surface-hover, #dadada);
+      }
+
+      .fp-dir-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.25rem 0.5rem;
+      }
+
+      .fp-dir-name {
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+
+      .fp-form-row {
+        display: grid;
+        gap: 0.25rem;
+        min-inline-size: 0;
+      }
+
+      .fp-check-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-block-size: 44px;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .fp-check-label input {
+        inline-size: 1.125rem;
+        block-size: 1.125rem;
+        accent-color: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
+      }
+
+      .fp-step-btn {
+        display: block;
+        inline-size: 100%;
+        text-align: start;
+        padding: 0.375rem 0.5rem;
+        border: 1px solid var(--uva-color-border, #dadada);
+        border-radius: 4px;
+        background: var(--uva-color-surface, #ffffff);
+        color: var(--uva-color-text, #2b2b2b);
+        font: inherit;
+        font-size: 0.9375rem;
+        cursor: pointer;
+      }
+
+      .fp-step-btn:hover {
+        background: var(--uva-color-surface-hover, #dadada);
+      }
+
+      .fp-step-btn.is-note {
+        border-style: dashed;
+        font-style: italic;
+      }
+
+      .fp-step-btn.is-active {
+        border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        border-inline-start-width: 4px;
+      }
+
+      .fp-error {
+        padding: 0.625rem 0.75rem;
+        border: 1px solid var(--uva-color-alert-critical-border, #b30000);
+        border-inline-start-width: 4px;
+        border-radius: 4px;
+        background: var(--uva-color-alert-critical-bg, #fbcfda);
+        color: var(--uva-color-alert-text, #2b2b2b);
+        font-size: 0.9375rem;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .fp-stack-row,
+        .fp-slab-3d {
+          transition: none;
+        }
+      }
+    `,
+  ];
+
+  /** Complete multi-floor floorplan data. Overrides child markup when set. */
+  @property({ attribute: false }) data: FloorplanData | null = null;
+
+  /**
+   * Optional URL to fetch JSON `FloorplanData` from (ignored when `data` or `no-fetch` is set,
+   * and in an embedded view, `<html data-uva-embedded>`, which gets its data by property).
+   */
+  @property({ type: String }) src = '';
+
+  /**
+   * Fetches nothing: no `src`, and no backdrop image except a `data:` one. Set it in an MCP App
+   * view (an embedded view behaves this way anyway) or when the host supplies `data`.
+   */
+  @property({ type: Boolean, attribute: 'no-fetch' }) noFetch = false;
+
+  /** Accessible name and default heading for the floorplan component. */
+  @property({ type: String }) label = DEFAULT_LABEL;
+
+  /** Heading level (2–6). Defaults to one below the preceding heading in the page. */
+  @property({ type: Number, attribute: 'heading-level' }) headingLevel?: number;
+
+  /** Active presentation mode: `'overview'` (3D tilted floor stack) or `'floor'` (top-down floor view). */
+  @property({ type: String, reflect: true }) view: FloorplanViewMode = 'floor';
+
+  /** Active floor ID. */
+  @property({ type: String, reflect: true }) floor = '';
+
+  /** Currently selected location ID. */
+  @property({ type: String, reflect: true }) selected = '';
+
+  /** Search query matching rooms, spaces, resources, keywords, or LC call numbers. */
+  @property({ type: String }) query = '';
+
+  /** Library of Congress call number to index and highlight directly. */
+  @property({ type: String, attribute: 'call-number' }) callNumber = '';
+
+  /** Active category filter (`all`, `space`, `room`, `stacks`, `resource`, `service`, `amenity`). */
+  @property({ type: String }) kind = 'all';
+
+  /** Forces the single-column mobile/agent layout regardless of container width. */
+  @property({ type: Boolean, reflect: true }) compact = false;
+
+  /** Hides the search box and category filter bar. */
+  @property({ type: Boolean, attribute: 'hide-search' }) hideSearch = false;
+
+  /**
+   * Hides the directory list tab in the companion panel. The map's place buttons are then the
+   * only way to choose a place, and at narrow widths their 44px targets can overlap.
+   */
+  @property({ type: Boolean, attribute: 'hide-directory' }) hideDirectory = false;
+
+  /**
+   * Requires step-free routes for directions and tours: never stairs, nor anything marked
+   * `accessible: false`.
+   */
+  @property({ type: Boolean, attribute: 'accessible-route', reflect: true }) accessibleRoute =
+    false;
+
+  @state() private fetchedData: FloorplanData | null = null;
+  @state() private sourceData: FloorplanData | null = null;
+  @state() private loadError = '';
+  @state() private activeTab: PanelTab = 'spaces';
+  @state() private fromId = '';
+  @state() private toId = '';
+  @state() private presetId = '';
+  @state() private activeRoute: FloorplanComputedRoute | null = null;
+  @state() private routeError = '';
+  @state() private activeStepIndex = -1;
+  @state() private tilt = DEFAULT_TILT;
+  @state() private yaw = DEFAULT_YAW;
+  @state() private announcement = '';
+  @state() private inferredLevel = 2;
+
+  // The map view is not reactive: panning, zooming and hovering write the SVG's viewBox and the
+  // place buttons' positions directly (applyViewport), and never re-render the floor.
+  private zoom = 1;
+  private panX = 0;
+  private panY = 0;
+  private hoveredId = '';
+  private rovingId = '';
+  private pinOrder: HTMLButtonElement[] = [];
+  private frame = 0;
+  private resizeObserver?: ResizeObserver;
+  private observed: Element | null = null;
+  private orbitDrag: { x: number; y: number; tilt: number; yaw: number } | null = null;
+
+  private readonly uid = `${TAG}-${++nextUid}`;
+  private sourceKey = '';
+  private fetchController?: AbortController;
+  private zoomTimer?: ReturnType<typeof setTimeout>;
+  private filterTimer?: ReturnType<typeof setTimeout>;
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private dragStart: { x: number; y: number; panX: number; panY: number } | null = null;
+  private pinchStart: { dist: number; zoom: number } | null = null;
+  private dataMemo: { raw: FloorplanData | null; error: string } | null = null;
+  private matchMemo: MatchState | null = null;
+  private matchVersion = 0;
+  private lastData: FloorplanData | null = null;
+  /** The component set `selected` itself (it has already picked the floor and the tab). */
+  private selectingInternally = false;
+  /** The route was computed since the last update, with the current data and setting. */
+  private routeFresh = false;
+
+  constructor() {
+    super();
+    new SourceChildren(
+      this,
+      () => this.lightDom,
+      (nodes) => this.readSourceChildren(nodes),
+    );
+  }
+
+  protected override createRenderRoot(): HTMLElement | DocumentFragment {
+    const root = super.createRenderRoot();
+    if (this.noStyle && root instanceof ShadowRoot && shadowStructure.styleSheet) {
+      root.adoptedStyleSheets = [shadowStructure.styleSheet];
+    }
+    return root;
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.lightDom && this.noStyle) {
+      const node = this.getRootNode();
+      installLightDomStyles(
+        `${this.localName}::structure`,
+        unsafeCSS(structuralRules(this.localName)),
+        {
+          root: node instanceof ShadowRoot || node instanceof Document ? node : undefined,
+          scope: false,
+        },
+      );
+    }
+    const above = precedingHeadingLevel(this);
+    this.inferredLevel = above === null ? 2 : Math.min(Math.max(above + 1, 2), 6);
+    if (this.callNumber && !this.query) this.query = this.callNumber;
+    this.syncDefaults();
+    // Reconnected after a disconnect aborted the load: start it again.
+    if (this.hasUpdated && this.wantsFetch && !this.fetchedData && !this.fetchController) {
+      void this.loadFromSrc(this.src);
+    }
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    clearTimeout(this.zoomTimer);
+    clearTimeout(this.filterTimer);
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.fetchController?.abort();
+    this.fetchController = undefined;
+    this.resizeObserver?.disconnect();
+    this.observed = null;
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has('src') || changed.has('noFetch') || changed.has('data')) {
+      if (this.wantsFetch) {
+        void this.loadFromSrc(this.src);
+      } else {
+        // no-fetch, data, an embedded view or no src: stop a load already on its way.
+        this.fetchController?.abort();
+        this.fetchController = undefined;
+        this.loadError = '';
+      }
+    }
+    if (changed.has('callNumber') && this.callNumber) {
+      this.query = this.callNumber;
+    }
+    if (
+      changed.has('data') ||
+      changed.has('fetchedData') ||
+      changed.has('sourceData') ||
+      changed.has('floor') ||
+      changed.has('selected') ||
+      changed.has('callNumber')
+    ) {
+      this.syncDefaults(changed);
+    }
+    this.selectingInternally = false;
+    const data = this.effectiveData;
+    const dataChanged = data !== this.lastData;
+    this.lastData = data;
+    // New data, or a new step-free setting: the route on screen is recomputed, never left stale
+    // (unless it was just computed with them, as showDirections() does).
+    if (
+      (dataChanged || changed.has('accessibleRoute')) &&
+      (this.activeRoute || this.presetId) &&
+      !this.routeFresh
+    ) {
+      this.refreshRoute();
+    }
+    this.routeFresh = false;
+  }
+
+  protected override updated(): void {
+    const vp = this.renderRoot.querySelector('.fp-viewport');
+    if (vp !== this.observed) {
+      this.resizeObserver ??= new ResizeObserver(() => this.scheduleViewport());
+      if (this.observed) this.resizeObserver.unobserve(this.observed);
+      if (vp) this.resizeObserver.observe(vp);
+      this.observed = vp;
+    }
+    this.applyViewport();
+    this.applyHover();
+  }
+
+  private get wantsFetch(): boolean {
+    return Boolean(this.src) && !this.noFetch && !this.data && !isEmbedded(this.ownerDocument);
+  }
+
+  /** The data in use (`data`, then `src`, then the child markup), or `null` when it is not valid. */
+  private get effectiveData(): FloorplanData | null {
+    const raw = this.data ?? this.fetchedData ?? this.sourceData;
+    if (this.dataMemo?.raw !== raw) {
+      this.dataMemo = { raw, error: raw ? checkData(raw) : '' };
+    }
+    return this.dataMemo.error ? null : raw;
+  }
+
+  private get dataError(): string {
+    void this.effectiveData;
+    return this.dataMemo?.error ?? '';
+  }
+
+  private get level(): number {
+    const n = Math.trunc(Number(this.headingLevel));
+    return n >= 2 && n <= 6 ? n : this.inferredLevel;
+  }
+
+  private get isInert(): boolean {
+    return Boolean(this.closest('[inert]'));
+  }
+
+  private get titleText(): string {
+    return normalize(this.label || this.effectiveData?.building) || DEFAULT_LABEL;
+  }
+
+  private syncDefaults(changed?: PropertyValues): void {
+    const data = this.effectiveData;
+    if (!data?.floors.length) return;
+
+    if (!this.floor || !data.floors.some((f) => f.id === this.floor)) {
+      this.floor = data.floors[0]!.id;
+      this.resetViewState();
+    }
+
+    if (this.selected) {
+      const found = this.findLocationById(this.selected);
+      if (found) {
+        const external = changed?.has('selected') && !this.selectingInternally;
+        if (external && found.floor.id !== this.floor) {
+          this.floor = found.floor.id;
+          this.resetViewState();
+        }
+        if (external) this.activeTab = 'details';
+      } else {
+        this.selected = '';
+      }
+    }
+
+    if ((changed?.has('callNumber') || (!this.selected && this.callNumber)) && this.callNumber) {
+      const matches = findCallNumberLocations(data, this.callNumber);
+      if (matches.length) {
+        const top = matches[0]!;
+        this.floor = top.floor.id;
+        this.selected = top.location.id;
+        this.activeTab = 'details';
+        this.announcement = `Call number ${top.normalized} is in ${top.location.name} on ${top.floor.label}.`;
+      }
+    }
+
+    if (!this.fromId || !this.findLocationById(this.fromId)) {
+      const entrance =
+        (data.defaultStartId && this.findLocationById(data.defaultStartId)?.location.id) ||
+        data.floors.flatMap((f) => f.locations).find((l) => l.isEntrance || l.kind === 'entrance')
+          ?.id ||
+        data.floors[0]!.locations[0]?.id ||
+        '';
+      this.fromId = entrance;
+    }
+
+    if (this.hideDirectory && this.activeTab === 'spaces') {
+      this.activeTab = this.selected ? 'details' : 'directions';
+    }
+  }
+
+  private async loadFromSrc(url: string): Promise<void> {
+    this.fetchController?.abort();
+    const ctrl = new AbortController();
+    this.fetchController = ctrl;
+    this.loadError = '';
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json: unknown = await res.json();
+      if (ctrl.signal.aborted) return;
+      const error = checkData(json);
+      if (error) {
+        this.loadError = error;
+        return;
+      }
+      this.fetchedData = json as FloorplanData;
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      this.loadError = err instanceof Error ? err.message : 'Unable to load floorplan data';
+    }
+  }
+
+  private readSourceChildren(nodes: Node[]): void {
+    const elements = nodes.filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE);
+    const sections = elements.filter((el) => el.localName === 'section');
+    const lists = elements.filter((el) => el.localName === 'ul' || el.localName === 'ol');
+
+    let parsed: FloorplanData | null = null;
+    if (sections.length) {
+      const floors: FloorplanFloor[] = sections.map((sec, idx) => {
+        const ds = (sec as HTMLElement).dataset;
+        const img = sec.querySelector('img');
+        const list = sec.querySelector('ul, ol');
+        const locations = this.parseLocationList(list, idx);
+        return {
+          id: ds.floor || sec.id || `floor-${idx + 1}`,
+          label:
+            ds.label ||
+            sec.querySelector('h1, h2, h3, h4')?.textContent?.trim() ||
+            `Floor ${idx + 1}`,
+          shortLabel: ds.shortLabel || undefined,
+          note: ds.note || undefined,
+          image: img?.getAttribute('src') || undefined,
+          imageAlt: img?.getAttribute('alt') || undefined,
+          width: Number(ds.width) || DEFAULT_WIDTH,
+          height: Number(ds.height) || DEFAULT_HEIGHT,
+          locations,
+        };
+      });
+      parsed = { floors };
+    } else if (lists.length) {
+      const locations = this.parseLocationList(lists[0]!, 0);
+      if (locations.length) {
+        parsed = {
+          floors: [
+            {
+              id: 'main',
+              label: 'Main Floor',
+              width: DEFAULT_WIDTH,
+              height: DEFAULT_HEIGHT,
+              locations,
+            },
+          ],
+        };
+      }
+    }
+
+    const key = JSON.stringify(parsed);
+    if (key === this.sourceKey) return;
+    this.sourceKey = key;
+    this.sourceData = parsed;
+  }
+
+  private parseLocationList(list: Element | null, floorIndex: number): FloorplanLocation[] {
+    if (!list) return [];
+    const out: FloorplanLocation[] = [];
+    for (const [i, li] of [...list.children].entries()) {
+      if (li.localName !== 'li' || !(li instanceof HTMLElement)) continue;
+      const ds = li.dataset;
+      const link = li.querySelector('a[href]');
+      const x = Number(ds.x);
+      const y = Number(ds.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+
+      const rawKind = (ds.kind ?? 'space').toLowerCase();
+      const kind: FloorplanLocationKind = VALID_KINDS.has(rawKind)
+        ? (rawKind as FloorplanLocationKind)
+        : 'space';
+      const rawStatus = (ds.status ?? '').toLowerCase();
+      const status: FloorplanStatus | undefined = VALID_STATUSES.has(rawStatus)
+        ? (rawStatus as FloorplanStatus)
+        : undefined;
+
+      let box: [number, number, number, number] | undefined;
+      if (ds.box) {
+        const nums = ds.box.split(',').map((n) => Number(n.trim()));
+        if (nums.length === 4 && nums.every(Number.isFinite)) {
+          box = nums as [number, number, number, number];
+        }
+      }
+
+      const name = normalize(ds.name || link?.textContent || li.textContent) || `Location ${i + 1}`;
+      out.push({
+        id: ds.id || li.id || `f${floorIndex + 1}-loc-${i + 1}`,
+        name,
+        kind,
+        roomNumber: ds.room || undefined,
+        x,
+        y,
+        box,
+        zone: ds.zone || undefined,
+        description: ds.description || undefined,
+        status,
+        reservable: ds.reservable !== undefined && ds.reservable !== 'false',
+        accessible: ds.accessible === 'false' ? false : ds.accessible === 'true' ? true : undefined,
+        isEntrance: ds.entrance !== undefined && ds.entrance !== 'false',
+        href: link?.getAttribute('href') || ds.href || undefined,
+        callNumbers: ds.callNumbers ? parseCallNumberAttr(ds.callNumbers) : undefined,
+        keywords: ds.keywords
+          ? ds.keywords
+              .split(/[;,]/)
+              .map((k) => k.trim())
+              .filter(Boolean)
+          : undefined,
+      });
+    }
+    return out;
+  }
+
+  private findLocationById(
+    id: string,
+  ): { floor: FloorplanFloor; location: FloorplanLocation; index: number } | null {
+    const data = this.effectiveData;
+    if (!data) return null;
+    let index = 0;
+    for (const floor of data.floors) {
+      for (const location of floor.locations) {
+        index += 1;
+        if (location.id === id) return { floor, location, index };
+      }
+    }
+    return null;
+  }
+
+  private get activeFloor(): FloorplanFloor | null {
+    const data = this.effectiveData;
+    if (!data?.floors.length) return null;
+    return data.floors.find((f) => f.id === this.floor) ?? data.floors[0]!;
+  }
+
+  /**
+   * The call-number matches and the filtered directory for the current data, query, category
+   * and floor: computed once per change of those, not on every render.
+   */
+  private get matchState(): MatchState {
+    const data = this.effectiveData;
+    const query = this.query;
+    const kind = (this.kind || 'all') as FilterGroup;
+    const floor = this.floor;
+    const m = this.matchMemo;
+    if (m && m.data === data && m.query === query && m.kind === kind && m.floor === floor) {
+      return m;
+    }
+    const q = query.trim().toLowerCase();
+    const cn = data && q && isCallNumberQuery(query) ? findCallNumberLocations(data, query) : [];
+    const cnMap = new Map<string, CallNumberMatch>();
+    for (const match of cn) {
+      if (!cnMap.has(match.location.id)) cnMap.set(match.location.id, match);
+    }
+    const filtered: Filtered[] = [];
+    for (const f of data?.floors ?? []) {
+      for (const loc of f.locations) {
+        if (kind !== 'all' && KIND_TO_GROUP[loc.kind] !== kind) continue;
+        const hit = cnMap.get(loc.id);
+        if (q && !hit && !haystack(loc).includes(q)) continue;
+        filtered.push({ floor: f, location: loc, matchedRange: hit?.range });
+      }
+    }
+    // The current floor first, then call-number specificity (a stable sort keeps data order).
+    const score = (r: Filtered) =>
+      (cnMap.get(r.location.id)?.specificity ?? 0) + (r.floor.id === floor ? 0.5 : 0);
+    filtered.sort((a, b) => score(b) - score(a));
+    this.matchMemo = {
+      data,
+      query,
+      kind,
+      floor,
+      cn,
+      filtered,
+      ids: new Set(filtered.map((r) => r.location.id)),
+      filtering: Boolean(q) || kind !== 'all',
+      version: ++this.matchVersion,
+    };
+    return this.matchMemo;
+  }
+
+  // ---------------------------------------------------------------- public API
+
+  /** Switches between `'overview'` (3D tilted building stack) and `'floor'` (top-down detail). */
+  setView(mode: FloorplanViewMode): void {
+    const next: FloorplanViewMode = mode === 'overview' ? 'overview' : 'floor';
+    if (this.view === next) return;
+    this.view = next;
+    this.announcement =
+      next === 'overview'
+        ? 'Showing 3D stacked building overview.'
+        : `Showing ${this.activeFloor?.label ?? 'floor view'}.`;
+    this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-view-change', {
+        detail: { view: next },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  /** Switches to `floorId`, enters top-down floor view, and resets zoom/pan. Returns `false` if unknown. */
+  selectFloor(floorId: string): boolean {
+    const nextFloor = this.effectiveData?.floors.find((f) => f.id === floorId);
+    if (!nextFloor) return false;
+    this.goToFloor(nextFloor.id);
+    this.setView('floor');
+    this.announcement = `Showing ${nextFloor.label}.`;
+    return true;
+  }
+
+  /** Switches to a location's floor, enters top-down view, selects it, and opens its details card. */
+  locate(locationId: string): boolean {
+    const found = this.findLocationById(locationId);
+    if (!found) return false;
+    this.choose(found);
+    this.resetViewState();
+    this.announcement = `${found.location.name} on ${found.floor.label}.`;
+    return true;
+  }
+
+  /**
+   * Indexes `callNumber` against all floor call-number spans, switches to the top
+   * match's floor, enters top-down view, selects that location, and returns all matches.
+   */
+  findCallNumber(callNumber: string): CallNumberMatch[] {
+    this.query = callNumber;
+    this.callNumber = callNumber;
+    const data = this.effectiveData;
+    if (!data) return [];
+    const matches = findCallNumberLocations(data, callNumber);
+    if (matches.length) {
+      const top = matches[0]!;
+      this.choose(top, top.range);
+      this.resetViewState();
+      this.announcement = `Call number ${top.normalized} is in ${top.location.name} on ${top.floor.label}.`;
+    } else {
+      this.announcement = `No call-number shelf range matched ${callNumber}.`;
+    }
+    return matches;
+  }
+
+  /** Computes and displays directions between two locations. */
+  showDirections(
+    fromId: string,
+    toId: string,
+    options?: { accessibleOnly?: boolean },
+  ): FloorplanComputedRoute | null {
+    const data = this.effectiveData;
+    if (!data) return null;
+    if (options?.accessibleOnly !== undefined) {
+      this.accessibleRoute = options.accessibleOnly;
+    }
+    this.fromId = fromId;
+    this.toId = toId;
+    this.activeTab = 'directions';
+    this.setView('floor');
+    return this.recomputeDirections(false);
+  }
+
+  /**
+   * Activates a curated tour or preset route by ID. Its legs are step-free when the tour is
+   * marked `accessible` or `accessible-route` is set.
+   */
+  showTour(presetId: string): FloorplanComputedRoute | null {
+    return this.startTour(presetId, false);
+  }
+
+  /** Clears any active directions or guided tour. */
+  clearRoute(): void {
+    this.activeRoute = null;
+    this.routeError = '';
+    this.presetId = '';
+    this.activeStepIndex = -1;
+    this.announcement = 'Directions cleared.';
+    this.dispatchRoute(null);
+  }
+
+  zoomIn(): void {
+    this.setZoom(Number((this.zoom * 1.4).toFixed(2)));
+  }
+
+  zoomOut(): void {
+    this.setZoom(Number((this.zoom / 1.4).toFixed(2)));
+  }
+
+  resetView(): void {
+    this.resetViewState();
+    this.announcement = 'Map view reset.';
+  }
+
+  // ---------------------------------------------------------------- state changes
+
+  /** Every floor change the component makes goes through here: one floor-change event each. */
+  private goToFloor(floorId: string): void {
+    if (this.floor === floorId) return;
+    this.floor = floorId;
+    this.resetViewState();
+    this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-floor-change', {
+        detail: { floorId, floor: this.effectiveData?.floors.find((f) => f.id === floorId) },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  /** Every selection the component makes goes through here: one select event each. */
+  private choose(
+    found: { floor: FloorplanFloor; location: FloorplanLocation },
+    matchedRange?: CallNumberRange,
+    openDetails = true,
+  ): void {
+    this.goToFloor(found.floor.id);
+    this.setView('floor');
+    this.selectingInternally = true;
+    this.selected = found.location.id;
+    if (openDetails) this.activeTab = 'details';
+    this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-select', {
+        detail: { location: found.location, floor: found.floor, matchedRange },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private dispatchRoute(route: FloorplanComputedRoute | null): void {
+    this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-route', {
+        detail: { route },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private startTour(presetId: string, analytics: boolean): FloorplanComputedRoute | null {
+    const data = this.effectiveData;
+    if (!data) return null;
+    const route = resolvePresetRoute(data, presetId, { accessibleOnly: this.accessibleRoute });
+    this.routeFresh = true;
+    this.presetId = presetId;
+    this.activeRoute = route;
+    this.routeError = route ? '' : 'Unable to load the selected tour.';
+    this.activeStepIndex = route?.steps.length ? 0 : -1;
+    this.activeTab = 'directions';
+    const first = route?.steps[0];
+    if (route && first) {
+      this.goToFloor(first.floorId);
+      this.setView('floor');
+      const found = first.locationId ? this.findLocationById(first.locationId) : null;
+      if (found) this.choose(found, undefined, false);
+      this.announcement = `${route.title}, ${route.steps.filter((s) => s.kind === 'stop').length} stops.`;
+      if (analytics) trackEvent(this, [TAG, 'route', 'tour', route.steps.length]);
+    }
+    this.dispatchRoute(route);
+    return route;
+  }
+
+  /** The data or the step-free setting changed: recompute the route on screen. */
+  private refreshRoute(): void {
+    const data = this.effectiveData;
+    if (this.presetId) {
+      const route = data
+        ? resolvePresetRoute(data, this.presetId, { accessibleOnly: this.accessibleRoute })
+        : null;
+      this.activeRoute = route;
+      this.routeError = route ? '' : 'Unable to load the selected tour.';
+      this.activeStepIndex = route ? Math.min(this.activeStepIndex, route.steps.length - 1) : -1;
+      this.dispatchRoute(route);
+    } else if (this.fromId && this.toId) {
+      this.recomputeDirections(false, false);
+    } else {
+      this.clearRoute();
+    }
+  }
+
+  private recomputeDirections(analytics: boolean, jump = true): FloorplanComputedRoute | null {
+    const data = this.effectiveData;
+    if (!data || !this.fromId || !this.toId) return null;
+    const route = computeFloorplanRoute(data, this.fromId, this.toId, {
+      accessibleOnly: this.accessibleRoute,
+    });
+    this.routeFresh = true;
+    this.presetId = '';
+    this.activeRoute = route;
+    if (!route) {
+      this.routeError = this.accessibleRoute
+        ? 'No step-free accessible route connects these locations.'
+        : 'Could not compute a route between these locations.';
+      this.activeStepIndex = -1;
+      this.announcement = this.routeError;
+    } else {
+      this.routeError = '';
+      this.activeStepIndex = 0;
+      const first = route.steps[0];
+      if (first && jump) this.goToFloor(first.floorId);
+      this.announcement = `${route.title}: ${route.steps.length} steps.`;
+      if (analytics) trackEvent(this, [TAG, 'route', 'directions', route.steps.length]);
+    }
+    this.dispatchRoute(route);
+    return route;
+  }
+
+  // ---------------------------------------------------------------- map view
+
+  private resetViewState(): void {
+    this.zoom = 1;
+    this.panX = 0;
+    this.panY = 0;
+    if (this.hasUpdated) this.applyViewport();
+  }
+
+  private setZoom(next: number, track = false): void {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
+    this.zoom = clamped;
+    if (clamped === 1) {
+      this.panX = 0;
+      this.panY = 0;
+    } else {
+      this.clampPan();
+    }
+    this.applyViewport();
+    if (track) this.trackZoom();
+  }
+
+  private clampPan(): void {
+    const f = this.activeFloor;
+    const w = f?.width ?? DEFAULT_WIDTH;
+    const h = f?.height ?? DEFAULT_HEIGHT;
+    const maxPanX = (w - w / this.zoom) / 2;
+    const maxPanY = (h - h / this.zoom) / 2;
+    this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX));
+    this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY));
+  }
+
+  private scheduleViewport(): void {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.applyViewport();
+    });
+  }
+
+  /**
+   * Writes the zoom and pan: the SVG's viewBox, each place button's screen position (44px
+   * targets that keep their size at any zoom, as in `<uvalib-map>`), which are in view, the
+   * one tab stop among them, and the zoom buttons' states. No re-render.
+   */
+  private applyViewport(): void {
+    const vp = this.renderRoot.querySelector<HTMLElement>('.fp-viewport');
+    const floor = this.activeFloor;
+    if (!vp || !floor) return;
+    const w = floor.width ?? DEFAULT_WIDTH;
+    const h = floor.height ?? DEFAULT_HEIGHT;
+    const vw = w / this.zoom;
+    const vh = h / this.zoom;
+    const vx = (w - vw) / 2 + this.panX;
+    const vy = (h - vh) / 2 + this.panY;
+    vp.querySelector('.fp-svg')?.setAttribute(
+      'viewBox',
+      `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`,
+    );
+    vp.classList.toggle('is-zoomed', this.zoom > 1);
+
+    // preserveAspectRatio="xMidYMid meet": one scale, centred.
+    const cw = vp.clientWidth;
+    const ch = vp.clientHeight;
+    const scale = Math.min(cw / vw, ch / vh);
+    const ox = (cw - vw * scale) / 2;
+    const oy = (ch - vh * scale) / 2;
+    vp.querySelector('.fp-pins')?.classList.toggle('is-small', scale < 0.6);
+    const order: HTMLButtonElement[] = [];
+    for (const pin of vp.querySelectorAll<HTMLButtonElement>('.fp-pin')) {
+      const sx = ox + (Number(pin.dataset.x) - vx) * scale;
+      const sy = oy + (Number(pin.dataset.y) - vy) * scale;
+      const inView = cw > 0 && sx >= 0 && sx <= cw && sy >= 0 && sy <= ch;
+      pin.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+      pin.hidden = !inView;
+      if (inView && !pin.classList.contains('is-dimmed')) order.push(pin);
+    }
+    this.pinOrder = order;
+    this.syncRoving();
+
+    const stage = vp.parentElement;
+    const btn = (name: string) =>
+      stage?.querySelector<HTMLButtonElement>(`.fp-zoom button[data-zoom="${name}"]`);
+    const zin = btn('in');
+    const zout = btn('out');
+    const zreset = btn('reset');
+    if (zin) zin.disabled = this.zoom >= MAX_ZOOM;
+    if (zout) zout.disabled = this.zoom <= MIN_ZOOM;
+    if (zreset) zreset.disabled = this.zoom === 1 && this.panX === 0 && this.panY === 0;
+  }
+
+  /** One tab stop among the place buttons: the last focused, else the selected, else the first. */
+  private syncRoving(): void {
+    const order = this.pinOrder;
+    const keep =
+      order.find((p) => p.dataset.loc === this.rovingId) ??
+      order.find((p) => p.dataset.loc === this.selected) ??
+      order[0];
+    for (const pin of this.renderRoot.querySelectorAll<HTMLButtonElement>('.fp-pin')) {
+      pin.tabIndex = pin === keep ? 0 : -1;
+    }
+  }
+
+  /** Hover is a class on the place's button, footprint and directory entry: no re-render. */
+  private setHover(id: string): void {
+    if (this.hoveredId === id) return;
+    this.hoveredId = id;
+    this.applyHover();
+  }
+
+  private applyHover(): void {
+    for (const el of this.renderRoot.querySelectorAll<HTMLElement | SVGElement>('[data-loc]')) {
+      el.classList.toggle('is-hover', Boolean(this.hoveredId) && el.dataset.loc === this.hoveredId);
+    }
+  }
+
+  private trackZoom(): void {
+    clearTimeout(this.zoomTimer);
+    this.zoomTimer = setTimeout(() => {
+      if (!this.isConnected) return;
+      trackEvent(this, [TAG, 'zoom', 'map', Math.round(this.zoom * 100)]);
+    }, floorplanTiming.analytics);
+  }
+
+  // ---------------------------------------------------------------- interaction handlers
+
+  private onFloorClick(floor: FloorplanFloor, index: number, source: 'floors' | 'overview'): void {
+    if (this.isInert) return;
+    if (this.floor === floor.id && this.view === 'floor') return;
+    const changed = this.floor !== floor.id;
+    this.selectFloor(floor.id);
+    if (changed) trackEvent(this, [TAG, 'floor', source, index + 1]);
+    if (source === 'overview') {
+      // The overview's row is gone: focus goes to the floor's map.
+      void this.updateComplete.then(() =>
+        this.renderRoot.querySelector<HTMLElement>('.fp-viewport')?.focus(),
+      );
+    }
+  }
+
+  private onOverviewClick(): void {
+    if (this.isInert) return;
+    this.setView('overview');
+  }
+
+  private onLocationSelect(id: string, source: 'map' | 'directory' | 'search'): void {
+    if (this.isInert) return;
+    const found = this.findLocationById(id);
+    if (!found) return;
+    const matchedRange = this.matchState.cn.find((m) => m.location.id === id)?.range;
+    this.choose(found, matchedRange);
+    this.announcement = `${found.location.name} selected on ${found.floor.label}.`;
+    trackEvent(this, [TAG, 'select', source, found.index]);
+    if (source !== 'map') {
+      // The directory (or the search) the choice came from is replaced by the details.
+      void this.updateComplete.then(() =>
+        this.renderRoot.querySelector<HTMLElement>('.fp-card-title')?.focus(),
+      );
+    }
+  }
+
+  private onQueryInput(e: Event): void {
+    if (this.isInert) return;
+    this.query = (e.target as HTMLInputElement).value;
+    if (!this.hideDirectory) this.activeTab = 'spaces';
+    // The count is announced and reported once typing pauses, never the text.
+    clearTimeout(this.filterTimer);
+    this.filterTimer = setTimeout(() => {
+      if (!this.isConnected) return;
+      const n = this.matchState.filtered.length;
+      if (this.query.trim()) this.announcement = matchesText(n);
+      trackEvent(this, [TAG, 'filter', 'search', n]);
+    }, floorplanTiming.analytics);
+  }
+
+  /** Enter in the search box: a call number goes to its shelf; other text shows its matches. */
+  private onSearchSubmit(e: Event): void {
+    e.preventDefault();
+    if (this.isInert || !this.query.trim()) return;
+    const { cn, filtered } = this.matchState;
+    const top = cn[0];
+    if (top) {
+      this.onLocationSelect(top.location.id, 'search');
+      this.announcement = `Call number ${top.normalized} is in ${top.location.name} on ${top.floor.label}.`;
+      return;
+    }
+    if (!this.hideDirectory) this.activeTab = 'spaces';
+    this.announcement = `${matchesText(filtered.length)}`;
+  }
+
+  private onClearSearch(): void {
+    if (this.isInert) return;
+    clearTimeout(this.filterTimer);
+    this.query = '';
+    this.callNumber = '';
+    if (!this.hideDirectory) this.activeTab = 'spaces';
+    trackEvent(this, [TAG, 'filter', 'search', this.matchState.filtered.length]);
+  }
+
+  private onChipClick(groupId: FilterGroup): void {
+    if (this.isInert) return;
+    this.kind = groupId;
+    const n = this.matchState.filtered.length;
+    this.announcement = `Filtered to ${n} ${n === 1 ? 'location' : 'locations'}.`;
+    trackEvent(this, [TAG, 'filter', 'category', n]);
+  }
+
+  private onGetDirections(): void {
+    if (this.isInert) return;
+    this.recomputeDirections(true);
+  }
+
+  /** A new start or destination: the old route never stays on screen. */
+  private onEndpointChange(which: 'from' | 'to', id: string): void {
+    if (which === 'from') this.fromId = id;
+    else this.toId = id;
+    if (this.activeRoute && !this.presetId) {
+      if (this.fromId && this.toId) this.recomputeDirections(false);
+      else this.clearRoute();
+    }
+  }
+
+  private onStepClick(step: FloorplanRouteStep, idx: number): void {
+    if (this.isInert) return;
+    this.activeStepIndex = idx;
+    const targetFloor =
+      step.toFloorId && step.kind === 'transition' ? step.toFloorId : step.floorId;
+    this.goToFloor(targetFloor);
+    this.setView('floor');
+    const found =
+      step.locationId && targetFloor === step.floorId
+        ? this.findLocationById(step.locationId)
+        : null;
+    if (found && this.selected !== found.location.id) this.choose(found, undefined, false);
+    this.announcement = step.instruction;
+  }
+
+  private onActionLinkClick(
+    e: MouseEvent,
+    loc: FloorplanLocation,
+    floor: FloorplanFloor,
+    href: string,
+  ): void {
+    if (this.isInert) {
+      e.preventDefault();
+      return;
+    }
+    const ev = new CustomEvent('uvalib-floorplan-navigate', {
+      detail: { location: loc, floor, href },
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    if (!this.dispatchEvent(ev)) {
+      e.preventDefault();
+    }
+  }
+
+  private onViewportKeyDown(e: KeyboardEvent): void {
+    if (this.isInert) return;
+    const isViewport = (e.target as Element | null)?.classList.contains('fp-viewport');
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      this.setZoom(this.zoom * 1.4, true);
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      this.setZoom(this.zoom / 1.4, true);
+    } else if (e.key === '0') {
+      e.preventDefault();
+      this.resetViewState();
+      this.trackZoom();
+    } else if (isViewport && this.zoom > 1) {
+      const step = 45 / this.zoom;
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      if (!dx && !dy) return;
+      e.preventDefault();
+      this.panX += dx;
+      this.panY += dy;
+      this.clampPan();
+      this.applyViewport();
+    }
+  }
+
+  /** Arrow keys, Home and End move between the place buttons in view (one tab stop). */
+  private onPinKeyDown(e: KeyboardEvent): void {
+    const order = this.pinOrder;
+    const at = order.indexOf(e.currentTarget as HTMLButtonElement);
+    let next: HTMLButtonElement | undefined;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = order[at + 1];
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+      next = at > 0 ? order[at - 1] : undefined;
+    else if (e.key === 'Home') next = order[0];
+    else if (e.key === 'End') next = order[order.length - 1];
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!next) return;
+    this.rovingId = next.dataset.loc ?? '';
+    this.syncRoving();
+    next.focus();
+  }
+
+  private onPinFocus(id: string): void {
+    this.rovingId = id;
+    this.syncRoving();
+  }
+
+  private onViewportWheel(e: WheelEvent): void {
+    if (this.isInert || (!e.ctrlKey && !e.metaKey)) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    this.setZoom(this.zoom * factor, true);
+  }
+
+  private onPointerDown(e: PointerEvent): void {
+    if (this.isInert) return;
+    if ((e.target as Element | null)?.closest('button, a, .fp-pin')) return;
+    // No pointer capture yet: a click on a footprint must still reach it. Capture starts
+    // once the pointer has moved far enough to be a drag (onPointerMove).
+    const vp = e.currentTarget as HTMLElement;
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (this.activePointers.size === 2) {
+      const pts = [...this.activePointers.values()];
+      this.pinchStart = {
+        dist: Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y),
+        zoom: this.zoom,
+      };
+      this.dragStart = null;
+      vp.classList.remove('is-dragging');
+    } else if (this.activePointers.size === 1 && this.zoom > 1) {
+      this.dragStart = { x: e.clientX, y: e.clientY, panX: this.panX, panY: this.panY };
+      vp.classList.add('is-dragging');
+    }
+  }
+
+  private onPointerMove(e: PointerEvent): void {
+    if (!this.activePointers.has(e.pointerId)) return;
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (this.activePointers.size === 2 && this.pinchStart) {
+      const pts = [...this.activePointers.values()];
+      const d = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
+      if (this.pinchStart.dist > 0) {
+        this.zoom = Math.max(
+          MIN_ZOOM,
+          Math.min(MAX_ZOOM, this.pinchStart.zoom * (d / this.pinchStart.dist)),
+        );
+        this.clampPan();
+        this.scheduleViewport();
+      }
+      return;
+    }
+
+    if (this.dragStart && this.zoom > 1) {
+      const vp = e.currentTarget as HTMLElement;
+      const moved = Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y);
+      if (moved < 4 && !vp.hasPointerCapture?.(e.pointerId)) return;
+      if (!vp.hasPointerCapture?.(e.pointerId)) vp.setPointerCapture?.(e.pointerId);
+      const f = this.activeFloor;
+      const vw = (f?.width ?? DEFAULT_WIDTH) / this.zoom;
+      const vh = (f?.height ?? DEFAULT_HEIGHT) / this.zoom;
+      const scale = Math.max(vw / Math.max(1, vp.clientWidth), vh / Math.max(1, vp.clientHeight));
+      this.panX = this.dragStart.panX - (e.clientX - this.dragStart.x) * scale;
+      this.panY = this.dragStart.panY - (e.clientY - this.dragStart.y) * scale;
+      this.clampPan();
+      this.scheduleViewport();
+    }
+  }
+
+  private onPointerUp(e: PointerEvent): void {
+    this.activePointers.delete(e.pointerId);
+    if (this.activePointers.size < 2) this.pinchStart = null;
+    if (this.activePointers.size === 0) {
+      this.dragStart = null;
+      (e.currentTarget as HTMLElement).classList.remove('is-dragging');
+    }
+  }
+
+  private onOverviewPointerDown(e: PointerEvent): void {
+    if (this.isInert) return;
+    if ((e.target as Element | null)?.closest('button')) return;
+    const stage = e.currentTarget as HTMLElement;
+    stage.setPointerCapture?.(e.pointerId);
+    this.orbitDrag = { x: e.clientX, y: e.clientY, tilt: this.tilt, yaw: this.yaw };
+  }
+
+  private onOverviewPointerMove(e: PointerEvent): void {
+    if (!this.orbitDrag) return;
+    const dx = e.clientX - this.orbitDrag.x;
+    const dy = e.clientY - this.orbitDrag.y;
+    this.yaw = Math.max(MIN_YAW, Math.min(MAX_YAW, Math.round(this.orbitDrag.yaw + dx * 0.25)));
+    this.tilt = Math.max(MIN_TILT, Math.min(MAX_TILT, Math.round(this.orbitDrag.tilt - dy * 0.2)));
+  }
+
+  private onOverviewPointerUp(): void {
+    this.orbitDrag = null;
+  }
+
+  /** The buttons that do what dragging the overview does (WCAG 2.5.7), with a spoken result. */
+  private orbit(dTilt: number, dYaw: number): void {
+    if (this.isInert) return;
+    this.tilt = Math.max(MIN_TILT, Math.min(MAX_TILT, this.tilt + dTilt));
+    this.yaw = Math.max(MIN_YAW, Math.min(MAX_YAW, this.yaw + dYaw));
+    this.announcement = `3D view tilted ${this.tilt} degrees, turned ${this.yaw} degrees.`;
+  }
+
+  private resetOrbit(): void {
+    if (this.isInert) return;
+    this.tilt = DEFAULT_TILT;
+    this.yaw = DEFAULT_YAW;
+    this.announcement = '3D view reset.';
+  }
+
+  // ---------------------------------------------------------------- rendering
+
+  private get availableFilterGroups(): { id: FilterGroup; label: string }[] {
+    const data = this.effectiveData;
+    if (!data) return [];
+    const present = new Set<FilterGroup>();
+    for (const f of data.floors) {
+      for (const l of f.locations) present.add(KIND_TO_GROUP[l.kind]);
+    }
+    return FILTER_LABELS.filter((g) => g.id === 'all' || present.has(g.id));
+  }
+
+  /** Backdrops fetch nothing unless allowed: `data:` raster images, else same-origin raster files. */
+  private get remoteImagesAllowed(): boolean {
+    return !this.noFetch && !isEmbedded(this.ownerDocument);
+  }
+
+  private renderSvg(floor: FloorplanFloor, preview = false) {
+    const baseW = floor.width ?? DEFAULT_WIDTH;
+    const baseH = floor.height ?? DEFAULT_HEIGHT;
+    const { ids, filtering } = this.matchState;
+    const route = preview ? null : this.activeRoute;
+    const lines = route?.floors.filter((fp) => fp.floorId === floor.id) ?? [];
+    const routeStops = route?.steps.filter((s) => s.floorId === floor.id) ?? [];
+    const imgHref = floor.image
+      ? safeImageSrc(floor.image, this.ownerDocument, this.remoteImagesAllowed)
+      : null;
+    const arrowId = `${this.uid}-${floor.id}-arrow`;
+    const stacksPatternId = `${this.uid}-${floor.id}${preview ? '-p' : ''}-stacks`;
+    const footprintLocs = floor.locations.filter(hasFootprint);
+    const pointLocs = floor.locations.filter((l) => !hasFootprint(l));
+    const description = normalize(floor.imageAlt);
+
+    return svg`
+      <svg
+        class="fp-svg"
+        viewBox=${`0 0 ${baseW} ${baseH}`}
+        preserveAspectRatio="xMidYMid meet"
+        role=${preview ? nothing : 'img'}
+        aria-hidden=${preview ? 'true' : nothing}
+        aria-label=${preview ? nothing : `Map of ${floor.label}${description ? `: ${description}` : ''}`}
+      >
+        <defs>
+          <pattern id=${stacksPatternId} width="14" height="12" patternUnits="userSpaceOnUse">
+            <path class="fp-hatch" d="M 1 3 H 13 M 1 9 H 13" />
+          </pattern>
+          ${
+            preview
+              ? nothing
+              : svg`<marker
+                  id=${arrowId}
+                  viewBox="0 0 10 10"
+                  refX="7"
+                  refY="5"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto-start-reverse"
+                >
+                  <path class="fp-route-arrow" d="M 1 1 L 9 5 L 1 9 z" />
+                </marker>`
+          }
+        </defs>
+
+        ${
+          imgHref
+            ? svg`<image href=${imgHref} x="0" y="0" width=${baseW} height=${baseH} preserveAspectRatio="xMidYMid meet" />`
+            : nothing
+        }
+
+        <g class="fp-arch-layer">
+          ${(floor.architecture ?? []).map((w) => {
+            const cls = ARCH_CLASS[w.role ?? 'shell'] ?? 'fp-arch-shell';
+            const fillAttr = w.role === 'stacks-grid' ? `url(#${stacksPatternId})` : nothing;
+            return svg`
+              ${
+                w.d
+                  ? svg`<path class=${cls} d=${w.d} fill=${fillAttr} stroke-dasharray=${w.strokeDasharray ?? nothing} />`
+                  : nothing
+              }
+              ${
+                w.box
+                  ? svg`<rect class=${cls} x=${w.box[0]} y=${w.box[1]} width=${w.box[2]} height=${w.box[3]} rx="3" fill=${fillAttr} />`
+                  : nothing
+              }
+              ${
+                w.polygon?.length
+                  ? svg`<polygon class=${cls} points=${w.polygon.map((p) => p.join(',')).join(' ')} fill=${fillAttr} />`
+                  : nothing
+              }
+              ${
+                !preview && w.label && w.x !== undefined && w.y !== undefined
+                  ? svg`<text class="fp-arch-label" x=${w.x} y=${w.y}>${w.label}</text>`
+                  : nothing
+              }
+            `;
+          })}
+        </g>
+
+        <g class="fp-footprints-layer">
+          ${footprintLocs.map((loc) => {
+            const isSel = !preview && loc.id === this.selected;
+            const isDim = filtering && !ids.has(loc.id) && !isSel;
+            const cls = `fp-footprint kind-${loc.kind} ${loc.accent ? `accent-${loc.accent}` : ''} ${isSel ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}`;
+            return preview
+              ? footprintShape(loc, cls, stacksPatternId)
+              : svg`<g
+                  class="fp-zone"
+                  data-loc=${loc.id}
+                  @click=${() => this.onLocationSelect(loc.id, 'map')}
+                  @pointerenter=${() => this.setHover(loc.id)}
+                  @pointerleave=${() => this.setHover('')}
+                >${footprintShape(loc, cls, stacksPatternId)}</g>`;
+          })}
+          ${
+            preview
+              ? pointLocs.map((loc) =>
+                  loc.kind === 'service' || loc.kind === 'entrance'
+                    ? svg`<circle class="fp-preview-dot" cx=${loc.x} cy=${loc.y} r="10" />`
+                    : nothing,
+                )
+              : footprintLocs.map((loc) =>
+                  loc.mapLabel
+                    ? svg`<text class="fp-footprint-label" x=${loc.x} y=${loc.y}>${loc.mapLabel}</text>`
+                    : nothing,
+                )
+          }
+        </g>
+
+        ${lines.map(
+          (line) => svg`
+            <g class="fp-route-layer">
+              <polyline class="fp-route-casing" points=${line.points.map((p) => p.join(',')).join(' ')} />
+              <polyline
+                class="fp-route-line ${route?.usedFallback ? 'is-fallback' : ''}"
+                points=${line.points.map((p) => p.join(',')).join(' ')}
+                marker-end=${`url(#${arrowId})`}
+              />
+            </g>
+          `,
+        )}
+
+        ${
+          routeStops.length
+            ? svg`
+              <g class="fp-stops-layer">
+                ${routeStops.map((s) => {
+                  const badge =
+                    s.kind === 'start'
+                      ? 'A'
+                      : s.kind === 'arrive'
+                        ? 'B'
+                        : s.kind === 'stop'
+                          ? String(s.stop ?? s.index)
+                          : '';
+                  if (!badge) return nothing;
+                  return svg`
+                    <g transform=${`translate(${s.x}, ${s.y - 30})`}>
+                      <circle class="fp-stop-badge" r="11" />
+                      <text class="fp-stop-text">${badge}</text>
+                    </g>
+                  `;
+                })}
+              </g>
+            `
+            : nothing
+        }
+      </svg>
+    `;
+  }
+
+  /**
+   * The place buttons over the map: 44px HTML buttons placed in screen space by applyViewport,
+   * so their size never depends on the zoom or the frame's width.
+   */
+  private renderPins(floor: FloorplanFloor) {
+    const { ids, filtering } = this.matchState;
+    const zones = floor.locations.filter(hasFootprint);
+    const points = floor.locations.filter((l) => !hasFootprint(l));
+    const pin = (loc: FloorplanLocation, zone: boolean) => {
+      const isSel = loc.id === this.selected;
+      const isDim = filtering && !ids.has(loc.id) && !isSel;
+      const caption = !zone && !loc.mapLabel && KIND_TO_GROUP[loc.kind] !== 'amenity';
+      return html`<button
+        type="button"
+        class="fp-pin kind-${loc.kind} ${zone ? 'is-zone' : ''} ${isSel ? 'is-selected' : ''} ${
+          isDim ? 'is-dimmed' : ''
+        } ${caption ? 'has-caption' : ''}"
+        tabindex="-1"
+        ?disabled=${isDim}
+        data-loc=${loc.id}
+        data-x=${loc.x}
+        data-y=${loc.y}
+        aria-label=${accessibleName(loc)}
+        aria-pressed=${isSel ? 'true' : 'false'}
+        @click=${() => this.onLocationSelect(loc.id, 'map')}
+        @keydown=${this.onPinKeyDown}
+        @focus=${() => this.onPinFocus(loc.id)}
+        @pointerenter=${() => this.setHover(loc.id)}
+        @pointerleave=${() => this.setHover('')}
+      >
+        ${
+          zone
+            ? nothing
+            : html`<span class="fp-pin-dot" aria-hidden="true"
+                ><svg viewBox="-9 -9 18 18" width="16" height="16" class="fp-pin-glyph">
+                  ${kindIcon(loc.kind)}
+                </svg></span
+              >`
+        }
+        ${
+          zone
+            ? nothing
+            : html`<span class="fp-pin-caption" aria-hidden="true"
+                >${loc.roomNumber || loc.name}</span
+              >`
+        }
+      </button>`;
+    };
+    return html`<div class="fp-pins" role="group" aria-label=${`Places on ${floor.label}`}>
+      ${zones.map((l) => pin(l, true))} ${points.map((l) => pin(l, false))}
+    </div>`;
+  }
+
+  private renderOverview(data: FloorplanData, titleText: string) {
+    const ordered = [...data.floors]
+      .map((f, index) => ({ f, index, order: f.level ?? data.floors.length - index }))
+      .sort((a, b) => b.order - a.order);
+
+    const { ids, filtering, cn, version } = this.matchState;
+    const cnFloorIds = new Set(cn.map((m) => m.floor.id));
+    const routeFloorIds = new Set([
+      ...(this.activeRoute?.floors.map((fp) => fp.floorId) ?? []),
+      ...(this.activeRoute?.steps.map((s) => s.floorId) ?? []),
+    ]);
+
+    return html`
+      <div
+        class="fp-stage-3d"
+        role="region"
+        aria-label=${`${titleText}: 3D stack of floors, top floor first`}
+        @pointerdown=${this.onOverviewPointerDown}
+        @pointermove=${this.onOverviewPointerMove}
+        @pointerup=${this.onOverviewPointerUp}
+        @pointercancel=${this.onOverviewPointerUp}
+      >
+        <p class="fp-overview-hint fp-pill">Choose a floor to open its map.</p>
+        <ul class="fp-stack-list" aria-label="Floors">
+          ${ordered.map(({ f, index }) => {
+            const matchCount = f.locations.filter((l) => ids.has(l.id)).length;
+            const isDim = filtering && matchCount === 0;
+            const isCurrent = f.id === this.floor;
+            const hasCn = cnFloorIds.has(f.id);
+            const hasRoute = routeFloorIds.has(f.id);
+            const summaryLines = f.summary?.length ? f.summary.slice(0, 3) : f.note ? [f.note] : [];
+            return html`
+              <li>
+                <button
+                  type="button"
+                  class="fp-stack-row ${isCurrent ? 'is-current' : ''} ${isDim ? 'is-dimmed' : ''}"
+                  aria-current=${isCurrent ? 'true' : nothing}
+                  @click=${() => this.onFloorClick(f, index, 'overview')}
+                >
+                  <span class="fp-slab-perspective">
+                    <span
+                      class="fp-slab-3d"
+                      style=${`transform: rotateX(${this.tilt}deg) rotateZ(${this.yaw}deg);`}
+                    >
+                      ${guard([f, version, this.remoteImagesAllowed], () =>
+                        this.renderSvg(f, true),
+                      )}
+                    </span>
+                  </span>
+                  <span class="fp-slab-info">
+                    <span class="fp-slab-head">
+                      <span class="fp-slab-title">${f.label}</span>
+                      ${isCurrent ? html`<span class="fp-badge">Current floor</span>` : nothing}
+                      ${hasCn ? html`<span class="fp-badge status-available">Call number match</span>` : nothing}
+                      ${
+                        !hasCn && filtering
+                          ? html`<span class="fp-badge">${matchesText(matchCount, false)}</span>`
+                          : nothing
+                      }
+                      ${hasRoute ? html`<span class="fp-badge">On the route</span>` : nothing}
+                    </span>
+                    ${
+                      summaryLines.length
+                        ? html`<span class="fp-slab-summary">
+                            ${summaryLines.map((line) => html`<span>• ${line}</span>`)}
+                          </span>`
+                        : nothing
+                    }
+                  </span>
+                </button>
+              </li>
+            `;
+          })}
+        </ul>
+
+        <div class="fp-orbit" role="group" aria-label="Turn the 3D view">
+          ${ORBIT_BUTTONS.map(
+            (b) =>
+              html`<button
+                type="button"
+                aria-label=${b.label}
+                @click=${() => (b.reset ? this.resetOrbit() : this.orbit(b.tilt, b.yaw))}
+              >
+                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                  <path
+                    d=${b.d}
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>`,
+          )}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderCallNumberBanner() {
+    if (!this.query.trim() || !isCallNumberQuery(this.query)) return nothing;
+    const matches = this.matchState.cn;
+    if (!matches.length) {
+      // Two lower-case letters are as likely a word as a class: say nothing about them.
+      if (/^[a-z]{1,2}$/.test(this.query.trim())) return nothing;
+      return html`
+        <div class="fp-callout is-empty" role="status">
+          <span
+            >No indexed call-number shelf range matched <strong>${this.query.trim()}</strong>.</span
+          >
+        </div>
+      `;
+    }
+    const top = matches[0]!;
+    const span = top.range.to ? `${top.range.from}–${top.range.to}` : top.range.from;
+    return html`
+      <div class="fp-callout" role="status">
+        <span>
+          Call number <strong>${top.normalized}</strong> is in
+          <strong>${top.location.name}</strong> (${span},
+          ${top.floor.label})${top.range.shelf ? ` — ${top.range.shelf}` : ''}.
+        </span>
+        <div class="fp-actions">
+          <button
+            type="button"
+            class="fp-btn"
+            @click=${() => this.onLocationSelect(top.location.id, 'search')}
+          >
+            Show on map
+          </button>
+          <button
+            type="button"
+            class="fp-btn"
+            @click=${() => {
+              this.toId = top.location.id;
+              this.activeTab = 'directions';
+              this.recomputeDirections(true);
+            }}
+          >
+            Directions
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderDetailsCard() {
+    const found = this.selected ? this.findLocationById(this.selected) : null;
+    if (!found) {
+      return html`
+        <div class="fp-card">
+          <p class="fp-muted" style="margin:0">
+            Select a room, study space, resource, or stack area on the floorplan or from Spaces to
+            view details, call-number ranges, and directions.
+          </p>
+        </div>
+      `;
+    }
+
+    const { location: loc, floor } = found;
+    const matchedRange = this.matchState.cn.find((m) => m.location.id === loc.id)?.range;
+    const href = loc.href && safeHref(loc.href, this.ownerDocument.baseURI) ? loc.href : null;
+    const accessibleOk = loc.accessible !== false && loc.kind !== 'stairs';
+
+    return html`
+      <div class="fp-card">
+        <div class="fp-meta-row">
+          <span class="fp-badge">${KIND_NAME[loc.kind]}</span>
+          ${loc.roomNumber ? html`<span class="fp-badge">Room ${loc.roomNumber}</span>` : nothing}
+          ${
+            loc.status
+              ? html`<span class="fp-badge status-${loc.status}">${STATUS_LABEL[loc.status]}</span>`
+              : nothing
+          }
+          ${loc.reservable ? html`<span class="fp-badge">Reservable</span>` : nothing}
+        </div>
+
+        <div
+          class="fp-card-title"
+          role="heading"
+          aria-level=${Math.min(this.level + 1, 6)}
+          tabindex="-1"
+        >
+          ${loc.name}
+        </div>
+        <div class="fp-muted">
+          ${floor.label}${loc.zone ? ` • ${loc.zone}` : ''}${
+            loc.capacity ? ` • Seats ${loc.capacity}` : ''
+          }
+          • ${accessibleOk ? 'Step-free accessible' : 'Stairs only'}
+        </div>
+
+        ${loc.description ? html`<p style="margin:0">${loc.description}</p>` : nothing}
+        ${
+          loc.callNumbers?.length
+            ? html`
+                <div>
+                  <strong style="font-size:0.875rem">Call number ranges</strong>
+                  <ul class="fp-ranges">
+                    ${loc.callNumbers.map((r) => {
+                      const isMatch = matchedRange === r;
+                      const span = r.to ? `${r.from}–${r.to}` : r.from;
+                      return html`
+                        <li class=${isMatch ? 'is-matched' : ''}>
+                          ${isMatch ? html`<span class="fp-badge">Your call number</span> ` : nothing}
+                          <strong>${span}</strong>${r.label ? ` — ${r.label}` : ''}${
+                            r.shelf ? html`<div class="fp-muted">${r.shelf}</div>` : nothing
+                          }
+                        </li>
+                      `;
+                    })}
+                  </ul>
+                </div>
+              `
+            : nothing
+        }
+
+        <div class="fp-actions">
+          ${
+            href
+              ? html`<a
+                  class="fp-action-link"
+                  href=${href}
+                  @click=${(e: MouseEvent) => this.onActionLinkClick(e, loc, floor, href)}
+                >
+                  ${loc.actionLabel || (loc.reservable ? 'Reserve space' : 'More information')}
+                </a>`
+              : nothing
+          }
+          <button
+            type="button"
+            class="fp-btn"
+            @click=${() => {
+              this.toId = loc.id;
+              this.activeTab = 'directions';
+              if (this.fromId) this.recomputeDirections(true);
+            }}
+          >
+            Directions to here
+          </button>
+          <button
+            type="button"
+            class="fp-btn"
+            @click=${() => {
+              this.fromId = loc.id;
+              this.activeTab = 'directions';
+              if (this.toId) this.recomputeDirections(true);
+            }}
+          >
+            Start here
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderDirectory() {
+    const items = this.matchState.filtered;
+    const listId = `${this.uid}-dir`;
+    if (!items.length) {
+      return html`
+        <div class="fp-card" id=${listId}>
+          <p class="fp-muted" style="margin:0">No rooms, spaces, or resources match your filter.</p>
+        </div>
+      `;
+    }
+
+    return html`
+      <div class="fp-directory-wrap" id=${listId}>
+        <ul class="fp-directory" part="directory" aria-label="Floorplan directory">
+          ${items.map(({ floor, location: loc, matchedRange }) => {
+            const active = loc.id === this.selected;
+            return html`
+              <li>
+                <button
+                  type="button"
+                  class="fp-dir-btn ${active ? 'is-active' : ''}"
+                  data-loc=${loc.id}
+                  aria-pressed=${active ? 'true' : 'false'}
+                  @click=${() => this.onLocationSelect(loc.id, 'directory')}
+                  @pointerenter=${() => this.setHover(loc.id)}
+                  @pointerleave=${() => this.setHover('')}
+                >
+                  <span class="fp-dir-top">
+                    <span class="fp-dir-name">
+                      ${loc.name}${loc.roomNumber ? ` (${loc.roomNumber})` : ''}
+                    </span>
+                    ${
+                      loc.status
+                        ? html`<span class="fp-badge status-${loc.status}"
+                            >${STATUS_LABEL[loc.status]}</span
+                          >`
+                        : nothing
+                    }
+                  </span>
+                  <span class="fp-muted">
+                    ${floor.shortLabel || floor.label} •
+                    ${KIND_NAME[loc.kind]}${
+                      matchedRange
+                        ? ` • Matches ${matchedRange.to ? `${matchedRange.from}–${matchedRange.to}` : matchedRange.from}`
+                        : loc.callNumbers?.length
+                          ? ` • ${loc.callNumbers.map((r) => (r.to ? `${r.from}–${r.to}` : r.from)).join(', ')}`
+                          : ''
+                    }
+                  </span>
+                </button>
+              </li>
+            `;
+          })}
+        </ul>
+      </div>
+    `;
+  }
+
+  private renderDirectionsPanel(data: FloorplanData) {
+    const fromSelectId = `${this.uid}-from`;
+    const toSelectId = `${this.uid}-to`;
+    const tourSelectId = `${this.uid}-tour`;
+    const route = this.activeRoute;
+    const options = (current: string) =>
+      data.floors.map(
+        (f) => html`
+          <optgroup label=${f.label}>
+            ${f.locations.map(
+              (l) => html`<option value=${l.id} ?selected=${l.id === current}>${l.name}</option>`,
+            )}
+          </optgroup>
+        `,
+      );
+
+    return html`
+      <div class="fp-card">
+        <div class="fp-form-row">
+          <label class="fp-search-label" for=${fromSelectId}>Start location</label>
+          <select
+            id=${fromSelectId}
+            class="fp-select"
+            .value=${this.fromId}
+            @change=${(e: Event) =>
+              this.onEndpointChange('from', (e.target as HTMLSelectElement).value)}
+          >
+            ${options(this.fromId)}
+          </select>
+        </div>
+
+        <div class="fp-form-row">
+          <label class="fp-search-label" for=${toSelectId}>Destination</label>
+          <select
+            id=${toSelectId}
+            class="fp-select"
+            .value=${this.toId}
+            @change=${(e: Event) =>
+              this.onEndpointChange('to', (e.target as HTMLSelectElement).value)}
+          >
+            <option value="">Choose a destination…</option>
+            ${options(this.toId)}
+          </select>
+        </div>
+
+        <label class="fp-check-label">
+          <input
+            type="checkbox"
+            .checked=${this.accessibleRoute}
+            @change=${(e: Event) => {
+              this.accessibleRoute = (e.target as HTMLInputElement).checked;
+            }}
+          />
+          <span>Accessible route (step-free)</span>
+        </label>
+
+        <div class="fp-actions">
+          <button
+            type="button"
+            class="fp-btn"
+            ?disabled=${!this.fromId || !this.toId}
+            @click=${this.onGetDirections}
+          >
+            Show directions
+          </button>
+          ${route ? html`<button type="button" class="fp-btn" @click=${this.clearRoute}>Clear</button>` : nothing}
+        </div>
+
+        ${
+          data.routes?.length
+            ? html`
+                <div class="fp-form-row">
+                  <label class="fp-search-label" for=${tourSelectId}>Self-guided tours</label>
+                  <select
+                    id=${tourSelectId}
+                    class="fp-select"
+                    .value=${this.presetId}
+                    @change=${(e: Event) => {
+                      const val = (e.target as HTMLSelectElement).value;
+                      if (val) this.startTour(val, true);
+                      else this.clearRoute();
+                    }}
+                  >
+                    <option value="">Select a tour…</option>
+                    ${data.routes.map(
+                      (r) =>
+                        html`<option value=${r.id} ?selected=${r.id === this.presetId}>
+                          ${r.label}
+                        </option>`,
+                    )}
+                  </select>
+                </div>
+              `
+            : nothing
+        }
+        ${this.routeError ? html`<div class="fp-error" role="alert">${this.routeError}</div>` : nothing}
+        ${
+          route
+            ? html`
+                <div>
+                  <div
+                    class="fp-route-title"
+                    role="heading"
+                    aria-level=${Math.min(this.level + 1, 6)}
+                  >
+                    ${route.title}${route.accessible ? ' (step-free)' : ''}${
+                      route.incomplete ? ', with unmapped legs' : ''
+                    }
+                  </div>
+                  ${
+                    route.usedFallback
+                      ? html`<p class="fp-muted">
+                          The dashed line is approximate: this floor has no mapped corridors.
+                        </p>`
+                      : nothing
+                  }
+                  <ol class="fp-steps">
+                    ${route.steps.map(
+                      (step, idx) => html`
+                        <li>
+                          <button
+                            type="button"
+                            class="fp-step-btn ${idx === this.activeStepIndex ? 'is-active' : ''} ${
+                              step.kind === 'note' ? 'is-note' : ''
+                            }"
+                            aria-current=${idx === this.activeStepIndex ? 'step' : nothing}
+                            @click=${() => this.onStepClick(step, idx)}
+                          >
+                            ${step.instruction}
+                            ${
+                              step.kind === 'transition' && step.toFloorId
+                                ? html`<span class="fp-muted">
+                                    Switch to
+                                    ${
+                                      data.floors.find((f) => f.id === step.toFloorId)?.label ??
+                                      step.toFloorId
+                                    }
+                                  </span>`
+                                : nothing
+                            }
+                          </button>
+                        </li>
+                      `,
+                    )}
+                  </ol>
+                </div>
+              `
+            : nothing
+        }
+      </div>
+    `;
+  }
+
+  private renderFloorView(activeFloor: FloorplanFloor, titleText: string) {
+    const northAngle = activeFloor.northAngle === undefined ? 0 : activeFloor.northAngle;
+    const { version } = this.matchState;
+    const imageKey = this.remoteImagesAllowed;
+    return html`
+      <div class="fp-stage-top">
+        <span class="fp-pill">${activeFloor.label}</span>
+        ${activeFloor.note ? html`<span class="fp-pill">${activeFloor.note}</span>` : nothing}
+        ${
+          northAngle !== null
+            ? html`
+                <span
+                  class="fp-pill"
+                  role="img"
+                  aria-label=${`North is ${northAngle} degrees clockwise from up`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                    <g transform=${`rotate(${northAngle} 8 8)`}>
+                      <path d="M8 2L11 11L8 9L5 11Z" fill="currentColor" />
+                    </g>
+                  </svg>
+                  <span aria-hidden="true">N</span>
+                </span>
+              `
+            : nothing
+        }
+      </div>
+
+      <div
+        class="fp-viewport"
+        tabindex="0"
+        role="region"
+        aria-label=${`${titleText}, ${activeFloor.label} map. Plus and minus zoom; arrow keys pan when zoomed.`}
+        @keydown=${this.onViewportKeyDown}
+        @wheel=${this.onViewportWheel}
+        @pointerdown=${this.onPointerDown}
+        @pointermove=${this.onPointerMove}
+        @pointerup=${this.onPointerUp}
+        @pointercancel=${this.onPointerUp}
+        @dblclick=${(e: MouseEvent) => {
+          if ((e.target as Element).closest('.fp-pin')) return;
+          this.setZoom(this.zoom >= MAX_ZOOM ? 1 : this.zoom * 1.6, true);
+        }}
+      >
+        ${guard(
+          [activeFloor, version, this.selected, this.activeRoute, imageKey],
+          () => html`${this.renderSvg(activeFloor)}${this.renderPins(activeFloor)}`,
+        )}
+      </div>
+
+      <div class="fp-zoom" role="group" aria-label="Map zoom controls">
+        <button
+          type="button"
+          data-zoom="in"
+          aria-label="Zoom in"
+          @click=${() => this.setZoom(this.zoom * 1.4, true)}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          data-zoom="out"
+          aria-label="Zoom out"
+          @click=${() => this.setZoom(this.zoom / 1.4, true)}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          data-zoom="reset"
+          aria-label="Reset zoom"
+          @click=${() => {
+            this.resetViewState();
+            this.trackZoom();
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <path
+              d="M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    `;
+  }
+
+  protected override render() {
+    const data = this.effectiveData;
+    const error = this.loadError || this.dataError;
+    if (error) {
+      return html`<div class="fp-error" role="alert">Could not load floorplan: ${error}</div>`;
+    }
+    if (!data?.floors.length) {
+      return html`
+        <div class="fp-card">
+          <p class="fp-muted" style="margin:0">No floorplan floors are available yet.</p>
+          ${this.lightDom ? nothing : html`<slot hidden></slot>`}
+        </div>
+      `;
+    }
+
+    const activeFloor = this.activeFloor!;
+    const searchId = `${this.uid}-search`;
+    const panelId = `${this.uid}-panel`;
+    const groups = this.availableFilterGroups;
+    const titleText = this.titleText;
+    const overview = this.view === 'overview' && data.floors.length > 1;
+    const count = this.matchState.filtered.length;
+
+    return html`
+      <div class="fp-shell">
+        <button
+          type="button"
+          class="fp-skip"
+          @click=${() => {
+            if (!this.hideDirectory) this.activeTab = 'spaces';
+            void this.updateComplete.then(() => {
+              this.renderRoot.querySelector<HTMLElement>(`#${panelId}`)?.focus();
+            });
+          }}
+        >
+          Skip floorplan map, go to directory
+        </button>
+
+        <div class="fp-header" part="header">
+          <div class="fp-title-group">
+            <div class="fp-heading" role="heading" aria-level=${this.level}>${titleText}</div>
+            ${data.subtitle ? html`<p class="fp-subtitle">${data.subtitle}</p>` : nothing}
+          </div>
+
+          ${
+            data.floors.length > 1
+              ? html`
+                  <div class="fp-floors" role="group" aria-label="Floors">
+                    <button
+                      type="button"
+                      class="fp-view-btn"
+                      aria-pressed=${overview ? 'true' : 'false'}
+                      @click=${this.onOverviewClick}
+                    >
+                      3D Stack
+                    </button>
+                    ${data.floors.map(
+                      (f, i) => html`
+                        <button
+                          type="button"
+                          class="fp-floor-btn"
+                          aria-pressed=${!overview && f.id === activeFloor.id ? 'true' : 'false'}
+                          @click=${() => this.onFloorClick(f, i, 'floors')}
+                        >
+                          ${f.shortLabel || f.label}
+                        </button>
+                      `,
+                    )}
+                  </div>
+                `
+              : nothing
+          }
+        </div>
+
+        ${
+          this.hideSearch
+            ? nothing
+            : html`
+                <form class="fp-search-row" role="search" @submit=${this.onSearchSubmit}>
+                  <div class="fp-search-field">
+                    <label class="fp-search-label" for=${searchId}>
+                      Find room, space, resource, or call number
+                    </label>
+                    <div class="fp-search-input-wrap">
+                      <input
+                        id=${searchId}
+                        class="fp-search-input"
+                        type="search"
+                        enterkeyhint="search"
+                        placeholder="e.g. Room 214, printer, or HQ 796"
+                        .value=${this.query}
+                        @input=${this.onQueryInput}
+                      />
+                      ${
+                        this.query
+                          ? html`<button type="button" class="fp-btn" @click=${this.onClearSearch}>
+                              Clear
+                            </button>`
+                          : nothing
+                      }
+                    </div>
+                  </div>
+                </form>
+                ${
+                  groups.length > 2
+                    ? html`
+                        <div class="fp-chips" role="group" aria-label="Filter by category">
+                          ${groups.map(
+                            (g) => html`
+                              <button
+                                type="button"
+                                class="fp-chip"
+                                aria-pressed=${(this.kind || 'all') === g.id ? 'true' : 'false'}
+                                @click=${() => this.onChipClick(g.id)}
+                              >
+                                ${g.label}
+                              </button>
+                            `,
+                          )}
+                        </div>
+                      `
+                    : nothing
+                }
+                ${this.renderCallNumberBanner()}
+              `
+        }
+
+        <div class="fp-body">
+          <div class="fp-stage ${overview ? 'is-overview' : ''}" part="stage">
+            ${overview ? this.renderOverview(data, titleText) : this.renderFloorView(activeFloor, titleText)}
+          </div>
+
+          <div class="fp-panel" part="panel" id=${panelId} tabindex="-1">
+            <div class="fp-tabs" role="group" aria-label="Floorplan views">
+              ${
+                this.hideDirectory
+                  ? nothing
+                  : html`
+                      <button
+                        type="button"
+                        class="fp-tab-btn"
+                        aria-pressed=${this.activeTab === 'spaces' ? 'true' : 'false'}
+                        @click=${() => {
+                          this.activeTab = 'spaces';
+                        }}
+                      >
+                        Spaces (${count})
+                      </button>
+                    `
+              }
+              <button
+                type="button"
+                class="fp-tab-btn"
+                aria-pressed=${this.activeTab === 'details' ? 'true' : 'false'}
+                @click=${() => {
+                  this.activeTab = 'details';
+                }}
+              >
+                Details
+              </button>
+              <button
+                type="button"
+                class="fp-tab-btn"
+                aria-pressed=${this.activeTab === 'directions' ? 'true' : 'false'}
+                @click=${() => {
+                  this.activeTab = 'directions';
+                }}
+              >
+                Directions
+              </button>
+            </div>
+
+            ${
+              this.activeTab === 'spaces' && !this.hideDirectory
+                ? this.renderDirectory()
+                : this.activeTab === 'details'
+                  ? this.renderDetailsCard()
+                  : this.renderDirectionsPanel(data)
+            }
+          </div>
+        </div>
+
+        <div class="visually-hidden" role="status" aria-live="polite">${this.announcement}</div>
+        ${this.lightDom ? nothing : html`<slot hidden></slot>`}
+      </div>
+    `;
+  }
+}
+
+interface Filtered {
+  floor: FloorplanFloor;
+  location: FloorplanLocation;
+  matchedRange?: CallNumberRange;
+}
+
+interface MatchState {
+  data: FloorplanData | null;
+  query: string;
+  kind: FilterGroup;
+  floor: string;
+  cn: CallNumberMatch[];
+  filtered: Filtered[];
+  ids: Set<string>;
+  filtering: boolean;
+  /** Bumped on every recomputation: the key that lets guard() skip unchanged floors. */
+  version: number;
+}

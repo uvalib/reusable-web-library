@@ -43,6 +43,7 @@ const FIXTURE_TAGS = [
   'uvalib-tree',
   'uvalib-time-slots',
   'uvalib-confirm',
+  'uvalib-floorplan',
 ];
 
 const builds = new Map();
@@ -549,6 +550,8 @@ for (const engine of await launchers()) {
     );
     await frame.evaluate(() => (document.querySelector('uvalib-tree').selected = []));
     await inShadow('uvalib-tree', '[role="treeitem"]:has-text("Box 2") .box').click();
+    // The floorplan: a place chosen from its directory is context for the model.
+    await inShadow('uvalib-floorplan', '.fp-dir-btn').click();
     // The final action: the server books it, the panel shows the outcome.
     await inShadow('uvalib-confirm', '.btn.primary').click();
     await frame.waitForFunction(() => document.querySelector('uvalib-confirm').state === 'done');
@@ -564,6 +567,7 @@ for (const engine of await launchers()) {
       calls.modelContext.some((m) => m.startsWith('Room choice: {')),
       calls.modelContext.join(' | '),
     );
+    assert.ok(calls.modelContext.includes('Place: r301'), calls.modelContext.join(' | '));
     assert.ok(
       calls.modelContext.includes('Selected containers: b2'),
       calls.modelContext.join(' | '),

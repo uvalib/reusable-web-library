@@ -857,7 +857,7 @@ A row of chips: a segmented control or single-select filter (`mode="single"`), f
 | `--uva-color-accent-bg` |  | Dark-mode role token: selected chip background and border (else `--uva-brand-blue`). |
 | `--uva-color-on-accent` |  | Dark-mode role token: selected chip text (else #fff). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
-| `--uva-color-surface` |  | Dark-mode role token: the page background the scrolling row fades into at an edge with more chips (else #fff). |
+| `--uva-color-surface` |  | Dark-mode role token: the page background the scrolling row fades into at an edge with more chips (else #fff; `--uvalib-page-background` first, which `applyHostStyles` sets on a transparent page). |
 
 ## `<uvalib-citation>`
 
@@ -1430,6 +1430,76 @@ A search page's form and filters: a plain sidebar on wide screens, and on narrow
 | `--uva-color-button-hover-bg` |  | Dark-mode role token: hovered button (else `--uva-blue-alt-A`, #005679). |
 | `--uva-color-button-text` |  | Dark-mode role token: the count's text (else #fff). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
+## `<uvalib-floorplan>`
+
+Interactive, accessible UVA Library floorplan component for finding rooms, study spaces, resources, and Library of Congress call-number stack ranges, with single-floor, multi-floor, and step-free accessible directions as well as curated self-guided tours. Works across desktop, tablet, mobile, and sandboxed AI Agent / MCP App frames with zero third-party map dependencies. The directory (Spaces) is the main way to choose a place; the map repeats it. Each place on the map is a 44px button placed in screen space (its size never depends on the zoom or the frame's width), and the buttons are one tab stop: the arrow keys, Home and End move between the ones in view; places a filter leaves out are disabled. The map itself is one image named with the floor and its `imageAlt`. With the map focused, + and − zoom and the arrow keys pan. Choosing a place from the directory moves focus to its Details heading (one level below the component's). The 3D overview's floors are buttons; Tilt and Rotate buttons do what dragging it does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is fetched: no `src`, and only `data:` PNG, JPEG, GIF or WebP backdrops (otherwise a backdrop must be a same-origin raster file; never SVG).
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `src` | `string` | `''` | Optional URL to fetch JSON `FloorplanData` from (ignored when `data` or `no-fetch` is set, and in an embedded view, `<html data-uva-embedded>`, which gets its data by property). |
+| `no-fetch` | `boolean` | `false` | Fetches nothing: no `src`, and no backdrop image except a `data:` one. Set it in an MCP App view (an embedded view behaves this way anyway) or when the host supplies `data`. |
+| `label` |  | `DEFAULT_LABEL` | Accessible name and default heading for the floorplan component. |
+| `heading-level` | `number \| undefined` |  | Heading level (2–6). Defaults to one below the preceding heading in the page. |
+| `view` | `FloorplanViewMode` | `'floor'` | Active presentation mode: `'overview'` (3D tilted floor stack) or `'floor'` (top-down floor view). |
+| `floor` | `string` | `''` | Active floor ID. |
+| `selected` | `string` | `''` | Currently selected location ID. |
+| `query` | `string` | `''` | Search query matching rooms, spaces, resources, keywords, or LC call numbers. |
+| `call-number` | `string` | `''` | Library of Congress call number to index and highlight directly. |
+| `kind` | `string` | `'all'` | Active category filter (`all`, `space`, `room`, `stacks`, `resource`, `service`, `amenity`). |
+| `compact` | `boolean` | `false` | Forces the single-column mobile/agent layout regardless of container width. |
+| `hide-search` | `boolean` | `false` | Hides the search box and category filter bar. |
+| `hide-directory` | `boolean` | `false` | Hides the directory list tab in the companion panel. The map's place buttons are then the only way to choose a place, and at narrow widths their 44px targets can overlap. |
+| `accessible-route` | `boolean` | `false` | Requires step-free routes for directions and tours: never stairs, nor anything marked `accessible: false`. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### Slots
+
+| Slot | Description |
+|---|---|
+| (default) | Optional fallback HTML markup (`<section data-floor>` or `<ul>`/`<ol>` of locations) used when `data` is not set. |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `header` | The title and floor-switcher bar. |
+| `stage` | The interactive floorplan viewport and zoom controls. |
+| `panel` | The companion directory, details, and directions panel. |
+| `directory` | The list of matching spaces and rooms. |
+
+### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-floorplan-view-change` | View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed. |
+| `uvalib-floorplan-floor-change` | Active floor changed by the component or its methods (floor buttons, the overview, a chosen place, a call number, directions, a tour or its steps; not by setting `floor`): `detail` is `{ floorId, floor }`. Bubbles and is composed. |
+| `uvalib-floorplan-select` | A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange }`. Bubbles and is composed. |
+| `uvalib-floorplan-route` | Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed. |
+| `uvalib-floorplan-navigate` | A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change). Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-floorplan-height` |  | Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). |
+| `--uva-brand-blue` | `#232D4B` | Primary brand accent in light mode. |
+| `--uva-brand-orange` | `#E57200` | Route line and focus/selection highlight. |
+| `--uva-color-surface` |  | Dark-mode role token: stage and shell surface. |
+| `--uva-color-surface-raised` |  | Dark-mode role token: cards and controls. |
+| `--uva-color-surface-hover` |  | Dark-mode role token: hovered controls and directory rows. |
+| `--uva-color-track` |  | Dark-mode role token: floorplan background blocks and badges. |
+| `--uva-color-text` |  | Dark-mode role token: primary text. |
+| `--uva-color-text-muted` |  | Dark-mode role token: muted text and labels. |
+| `--uva-color-link` |  | Dark-mode role token: links and active accents. |
+| `--uva-color-accent-bg` |  | Dark-mode role token: filled active buttons and primary pins. |
+| `--uva-color-on-accent` |  | Dark-mode role token: text/icons on accent fills. |
+| `--uva-color-focus` |  | Dark-mode role token: focus rings, selection outlines, and route paths. |
+| `--uva-color-control-border` |  | Dark-mode role token: control borders. |
 
 ## `<uvalib-image-regions>`
 

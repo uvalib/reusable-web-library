@@ -8,7 +8,7 @@
  *
  *   const app = new App({ name: 'UVA Library: Item details', version: '1.0.0' }, {}, { autoResize: true });
  *   app.ontoolresult = (result) => render(result.structuredContent);
- *   const disconnect = connectMcpApp(app, { ready: app.connect() });
+ *   const { disconnect } = connectMcpApp(app, { ready: app.connect(), resetOnToolResult: true });
  *
  * It follows the host's light or dark theme, puts the host's safe-area insets on `<html>` as CSS
  * variables, routes every `uvalib-navigate` (web pages to `app.openLink`, files the App holds to
@@ -50,10 +50,39 @@ export interface McpAppLike {
   downloadFile?(params: McpDownloadRequest): Promise<HostResult> | HostResult;
   getHostContext?(): McpHostContext | undefined;
   getHostCapabilities?(): { openLinks?: object; downloadFile?: object } | undefined;
-  addEventListener?(event: 'hostcontextchanged', handler: (ctx: McpHostContext) => void): void;
-  removeEventListener?(event: 'hostcontextchanged', handler: (ctx: McpHostContext) => void): void;
+  /** `'toolresult'` (its handler gets the tool result) is used only with `resetOnToolResult`. */
+  addEventListener?(
+    event: 'hostcontextchanged' | 'toolresult',
+    handler: (ctx: McpHostContext) => void,
+  ): void;
+  removeEventListener?(
+    event: 'hostcontextchanged' | 'toolresult',
+    handler: (ctx: McpHostContext) => void,
+  ): void;
   /** The single handler of SDKs without `addEventListener` (chained, not replaced). */
   onhostcontextchanged?: unknown;
+  /** Ditto, for `resetOnToolResult` (chained, and still chained when the App sets it later). */
+  ontoolresult?: unknown;
+}
+
+/**
+ * What `connectMcpApp` returns: `disconnect()` itself (so `const disconnect = connectMcpApp(…)`
+ * works as before), with `disconnect` and `resetLinkStatus` as properties (so `const {
+ * disconnect, resetLinkStatus } = connectMcpApp(…)` works too).
+ */
+export interface McpAppConnection {
+  /** Remove everything the helper added (the theme stays as it is). */
+  (): void;
+  /** The same function. */
+  disconnect(): void;
+  /**
+   * Start over for a new view (issue #86): the outcome of every link or file still waiting for
+   * the host's answer is dropped (no `onLinkRefused`, no message), and the helper's message, shown
+   * or about to be, is removed (the App's own content in the status region stays). Call it when
+   * the App renders a new record, or pass `resetOnToolResult: true`. Links activated afterwards
+   * are handled as usual. Does nothing after `disconnect()`.
+   */
+  resetLinkStatus(): void;
 }
 
 /** Why a link was not opened or a file not saved. */
@@ -102,6 +131,15 @@ export interface ConnectMcpAppOptions {
    * meet WCAG AA on the host's. Default: neither (the UVA look). `disconnect()` undoes it.
    */
   hostStyles?: boolean | 'check-only';
+  /**
+   * `resetLinkStatus()` whenever the host delivers a tool result (`ui/notifications/tool-result`),
+   * for an App that renders each result as a new view: a refusal of the last view's link then never
+   * shows under the new one (issue #86). An App whose render is asynchronous (or that renders a
+   * record fetched with `callServerTool`) calls `resetLinkStatus()` when the new view is shown. With the SDK's `addEventListener('toolresult')` (it runs
+   * after the App's `ontoolresult`, whenever that is set); else the SDK's `ontoolresult` is
+   * chained, the reset first, and stays chained when the App sets it later. Default `false`.
+   */
+  resetOnToolResult?: boolean;
 }
 
 /** A `data:` URL's content: `{ mimeType, blob }` (base64) or `{ mimeType, text }` (UTF-8 text). */
@@ -283,12 +321,77 @@ function applySafeArea(root: HTMLElement, insets: McpHostContext['safeAreaInsets
   }
 }
 
+/**
+ * Chain `reset` before an older SDK's single `ontoolresult` handler, the App's own handler kept,
+ * including one it sets later: an own accessor on `app` whose setter keeps the App's handler and
+ * whose getter gives the chain (an SDK setter, if any, is given the chain once). Returns the undo;
+ * a property that can't be wrapped is left alone (`resetLinkStatus()` still works).
+ */
+function chainToolResult(app: McpAppLike, reset: () => void): () => void {
+  type Handler = (this: unknown, result: unknown) => void;
+  let own = app.ontoolresult as Handler | undefined;
+  const wrap = (h: () => Handler | undefined): Handler =>
+    function (this: unknown, result: unknown) {
+      reset();
+      const handler = h();
+      if (typeof handler === 'function') handler.call(this, result);
+    };
+  // What an SDK setter is given: the reset, then the App's handler of the moment.
+  const chained = wrap(() => own);
+  // What reading it gives: the reset, then the App's handler as it is now, so an App that wraps
+  // what it reads (`const prev = app.ontoolresult`) never calls itself.
+  let read: { h: Handler | undefined; f: Handler } | undefined;
+  const get = () => {
+    if (!read || read.h !== own) {
+      const h = own;
+      read = { h, f: wrap(() => h) };
+    }
+    return read.f;
+  };
+  const set = (v: unknown) => {
+    own = v as Handler | undefined;
+  };
+  // The nearest descriptor: the App's own property, or the SDK's on its prototype.
+  const saved = Object.getOwnPropertyDescriptor(app, 'ontoolresult');
+  let found = saved;
+  for (
+    let o = Object.getPrototypeOf(app) as object | null;
+    o && !found;
+    o = Object.getPrototypeOf(o)
+  )
+    found = Object.getOwnPropertyDescriptor(o, 'ontoolresult');
+  const setter = found?.set;
+  try {
+    Object.defineProperty(app, 'ontoolresult', { get, set, configurable: true, enumerable: true });
+  } catch {
+    return () => {}; // frozen, or not configurable
+  }
+  setter?.call(app, chained); // the SDK dispatches to what its setter was given
+  return () => {
+    if (Object.getOwnPropertyDescriptor(app, 'ontoolresult')?.get !== get) return; // not ours now
+    delete (app as { ontoolresult?: unknown }).ontoolresult;
+    try {
+      if (saved)
+        Object.defineProperty(
+          app,
+          'ontoolresult',
+          'value' in saved ? { ...saved, value: own } : saved,
+        );
+      if (setter) setter.call(app, own);
+      else if (!saved && (!found || found.writable) && own !== undefined) app.ontoolresult = own;
+    } catch {
+      /* a property that won't take it back: left as it is */
+    }
+  };
+}
+
 /** The App each document is connected to, so a second call replaces the first. */
-const connected = new WeakMap<Document, () => void>();
+const connected = new WeakMap<Document, McpAppConnection>();
 
 /**
  * Connect an MCP App view to its host (issue #77). Pass the SDK's `App`; returns `disconnect()`,
- * which removes everything this added (the theme stays as it is).
+ * which removes everything this added (the theme stays as it is), with `disconnect` and
+ * `resetLinkStatus` as its properties (`McpAppConnection`).
  *
  * - Theme: `setColorScheme('system')` at once, then the host's `theme` (light or dark), at first and
  *   on every change.
@@ -297,14 +400,19 @@ const connected = new WeakMap<Document, () => void>();
  * - Links: puts `data-uva-embedded` on `<html>` if it is missing, and listens for `uvalib-navigate`
  *   on the window, after your own listeners on `document`: one that cancels the event first takes
  *   over. Each event is canceled (the frame stays put) and routed by `routeLink`; a refusal calls
- *   `onLinkRefused` or shows the built-in message.
+ *   `onLinkRefused` or shows the built-in message. Only the latest link's outcome is shown, and
+ *   only until the App starts over for a new view: `resetLinkStatus()`, or `resetOnToolResult`
+ *   (issue #86).
  * - `javascript:` links never run (`uvalib-navigate` leaves them to the browser, and an App frame's
  *   CSP allows inline script).
  *
  * Create the `App` with `{ autoResize: true }` (the SDK's default) so the host sizes the frame to
  * the content.
  */
-export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {}): () => void {
+export function connectMcpApp(
+  app: McpAppLike,
+  options: ConnectMcpAppOptions = {},
+): McpAppConnection {
   const root = options.root ?? document.documentElement;
   const doc = root.ownerDocument;
   const win = doc.defaultView ?? window;
@@ -398,8 +506,10 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
   }
   let shown = 0;
   let mine: Element | null = null; // the message this helper put there, if it is still there
+  let timer: number | undefined;
   const clearMine = () => {
     shown++;
+    win.clearTimeout(timer);
     if (mine?.parentNode === status) mine!.remove();
     mine = null;
   };
@@ -419,7 +529,7 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
     const target = status;
     clearMine();
     const at = shown;
-    win.setTimeout(() => {
+    timer = win.setTimeout(() => {
       if (!live || at !== shown) return;
       target.replaceChildren(p);
       mine = p;
@@ -470,6 +580,27 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
   win.addEventListener('uvalib-navigate', onNavigate);
   cleanups.push(() => win.removeEventListener('uvalib-navigate', onNavigate));
 
+  // Start over for a new view (issue #86): pending answers are dropped, the helper's message goes.
+  const resetLinkStatus = () => {
+    if (!live) return;
+    activation++;
+    if (status) clearMine();
+  };
+  if (options.resetOnToolResult) {
+    const onResult = () => resetLinkStatus();
+    let listening = false;
+    if (app.addEventListener && app.removeEventListener) {
+      try {
+        app.addEventListener('toolresult', onResult);
+        listening = true;
+        cleanups.push(() => app.removeEventListener!('toolresult', onResult));
+      } catch {
+        /* an App object that only knows 'hostcontextchanged': chain ontoolresult instead */
+      }
+    }
+    if (!listening) cleanups.push(chainToolResult(app, onResult));
+  }
+
   // javascript: links never run, however they are spelled (the parsed URL's protocol).
   const blockScript = (event: Event) => {
     for (const t of event.composedPath()) {
@@ -500,12 +631,14 @@ export function connectMcpApp(app: McpAppLike, options: ConnectMcpAppOptions = {
   // view that uses no component.
   listenForLinks(doc);
 
-  const disconnect = () => {
+  const disconnect = (() => {
     if (!live) return;
     live = false;
     for (const undo of cleanups.reverse()) undo();
     if (connected.get(doc) === disconnect) connected.delete(doc);
-  };
+  }) as McpAppConnection;
+  disconnect.disconnect = disconnect;
+  disconnect.resetLinkStatus = resetLinkStatus;
   connected.set(doc, disconnect);
   return disconnect;
 }

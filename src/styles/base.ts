@@ -277,7 +277,8 @@ export const base = css`
       uvalib-qr,
       uvalib-tree,
       uvalib-time-slots,
-      uvalib-copy
+      uvalib-copy,
+      uvalib-floorplan
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
     display: none;
@@ -534,6 +535,27 @@ export const base = css`
     font-size: 0.875rem;
     line-height: 1.5;
     color: var(--uva-color-text-muted, #4b5563);
+  }
+  /* The map's height once it upgrades (16rem, 21rem from a 30rem width, 26rem from 48rem unless
+     compact), held by a zero-width float so child markup still lays out as before. */
+  uvalib-floorplan:not(:defined) {
+    display: flow-root;
+    container-type: inline-size;
+  }
+  uvalib-floorplan:not(:defined)::before {
+    content: '';
+    float: left;
+    block-size: var(--uvalib-floorplan-height, 16rem);
+  }
+  @container (width >= 30rem) {
+    uvalib-floorplan:not(:defined)::before {
+      block-size: var(--uvalib-floorplan-height, 21rem);
+    }
+  }
+  @container (width >= 48rem) {
+    uvalib-floorplan:not([compact]):not(:defined)::before {
+      block-size: var(--uvalib-floorplan-height, 26rem);
+    }
   }
   /* A collapsed filter group (<uvalib-filter collapsible collapsed>) draws only its 44px
      legend button once it upgrades: hold that height. Low specificity, so the [hidden] rule

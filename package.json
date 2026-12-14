@@ -223,6 +223,10 @@
       "types": "./dist/components/uvalib-copy/uvalib-copy.d.ts",
       "default": "./dist/components/uvalib-copy/uvalib-copy.js"
     },
+    "./uvalib-floorplan.js": {
+      "types": "./dist/components/uvalib-floorplan/uvalib-floorplan.d.ts",
+      "default": "./dist/components/uvalib-floorplan/uvalib-floorplan.js"
+    },
     "./uvalib-slides.js": {
       "types": "./dist/components/uvalib-slides/uvalib-slides.d.ts",
       "default": "./dist/components/uvalib-slides/uvalib-slides.js"

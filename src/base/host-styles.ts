@@ -81,9 +81,12 @@ const UVA: Record<string, [string, string]> = {
   'control-border': ['#808080', '#7a84a0'],
   border: ['#dadada', '#7a84a0'],
   'table-border': ['#dadada', '#4f5a7a'],
+  // Drawn on the page by outline buttons (issue #85): base.css's secondary and subtle buttons, a
+  // toggle while off, the components' own outline buttons: label and border, then hover, active.
+  'button-bg': ['#007bac', '#55c4ec'],
+  'button-hover-bg': ['#005679', '#91d8f2'],
+  'accent-bg': ['#232d4b', '#87b9d9'],
 };
-/** UVA's darker orange, for the focus ring and current marker on a host surface where the brand orange is under 3:1. */
-const ORANGE_DARK = '#b35900';
 
 const SURFACES = ['surface', 'surface-raised'];
 const ALL_BACKGROUNDS = [...SURFACES, 'surface-hover', 'table-stripe'];
@@ -96,9 +99,43 @@ const FOREGROUNDS: [string, number, string[]][] = [
   ['control-border', 3, SURFACES],
   ['focus', 3, SURFACES],
   ['current', 3, SURFACES],
+  // Issue #85: every colour drawn straight on the page, not on a fill of its own. Outline buttons'
+  // labels (the secondary button's, at rest, on hover and pressed) and borders (the subtle
+  // button's too), a selected chip's fill and border: text, so 4.5:1. Chips, tags and badges
+  // otherwise sit on fills of their own (their borders are control-border or link, above).
+  ['button-bg', 4.5, SURFACES],
+  ['button-hover-bg', 4.5, SURFACES],
+  ['accent-bg', 4.5, SURFACES],
 ];
-/** Kept UVA colours that may switch to the darker orange (the brand's own) in light. */
-const ORANGES = new Set(['focus', 'current']);
+const RULES = new Map(FOREGROUNDS.map(([t, min, on]) => [t, { min, on }]));
+/**
+ * UVA's own darker shades, taken in light by a kept colour that falls under its minimum on a host
+ * background: the darker orange (#b35900) for the focus ring and current marker; UVA's dark
+ * blue-alt (#005679) for the button blue, with the darkest (#141e3c) for its hover so hover still
+ * differs. Each group changes as one, and only where every colour in it then passes.
+ */
+const DARKER: Record<string, string>[] = [
+  { focus: '#b35900', current: '#b35900' },
+  { 'button-bg': '#005679', 'button-hover-bg': '#141e3c' },
+];
+const EPS = 1e-9;
+
+/** The group's darker shades, if each meets its minimum on `bgs` plus its own backgrounds in `final`. */
+function darker(
+  group: Record<string, string>,
+  final: Record<string, Rgba>,
+  bgs: Rgba[] = [],
+): Record<string, Rgba> | null {
+  const alt: Record<string, Rgba> = {};
+  for (const [t, hex] of Object.entries(group)) {
+    const c = parseHex(hex)!;
+    const { min, on } = RULES.get(t)!;
+    if (![...on.map((b) => final[b]!), ...bgs].every((bg) => contrast(c, bg) >= min - EPS))
+      return null;
+    alt[t] = c;
+  }
+  return alt;
+}
 
 const token = (name: string) => `--uva-color-${name}`;
 
@@ -280,7 +317,6 @@ function decide(
   host: Record<string, Rgba>,
   skipped: string[],
 ): Record<string, Rgba> {
-  const alt = parseHex(ORANGE_DARK);
   // Host surfaces given up so far, and why; the foregrounds are decided again each round.
   const dropped: string[] = [];
   const surfaceNotes: string[] = [];
@@ -295,13 +331,13 @@ function decide(
     final.surface = over(final.surface!, uva.surface!);
     for (const t of ALL_BACKGROUNDS.slice(1)) final[t] = over(final[t]!, final.surface);
     const passes = (fg: Rgba, min: number, on: string[]) =>
-      on.every((bg) => contrast(fg, final[bg]!) >= min - 1e-9);
+      on.every((bg) => contrast(fg, final[bg]!) >= min - EPS);
     // Foregrounds: the host's where it passes on every background it sits on.
     for (const [t, min, on] of FOREGROUNDS) {
       if (!fromHost.has(t)) continue;
       if (passes(host[t]!, min, on)) final[t] = host[t]!;
       else {
-        const bg = on.find((b) => contrast(host[t]!, final[b]!) < min - 1e-9)!;
+        const bg = on.find((b) => contrast(host[t]!, final[b]!) < min - EPS)!;
         notes.push(
           `${token(t)} (${scheme}): the host's colour is ${ratio(contrast(host[t]!, final[bg]!))} on ${token(bg)}, under ${min}:1`,
         );
@@ -312,14 +348,18 @@ function decide(
     if (fromHost.has('text')) final['input-text'] = host['input-text']!;
     else if (fromHost.has('input-text') && uva['input-text'])
       final['input-text'] = uva['input-text'];
-    // UVA's orange may give way to UVA's darker orange on a light host surface.
+    // UVA's orange and button blue may give way to UVA's darker shades on a light host surface.
     if (scheme === 'light')
-      for (const t of ORANGES)
-        if (!passes(final[t]!, 3, SURFACES) && alt && passes(alt, 3, SURFACES)) final[t] = alt;
+      for (const group of DARKER) {
+        const tokens = Object.keys(group);
+        if (tokens.every((t) => passes(final[t]!, RULES.get(t)!.min, RULES.get(t)!.on))) continue;
+        const alt = darker(group, final);
+        if (alt) Object.assign(final, alt);
+      }
     // Every kept colour must still pass on the host's surfaces; else that surface goes.
     const failing = FOREGROUNDS.flatMap(([t, min, on]) =>
       on
-        .filter((bg) => fromHost.has(bg) && contrast(final[t]!, final[bg]!) < min - 1e-9)
+        .filter((bg) => fromHost.has(bg) && contrast(final[t]!, final[bg]!) < min - EPS)
         .map((bg) => [t, bg, min] as const),
     );
     if (!failing.length) {
@@ -336,34 +376,42 @@ function decide(
 }
 
 /**
- * Why the page cannot be transparent in `scheme` over each of `backdrops` (empty: it can). Every
- * foreground that sits on the page must meet its minimum on each; in light, UVA's orange focus ring
- * and current marker may take UVA's darker orange (changing `final`) when that is all that fails.
+ * Why the page cannot be transparent in `scheme` over each of `backdrops` (empty: it can), one
+ * line per failing pair. Every foreground that sits on the page must meet its minimum on each; in
+ * light, a group of UVA's colours may take UVA's darker shades (`DARKER`, changing `final`) when
+ * that makes every pair pass.
  */
 function transparentFails(
   scheme: Scheme,
   final: Record<string, Rgba>,
   backdrops: [string, Rgba][],
 ): string[] {
-  const check = (colors: Record<string, Rgba>) =>
+  const failing = (colors: Record<string, Rgba>) =>
     FOREGROUNDS.flatMap(([t, min]) =>
       backdrops
-        .filter(([, bg]) => contrast(colors[t]!, bg) < min - 1e-9)
-        .map(
-          ([where, bg]) =>
-            `${token(t)} is ${ratio(contrast(colors[t]!, bg))} on ${where}, under ${min}:1`,
-        ),
+        .filter(([, bg]) => contrast(colors[t]!, bg) < min - EPS)
+        .map(([where, bg]) => ({ t, where, bg, min })),
     );
-  const fails = check(final);
-  const alt = parseHex(ORANGE_DARK);
-  if (scheme !== 'light' || !fails.length || !alt) return fails;
+  const say = (colors: Record<string, Rgba>) =>
+    failing(colors).map(
+      ({ t, where, bg, min }) =>
+        `${token(t)} is ${ratio(contrast(colors[t]!, bg))} on ${where}, under ${min}:1`,
+    );
+  const fails = failing(final);
+  if (scheme !== 'light' || !fails.length) return say(final);
   const swapped = { ...final };
-  for (const t of ORANGES) swapped[t] = alt;
-  const ok = FOREGROUNDS.every(
-    ([t, min, on]) => !ORANGES.has(t) || on.every((bg) => contrast(alt, final[bg]!) >= min - 1e-9),
-  );
-  if (!ok || check(swapped).length) return fails;
-  for (const t of ORANGES) final[t] = alt;
+  for (const group of DARKER) {
+    if (!fails.some(({ t }) => t in group)) continue;
+    const alt = darker(
+      group,
+      final,
+      backdrops.map(([, bg]) => bg),
+    );
+    if (alt) Object.assign(swapped, alt);
+  }
+  // Still failing: the pairs that keep the page opaque (UVA's own shades stay on its surface).
+  if (failing(swapped).length) return say(swapped);
+  Object.assign(final, swapped);
   return [];
 }
 
@@ -446,9 +494,10 @@ function parseHex(hex: string): Rgba | null {
  * decorative borders and table rules. Values may be any CSS colour, `light-dark()` pairs
  * included; each of the light and dark schemes is checked on its own. A host colour is used
  * only where every pair still meets WCAG AA: text 4.5:1 and control borders 3:1 on each
- * surface (and UVA's kept links 4.5:1, focus ring and current marker 3:1 on a host surface;
- * on a light host surface where the brand orange falls under 3:1 they take UVA's darker orange,
- * #b35900). A colour that fails keeps UVA's, with one console warning saying why.
+ * surface (and UVA's kept links and the outline buttons' blues 4.5:1, focus ring and current
+ * marker 3:1 on a host surface; on a light host surface where the brand orange or the button blue
+ * falls short they take UVA's darker shades: #b35900 for the orange, #005679 for the button blue
+ * with #141e3c for its hover). A colour that fails keeps UVA's, with one console warning saying why.
  *
  * Sets the tokens as inline custom properties on `<html>` (allowed under a strict CSP), each
  * a `light-dark()` pair, so `setColorScheme` still picks the scheme. Call it with the host's
@@ -460,14 +509,17 @@ function parseHex(hex: string): Rgba | null {
  * Transparent embedded mode (issue #80): with `<html data-uva-transparent>`, base.css paints
  * `<html>` with `--uvalib-page-background` (and `<body>` with nothing), which this call sets for
  * each scheme: `transparent` when every colour that sits on the page (text and muted text, links
- * and utility links 4.5:1; focus ring, current marker and control borders 3:1) meets WCAG AA on
- * each of the host's opaque `--color-background-primary`, `-secondary` and `-tertiary`, else the
- * opaque surface (UVA's, or the host's where mapped), with the reason in the one warning. With no
+ * and utility links, and the outline buttons' label and border colours at rest, on hover and
+ * pressed, which are also a selected chip's, 4.5:1; focus ring, current marker and control borders
+ * 3:1) meets WCAG AA on each of the host's opaque `--color-background-primary`, `-secondary` and
+ * `-tertiary`, else the opaque surface (UVA's, or the host's where mapped), with every failing pair
+ * named in the one warning. With no
  * host background it uses the computed one where it can read it: the browser canvas in a top-level
  * page, what is behind a same-origin frame (the current scheme only); a cross-origin frame's
  * backdrop is unknown, so that scheme stays opaque. Until this runs the page is opaque. In light,
- * the orange focus ring and current marker may take UVA's darker orange (#b35900) when that is all
- * that keeps the page from being transparent. With `{ colors: false }` the host's colours are not
+ * the orange focus ring and current marker may take UVA's darker orange (#b35900), and the button
+ * blue UVA's dark blue-alt (#005679, hover #141e3c), when that is all that keeps the page from
+ * being transparent. With `{ colors: false }` the host's colours are not
  * taken for the role tokens (the UVA look), only read for this decision.
  */
 export function applyHostStyles(
@@ -586,7 +638,7 @@ export function applyHostStyles(
         // A host that sent only its current theme: nothing to say about the other scheme.
         if (reasons.length && !(single && scheme !== now()))
           result.opaque.push(
-            `${PAGE_BACKGROUND} (${scheme}): ${reasons[0]}; painted the opaque surface`,
+            `${PAGE_BACKGROUND} (${scheme}): ${reasons.join('; ')}; painted the opaque surface`,
           );
       }
     }

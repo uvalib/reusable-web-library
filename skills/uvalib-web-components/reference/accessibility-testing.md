@@ -161,7 +161,10 @@ Notes:
   (`backdrop: '#212121'`). It is painted on the frame's root (an inline `!important` background colour,
   under the root's own if that is see-through) while axe runs and taken off after, even when axe fails;
   a root that paints its own opaque background (an opaque fallback) is left as it is. Run it with the
-  test host in light and in dark.
+  test host in light and in dark, and on each host background the App may sit on: with
+  `paint: 'styles'`, `surface: 'secondary'` and `colorScheme: 'follow'`, `fakeMcpHost` paints its page
+  with the `--color-background-secondary` its `hostContext.styles` sends, in its theme, so
+  `backdrop: 'host'` is the colour the App's transparency decision used.
 - Analytics tests use the same module: `stubMatomo(page, { siteId })` (before `page.goto`) answers
   `matomo.js` with an empty script and `matomo.php` with 204, and gives `<site-page>` that `matomo-id`;
   `matomoQueue(page)` returns `window._paq`, the page views, site searches and events the page sent. See
