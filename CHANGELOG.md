@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.21.3 — 2026-12-14
+
+### Other
+
+- two Linux-only assumptions: the answer map may start at its minimum; WebKit scrolls a focused slot a frame later
+
 ## v1.21.2 — 2026-12-14
 
 ### Other
