@@ -1,7 +1,7 @@
 /**
  * Catalog display helpers for library records (Virgo and the catalog in MCP Apps): each person once,
- * MARC title punctuation tidied, and an item's availability as a status badge. Pure functions: no
- * DOM, no Lit, no requests. Their own entry (`@uvalib/web-components/catalog.js`, CDN
+ * MARC title punctuation tidied, an item's availability as a status badge, and where an item is on
+ * the library floor plans. Pure functions: no DOM, no Lit, no requests, no floor-plan data. Their own entry (`@uvalib/web-components/catalog.js`, CDN
  * `…/web-components/v1/catalog.js`), not in the package root.
  *
  * Contributed by the UVA Library MCP server team (uvalib/mcp-server, the item-details App), with
@@ -297,5 +297,115 @@ export function availabilityStatus(input: AvailabilityInput): AvailabilityStatus
     tone: TONE[state],
     label,
     className: `uvalib-badge uvalib-badge--status${state === 'unknown' ? '' : ` uvalib-badge--${state}`}`,
+  };
+}
+
+/** One holding of a catalog record: an item's library, shelf location and call number, as Virgo gives them. */
+export interface CatalogHolding {
+  /** Virgo's library: "Shannon", "Clemons", "Brown Science and Engineering", "Fine Arts", "Music", "Special Collections", "Law"… */
+  library?: string | null;
+  /** Virgo's shelf location: "4th Floor Stacks", "3rd Floor Graphic Novels", "Music Stacks"… */
+  location?: string | null;
+  /** The call number: "PR6029.R8 N63 1982". */
+  callNumber?: string | null;
+}
+
+/** Where a holding is on the library floor plans: the values for `<uvalib-floorplan>`. */
+export interface FloorplanPlace {
+  /** The plan: `library="…"`, and the module `floorplans/<slug>.js`. */
+  slug: string;
+  /** `call-number-collection`: a LibCal collection name ("Graphic Novels"), or `''` for the general stacks. */
+  collection: string;
+  /** `call-number`: `''` when the plan's shelf ranges can't hold this location (a room, a desk, a library without ranges). */
+  callNumber: string;
+  /** `floor`: the floor id when the location names it ("2nd Floor Weinstein Room" is `second-floor`), else `''`. */
+  floor: string;
+}
+
+// Virgo's libraries (and old names) with a floor plan; any other library has none
+const PLANS: [RegExp, string][] = [
+  [/^(shannon|alderman)\b/, 'shannon'],
+  [/^clemons\b/, 'clemons'],
+  [/^(brown|science and engineering)\b/, 'brown'],
+  [/^fine arts\b/, 'fine-arts'],
+  [/^music\b/, 'music'],
+  [/^(special collections|harrison|small special)\b/, 'harrison-small'],
+];
+const planOf = (name: string): string | undefined => PLANS.find(([re]) => re.test(name))?.[1];
+
+// Shannon's shelf locations (after "Nth Floor - ") whose call numbers LibCal's ranges hold, with
+// the LibCal collection. '' is the general stacks: the floorplan's default rule, which skips
+// special collections and A–Z ranges (an explicit "Stacks" would match LibCal's A–Z "Stacks" range
+// on the UVA Reference hotspot for every call number).
+const SHELVES: [RegExp, string][] = [
+  [/^(shannon |alderman )?stacks$/, ''],
+  [/^(government )?documents\b/, 'Government Documents'],
+  [/^graphic novels - oversize/, 'Graphic Novels Oversize'],
+  [/^graphic novels/, 'Graphic Novels'],
+  [/^(reference room - )?periodicals$/, 'Current Periodicals'],
+  [/^reference room - uva and local history$/, 'UVA, Local, and Virginia History Reference'],
+  [/^reference room - reference$/, 'Reference'],
+  [/^tibetan collection/, 'Tibetan Stacks'],
+  [/^staff picks/, 'Staff Picks'],
+  [/^(shannon )?new books/, 'New Books'],
+];
+
+/**
+ * Where a catalog holding is on the library floor plans, or `null` when no plan shows it: a library
+ * without a plan (Law, Health Sciences, Darden, Ivy…), a location that is not a shelf in the
+ * building ("By Request", "Request from Ivy", "Internet materials", "Item is on order"…), or a
+ * location in another library. Pass one item's library and location, not a record's lists.
+ *
+ * | Virgo library | Plan (`slug`) |
+ * | --- | --- |
+ * | Shannon (Alderman) | `shannon` |
+ * | Clemons | `clemons` |
+ * | Brown Science and Engineering | `brown` |
+ * | Fine Arts | `fine-arts` |
+ * | Music | `music` |
+ * | Special Collections | `harrison-small` |
+ *
+ * Only Shannon's stacks have call-number ranges in LibCal, so only there is the call number kept:
+ * "1st/3rd/4th/5th Floor Stacks" (general stacks, `collection` `''`), "1st Floor (Government)
+ * Documents…" (Government Documents), "3rd Floor Graphic Novels" (Graphic Novels; "- Oversize":
+ * Graphic Novels Oversize), "4th Floor Reference Room - Periodicals" (Current Periodicals), "-
+ * Reference" (Reference), "- UVA and Local History" (UVA, Local, and Virginia History Reference),
+ * "Tibetan Collection…" (Tibetan Stacks), "Staff Picks Shelf" (Staff Picks), "New Books Shelf" (New
+ * Books). Any other location, or none, opens the building (and Shannon's floor, when it names one) with no
+ * call number, so the plan never finds the item on the wrong shelf.
+ *
+ * ```js
+ * const place = floorplanFor({ library: 'Shannon', location: '4th Floor Stacks', callNumber: 'PR6029.R8 N63 1982' });
+ * // { slug: 'shannon', collection: '', callNumber: 'PR6029.R8 N63 1982', floor: 'fourth-floor' }
+ * ```
+ */
+export function floorplanFor(holding: CatalogHolding): FloorplanPlace | null {
+  const key = (v: unknown) =>
+    text(v)
+      .toLowerCase()
+      .replace(/&/g, 'and')
+      .replace(/\(.*?\)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const location = key(holding?.location);
+  const slug = planOf(key(holding?.library));
+  if (
+    !slug ||
+    // not on a shelf in the building: "By Request", "Request from Ivy", "Item is on order"…
+    /request|ivy|internet|online|missing|process|\bon order|catalog|transit|bindery|repair|annex|\blost\b|interlibrary|technical services|on hold|delivery/.test(
+      location,
+    ) ||
+    // in another library: "Law Stacks", "Clemons Stacks" under Shannon
+    (planOf(location) ?? (/^(law|darden|health|jag)\b/.test(location) ? '' : slug)) !== slug
+  )
+    return null;
+  const nth = slug === 'shannon' ? /^([1-5])(st|nd|rd|th) floor (- )?/.exec(location) : null;
+  const rest = location.slice(nth?.[0].length);
+  const shelf = slug === 'shannon' ? SHELVES.find(([re]) => re.test(rest)) : undefined;
+  return {
+    slug,
+    collection: shelf?.[1] ?? '',
+    callNumber: shelf ? text(holding.callNumber) : '',
+    floor: nth ? `${['first', 'second', 'third', 'fourth', 'fifth'][+nth[1] - 1]}-floor` : '',
   };
 }

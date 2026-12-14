@@ -1182,18 +1182,28 @@ el.findCallNumber('PR6071 .N8 Q40 2015'); // Fourth Floor East Center
 - **Call numbers.** `call-number` (or `findCallNumber(cn, { collection })`) opens the stack's floor and selects it; when LibCal lists the stack for a floor but the map does not mark it (Shannon's fifth floor), it opens that floor and says so; otherwise it says the call number is not on these plans, and where to ask. The result is announced politely and fired as `uvalib-floorplan-call-number` (`status`: `found`, `not-mapped`, `not-found`, `invalid`). A bare call number matches only the general stacks: special collections (Graphic Novels, Current Periodicals, Staff Picks…) and A–Z ranges answer only when `call-number-collection` (or `{ collection }`) names the collection as LibCal does. SuDoc numbers (`Y 4.2:F 76/2`) match SuDoc ranges. `locateCallNumber(data, cn)` is the same lookup without an element.
 - **No guessed routes.** LibCal's maps have no corridors, so no route is drawn: the Directions panel says which floor the place is on (floor n of m), lists that floor's desks, entrances and other wayfinding places, and says step-free routes can't be shown.
 
-search.lib, with the item's library and call number from the catalog:
+search.lib, with the item's library, shelf location and call number from the catalog: `floorplanFor()` (in `catalog.js`, see [Catalog records](#catalog-records-catalogjs)) turns them into the plan, the LibCal collection and the call number to look up, or `null` when no plan shows the item (Law, Health Sciences, Darden, Ivy, “By Request”…), so a page or App never shows the wrong building:
 
 ```js
 import '@uvalib/web-components/uvalib-floorplan.js';
+import { floorplanFor } from '@uvalib/web-components/catalog.js';
 import shannon from '@uvalib/web-components/floorplans/shannon.js';
 
-const plan = document.querySelector('uvalib-floorplan');
-plan.data = shannon;
-plan.addEventListener('uvalib-floorplan-call-number', (e) => {
-  // e.detail.status: found | not-mapped | not-found | invalid
+const place = floorplanFor({
+  library: 'Shannon',
+  location: '3rd Floor Graphic Novels',
+  callNumber: 'PN6725.T5 1977',
 });
-plan.findCallNumber(item.callNumber, { collection: item.collection });
+// { slug: 'shannon', collection: 'Graphic Novels', callNumber: 'PN6725.T5 1977', floor: 'third-floor' }
+if (place?.slug === 'shannon') {
+  const plan = document.querySelector('uvalib-floorplan');
+  plan.data = shannon;
+  plan.addEventListener('uvalib-floorplan-call-number', (e) => {
+    // e.detail.status: found | not-mapped | not-found | invalid
+  });
+  plan.floor = place.floor;
+  if (place.callNumber) plan.findCallNumber(place.callNumber, { collection: place.collection });
+}
 ```
 
 An MCP App bundles the libraries it offers and passes availability from its server (see [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames)):
@@ -2239,12 +2249,13 @@ For search pages, Virgo-like result lists and digital collections: badges and la
 
 ### Catalog records (`catalog.js`)
 
-Pure helpers for showing library catalog records (Virgo, and catalog views in MCP Apps) the same way everywhere: each person once, MARC title punctuation tidied, and availability as a badge. No element, no Lit, no requests, no imports; under 2 kB gzipped. Their own entry, not in the package root: `catalog.js` on the CDN (`https://unpkg.internal.lib.virginia.edu/web-components/v1/catalog.js`), `@uvalib/web-components/catalog.js` on npm. Contributed by the Library's MCP server team (uvalib/mcp-server), from their item-details App, with their tests.
+Pure helpers for showing library catalog records (Virgo, and catalog views in MCP Apps) the same way everywhere: each person once, MARC title punctuation tidied, availability as a badge, and where an item is on the library floor plans. No element, no Lit, no requests, no imports (not even the floor plans' data); under 3 kB gzipped. Their own entry, not in the package root: `catalog.js` on the CDN (`https://unpkg.internal.lib.virginia.edu/web-components/v1/catalog.js`), `@uvalib/web-components/catalog.js` on npm. Contributed by the Library's MCP server team (uvalib/mcp-server), from their item-details App, with their tests.
 
 ```js
 import {
   availabilityStatus,
   extraCredits,
+  floorplanFor,
   tidyTitle,
   uniqueAuthors,
 } from '@uvalib/web-components/catalog.js';
@@ -2270,6 +2281,34 @@ badge.hidden = !label;
 - **`uniqueAuthors({ authors, author, responsibility })`**: each person once, in order, as display names: the named list (`authors`) first, then other names in the joined field (`author`, `"A; B"`). Inverted and direct order, life dates and trailing punctuation are the same person (“Jefferson, Thomas, 1743-1826” and “Thomas Jefferson”); a period after an initial or abbreviation stays (“Rowling, J. K.”, “King, Martin Luther, Jr.”); two inverted forms with the same words (“Li, Wei”, “Wei, Li”) stay two people. The same name with different dates is two people (Dumas, 1802-1870 and 1824-1895), and a form without dates is then left out, as it cannot say which. The statement of responsibility is a phrase, not a name: it is taken out of the joined field where it stands as a whole part. The first form of each person is returned.
 - **`extraCredits(record)`**: the statement of responsibility when it adds a name (“Ann Smith ; translated by Jane Doe.”), else `''`. Show it as, for example, “Credits”.
 - **`availabilityStatus({ availability, status?, library?, location? })`**: `{ state, tone, label, className }`. `state` is `on-shelf`, `online`, `reading-room`, `unavailable` or `unknown`; checked out, missing, lost, “not currently” and Virgo's `Request` in the record's own words win; then a `location` that says “Checked out”, which is about a physical copy: it makes a physical availability (“On shelf”, “Ask at desk”) `unavailable`, but an item whose `availability` is `Online` (or whose `status` says “Available online”) stays `online`; then the Special Collections reading room (said in the status, or an item on the shelf whose library or location is Special Collections), then on the shelf, then online. `label` is the record's own words from the field that, on its own, says the state (`status`, else `availability`; each field is read on its own, and a negation such as “No online access” is not online), so a badge never says “Ask at desk” or “Available online” for another state; otherwise the state in words (“Special Collections, reading room use”, “Checked out”), so the words never contradict the colour. `''` when the record says nothing (show no badge). `tone` (`success`, `info`, `warning` or `''`) also fits a `{ label, tone }` badge of `<uvalib-tree>`. Always set the words: the colour only repeats them.
+- **`floorplanFor({ library, location, callNumber })`**: one item's holding (its own library and shelf location, not a record's lists) as `{ slug, collection, callNumber, floor }` for `<uvalib-floorplan>` (`library="<slug>"` or `floorplans/<slug>.js`, `call-number-collection`, `call-number`, `floor`), or `null` when no plan shows it: a library without a plan (Law, Health Sciences, Darden, Ivy, JAG School, UVA Library, Kluge-Ruhe, Mountain Lake, Blandy, Bjoring…), a location that is not a shelf in the building (“By Request”, “Request from Ivy”, “Internet materials”, “Online”, “Missing”, “In Process”, “Item is on order”, “Item being cataloged”, “Item in transit”, the bindery, repairs, the Annex, “Interlibrary Lending”, “On Hold for a Library Patron”), or a location in another library. Virgo's libraries (its `library` values, checked 2026-12-14):
+
+  | Virgo library                       | `slug`           |
+  | ----------------------------------- | ---------------- |
+  | Shannon (and the old name Alderman) | `shannon`        |
+  | Clemons                             | `clemons`        |
+  | Brown Science and Engineering       | `brown`          |
+  | Fine Arts                           | `fine-arts`      |
+  | Music                               | `music`          |
+  | Special Collections                 | `harrison-small` |
+
+  Only Shannon's stacks have call-number ranges in LibCal, so only there is `callNumber` kept (elsewhere it is `''`: the plan opens the building, and a call number alone would put `ML410` or `N6537` on Shannon's third floor). Shannon's shelf locations, after Virgo's “Nth Floor” (which gives `floor`: `first-floor` … `fifth-floor`):
+
+  | Virgo location                                                        | `collection` (LibCal)                      |
+  | --------------------------------------------------------------------- | ------------------------------------------ |
+  | 1st/3rd/4th/5th Floor Stacks, Stacks, Shannon Stacks, Alderman Stacks | `''` (the general stacks)                  |
+  | 1st Floor Documents, 1st Floor Government Documents - …               | Government Documents                       |
+  | 3rd Floor Graphic Novels                                              | Graphic Novels                             |
+  | 3rd Floor Graphic Novels - Oversize                                   | Graphic Novels Oversize                    |
+  | 4th Floor Reference Room - Periodicals                                | Current Periodicals                        |
+  | 4th Floor Reference Room - Reference                                  | Reference                                  |
+  | 4th Floor Reference Room - UVA and Local History                      | UVA, Local, and Virginia History Reference |
+  | Tibetan Collection (and Oversized Materials)                          | Tibetan Stacks                             |
+  | Staff Picks Shelf                                                     | Staff Picks                                |
+  | New Books Shelf, Shannon New Books Shelf                              | New Books                                  |
+
+  The general stacks are `''`, not “Stacks”: the floorplan's default rule skips special collections and A–Z ranges, and an explicit “Stacks” would match LibCal's A–Z “Stacks” range on the UVA Reference shelf for every call number. Any other Shannon location (“2nd Floor Weinstein Room”, “5th Floor Balcony”, “Popular Books”, a desk), or none, opens the building and its floor with `callNumber` `''`, so the plan never finds the item on another shelf. A note in brackets, such as “(CHECKED OUT)”, is ignored; whether the item is on the shelf is `availabilityStatus`'s to say. Shannon's fifth floor stacks are in LibCal's ranges but not on its map yet: the plan opens the fifth floor and says so (`not-mapped`).
+
 - Values are read as text and never parsed as HTML; set them with `textContent`. Missing fields, `null` and other types are ignored (a number is its digits).
 
 ### Results toolbar
