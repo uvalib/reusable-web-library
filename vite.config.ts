@@ -54,10 +54,12 @@ const tags = [
  * catalog.js, the catalog display helpers (issue #74). */
 const modules = { analytics: 'src/analytics.ts', catalog: 'src/catalog.ts' };
 
-/** The library floor plans synced from LibCal (floorplans/index.js and one per library):
- * data modules, each standalone, so a page loads only the library it shows. */
+/** The library floor plans synced from LibCal (floorplans/index.js, one directory per library
+ * and one drawing per floor, floorplans/<library>/<floor>.js): data modules, each standalone, so
+ * a page loads only the library and the floors it shows. */
 const floorplans = Object.fromEntries(
-  readdirSync(new URL('./src/floorplans', import.meta.url))
+  readdirSync(new URL('./src/floorplans', import.meta.url), { recursive: true })
+    .map((f) => String(f).split('\\').join('/'))
     .filter((f) => f.endsWith('.ts'))
     .map((f) => [`floorplans/${f.slice(0, -3)}`, `src/floorplans/${f}`]),
 );

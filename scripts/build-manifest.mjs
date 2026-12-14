@@ -71,12 +71,15 @@ const manifest = {
     'slides.css',
   ],
   // Plain modules for a page's own scripts (no element): the analytics and catalog helpers, and
-  // the library floor plans synced from LibCal (floorplans/index.js, then one per library).
+  // the library floor plans synced from LibCal (floorplans/index.js, then each library's
+  // directory and its floors' drawings).
   modules: [
     'analytics.js',
     'catalog.js',
     'floorplans/index.js',
-    ...readdirSync(join(root, 'src/floorplans'))
+    // Each library's directory, then its floors' drawings (floorplans/<library>/<floor>.js).
+    ...readdirSync(join(root, 'src/floorplans'), { recursive: true })
+      .map((f) => String(f).split(sep).join('/'))
       .filter((f) => f.endsWith('.ts') && f !== 'index.ts')
       .map((f) => `floorplans/${f.slice(0, -3)}.js`)
       .sort(),

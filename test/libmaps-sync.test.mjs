@@ -3,7 +3,7 @@
 // handling, and every committed src/data/libmaps file against the types.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,7 @@ import {
 } from '../scripts/libmaps/svg.mjs';
 import { createFetcher, loadCredentials, parseEnvFile } from '../scripts/libmaps/fetch.mjs';
 import { validateIndex, validateLibrary } from '../scripts/libmaps/validate.mjs';
-import { main, stringify } from '../scripts/libmaps-sync.mjs';
+import { joinLibrary, main, stringify } from '../scripts/libmaps-sync.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = join(root, 'test/fixtures/libmaps');
@@ -349,7 +349,7 @@ test('the drawing is cleaned: scripts, handlers, external refs, foreign objects 
   assert.equal(width, 400);
   assert.equal(height, 300);
   assert.ok(
-    svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">'),
+    svg.startsWith("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'>"),
     svg.slice(0, 80),
   );
   for (const bad of [
@@ -372,24 +372,22 @@ test('the drawing is cleaned: scripts, handlers, external refs, foreign objects 
     /xlink:/,
   ])
     assert.doesNotMatch(svg, bad, `${bad} in ${svg}`);
-  // Kept: shapes (the link's circle unwrapped), text, class rules as attributes, local refs.
+  // Kept: shapes (the link's circle unwrapped), text, class rules as attributes, local refs;
+  // attributes in single quotes; a stroke width without a stroke dropped; colours lower case.
+  assert.match(svg, /<rect x='110' y='60' width='50' height='40' fill='#64a5ce'\/>/);
+  assert.match(svg, /<g transform='translate\(10,0\)' fill='url\(#grad\)'>/);
+  assert.match(svg, /<circle cx='300' cy='200' r='5'\/>/);
+  assert.match(svg, /<path d='M100 50h20v20z'\/>/);
   assert.match(
     svg,
-    /<rect x="110" y="60" width="50" height="40" fill="#64A5CE" stroke-width="2"\/>/,
+    /<text x='120' y='80' font-family='&apos;Libre Franklin&apos;, sans-serif'>Room &amp; &lt;b&gt;<\/text>/,
   );
-  assert.match(svg, /<g transform="translate\(10,0\)" fill="url\(#grad\)">/);
-  assert.match(svg, /<circle cx="300" cy="200" r="5"\/>/);
-  assert.match(svg, /<path d="M100 50h20v20z"\/>/);
-  assert.match(
-    svg,
-    /<text x="120" y="80" font-family="'Libre Franklin', sans-serif">Room &amp; &lt;b&gt;<\/text>/,
-  );
-  assert.match(svg, /<linearGradient id="grad">/);
-  assert.doesNotMatch(svg, /id="unused"|id="walls"|id="p"/);
+  assert.match(svg, /<linearGradient id='grad'>/);
+  assert.doesNotMatch(svg, /id='unused'|id='walls'|id='p'/);
   assert.doesNotMatch(svg, /<use/);
-  assert.match(svg, /<rect id="room" x="200" y="100" width="40" height="20" fill="red"\/>/);
+  assert.match(svg, /<rect id='room' x='200' y='100' width='40' height='20' fill='red'\/>/);
   // The viewBox origin moves to 0,0 (the component's floor coordinates).
-  assert.match(svg, /^<svg[^>]*><g transform="translate\(-100 -50\)">/);
+  assert.match(svg, /^<svg[^>]*><g transform='translate\(-100 -50\)'>/);
   assert.ok(
     removed['<script>'] && removed['<image>'] === 2 && removed['event handler attribute'] >= 2,
   );
@@ -404,8 +402,8 @@ test('no id but the hotspots and definitions, strict url() values, only XML char
     { keepIds: new Set(['spot']) },
   );
   // A group sharing a definition's id keeps no id (no DOM clobbering, nothing for a <use>).
-  assert.doesNotMatch(svg, /<g id=|id="r"|id="config"/);
-  assert.match(svg, /<rect id="spot" width="2" height="2" fill="url\(#g\) none"\/>/);
+  assert.doesNotMatch(svg, /<g id=|id='r'|id='config'/);
+  assert.match(svg, /<rect id='spot' width='2' height='2' fill='url\(#g\) none'\/>/);
   assert.doesNotMatch(svg, /src\(|http:\/\/e/);
   assert.match(svg, /<text>abcd<\/text>/);
   assert.equal(new RegExp('[\\u0000-\\u0008\\ud800-\\udfff]').test(svg), false);
@@ -413,6 +411,47 @@ test('no id but the hotspots and definitions, strict url() values, only XML char
     () => sanitizeSvg(`<svg viewBox="0 0 1 1"><style>${'a'.repeat(300 * 1024)}</style></svg>`),
     /<style> too large/,
   );
+});
+
+test('the drawing is slimmed: inherited values, shared values grouped, units by size', () => {
+  const { svg } = sanitizeSvg(
+    `<svg viewBox="0 0 2000 1000">
+      <g fill="#2B2B2A" stroke="#000000" stroke-width="2">
+        <rect x="10.26" y="20.24" width="300.5" height="99.52" fill="#2b2b2a" stroke-miterlimit="10"/>
+        <line x1="5.4" y1="5.6" x2="905.4" y2="5.6" stroke="#000"/>
+      </g>
+      <rect x="0" y="0" width="100" height="50" fill="#64A5CE" stroke="none" stroke-width="3" opacity="1"/>
+      <rect x="0" y="60" width="100" height="50" fill="#64a5ce" stroke-width="0px"/>
+      <path d="M100.26 100.24c1.33 2.26 2.3 4.4 5.21 6.1z" fill="black"/>
+      <path d="M500.26 500.24c100.33 200.26 200.3 4.4 500.21 6.1z"/>
+      <rect id="spot" x="10.26" y="20.24" width="30.5" height="9.52"/>
+      <g transform="scale(2)"><rect x="1.26" y="1.24" width="300" height="300"/></g>
+    </svg>`,
+    { keepIds: new Set(['spot']) },
+  );
+  // A value an element inherits (or the drawing's defaults: fill #000, stroke none) is not
+  // repeated; stroke details without a stroke go; colours are short and lower case.
+  assert.match(
+    svg,
+    /<g fill='#2b2b2a' stroke='#000' stroke-width='2'><rect x='10' y='20' width='301' height='100' stroke-miterlimit='10'\/><line x1='5' y1='6' x2='905' y2='6'\/><\/g>/,
+  );
+  // Neighbours with the same values share a group; `opacity="1"` and stroke-width without a
+  // stroke say nothing.
+  assert.match(
+    svg,
+    /<g fill='#64a5ce'><rect width='100' height='50'\/><rect y='60' width='100' height='50'\/><\/g>/,
+  );
+  // Small curves (lettering) to half units, large ones to whole units, hotspots and scaled
+  // shapes to a tenth.
+  assert.match(svg, /<path d='M100.5 100c1 2.5 2 4.5 5 6.5z'\/>/);
+  assert.match(svg, /<path d='M500 500c101 201 201 5 500 6z'\/>/);
+  assert.match(svg, /<rect id='spot' x='10.3' y='20.2' width='30.5' height='9.5'\/>/);
+  assert.match(
+    svg,
+    /<g transform='scale\(2\)'><rect x='1.3' y='1.2' width='300' height='300'\/><\/g>/,
+  );
+  // Slimming again changes nothing.
+  assert.equal(sanitizeSvg(svg, { keepIds: new Set(['spot']) }).svg, svg);
 });
 
 test('malformed XML is refused', () => {
@@ -499,9 +538,47 @@ test('the sync writes deterministic data, and --check says when LibCal changed',
   const out = join(dir, 'out');
   assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet']), 0);
   const files = readdirSync(out).sort();
-  assert.deepEqual(files, ['index.json', 'music.json', 'shannon.json']);
+  assert.deepEqual(files, [
+    'floorplans',
+    'floorplans-data.md',
+    'index.json',
+    'music',
+    'music.json',
+    'shannon',
+    'shannon.json',
+  ]);
+  // A directory per library, a drawing and its module per floor.
+  assert.deepEqual(readdirSync(join(out, 'shannon')).sort(), [
+    'fifth-floor.json',
+    'fourth-floor.json',
+  ]);
+  assert.deepEqual(readdirSync(join(out, 'floorplans/shannon')).sort(), [
+    'fifth-floor.ts',
+    'fourth-floor.ts',
+  ]);
+  const directory = JSON.parse(readFileSync(join(out, 'shannon.json'), 'utf8'));
+  assert.ok(directory.floors.every((f) => f.svg === undefined));
+  const drawing = JSON.parse(readFileSync(join(out, 'shannon/fourth-floor.json'), 'utf8'));
+  assert.deepEqual(Object.keys(drawing), ['slug', 'floor', 'svg']);
+  assert.match(drawing.svg, /^<svg xmlns='http:\/\/www.w3.org\/2000\/svg'/);
+  assert.match(
+    readFileSync(join(out, 'floorplans/shannon/fourth-floor.ts'), 'utf8'),
+    /import data from '..\/..\/data\/libmaps\/shannon\/fourth-floor.json' with \{ type: 'json' \};/,
+  );
+  assert.match(readFileSync(join(out, 'floorplans-data.md'), 'utf8'), /\| Shannon Library/);
   const first = readFileSync(join(out, 'shannon.json'), 'utf8');
   assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet', '--check']), 0);
+  // A floor LibCal no longer has: --check says so, a sync removes its files.
+  writeFileSync(join(out, 'shannon/gone.json'), '{}');
+  const quiet = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet', '--check']), 1);
+  } finally {
+    console.log = quiet;
+  }
+  assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet']), 0);
+  assert.equal(existsSync(join(out, 'shannon/gone.json')), false);
   // LibCal renames a stack: the check fails (exit 1) and writes nothing.
   const raw = fixtureRaw();
   raw.api.stacks[1076][0].name += ' (moved)';
@@ -578,9 +655,19 @@ test('the fetcher reads only LibCal and its CDN', async () => {
 // The committed data
 
 const DATA = join(root, 'src/data/libmaps');
-const committed = readdirSync(DATA)
+const directories = readdirSync(DATA)
   .filter((f) => f.endsWith('.json') && f !== 'index.json')
   .map((f) => JSON.parse(readFileSync(join(DATA, f), 'utf8')));
+/** A committed drawing (`src/data/libmaps/<slug>/<floor>.json`). */
+const drawingOf = (slug, floor) =>
+  JSON.parse(readFileSync(join(DATA, slug, `${floor}.json`), 'utf8'));
+/** Each library with its drawings put back, as the converter made it. */
+const committed = directories.map((d) =>
+  joinLibrary(
+    d,
+    d.floors.map((f) => drawingOf(d.slug, f.id)),
+  ),
+);
 
 test('every committed library validates against the types, and the index matches them', () => {
   assert.ok(committed.length >= 6, `${committed.length} libraries`);
@@ -593,10 +680,30 @@ test('every committed library validates against the types, and the index matches
   for (const lib of committed) {
     const entry = readFileSync(join(root, 'src/floorplans', `${lib.slug}.ts`), 'utf8');
     assert.match(entry, new RegExp(`data/libmaps/${lib.slug}\\.json' with \\{ type: 'json' \\}`));
+    for (const f of lib.floors) {
+      const floorEntry = readFileSync(join(root, 'src/floorplans', lib.slug, `${f.id}.ts`), 'utf8');
+      assert.match(floorEntry, new RegExp(`data/libmaps/${lib.slug}/${f.id}\\.json'`));
+    }
+    // Nothing left of a floor LibCal no longer has.
+    assert.deepEqual(
+      readdirSync(join(DATA, lib.slug)).sort(),
+      lib.floors.map((f) => `${f.id}.json`).sort(),
+    );
+  }
+});
+
+test('each floor drawing is well under 100 KB as shipped (issue #93), the directories small', () => {
+  const shipped = (v) => Buffer.byteLength(JSON.stringify(v));
+  for (const d of directories) {
+    assert.ok(shipped(d) < 50 * 1024, `${d.slug}: directory ${shipped(d)} B`);
+    for (const f of d.floors) {
+      const bytes = shipped(drawingOf(d.slug, f.id));
+      assert.ok(bytes < 80 * 1024, `${d.slug}/${f.id}: ${bytes} B`);
+    }
   }
 });
 
 test('the committed data is the converter’s own output (stable formatting)', () => {
-  for (const lib of committed)
+  for (const lib of directories)
     assert.equal(readFileSync(join(DATA, `${lib.slug}.json`), 'utf8'), stringify(lib), lib.slug);
 });

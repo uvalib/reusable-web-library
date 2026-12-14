@@ -7,12 +7,7 @@ import {
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
 import { findLibrary, libraries } from '../src/floorplans/index.js';
-import brown from '../src/floorplans/brown.js';
-import clemons from '../src/floorplans/clemons.js';
-import fineArts from '../src/floorplans/fine-arts.js';
-import harrisonSmall from '../src/floorplans/harrison-small.js';
-import music from '../src/floorplans/music.js';
-import shannon from '../src/floorplans/shannon.js';
+import { brown, clemons, fineArts, harrisonSmall, music, shannon } from './helpers/libmaps.js';
 
 // The floor plans synced from LibCal (src/data/libmaps, `pnpm floorplans:sync`), as the
 // package entries give them, in today's <uvalib-floorplan>: it shows their floors and

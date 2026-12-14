@@ -22,6 +22,7 @@ import type {
   CallNumberRange,
   FloorplanAvailability,
   FloorplanAvailabilityMap,
+  LibmapsDrawing,
   LibmapsIndexEntry,
   LibmapsLibrary,
   FloorplanComputedRoute,
@@ -166,12 +167,15 @@ const availabilityIcon = (state: FloorplanAvailability) =>
 
 /** A library slug: what may name a module of the package's own floor plans. */
 const SLUG = /^[a-z][a-z0-9-]{0,40}$/;
+/** A floor id that may name its drawing's module (`floorplans/<slug>/<floor>.js`). */
+const FLOOR_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 
 declare const __UVALIB_FLOORPLANS_BASE__: string | undefined;
 
 /**
  * Where `library="…"` and `libraries="…"` load the package's own floor plans from (a dynamic
- * `import()` of `floorplans/<slug>.js` and `floorplans/index.js`). Set in the CDN build, next to
+ * `import()` of `floorplans/<slug>.js` and `floorplans/index.js`, and of a shown floor's drawing,
+ * `floorplans/<slug>/<floor>.js`, when the library's data has none). Set in the CDN build, next to
  * the component (`…/v1/floorplans/`); `null` in the npm build, where a bundler could not follow a
  * computed import: there, import the library (`@uvalib/web-components/floorplans/shannon.js`) and
  * give it as `data` or in `libraries`, or point this at a copy of the CDN's floor plans. Never
@@ -2975,6 +2979,51 @@ export class UvalibFloorplan extends UvalibElement {
     return !this.noFetch && !isEmbedded(this.ownerDocument);
   }
 
+  /**
+   * Floor drawings imported for a library's data without them (`floorplans/<slug>/<floor>.js`),
+   * by module name: the markup, or `null` when it could not be loaded (not tried again).
+   */
+  private importedDrawings = new Map<string, string | null>();
+  /** Bumped when an imported drawing arrives: the key that lets guard() redraw its floor. */
+  private drawingsVersion = 0;
+
+  /**
+   * A floor's drawing markup: its `svg`, else (for the Library's synced data) its drawing module,
+   * imported the first time the floor is shown and only where importing is allowed (on the CDN,
+   * not in an embedded view or with `no-fetch`); the floor is drawn without it meanwhile.
+   */
+  private floorMarkup(floor: FloorplanFloor): string | undefined {
+    if (floor.svg) return floor.svg;
+    const data = this.effectiveData;
+    if (!isLibrary(data) || !data.floors.includes(floor)) return undefined;
+    if (!SLUG.test(data.slug) || !FLOOR_ID.test(floor.id)) return undefined;
+    const name = `${data.slug}/${floor.id}`;
+    if (this.importedDrawings.has(name)) return this.importedDrawings.get(name) ?? undefined;
+    if (!this.mayImport) {
+      this.importedDrawings.set(name, null);
+      console.warn(
+        `uvalib-floorplan: the drawing of ${name} is not in this page: import @uvalib/web-components/floorplans/${name}.js and give withDrawings(library, drawing) as data.`,
+      );
+      return undefined;
+    }
+    this.importedDrawings.set(name, null);
+    loadModule(name).then(
+      (m) => {
+        const d = (m as { default?: Partial<LibmapsDrawing> }).default;
+        const ok = d?.slug === data.slug && d.floor === floor.id && typeof d.svg === 'string';
+        if (!ok) {
+          console.warn(`uvalib-floorplan: ${name}.js is not a floor drawing.`);
+          return;
+        }
+        this.importedDrawings.set(name, d.svg!);
+        this.drawingsVersion += 1;
+        this.requestUpdate();
+      },
+      () => console.warn(`uvalib-floorplan: the drawing of ${name} could not be loaded.`),
+    );
+    return undefined;
+  }
+
   /** Each floor's drawing in this element: one copy for the floor view, one for the overview. */
   private drawings = new WeakMap<
     FloorplanFloor,
@@ -2985,12 +3034,12 @@ export class UvalibFloorplan extends UvalibElement {
    * The floor's drawing (LibCal's map) as a node for the map's SVG: rebuilt from an allowlist
    * (drawing.ts), kept per floor, so a re-render that keeps the floor never touches it.
    */
-  private drawingNode(floor: FloorplanFloor, preview: boolean): Element | null {
+  private drawingNode(floor: FloorplanFloor, markup: string, preview: boolean): Element | null {
     let entry = this.drawings.get(floor);
     if (!entry) this.drawings.set(floor, (entry = {}));
     const which = preview ? 'preview' : 'main';
     if (entry[which] === undefined) {
-      const g = drawingFor(floor.svg!, this.ownerDocument);
+      const g = drawingFor(markup, this.ownerDocument);
       if (g) {
         g.setAttribute('class', 'fp-drawing');
         g.setAttribute('aria-hidden', 'true');
@@ -3015,7 +3064,8 @@ export class UvalibFloorplan extends UvalibElement {
     const footprintLocs = floor.locations.filter(hasFootprint);
     const pointLocs = floor.locations.filter((l) => !hasFootprint(l));
     const description = normalize(floor.imageAlt);
-    const drawing = floor.svg ? this.drawingNode(floor, preview) : null;
+    const markup = this.floorMarkup(floor);
+    const drawing = markup ? this.drawingNode(floor, markup, preview) : null;
     const pattern = (state: string, body: unknown) =>
       svg`<pattern id=${`${stacksPatternId}-${state}`} width="16" height="16" patternUnits="userSpaceOnUse">${body}</pattern>`;
 
@@ -3279,7 +3329,13 @@ export class UvalibFloorplan extends UvalibElement {
                       style=${`transform: rotateX(${this.tilt}deg) rotateZ(${this.yaw}deg);`}
                     >
                       ${guard(
-                        [f, version, this.remoteImagesAllowed, this.availabilityVersion],
+                        [
+                          f,
+                          version,
+                          this.remoteImagesAllowed,
+                          this.availabilityVersion,
+                          this.drawingsVersion,
+                        ],
                         () => this.renderSvg(f, true),
                       )}
                     </span>
@@ -3879,6 +3935,7 @@ export class UvalibFloorplan extends UvalibElement {
             this.activeRoute,
             imageKey,
             this.availabilityVersion,
+            this.drawingsVersion,
           ],
           () => html`${this.renderSvg(activeFloor)}${this.renderPins(activeFloor)}`,
         )}

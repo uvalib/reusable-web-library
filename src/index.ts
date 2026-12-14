@@ -175,6 +175,7 @@ export type {
   FloorplanViewMode,
   FloorplanWall,
   LibcalHotspotType,
+  LibmapsDrawing,
   LibmapsIndexEntry,
   LibmapsLibrary,
   LibmapsLibraryRef,
