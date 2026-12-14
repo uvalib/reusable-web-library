@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.21.0 — 2026-12-14
+
+### Features
+
+- keep floorplans/<library>.js all in one; add <library>/directory.js (#93)
+- data checklist and report, readable hotspot names, known gaps (#94)
+- slimmer drawings, one module per floor, loaded only when shown (#93)
+- an App-sized answer view (#90)
+- floorplanFor, from a Virgo holding to the floor plan (#95)
+- a booking action the App handles (#91)
+- availability for a chosen time, with free times (#92)
+
+### Fixes
+
+- review fixes for the App view (#90, #91, #92)
+
+### Other
+
+- Merge branch 'integrate/floorplan-round2': answer view (issue #90), booking action (issue #91), availability windows (issue #92), slimmer per-floor data (issue #93), data checklist (issue #94), floorplanFor (issue #95)
+- Merge branch 'feat/floorplan-data-slim' (floorplan round 2)
+- Merge branch 'feat/floorplan-app-view' (floorplan round 2)
+- Merge branch 'feat/catalog-floorplan' (floorplan round 2)
+
 ## v1.20.2 — 2026-12-14
 
 ### Other
