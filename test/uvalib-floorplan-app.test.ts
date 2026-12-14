@@ -6,6 +6,7 @@ import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import type { UvalibFloorplan } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
 import clemons from '../src/floorplans/clemons.js';
+import shannon from '../src/floorplans/shannon.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 import { recordAnalytics } from './helpers/analytics.js';
@@ -326,6 +327,232 @@ describe('uvalib-floorplan: a booking action the App handles (#91)', function ()
         expect(appBtn.isConnected).to.equal(true);
         // The directory still reads the data, never the button.
         expect(text(root(el).querySelector('.fp-directory'))).to.not.include('Check times');
+      });
+    });
+  }
+});
+
+/** The tab stops in the element, in order (shadow or light), slotted content included. */
+function tabStops(el: Element): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const walk = (n: ParentNode) => {
+    for (const c of n.children) {
+      if (c instanceof HTMLSlotElement) {
+        for (const a of c.assignedElements()) walk({ children: [a] } as unknown as ParentNode);
+        continue;
+      }
+      const h = c as HTMLElement;
+      if (
+        h.tabIndex >= 0 &&
+        !(h as HTMLButtonElement).disabled &&
+        h.getClientRects().length &&
+        (h.matches('button, a[href], input, select, [tabindex]') || h.isContentEditable)
+      )
+        out.push(h);
+      walk(c);
+    }
+  };
+  walk(root(el));
+  return out;
+}
+
+/** Elements that scroll on their own (nested scrolling). */
+const scrollers = (el: Element) =>
+  [...root(el).querySelectorAll<HTMLElement>('*')].filter((n) => {
+    const oy = getComputedStyle(n).overflowY;
+    return (oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1;
+  });
+
+describe('uvalib-floorplan: the answer view (#90)', function () {
+  this.timeout(30000);
+  afterEach(async () => {
+    await setViewport({ width: 900, height: 700 });
+  });
+
+  for (const mode of MODES) {
+    describe(mode, () => {
+      it('a call number: the sentence, its floor centred on the stack, ≤ 500px at 320px', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const el = await make(
+          `<uvalib-floorplan ${attr(mode)} answer call-number="PR6029.R8 N63 1982"></uvalib-floorplan>`,
+          { data: shannon, libraries: [shannon, clemons] },
+        );
+        await frame();
+        const sentence = text(root(el).querySelector('.fp-answer-text'));
+        expect(sentence).to.include('is in Fourth Floor East Central North');
+        expect(sentence).to.include('Fourth Floor');
+        expect(el.getBoundingClientRect().height, 'height').to.be.at.most(500);
+        expect(el.scrollWidth).to.be.at.most(el.clientWidth + 1);
+        expect(scrollers(el), 'no nested scrolling').to.deep.equal([]);
+        // Nothing else is drawn: no picker, floor buttons, search, filters, tabs or directory.
+        for (const sel of [
+          '.fp-libraries',
+          '.fp-floors',
+          '.fp-search-row',
+          '.fp-chips',
+          '.fp-tabs',
+          '.fp-directory',
+          '.fp-skip',
+        ])
+          expect(root(el).querySelector(sel), sel).to.equal(null);
+        // Zoomed in, the stack's button in view and near the middle, selected.
+        const vp = root(el).querySelector<HTMLElement>('.fp-viewport')!;
+        const floor = shannon.floors.find((f) => f.id === el.floor)!;
+        const vb = vp.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
+        expect(vb[2]).to.be.below((floor.width ?? 1000) / 1.4);
+        const pin = root(el).querySelector<HTMLButtonElement>('.fp-pin.is-selected')!;
+        expect(pin.hidden).to.equal(false);
+        const pr = pin.getBoundingClientRect();
+        const vr = vp.getBoundingClientRect();
+        expect(pr.left + pr.width / 2).to.be.within(vr.left, vr.right);
+        expect(pr.top + pr.height / 2).to.be.within(vr.top, vr.bottom);
+        expect(vp.getAttribute('aria-describedby')).to.equal(
+          root(el).querySelector('.fp-answer-text')!.id,
+        );
+        // Few tab stops: the map, its one place stop, the zoom buttons, Directions, Show the whole floor.
+        const stops = tabStops(el);
+        expect(
+          stops.length,
+          stops.map((s) => s.className || s.textContent).join(' | '),
+        ).to.be.at.most(8);
+        expect(stops[0]).to.equal(vp);
+        await expectNoAxeViolations(el);
+        await inDarkMode(() => expectNoAxeViolations(el));
+      });
+
+      it('a space with free times, Book and the App’s button: still ≤ 500px at 320px', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const [a] = gsc();
+        const day = '2026-12-20';
+        const freeTimes = [9, 10, 11, 13, 14, 15, 16, 18].map((h) => ({
+          start: `${day}T${String(h).padStart(2, '0')}:00`,
+          end: `${day}T${String(h).padStart(2, '0')}:30`,
+        }));
+        const el = await make(
+          `<uvalib-floorplan ${attr(mode)} answer book-action availability-label="Free 2–3 pm Sunday"><button type="button" slot="actions" class="app-btn">Other times</button></uvalib-floorplan>`,
+          {
+            data: clemons,
+            availability: {
+              [a!.libcal!.id]: { status: 'available', label: 'Free until 5pm', freeTimes },
+            },
+          },
+        );
+        el.locate(a!.id);
+        await el.updateComplete;
+        await frame();
+        const sentence = text(root(el).querySelector('.fp-answer-text'));
+        expect(sentence).to.equal(
+          `${a!.name}${a!.roomNumber ? ` (room ${a!.roomNumber})` : ''} is on Georges Student Center of Clemons Library. Free until 5pm.`.replace(
+            'Georges Student Center',
+            clemons.floors.find((f) => f.id === 'georges-student-center')!.label,
+          ),
+        );
+        const meta = text(root(el).querySelector('.fp-answer-meta'));
+        expect(meta).to.include(
+          'Free times Sunday, December 20: 9am–9:30am, 10am–10:30am, 11am–11:30am, 1pm–1:30pm and 4 more.',
+        );
+        const actions = [
+          ...root(el).querySelectorAll('.fp-answer-actions > button, .fp-answer-actions > a'),
+        ].map(text);
+        expect(actions).to.include('Book this space');
+        expect(el.querySelector('.app-btn')!.getClientRects().length).to.be.above(0);
+        expect(el.getBoundingClientRect().height, 'height').to.be.at.most(500);
+        expect(scrollers(el)).to.deep.equal([]);
+        for (const b of root(el).querySelectorAll<HTMLElement>(
+          '.fp-answer-actions button, .fp-answer-actions a',
+        ))
+          expect(b.getBoundingClientRect().height).to.be.at.least(44);
+        await expectNoAxeViolations(el);
+        await inDarkMode(() => expectNoAxeViolations(el));
+      });
+
+      it('Directions opens in place; Show the whole floor brings back the rest', async () => {
+        const rec = recordAnalytics();
+        const el = await make(
+          `<uvalib-floorplan ${attr(mode)} answer call-number="PR6029.R8 N63 1982"></uvalib-floorplan>`,
+          { data: shannon },
+        );
+        const btn = (name: string) =>
+          [...root(el).querySelectorAll<HTMLButtonElement>('.fp-answer-actions button')].find(
+            (b) => text(b) === name,
+          )!;
+        const dir = btn('Directions');
+        expect(dir.getAttribute('aria-expanded')).to.equal('false');
+        const panel = root(el).querySelector<HTMLElement>(`#${dir.getAttribute('aria-controls')}`)!;
+        expect(panel.hidden).to.equal(true);
+        dir.click();
+        await el.updateComplete;
+        expect(dir.getAttribute('aria-expanded')).to.equal('true');
+        expect(panel.hidden).to.equal(false);
+        expect(text(panel)).to.include('is on Fourth floor');
+        // Canceled: the App asks its host first; nothing changes.
+        el.addEventListener('uvalib-floorplan-expand', (e) => e.preventDefault(), { once: true });
+        const whole = btn('Show the whole floor');
+        whole.focus();
+        whole.click();
+        await el.updateComplete;
+        expect(el.answer).to.equal(true);
+        // Not canceled: the rest comes back, the place's details open, focus on the map.
+        const got = new Promise<CustomEvent>((r) =>
+          el.addEventListener('uvalib-floorplan-expand', (e) => r(e as CustomEvent), {
+            once: true,
+          }),
+        );
+        whole.focus();
+        whole.click();
+        expect((await got).detail).to.deep.equal({ reason: 'whole-floor' });
+        await el.updateComplete;
+        await frame();
+        expect(el.answer).to.equal(false);
+        expect(el.hasAttribute('answer')).to.equal(false);
+        expect(root(el).querySelector('.fp-floors')).to.not.equal(null);
+        expect(root(el).querySelector('.fp-search-row')).to.not.equal(null);
+        const active = (el.shadowRoot ?? document).activeElement;
+        expect(active?.classList.contains('fp-viewport'), 'focus on the map').to.equal(true);
+        const vb = root(el).querySelector('.fp-viewport svg')!.getAttribute('viewBox')!;
+        expect(vb.startsWith('0.0 0.0')).to.equal(true);
+        expect(text(root(el).querySelector('.fp-card'))).to.include('East Central North');
+        const ev = rec
+          .of('uvalib-analytics-event')
+          .map((x) => x.event as unknown[])
+          .filter((x) => x[1] === 'answer');
+        expect(ev).to.deep.equal([
+          ['uvalib-floorplan', 'answer', 'directions', 1],
+          ['uvalib-floorplan', 'answer', 'whole-floor', 1],
+          ['uvalib-floorplan', 'answer', 'whole-floor', 1],
+        ]);
+        rec.restore();
+        // And back: the answer view again, centred again.
+        el.answer = true;
+        await el.updateComplete;
+        expect(root(el).querySelector('.fp-floors')).to.equal(null);
+        const vb2 = root(el).querySelector('.fp-viewport svg')!.getAttribute('viewBox')!;
+        expect(vb2).to.not.equal(vb);
+      });
+
+      it('not on these plans: the sentence, no map; no place: the floor and a prompt', async () => {
+        const el = await make(
+          `<uvalib-floorplan ${attr(mode)} answer call-number="ZZ9999 .Q1"></uvalib-floorplan>`,
+          { data: shannon },
+        );
+        expect(text(root(el).querySelector('.fp-answer-text'))).to.include('No shelf range');
+        expect(root(el).querySelector('.fp-viewport')).to.equal(null);
+        expect(root(el).querySelector('.fp-answer.is-empty')).to.not.equal(null);
+        const plain = await make(`<uvalib-floorplan ${attr(mode)} answer></uvalib-floorplan>`, {
+          data: clemons,
+        });
+        expect(text(root(plain).querySelector('.fp-answer-text'))).to.equal(
+          'Choose a place on the map for its details.',
+        );
+        expect(root(plain).querySelector('.fp-viewport')).to.not.equal(null);
+        // Choosing a place on the map answers it.
+        const pin = [...root(plain).querySelectorAll<HTMLButtonElement>('.fp-pin')].find(
+          (p) => !p.hidden && !p.disabled,
+        )!;
+        pin.click();
+        await plain.updateComplete;
+        expect(text(root(plain).querySelector('.fp-answer-text'))).to.include(' is on ');
+        await expectNoAxeViolations(plain);
       });
     });
   }

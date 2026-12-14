@@ -643,6 +643,12 @@ const structuralRules = (host: string) => {
     ${host} .fp-stage-col { display: grid; gap: 0.5rem; min-inline-size: 0; align-content: start; }
     ${host} .fp-legend { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
     ${host} .fp-app-actions { display: contents; }
+    ${host} .fp-shell.is-answer { gap: 0.5rem; }
+    ${host} .fp-callout.fp-answer { display: grid; gap: 0.25rem; justify-content: stretch; padding-block: 0.5rem; }
+    ${host} .fp-answer-text { margin: 0; overflow-wrap: anywhere; }
+    ${host} .fp-answer-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-inline-size: 0; }
+    ${host} .fp-answer-free { overflow-wrap: anywhere; }
+    ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-height, 11rem); }
     ${host} .fp-legend-caption { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
     ${host} .fp-free-times { margin: 0; display: grid; gap: 0.25rem; min-inline-size: 0; }
     ${host} .fp-free-list { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; margin: 0; padding: 0; list-style: none; }
@@ -712,6 +718,9 @@ const structuralRules = (host: string) => {
         block-size: auto;
         min-block-size: var(--uvalib-floorplan-height, 22rem);
       }
+    }
+    @container (width >= 30rem) {
+      ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage { block-size: var(--uvalib-floorplan-height, 16rem); }
     }
     @container (width >= 48rem) {
       ${hostIs(':not([compact])')} .fp-body {
@@ -937,9 +946,10 @@ function footprintShape(
  * @fires uvalib-floorplan-library-change - The visitor chose a library in the picker: `detail` is `{ slug }`. Bubbles and is composed.
  * @fires uvalib-floorplan-route - Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed.
  * @slot actions - The App's own buttons in a place's details, after the built-in ones (shown while a place's details are; in light DOM the `slot="actions"` children are moved there). Read the place from `uvalib-floorplan-select`.
+ * @fires uvalib-floorplan-expand - The answer view's "Show the whole floor" (or "Show the floor plans") was pressed: `detail` is `{ reason: 'whole-floor' }`. Cancelable: cancel it to ask the host for more room first, then set `answer` to `false` yourself; otherwise the component leaves the answer view (focus goes to the map). Bubbles and is composed.
  * @fires uvalib-floorplan-book - "Book this space" was activated (the `book-action` button, or the `book-href` link): `detail` is `{ libcalId, id, location, floor, availability, availabilityLabel, freeTimes }`. Cancelable: cancel it to say the App books it (a link is then not followed). Bubbles and is composed.
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), and `book` (`button` or `link`, the place's position). Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions` or `whole-floor`, 1). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
  * @cssprop [--uva-brand-blue=#232D4B] - Primary brand accent in light mode.
  * @cssprop [--uva-brand-orange=#E57200] - Route line and focus/selection highlight.
@@ -1586,6 +1596,17 @@ export class UvalibFloorplan extends UvalibElement {
   /** Forces the single-column mobile/agent layout regardless of container width. */
   @property({ type: Boolean, reflect: true }) compact = false;
 
+  /**
+   * The answer view, for an MCP App answering one question ("where is this book", "where is
+   * room 318 G"): the place's floor zoomed to and centred on it, highlighted, the answer in a
+   * sentence with its availability and free times, and "Book this space", "Directions" and
+   * "Show the whole floor" buttons. The library picker, floor buttons, search, filters, tabs and
+   * directory are not drawn (no tab stops) until "Show the whole floor" (which fires
+   * `uvalib-floorplan-expand`, and unless canceled turns `answer` off). About 470px tall at
+   * 320px wide; opening Directions adds to it.
+   */
+  @property({ type: Boolean, reflect: true }) answer = false;
+
   /** Hides the search box and category filter bar. */
   @property({ type: Boolean, attribute: 'hide-search' }) hideSearch = false;
 
@@ -1685,6 +1706,14 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private yaw = DEFAULT_YAW;
   @state() private announcement = '';
   @state() private inferredLevel = 2;
+  /** The answer view's Directions disclosure is open. */
+  @state() private answerDirections = false;
+  /** What the answer view last centred on: [floor, place, request]. */
+  private centredKey = '';
+  /** Bumped whenever the component chooses a place: the answer view centres on it again. */
+  private centreRequest = 0;
+  /** Focus was inside when the answer view was turned off (it moves to the map). */
+  private refocusMap = false;
 
   // The map view is not reactive: panning, zooming and hovering write the SVG's viewBox and the
   // place buttons' positions directly (applyViewport), and never re-render the floor.
@@ -1776,6 +1805,17 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has('answer') && this.hasUpdated) {
+      this.answerDirections = false;
+      this.centredKey = '';
+      if (!this.answer) {
+        // The whole floor: the zoom reset, the place's details, focus to the map.
+        this.refocusMap = this.matches(':focus-within');
+        if (this.selected && !this.hideDirectory) this.activeTab = 'details';
+        this.view = 'floor';
+        this.resetViewState();
+      }
+    }
     if (changed.has('availability')) this.availabilityVersion += 1;
     if (changed.has('libraries') || changed.has('noFetch')) this.loadIndex();
     if (
@@ -1860,6 +1900,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   protected override updated(): void {
     this.placeAppActions();
+    if (this.answer) this.centreAnswer();
     const vp = this.renderRoot.querySelector('.fp-viewport');
     if (vp !== this.observed) {
       this.resizeObserver ??= new ResizeObserver(() => this.scheduleViewport());
@@ -1869,6 +1910,41 @@ export class UvalibFloorplan extends UvalibElement {
     }
     this.applyViewport();
     this.applyHover();
+    if (this.refocusMap) {
+      this.refocusMap = false;
+      if (!this.matches(':focus-within'))
+        this.renderRoot.querySelector<HTMLElement>('.fp-viewport')?.focus();
+    }
+  }
+
+  /**
+   * The answer view: zoom to the place and centre it (as far as the floor's edges allow), once
+   * per place, floor or new choice; the visitor's own zooming afterwards is kept.
+   */
+  private centreAnswer(): void {
+    const floor = this.activeFloor;
+    const found = this.selected ? this.findLocationById(this.selected) : null;
+    const key = `${floor?.id}|${found?.floor === floor ? this.selected : ''}|${this.centreRequest}`;
+    if (!floor || key === this.centredKey) return;
+    this.centredKey = key;
+    if (!found || found.floor !== floor) return;
+    const loc = found.location;
+    const w = floor.width ?? DEFAULT_WIDTH;
+    const h = floor.height ?? DEFAULT_HEIGHT;
+    // A footprint fills about a third of the view; a point (or a path) gets twice the floor.
+    let size: [number, number] | null = null;
+    if (loc.box) size = [loc.box[2], loc.box[3]];
+    else if (loc.polygon?.length) {
+      const xs = loc.polygon.map((p) => p[0]);
+      const ys = loc.polygon.map((p) => p[1]);
+      size = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+    }
+    const fit = size ? Math.min(w / (size[0] * 3 || w), h / (size[1] * 3 || h)) : 2;
+    this.zoom = Math.max(1.5, Math.min(3, fit));
+    this.panX = loc.x - w / 2;
+    this.panY = loc.y - h / 2;
+    this.clampPan();
+    this.applyViewport();
   }
 
   private get wantsFetch(): boolean {
@@ -2537,6 +2613,7 @@ export class UvalibFloorplan extends UvalibElement {
     this.setView('floor');
     this.selectingInternally = true;
     this.selected = found.location.id;
+    this.centreRequest += 1;
     if (openDetails) this.activeTab = 'details';
     this.dispatchEvent(
       new CustomEvent('uvalib-floorplan-select', {
@@ -4057,7 +4134,7 @@ export class UvalibFloorplan extends UvalibElement {
     `;
   }
 
-  private renderFloorView(activeFloor: FloorplanFloor, titleText: string) {
+  private renderFloorView(activeFloor: FloorplanFloor, titleText: string, describedBy = '') {
     const northAngle = activeFloor.northAngle === undefined ? 0 : activeFloor.northAngle;
     const { version } = this.matchState;
     const imageKey = this.remoteImagesAllowed;
@@ -4090,6 +4167,7 @@ export class UvalibFloorplan extends UvalibElement {
         tabindex="0"
         role="region"
         aria-label=${`${titleText}, ${activeFloor.label} map. Plus and minus zoom; arrow keys pan when zoomed.`}
+        aria-describedby=${describedBy || nothing}
         @keydown=${this.onViewportKeyDown}
         @wheel=${this.onViewportWheel}
         @pointerdown=${this.onPointerDown}
@@ -4190,12 +4268,190 @@ export class UvalibFloorplan extends UvalibElement {
       </ul>`;
   }
 
+  /** The answer view's sentence: where the place (or the call number) is, and its state. */
+  private answerSentence(data: FloorplanData): {
+    text: string;
+    tone: '' | 'is-empty';
+    map: boolean;
+  } {
+    const cn = this.callNumber.trim();
+    const located = cn && this.query === this.callNumber ? this.matchState.located : null;
+    const found = this.selected ? this.findLocationById(this.selected) : null;
+    if (located && located.status !== 'found') {
+      // Not on these plans: no map that answers nothing.
+      return {
+        text: this.callMessage(located),
+        tone: 'is-empty',
+        map: located.status === 'not-mapped',
+      };
+    }
+    if (located?.status === 'found' && found?.location === located.match?.location) {
+      return { text: this.callMessage(located), tone: '', map: true };
+    }
+    if (!found) return { text: 'Choose a place on the map for its details.', tone: '', map: true };
+    const { location: loc, floor } = found;
+    const building = data.building ? ` of ${data.building}` : '';
+    const info = this.availabilityInfoOf(loc);
+    const when = this.windowLabel;
+    const state = info
+      ? ` ${info.label || `${AVAILABILITY_LABEL[info.status]}${when ? `: ${when}` : ''}`}.`
+      : '';
+    return {
+      text: `${loc.name}${loc.roomNumber ? ` (room ${loc.roomNumber})` : ''} is on ${floor.label}${building}.${state}`,
+      tone: '',
+      map: true,
+    };
+  }
+
+  /** The answer view's free times: one line, the first four ("and 3 more"). */
+  private renderAnswerFreeTimes(info: FloorplanAvailabilityInfo | undefined) {
+    if (!info?.freeTimes) return nothing;
+    const windows = freeWindows(info.freeTimes);
+    if (!windows.length) return html`<span class="fp-answer-free">No free times.</span>`;
+    const days = new Set(windows.map((w) => w.date));
+    const shown = windows
+      .slice(0, 4)
+      .map((w) => (days.size > 1 ? `${w.text} (${longDate(w.date)})` : w.text));
+    const more = windows.length - shown.length;
+    return html`<span class="fp-answer-free"
+      >Free times ${days.size > 1 ? '' : `${dayName(windows[0]!.date)}`}:
+      ${shown.join(', ')}${more ? ` and ${more} more` : ''}.</span
+    >`;
+  }
+
+  /**
+   * The answer view (`answer`): the title, the sentence, the place's floor centred on it, and
+   * the actions; nothing else is drawn, so nothing else takes a tab stop or height.
+   */
+  private renderAnswer(data: FloorplanData) {
+    const titleText = this.titleText;
+    const sentenceId = `${this.uid}-answer`;
+    const directionsId = `${this.uid}-answer-directions`;
+    const { text, tone, map } = this.answerSentence(data);
+    const found = this.selected ? this.findLocationById(this.selected) : null;
+    const loc = found?.location;
+    const info = loc ? this.availabilityInfoOf(loc) : undefined;
+    const book = loc ? this.bookLink(loc) : null;
+    const bookButton = Boolean(loc && !book && this.bookAction && isBookable(loc));
+    return html`
+      <div class="fp-shell is-answer" aria-busy=${this.libraryLoading ? 'true' : 'false'}>
+        <div class="fp-header" part="header">
+          <div class="fp-title-group">
+            <div class="fp-heading" role="heading" aria-level=${this.level}>${titleText}</div>
+          </div>
+        </div>
+        <div class="fp-callout fp-answer ${tone}">
+          <p class="fp-answer-text" id=${sentenceId}>${text}</p>
+          ${
+            info
+              ? html`<span class="fp-answer-meta"
+                  >${this.renderAvailability(info.status, info.label)}${this.renderAnswerFreeTimes(info)}</span
+                >`
+              : nothing
+          }
+        </div>
+        ${
+          map
+            ? html`<div class="fp-stage" part="stage">
+                ${this.renderFloorView(this.activeFloor!, titleText, sentenceId)}
+              </div>`
+            : nothing
+        }
+        <div class="fp-actions fp-answer-actions">
+          ${
+            book && loc && found
+              ? html`<a
+                  class="fp-action-link"
+                  href=${book}
+                  @click=${(e: MouseEvent) => {
+                    if (this.onBook(loc, found.floor, 'link'))
+                      this.onActionLinkClick(e, loc, found.floor, book);
+                    else e.preventDefault();
+                  }}
+                  >Book this space</a
+                >`
+              : bookButton && loc && found
+                ? html`<button
+                    type="button"
+                    class="fp-action-link"
+                    @click=${() => {
+                      if (this.onBook(loc, found.floor, 'button'))
+                        this.announcement = `Booking ${loc.name} isn't available here.`;
+                    }}
+                  >
+                    Book this space
+                  </button>`
+                : nothing
+          }
+          ${
+            loc
+              ? this.lightDom
+                ? html`<span class="fp-app-actions"></span>`
+                : html`<slot name="actions"></slot>`
+              : nothing
+          }
+          ${
+            found || map
+              ? html`<button
+                  type="button"
+                  class="fp-btn"
+                  aria-expanded=${this.answerDirections ? 'true' : 'false'}
+                  aria-controls=${directionsId}
+                  @click=${this.onAnswerDirections}
+                >
+                  Directions
+                </button>`
+              : nothing
+          }
+          <button type="button" class="fp-btn" @click=${this.onShowWholeFloor}>
+            ${map ? 'Show the whole floor' : 'Show the floor plans'}
+          </button>
+        </div>
+        <div class="fp-answer-directions" id=${directionsId} ?hidden=${!this.answerDirections}>
+          ${this.answerDirections ? this.renderDirectionsPanel(data) : nothing}
+        </div>
+        ${this.lightDom ? nothing : html`<slot hidden></slot>`}
+      </div>
+    `;
+  }
+
+  /** The answer view's Directions: shown in place (a disclosure), the place as destination. */
+  private onAnswerDirections(): void {
+    if (this.isInert) return;
+    this.answerDirections = !this.answerDirections;
+    if (!this.answerDirections) return;
+    trackEvent(this, [TAG, 'answer', 'directions', 1]);
+    if (this.routable && this.selected) {
+      this.toId = this.selected;
+      if (this.fromId) this.recomputeDirections(true);
+    }
+  }
+
+  /**
+   * "Show the whole floor": fires `uvalib-floorplan-expand` (cancelable, so an App can ask its
+   * host for more room first and then turn `answer` off itself); unless canceled, the answer
+   * view ends here.
+   */
+  private onShowWholeFloor(): void {
+    if (this.isInert) return;
+    trackEvent(this, [TAG, 'answer', 'whole-floor', 1]);
+    const go = this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-expand', {
+        detail: { reason: 'whole-floor' },
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    );
+    if (go) this.answer = false;
+  }
+
   protected override render() {
     const data = this.effectiveData;
     const error = this.loadError || this.dataError || (this.data ? '' : this.libraryError);
     // The picker and the live region stay put whatever the plan below shows, so focus and
     // announcements survive a library loading or failing.
-    return html`${this.renderPicker()}${this.renderBody(data, error)}
+    return html`${this.answer ? nothing : this.renderPicker()}${this.renderBody(data, error)}
       <div class="visually-hidden" role="status" aria-live="polite">${this.announcement}</div>`;
   }
 
@@ -4214,6 +4470,7 @@ export class UvalibFloorplan extends UvalibElement {
       `;
     }
 
+    if (this.answer) return this.renderAnswer(data);
     const activeFloor = this.activeFloor!;
     const searchId = `${this.uid}-search`;
     const panelId = `${this.uid}-panel`;

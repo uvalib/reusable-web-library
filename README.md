@@ -1196,6 +1196,8 @@ plan.addEventListener('uvalib-floorplan-call-number', (e) => {
 plan.findCallNumber(item.callNumber, { collection: item.collection });
 ```
 
+**The answer view** (`answer`, for an MCP App answering one question: "where is PR6029.R8 N63 1982", "where is room 318 G"): the place's floor, zoomed to and centred on the place (highlighted), the answer in a sentence ("Call number PR 6029 .R8 .N63 1982 is in Fourth Floor East Central North on Fourth floor - Shannon.", or the room's floor and its availability, with its free times on one line), and its actions: "Book this space" (`book-href` or `book-action`), your `slot="actions"` buttons, "Directions" (a disclosure: the floor described, or the route on mapped data) and "Show the whole floor". The library picker, floor buttons, 3D view, search, filters, tabs and directory are not drawn, so they take no height or tab stops (the map, its one place stop, the three zoom buttons and the actions). It stays under 500px tall at 320px wide with no scrolling of its own (opening Directions adds to it). The place comes from `call-number`, `selected` or `locate()`; a call number not on these plans is said without a map; with no place, the sentence asks for one on the map. "Show the whole floor" fires `uvalib-floorplan-expand` (`{ reason: 'whole-floor' }`, cancelable): unless canceled the component leaves the answer view (focus to the map, the place's details open); an App that wants more room first cancels it, asks its host (`app.requestDisplayMode({ mode: 'fullscreen' })`), then sets `el.answer = false`. Analytics: `answer` (`directions` or `whole-floor`, 1).
+
 An MCP App bundles the libraries it offers and passes availability from its server (see [Inside an MCP App](#inside-an-mcp-app-sandboxed-frames)):
 
 ```js
@@ -4554,12 +4556,15 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | `call-number` | `string` | `''` | Library of Congress call number to index and highlight directly. |
 | `kind` | `string` | `'all'` | Active category filter (`all`, `space`, `room`, `stacks`, `resource`, `service`, `amenity`). |
 | `compact` | `boolean` | `false` | Forces the single-column mobile/agent layout regardless of container width. |
+| `answer` | `boolean` | `false` | The answer view, for an MCP App answering one question ("where is this book", "where is room 318 G"): the place's floor zoomed to and centred on it, highlighted, the answer in a sentence with its availability and free times, and "Book this space", "Directions" and "Show the whole floor" buttons. The library picker, floor buttons, search, filters, tabs and directory are not drawn (no tab stops) until "Show the whole floor" (which fires `uvalib-floorplan-expand`, and unless canceled turns `answer` off). About 470px tall at 320px wide; opening Directions adds to it. |
 | `hide-search` | `boolean` | `false` | Hides the search box and category filter bar. |
 | `hide-directory` | `boolean` | `false` | Hides the directory list tab in the companion panel. The map's place buttons are then the only way to choose a place, and at narrow widths their 44px targets can overlap. |
 | `accessible-route` | `boolean` | `false` | Requires step-free routes for directions and tours: never stairs, nor anything marked `accessible: false`. |
 | `library` | `string` | `''` | One of the Library's buildings, by slug (`clemons`, `shannon`, `brown`, `fine-arts`, `music`, `harrison-small`): its floor plans synced from LibCal. Taken from `libraries` when that holds the library's data; otherwise, on the CDN, the package's own `floorplans/<slug>.js` is imported (nothing else is requested). Never imported in an embedded view or with `no-fetch`: there, give the data (`data`, or `libraries`). `data` wins over `library`. |
 | `libraries` | `string \| LibmapsLibrary[]` | `''` | A library picker above the plan: the libraries' data (`[clemons, shannon]`, imported from `floorplans/<slug>.js`), or as an attribute `"all"` or slugs (`"clemons shannon"`), whose names come from the package's `floorplans/index.js` (on the CDN; see `library`). |
+| `availability-label` | `string` | `''` | The time `availability` is for, in words ("Free 2–3 pm today"): the key's caption and the filter's name ("Free 2–3 pm today only"). Without it, availability is "now". |
 | `book-href` | `string` | `''` | A booking link for each LibCal space: a URL template with `{id}` for the space id, e.g. `https://cal.lib.virginia.edu/space/{id}` (a "Book this space" link in its details). |
+| `book-action` | `boolean` | `false` | A "Book this space" button in each bookable space's details (a LibCal space, or a `reservable` place in hand-written data) that fires `uvalib-floorplan-book` for the App to book with its own tools; nothing leaves the page. Call `preventDefault()` on the event to say you took it (otherwise the button says booking is not available here). With `book-href` the link is shown instead, and canceling the event stops the link. |
 | `available-only` | `boolean` | `false` | Shows only the spaces whose availability is `available` (with `availability`). |
 | `call-number-collection` | `string` | `''` | The item's collection for `call-number` (`"Graphic Novels"`, `"Current Periodicals"`): only that collection's ranges match. Without it, only the general stacks' ranges do. |
 | `no-shadow-dom` | `boolean` | `false` |  |
@@ -4570,6 +4575,7 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | Slot | Description |
 |---|---|
 | (default) | Optional fallback HTML markup (`<section data-floor>` or `<ul>`/`<ol>` of locations) used when `data` is not set. |
+| `actions` | The App's own buttons in a place's details, after the built-in ones (shown while a place's details are; in light DOM the `slot="actions"` children are moved there). Read the place from `uvalib-floorplan-select`. |
 
 #### CSS parts
 
@@ -4590,8 +4596,10 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 | `uvalib-floorplan-select` | A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange, kind, libcalId, libcalType, availability }` (the LibCal fields for synced data). Bubbles and is composed. |
 | `uvalib-floorplan-route` | Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed. |
 | `uvalib-floorplan-library-change` | The visitor chose a library in the picker: `detail` is `{ slug }`. Bubbles and is composed. |
+| `uvalib-floorplan-book` | "Book this space" was activated (the `book-action` button, or the `book-href` link): `detail` is `{ libcalId, id, location, floor, availability, availabilityLabel, freeTimes }`. Cancelable: cancel it to say the App books it (a link is then not followed). Bubbles and is composed. |
+| `uvalib-floorplan-expand` | The answer view's "Show the whole floor" (or "Show the floor plans") was pressed: `detail` is `{ reason: 'whole-floor' }`. Cancelable: cancel it to ask the host for more room first, then set `answer` to `false` yourself; otherwise the component leaves the answer view (focus goes to the map). Bubbles and is composed. |
 | `uvalib-floorplan-navigate` | A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed. |
-| `uvalib-analytics-event` | For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count) and `filter` `available` (the count). Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions` or `whole-floor`, 1). Bubbles and is composed. |
 
 #### CSS custom properties
 
