@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Test fixture (test/mcp-app-host.test.mjs, issue #85): a transparent App, as the connector
+     directory asks, with the colours drawn straight on the page: text, a link, the secondary and
+     subtle buttons, chips and badges. Built into one file with the example's Vite config. Not an
+     example to copy. -->
+<html lang="en" data-uva-embedded data-uva-color-scheme="system" data-uva-transparent>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>UVA Library (transparent fixture)</title>
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <h1>The Sound and the Fury</h1>
+      <p>
+        Faulkner, William, 1897-1962.
+        <span class="uvalib-badge uvalib-badge--status uvalib-badge--online">Online</span>
+        <span class="uvalib-badge">Book</span>
+      </p>
+      <p><a href="https://search.lib.virginia.edu/">Search Virgo</a></p>
+      <p>
+        <button type="button" class="uvalib-button uvalib-button--secondary" id="online">
+          Online access
+        </button>
+        <button type="button" class="uvalib-button uvalib-button--subtle">Request</button>
+        <button type="button" class="uvalib-button">Cite</button>
+        <button type="button" class="uvalib-button" aria-pressed="false">Save</button>
+      </p>
+      <uvalib-chip-group label="Format" value="book">
+        <button value="book">Book</button>
+        <button value="ebook">E-book</button>
+        <button value="audio">Audio</button>
+      </uvalib-chip-group>
+    </main>
+  </body>
+</html>

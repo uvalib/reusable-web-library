@@ -178,17 +178,22 @@ function hostScript(config: {
     const variables = context.styles && typeof context.styles === 'object' ? context.styles.variables : null;
     const name = '--color-background-' + config.surface;
     if (config.paint === 'styles' && variables && typeof variables[name] === 'string' && variables[name].trim()) {
-      // Resolved in the theme on a hidden probe, whatever the page's own scheme.
+      // Resolved in the theme on a hidden probe, whatever the page's own scheme; a value that is
+      // no colour leaves the sentinel its parent gives it, and the theme's colour is painted.
+      const SENTINEL = 'rgb(1, 2, 3)';
+      const outer = document.createElement('span');
       const probe = document.createElement('span');
-      for (const [k, v] of [['position', 'absolute'], ['visibility', 'hidden'], ['forced-color-adjust', 'none']])
-        probe.style.setProperty(k, v);
+      for (const [k, v] of [['position', 'absolute'], ['visibility', 'hidden'], ['forced-color-adjust', 'none'], ['color', SENTINEL]])
+        outer.style.setProperty(k, v);
       probe.style.colorScheme = theme;
       for (const [k, v] of Object.entries(variables))
         if (k.startsWith('--') && typeof v === 'string') probe.style.setProperty(k, v);
-      probe.style.setProperty('background-color', 'var(' + name + ')');
-      document.documentElement.append(probe);
-      color = getComputedStyle(probe).backgroundColor;
-      probe.remove();
+      probe.style.setProperty('color', 'var(' + name + ')');
+      outer.append(probe);
+      document.documentElement.append(outer);
+      const resolved = getComputedStyle(probe).color;
+      outer.remove();
+      if (resolved && resolved !== SENTINEL) color = resolved;
     }
     document.body.style.setProperty('background-color', color);
   };

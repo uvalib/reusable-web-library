@@ -857,7 +857,7 @@ A row of chips: a segmented control or single-select filter (`mode="single"`), f
 | `--uva-color-accent-bg` |  | Dark-mode role token: selected chip background and border (else `--uva-brand-blue`). |
 | `--uva-color-on-accent` |  | Dark-mode role token: selected chip text (else #fff). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
-| `--uva-color-surface` |  | Dark-mode role token: the page background the scrolling row fades into at an edge with more chips (else #fff). |
+| `--uva-color-surface` |  | Dark-mode role token: the page background the scrolling row fades into at an edge with more chips (else #fff; `--uvalib-page-background` first, which `applyHostStyles` sets on a transparent page). |
 
 ## `<uvalib-citation>`
 
