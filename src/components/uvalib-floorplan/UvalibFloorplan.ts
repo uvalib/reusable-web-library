@@ -2995,7 +2995,8 @@ export class UvalibFloorplan extends UvalibElement {
   private floorMarkup(floor: FloorplanFloor): string | undefined {
     if (floor.svg) return floor.svg;
     const data = this.effectiveData;
-    if (!isLibrary(data) || !data.floors.includes(floor)) return undefined;
+    // Only a floor of the Library's synced data (it has its LibCal map) has a drawing module.
+    if (!isLibrary(data) || !floor.libcal || !data.floors.includes(floor)) return undefined;
     if (!SLUG.test(data.slug) || !FLOOR_ID.test(floor.id)) return undefined;
     const name = `${data.slug}/${floor.id}`;
     if (this.importedDrawings.has(name)) return this.importedDrawings.get(name) ?? undefined;

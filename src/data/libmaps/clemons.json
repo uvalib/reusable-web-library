@@ -56,7 +56,7 @@
         },
         {
           "id": "hotspot-75012",
-          "name": "Study space",
+          "name": "Study tables among the stacks",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -450,7 +450,7 @@
         },
         {
           "id": "hotspot-62858",
-          "name": "Study space 1",
+          "name": "Second floor study area",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -467,7 +467,7 @@
         },
         {
           "id": "hotspot-62851",
-          "name": "Study space 2",
+          "name": "Small study area (north)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -483,7 +483,7 @@
         },
         {
           "id": "hotspot-62847",
-          "name": "Study space 3",
+          "name": "Small study area (south)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -499,7 +499,7 @@
         },
         {
           "id": "hotspot-62838",
-          "name": "Study space 4",
+          "name": "Seating behind the information desk",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -515,7 +515,7 @@
         },
         {
           "id": "hotspot-62836",
-          "name": "Study space 5",
+          "name": "Booths by the vending area",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -531,7 +531,7 @@
         },
         {
           "id": "hotspot-62845",
-          "name": "Study space (math)",
+          "name": "Math help and study tables",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -710,7 +710,7 @@
         },
         {
           "id": "hotspot-58524",
-          "name": "Study space",
+          "name": "Study tables",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -726,7 +726,7 @@
         },
         {
           "id": "hotspot-58526",
-          "name": "Study space (glab)",
+          "name": "G-Lab (Group Lab)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -743,7 +743,7 @@
         },
         {
           "id": "hotspot-58519",
-          "name": "Study space (vr wall)",
+          "name": "VizWall area",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -894,7 +894,7 @@
         },
         {
           "id": "hotspot-58514",
-          "name": "Study space 1",
+          "name": "Study area by the main entrance",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -910,7 +910,7 @@
         },
         {
           "id": "hotspot-58507",
-          "name": "Study space 2",
+          "name": "Gallery 4 and study area",
           "kind": "space",
           "accent": "study",
           "libcal": {

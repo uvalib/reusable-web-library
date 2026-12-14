@@ -361,7 +361,7 @@
         },
         {
           "id": "hotspot-62912",
-          "name": "Study space 214/216/218",
+          "name": "Weinstein, Lamsam and McGregor Rooms (214, 216, 218)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -377,7 +377,7 @@
         },
         {
           "id": "hotspot-62919",
-          "name": "Study space 220",
+          "name": "Z Society Reading Room (220)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -393,7 +393,7 @@
         },
         {
           "id": "hotspot-62911",
-          "name": "Study space (courts)",
+          "name": "Study courts",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -881,7 +881,7 @@
         },
         {
           "id": "hotspot-62956",
-          "name": "Study space 318B",
+          "name": "Study room 318B",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -897,7 +897,7 @@
         },
         {
           "id": "hotspot-62957",
-          "name": "Study space 329",
+          "name": "Study carrels, room 329",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -913,7 +913,7 @@
         },
         {
           "id": "hotspot-62945",
-          "name": "Study space (center)",
+          "name": "Lounge seating by the stairs",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -929,7 +929,7 @@
         },
         {
           "id": "hotspot-201810",
-          "name": "Study space (stacks) 1",
+          "name": "Reading room (east)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -945,7 +945,7 @@
         },
         {
           "id": "hotspot-201809",
-          "name": "Study space (stacks) 2",
+          "name": "Reading room (west)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1321,7 +1321,7 @@
         },
         {
           "id": "hotspot-201817",
-          "name": "Study space 408",
+          "name": "Room 408 (reference and periodicals)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1448,7 +1448,7 @@
         },
         {
           "id": "hotspot-62985",
-          "name": "Carrels",
+          "name": "Study carrels (northwest)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1480,7 +1480,7 @@
         },
         {
           "id": "hotspot-62984",
-          "name": "Study space 418B",
+          "name": "Study room 418B",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1496,7 +1496,7 @@
         },
         {
           "id": "hotspot-62983",
-          "name": "Study space 428",
+          "name": "Study carrels, room 428",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1512,7 +1512,7 @@
         },
         {
           "id": "hotspot-201814",
-          "name": "Study space A",
+          "name": "Tables among the open shelves (northwest)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1528,7 +1528,7 @@
         },
         {
           "id": "hotspot-201811",
-          "name": "Study space B",
+          "name": "Tables among the open shelves (southwest)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1544,7 +1544,7 @@
         },
         {
           "id": "hotspot-201813",
-          "name": "Study space C",
+          "name": "Tables among the open shelves (center)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1560,7 +1560,7 @@
         },
         {
           "id": "hotspot-62981",
-          "name": "Study space (center)",
+          "name": "Lounge seating by the stairs",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1576,7 +1576,7 @@
         },
         {
           "id": "hotspot-201812",
-          "name": "Study space D",
+          "name": "Tables among the open shelves (northeast)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1592,7 +1592,7 @@
         },
         {
           "id": "hotspot-201816",
-          "name": "Study space E",
+          "name": "Tables among the open shelves (southeast)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1673,7 +1673,7 @@
         },
         {
           "id": "hotspot-57978",
-          "name": "Study space 528",
+          "name": "Study carrels, room 528",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1689,7 +1689,7 @@
         },
         {
           "id": "hotspot-57979",
-          "name": "Study space 529",
+          "name": "Study carrels, room 529",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1705,7 +1705,7 @@
         },
         {
           "id": "hotspot-201818",
-          "name": "Study space A",
+          "name": "Skylit study tables (northwest)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1721,7 +1721,7 @@
         },
         {
           "id": "hotspot-201819",
-          "name": "Study space B",
+          "name": "Skylit study tables (southwest)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1737,7 +1737,7 @@
         },
         {
           "id": "hotspot-201820",
-          "name": "Study space C",
+          "name": "Skylit study tables (northeast)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1753,7 +1753,7 @@
         },
         {
           "id": "hotspot-57976",
-          "name": "Study space (center)",
+          "name": "Lounge seating by the stairs",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -1769,7 +1769,7 @@
         },
         {
           "id": "hotspot-201821",
-          "name": "Study space D",
+          "name": "Skylit study tables (southeast)",
           "kind": "space",
           "accent": "study",
           "libcal": {

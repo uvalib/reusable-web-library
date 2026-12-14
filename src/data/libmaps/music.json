@@ -19,7 +19,7 @@
       "locations": [
         {
           "id": "hotspot-57862",
-          "name": "Study space (tables)",
+          "name": "Study tables among the shelves",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -35,7 +35,7 @@
         },
         {
           "id": "hotspot-57865",
-          "name": "Study space 1",
+          "name": "Study carrels",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -52,7 +52,7 @@
         },
         {
           "id": "hotspot-57864",
-          "name": "Study space 2",
+          "name": "Tables and study carrels",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -69,7 +69,7 @@
         },
         {
           "id": "hotspot-57863",
-          "name": "Study space 3",
+          "name": "Seating by the ramp",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -85,7 +85,7 @@
         },
         {
           "id": "hotspot-57861",
-          "name": "Study space 4",
+          "name": "Sitting room",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -204,7 +204,7 @@
         },
         {
           "id": "hotspot-57851",
-          "name": "Study space",
+          "name": "Main floor seating",
           "kind": "space",
           "accent": "study",
           "libcal": {

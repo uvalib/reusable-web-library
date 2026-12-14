@@ -181,7 +181,7 @@
         },
         {
           "id": "hotspot-57842",
-          "name": "Study space 1",
+          "name": "Small study area (west)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -197,7 +197,7 @@
         },
         {
           "id": "hotspot-57840",
-          "name": "Study space 2",
+          "name": "Small study area (east)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -213,7 +213,7 @@
         },
         {
           "id": "hotspot-57839",
-          "name": "Study space 3",
+          "name": "Study area by the information desk",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -262,7 +262,7 @@
       "locations": [
         {
           "id": "hotspot-57869",
-          "name": "Carrels 1",
+          "name": "Graduate carrels (north)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -279,7 +279,7 @@
         },
         {
           "id": "hotspot-57867",
-          "name": "Carrels 2",
+          "name": "Graduate carrels (south)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -296,7 +296,7 @@
         },
         {
           "id": "hotspot-57870",
-          "name": "Study space 1",
+          "name": "Study spot with a view (north)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -312,7 +312,7 @@
         },
         {
           "id": "hotspot-57868",
-          "name": "Study space 2",
+          "name": "Study spot with a view (south)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -328,7 +328,7 @@
         },
         {
           "id": "hotspot-57866",
-          "name": "Study space 3",
+          "name": "Second floor study tables",
           "kind": "space",
           "accent": "study",
           "libcal": {

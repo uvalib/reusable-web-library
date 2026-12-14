@@ -18,7 +18,7 @@
       "locations": [
         {
           "id": "hotspot-58187",
-          "name": "Exhibition",
+          "name": "Declaration of Independence exhibition",
           "kind": "amenity",
           "libcal": {
             "type": "other",
@@ -51,7 +51,7 @@
         },
         {
           "id": "hotspot-58188",
-          "name": "Auditorium",
+          "name": "Harrison/Small Auditorium",
           "kind": "room",
           "libcal": {
             "type": "other",
@@ -84,7 +84,7 @@
       "locations": [
         {
           "id": "hotspot-58527",
-          "name": "Gallery",
+          "name": "Main exhibition gallery",
           "kind": "amenity",
           "libcal": {
             "type": "other",
@@ -117,7 +117,7 @@
       "locations": [
         {
           "id": "hotspot-58529",
-          "name": "Study space",
+          "name": "Upper level seating",
           "kind": "space",
           "accent": "study",
           "libcal": {

@@ -72,7 +72,7 @@ const ATTRIBUTES: Record<string, RegExp> = {
   opacity: NUM,
   'stroke-width': NUM,
   'stroke-miterlimit': NUM,
-  'stroke-dasharray': NUMS,
+  'stroke-dasharray': /^(?:none|[-\d.eE,\s]*)$/,
   'stroke-dashoffset': NUM,
   'stroke-linecap': KEYWORD,
   'stroke-linejoin': KEYWORD,

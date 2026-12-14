@@ -13,7 +13,14 @@ import {
   parseMapFragment,
   readScriptValue,
 } from '../scripts/libmaps/source.mjs';
-import { convert, describeOther, floorLevel, summarize } from '../scripts/libmaps/convert.mjs';
+import {
+  convert,
+  describeOther,
+  floorLevel,
+  LABELS,
+  summarize,
+} from '../scripts/libmaps/convert.mjs';
+import { dataReport, KNOWN, knownGap } from '../scripts/libmaps/report.mjs';
 import {
   formatPathShort,
   hotspotGeometry,
@@ -242,7 +249,17 @@ test('the converter joins floors, spaces and stacks, and lists everything that d
   assert.equal(printer.kind, 'resource');
   assert.match(printer.description, /^Printers and copiers/);
   assert.match(printer.href, /^https:\/\/www\.library\.virginia\.edu\//);
-  assert.equal(fourth.locations.find((l) => l.libcal.shape === 'rect85').name, 'Carrels');
+  // A generic name made from a shape id gives way to the reviewed label table (issue #94).
+  assert.equal(
+    fourth.locations.find((l) => l.libcal.shape === 'rect85').name,
+    'Study carrels (northwest)',
+  );
+  assert.equal(
+    convert(fixtureRaw(), { labels: {} }).libraries[0].floors[0].locations.find(
+      (l) => l.libcal.shape === 'rect85',
+    ).name,
+    'Carrels',
+  );
 
   const why = (id) => shannon.unmatched.filter((u) => u.id === id).map((u) => u.reason);
   // A hotspot LibCal lists that the drawing does not have.
@@ -342,6 +359,44 @@ const NASTY = `<?xml version="1.0"?>
   <circle id="spot" cx="0" cy="0" r="10" transform="rotate(-45) translate(300 200)"/>
 </svg>`;
 
+test('the data report: checklist, sample call numbers, known and new gaps (issue #94)', async () => {
+  const result = convert(fixtureRaw(), {
+    labels: { music: { 'lower-level': { ss1_L: 'Study carrels', gone_L: 'Nothing here' } } },
+  });
+  // Where each "other" hotspot's name came from, and labels that matched nothing.
+  const ss1 = result.names.hotspots.find((h) => h.shape === 'ss1_L');
+  assert.equal(ss1.from, 'label');
+  assert.equal(result.names.hotspots.find((h) => h.shape === 'printer_4').from, 'kind');
+  assert.equal(result.names.hotspots.find((h) => h.shape === 'ss_a_4').from, 'shape');
+  assert.deepEqual(result.names.unusedLabels, [
+    { slug: 'music', floorId: 'lower-level', shape: 'gone_L' },
+  ]);
+  const md = await dataReport(result);
+  assert.match(md, /\*\*Who maintains the LibMaps data:\*\* To be named/);
+  assert.match(md, /## Shannon Library \(`shannon`\)/);
+  assert.match(md, /\| Stacks mapped \| No: \d+ holdings hotspots/);
+  assert.match(md, /\| Real names \| No: /);
+  assert.match(md, /- `ss_a_4` \(fourth-floor\): shown as “Study space A”/);
+  assert.match(md, /- music lower-level `gone_L`/);
+  // The MCP team's call numbers, with what a page would say.
+  assert.match(
+    md,
+    /\| `PR6029.R8 N63 1982` \| found: Fourth floor - Shannon, Fourth Floor East Central North \|/,
+  );
+  assert.match(md, /\| `PS3545.I345` \| not mapped: Fifth floor - Shannon/);
+  assert.match(md, /\| `F230 .J5` \| not found on these plans \|/);
+  // Each item not joined is linked to its known gap, or marked new.
+  assert.match(md, /stack 0972131fbc44 “New Books” .*\[shannon-fourth-floor-collections\]/);
+  assert.match(md, /\| zone 9914 “First floor - Shannon” \| .* \| \*\*new\*\* \|/);
+  assert.match(md, /\*\*New gaps:\*\* .*shannon zone 9914/);
+  for (const g of KNOWN.gaps)
+    assert.match(md, new RegExp(`### ${g.id}\\n\\n.+\\n\\n\\*\\*Fix in LibCal:\\*\\* `));
+  assert.equal(
+    knownGap({ kind: 'stack', reason: 'duplicate of stack x', id: 'y' }, 'clemons'),
+    undefined,
+  );
+});
+
 test('the drawing is cleaned: scripts, handlers, external refs, foreign objects removed', () => {
   const { svg, width, height, removed } = sanitizeSvg(NASTY, {
     keepIds: new Set(['room', 'spot']),
@@ -426,6 +481,7 @@ test('the drawing is slimmed: inherited values, shared values grouped, units by 
       <path d="M500.26 500.24c100.33 200.26 200.3 4.4 500.21 6.1z"/>
       <rect id="spot" x="10.26" y="20.24" width="30.5" height="9.52"/>
       <g transform="scale(2)"><rect x="1.26" y="1.24" width="300" height="300"/></g>
+      <polygon points="100.26 300 900.26 300 900.26 300.84 100.26 300.84" fill="#123456"/>
     </svg>`,
     { keepIds: new Set(['spot']) },
   );
@@ -449,6 +505,11 @@ test('the drawing is slimmed: inherited values, shared values grouped, units by 
   assert.match(
     svg,
     /<g transform='scale\(2\)'><rect x='1.3' y='1.2' width='300' height='300'\/><\/g>/,
+  );
+  // A sliver (under 2 units thick) keeps a tenth: it never collapses to a line.
+  assert.match(
+    svg,
+    /<polygon points='100.3 300 900.3 300 900.3 300.8 100.3 300.8' fill='#123456'\/>/,
   );
   // Slimming again changes nothing.
   assert.equal(sanitizeSvg(svg, { keepIds: new Set(['spot']) }).svg, svg);
@@ -569,7 +630,12 @@ test('the sync writes deterministic data, and --check says when LibCal changed',
   const first = readFileSync(join(out, 'shannon.json'), 'utf8');
   assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet', '--check']), 0);
   // A floor LibCal no longer has: --check says so, a sync removes its files.
-  writeFileSync(join(out, 'shannon/gone.json'), '{}');
+  writeFileSync(
+    join(out, 'shannon/gone.json'),
+    JSON.stringify({ slug: 'shannon', floor: 'gone', svg: '<svg/>' }),
+  );
+  // A file the sync did not write is never removed.
+  writeFileSync(join(out, 'shannon/notes.json'), '{}');
   const quiet = console.log;
   console.log = () => {};
   try {
@@ -579,6 +645,7 @@ test('the sync writes deterministic data, and --check says when LibCal changed',
   }
   assert.equal(await main(['--raw', rawFile, '--out', out, '--quiet']), 0);
   assert.equal(existsSync(join(out, 'shannon/gone.json')), false);
+  assert.equal(existsSync(join(out, 'shannon/notes.json')), true);
   // LibCal renames a stack: the check fails (exit 1) and writes nothing.
   const raw = fixtureRaw();
   raw.api.stacks[1076][0].name += ' (moved)';
@@ -701,6 +768,29 @@ test('each floor drawing is well under 100 KB as shipped (issue #93), the direct
       assert.ok(bytes < 80 * 1024, `${d.slug}/${f.id}: ${bytes} B`);
     }
   }
+});
+
+test('every item not joined in the committed data is a known gap, every label is in use (issue #94)', () => {
+  for (const lib of committed)
+    for (const u of lib.unmatched)
+      assert.ok(knownGap(u, lib.slug), `${lib.slug} ${u.kind} ${u.id}: add it to known-gaps.json`);
+  const index = JSON.parse(readFileSync(join(DATA, 'index.json'), 'utf8'));
+  for (const u of index.unmatched) assert.ok(knownGap(u, ''), `${u.kind} ${u.id}`);
+  for (const g of KNOWN.gaps) assert.ok(g.id && g.summary && g.fix, g.id);
+  for (const [slug, floors] of Object.entries(LABELS)) {
+    if (slug.startsWith('$')) continue;
+    const lib = committed.find((l) => l.slug === slug);
+    for (const [floorId, shapes] of Object.entries(floors))
+      for (const [shape, name] of Object.entries(shapes)) {
+        const loc = lib?.floors
+          .find((f) => f.id === floorId)
+          ?.locations.find((l) => l.libcal.shape === shape);
+        assert.equal(loc?.name, name, `${slug} ${floorId} ${shape}`);
+      }
+  }
+  const report = readFileSync(join(root, 'docs/floorplans-data.md'), 'utf8');
+  assert.match(report, /\*\*New gaps:\*\* none/);
+  for (const lib of committed) assert.match(report, new RegExp(`## .+ \\(\`${lib.slug}\`\\)`));
 });
 
 test('the committed data is the converter’s own output (stable formatting)', () => {

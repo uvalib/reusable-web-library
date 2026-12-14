@@ -41,7 +41,7 @@
         },
         {
           "id": "hotspot-58016",
-          "name": "Study space 1",
+          "name": "Hexagonal window desks",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -57,7 +57,7 @@
         },
         {
           "id": "hotspot-58014",
-          "name": "Study space 2",
+          "name": "Study alcove (north)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -73,7 +73,7 @@
         },
         {
           "id": "hotspot-58013",
-          "name": "Study space 3",
+          "name": "Window desks",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -89,7 +89,7 @@
         },
         {
           "id": "hotspot-58012",
-          "name": "Study space 4",
+          "name": "Study alcove (south)",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -105,7 +105,7 @@
         },
         {
           "id": "hotspot-58015",
-          "name": "Carrels",
+          "name": "Study carrels",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -182,7 +182,7 @@
         },
         {
           "id": "hotspot-58010",
-          "name": "Study space 1",
+          "name": "Window desks",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -198,7 +198,7 @@
         },
         {
           "id": "hotspot-58009",
-          "name": "Study space 2",
+          "name": "Quiet study room",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -214,7 +214,7 @@
         },
         {
           "id": "hotspot-58007",
-          "name": "Study space 3",
+          "name": "Study room with window tables",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -230,7 +230,7 @@
         },
         {
           "id": "hotspot-58008",
-          "name": "Carrels",
+          "name": "Study carrels",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -499,7 +499,7 @@
         },
         {
           "id": "hotspot-75003",
-          "name": "Seating 1",
+          "name": "Seating by the main entrance",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -515,7 +515,7 @@
         },
         {
           "id": "hotspot-74996",
-          "name": "Seating 2",
+          "name": "Seating by the Service & Information Desk",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -531,7 +531,7 @@
         },
         {
           "id": "hotspot-75006",
-          "name": "Study space 1",
+          "name": "Reading room with long tables",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -547,7 +547,7 @@
         },
         {
           "id": "hotspot-74999",
-          "name": "Study space 2",
+          "name": "Semi-private study desks",
           "kind": "space",
           "accent": "study",
           "libcal": {
@@ -563,7 +563,7 @@
         },
         {
           "id": "hotspot-74993",
-          "name": "Study space 3",
+          "name": "High-ceilinged study room",
           "kind": "space",
           "accent": "study",
           "libcal": {

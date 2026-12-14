@@ -272,7 +272,7 @@ export const DRAWING_DEFAULTS = {
   'clip-rule': 'nonzero',
 };
 const INHERITED = new Set(Object.keys(DRAWING_DEFAULTS));
-/** Curved shapes smaller than this (drawing units: outlined lettering, icons) keep half units. */
+/** Shapes whose smaller side is under this (drawing units: outlined lettering, icons) keep half units. */
 export const FINE_BELOW = 30;
 const NAMED = { black: '#000', white: '#fff' };
 /** A presentation value written one way: colours lower case and short, numbers without `px`. */
@@ -955,8 +955,8 @@ export function sanitizeSvg(
     const isDef = ['linearGradient', 'radialGradient', 'clipPath'].includes(ln);
     const keptId = id !== undefined && (hotspot || (isDef && defIds.has(id))) ? id : undefined;
     if (keptId !== undefined) geometry.push(['id', keptId]);
-    // Whole units for the drawing's own shapes at the root's scale; half units for small curved
-    // ones (outlined lettering, icons); a tenth for hotspots (the component outlines them from
+    // Whole units for the drawing's own shapes at the root's scale; half units for small ones
+    // (outlined lettering, icons), a tenth for slivers under 2 units; a tenth for hotspots (the component outlines them from
     // LibCal's exact geometry) and anything scaled.
     let step = 0.1;
     if (SHAPES.has(ln) && !under && wholeUnits) {
@@ -964,24 +964,22 @@ export function sanitizeSvg(
       const sx = Math.hypot(m[0], m[1]);
       const sy = Math.hypot(m[2], m[3]);
       if (Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) {
-        let size = Infinity;
-        let curved = false;
-        try {
-          const o = shapeOutline(e);
-          if (o?.points.length) {
-            const xs = o.points.map((p) => p[0]);
-            const ys = o.points.map((p) => p[1]);
-            const w = Math.max(...xs) - Math.min(...xs);
-            const h = Math.max(...ys) - Math.min(...ys);
-            // Curves (lettering, icons) by their smaller side: a line of small text is long
-            // but no taller than its letters.
-            curved = Boolean(o.ellipse || o.path?.some((c) => !/[MLZ]/.test(c.cmd)));
-            size = curved ? Math.min(w, h) : Math.max(w, h);
+        // A shape by its smaller side: lettering and icons (a line of small text is long but no
+        // taller than its letters) and slivers keep finer units; lines are drawn by their stroke.
+        let side = Infinity;
+        if (ln !== 'line' && ln !== 'polyline') {
+          try {
+            const o = shapeOutline(e);
+            if (o?.points.length) {
+              const xs = o.points.map((p) => p[0]);
+              const ys = o.points.map((p) => p[1]);
+              side = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+            }
+          } catch {
+            // A malformed path is reported below.
           }
-        } catch {
-          // A malformed path is reported below.
         }
-        step = curved && size < fineBelow ? 0.5 : 1;
+        step = side < 2 ? 0.1 : side < fineBelow ? 0.5 : 1;
       }
     }
     const at = (v) => numberAt(Number(v), step);
@@ -1063,7 +1061,10 @@ export function sanitizeSvg(
         for (const ref of safe.matchAll(/url\(#([\w.-]+)\)/g)) referenced.add(ref[1]);
         attrs.push([k, presentationValue(k, safe)]);
       }
-    else if (props.size) count('presentation on the root <svg>');
+    else if (props.size) {
+      count('presentation on the root <svg>');
+      warnings.push('presentation on the root <svg> dropped (the component never drew it)');
+    }
     for (const k of e.attrs.keys()) {
       if (/^on/i.test(k)) count('event handler attribute');
       else if (/(^|:)href$/.test(k)) count('href attribute');
@@ -1116,6 +1117,14 @@ export function sanitizeSvg(
     }
   };
   dropInherited(root.inner, new Map(Object.entries(DRAWING_DEFAULTS)));
+  // Groups left with nothing of their own say nothing.
+  const unwrap = (nodes) =>
+    nodes.flatMap((nd) => {
+      if (nd.text !== undefined) return [nd];
+      nd.inner = unwrap(nd.inner);
+      return nd.tag === 'g' && !nd.geometry.length && !nd.attrs.length ? nd.inner : [nd];
+    });
+  root.inner = unwrap(root.inner);
 
   // 3. Runs of shapes with the same inherited presentation share it on one group.
   const group = (nodes) => {
@@ -1138,7 +1147,9 @@ export function sanitizeSvg(
       run = [];
     };
     for (const nd of nodes) {
-      if (nd.text === undefined && nd.inner.length) nd.inner = group(nd.inner);
+      // (A clip path's children stay as they are: no group inside a <clipPath>.)
+      if (nd.text === undefined && nd.inner.length && nd.tag !== 'clipPath')
+        nd.inner = group(nd.inner);
       const k = keyOf(nd);
       if (k && k === key) run.push(nd);
       else {
