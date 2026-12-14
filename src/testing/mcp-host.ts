@@ -96,6 +96,9 @@ export interface FakeMcpHostOptions {
   /** Keep the answers to `ui/open-link` and `ui/download-file` until `host.release()` (default `false`): a person
    * still deciding, so a test can send another tool result before a link's answer arrives. */
   holdAnswers?: boolean;
+  /** Keep the answers to the App's `tools/call` until `host.releaseTools()` (default `false`, issue #89): a slow
+   * server, so a test can page on (or back) before an answer arrives, with no timing. */
+  holdTools?: boolean;
   /** The frame's CSP (default `MCP_APP_CSP`). */
   csp?: string;
   /** The frame's `allow` attribute, e.g. `clipboard-write` (default none). */
@@ -148,6 +151,9 @@ export interface FakeMcpHost<F extends HostFrame = HostFrame> {
   /** With `holdAnswers`: answer every held `ui/open-link` and `ui/download-file` now, as `refuse` says (or as
    * `refuse` given here says); resolves with how many were answered. */
   release(refuse?: false | 'declined' | 'error'): Promise<number>;
+  /** With `holdTools`: answer every held `tools/call` now, oldest first, as `tools` says, or with `answer` given here
+   * (a `CallToolResult`, or `{ error }` for a JSON-RPC error); resolves with how many were answered. */
+  releaseTools(answer?: FakeToolAnswer): Promise<number>;
 }
 
 const HOST_BACKGROUND = { light: '#ffffff', dark: '#1f1f1e' };
@@ -165,6 +171,7 @@ function hostScript(config: {
   tools: Record<string, FakeToolAnswer>;
   refuse: false | 'declined' | 'error';
   holdAnswers: boolean;
+  holdTools: boolean;
   initializeDelay: number;
 }): string {
   return `(() => {
@@ -227,6 +234,17 @@ function hostScript(config: {
     for (const id of ids) answerWith(id, refuse === undefined ? config.refuse : refuse);
     return ids.length;
   };
+  const answerTool = (id, name, answer) => {
+    if (!answer) send({ id, error: { code: -32601, message: 'no such tool in this test: ' + name } });
+    else if ('error' in answer && typeof answer.error === 'string') send({ id, error: { code: -32000, message: answer.error } });
+    else send({ id, result: answer });
+  };
+  const heldTools = [];
+  window.__fakeMcpHostReleaseTools = (answer) => {
+    const calls = heldTools.splice(0);
+    for (const { id, name } of calls) answerTool(id, name, answer || config.tools[name]);
+    return calls.length;
+  };
   // the SDK's McpUiDownloadFileRequestSchema: EmbeddedResource (uri and text or blob) or ResourceLink (uri and name)
   const validDownload = (params) => {
     const contents = params && params.contents;
@@ -279,10 +297,8 @@ function hostScript(config: {
     } else if (method === 'tools/call') {
       const name = params && params.name;
       state.toolCalls.push({ name, arguments: params && params.arguments });
-      const answer = config.tools[name];
-      if (!answer) send({ id, error: { code: -32601, message: 'no such tool in this test: ' + name } });
-      else if ('error' in answer && typeof answer.error === 'string') send({ id, error: { code: -32000, message: answer.error } });
-      else send({ id, result: answer });
+      if (config.holdTools) heldTools.push({ id, name });
+      else answerTool(id, name, config.tools[name]);
     } else if (method === 'ui/notifications/size-changed') {
       state.sizes.push(params);
     } else if (method === 'ping') {
@@ -338,6 +354,7 @@ export async function fakeMcpHost(
     tools = {},
     refuse = false,
     holdAnswers = false,
+    holdTools = false,
     csp = MCP_APP_CSP,
     allow,
     width = 320,
@@ -357,7 +374,7 @@ export async function fakeMcpHost(
   const attr = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const hostPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fake MCP host</title>
-<script>${hostScript({ theme, paint, surface, colorScheme, backgrounds: HOST_BACKGROUND, hostContext, toolInput, toolResult: toolResult ?? null, tools, refuse, holdAnswers, initializeDelay })}</script></head>
+<script>${hostScript({ theme, paint, surface, colorScheme, backgrounds: HOST_BACKGROUND, hostContext, toolInput, toolResult: toolResult ?? null, tools, refuse, holdAnswers, holdTools, initializeDelay })}</script></head>
 <body style="margin:0;background:${HOST_BACKGROUND[theme]}"><h1 style="position:absolute;left:-9999px">Fake MCP host</h1>
 <iframe title="MCP App" sandbox="allow-scripts"${allow ? ` allow="${attr(allow)}"` : ''} src="${attr(appUrl)}"
  style="width:${width}px;height:${height}px;border:0;display:block"></iframe></body></html>`;
@@ -437,6 +454,14 @@ export async function fakeMcpHost(
             }
           ).__fakeMcpHostRelease(r ?? undefined),
         refuseNow ?? null,
+      ),
+    releaseTools: (answer) =>
+      page.evaluate(
+        (a) =>
+          (
+            window as unknown as { __fakeMcpHostReleaseTools: (a?: FakeToolAnswer) => number }
+          ).__fakeMcpHostReleaseTools(a ?? undefined),
+        answer ?? null,
       ),
     violations: async () => {
       const recorded = await frame.evaluate(

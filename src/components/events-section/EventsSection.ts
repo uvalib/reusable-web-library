@@ -6,7 +6,13 @@ import { trackError, trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
-import { requestData } from '../../data/host-data.js';
+import {
+  DataRequests,
+  readAnswer,
+  requestData,
+  type DataAnswer,
+  type DataRequestDetail,
+} from '../../data/host-data.js';
 import {
   eventWhen,
   parseEvents,
@@ -92,7 +98,7 @@ const lightTitleMargin = (tag: string) =>
  * With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an
  * embedded view such as an MCP App, which reaches data only through its host.
  *
- * @fires uvalib-data-request - With host data only: `{ reason: 'retry' }` when Retry is pressed in the error state (set with `error`). Bubbles and is composed.
+ * @fires uvalib-data-request - With host data only: `{ reason: 'retry', request }` when Retry is pressed in the error state (set with `error`). `request` is the request's id: answer with `supply(request, { data } | { error })`, which ignores the answer once a newer Retry was pressed or data has been set since (`isCurrent(request)`). Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`: a click on an event, `['events-section', 'event-click', <category id, or all>, <position, from 1>]` (never its title or URL), and `['events-section', 'error', 'events-load']` once when the events cannot be loaded. Bubbles and is composed.
  * @cssprop [--events-section-min-height=0] - Height the element keeps during its first load (while it has the `loading` attribute). Its placeholder cards already hold the final height; this only matters for a page that wants more. Applies with `no-style` too. Pages can reserve height before the element upgrades with `events-section:not(:defined) { display: block; min-height: … }`.
  * @cssprop [--uva-brand-orange-dark=#b35900] - Background of the date column (white text on it is 4.8:1).
@@ -278,6 +284,35 @@ export class EventsSection extends UvalibElement {
     return this.noFetch || this.data !== undefined;
   }
 
+  /** The request still wanted (issue #89): `supply` applies only its answer. */
+  private readonly requests = new DataRequests();
+
+  /**
+   * Host data (issue #89): whether `request` (the `request` id of a `uvalib-data-request`
+   * detail, or the detail) is still wanted: the latest Retry, not yet answered through
+   * `supply`, with no data shown since.
+   */
+  isCurrent(request: number | DataRequestDetail): boolean {
+    return this.hostData && this.requests.isCurrent(request, '');
+  }
+
+  /**
+   * Host data (issue #89): answer a `uvalib-data-request`. `{ data }` sets `data` (and clears
+   * `error`), `{ error }` shows the error state, but only if `isCurrent(request)`; otherwise
+   * nothing changes. Returns whether the answer was applied.
+   */
+  supply(request: number | DataRequestDetail, answer: DataAnswer<unknown>): boolean {
+    const read = readAnswer(answer);
+    if (!this.isCurrent(request)) return false;
+    this.requests.settle();
+    if (read.error) this.error = true;
+    else {
+      this.error = false;
+      this.data = read.data;
+    }
+    return true;
+  }
+
   /** One below the nearest preceding heading, worked out on connect (see `level`). */
   @state() private inferredLevel = DEFAULT_LEVEL;
 
@@ -388,6 +423,7 @@ export class EventsSection extends UvalibElement {
     const all = parseEvents(Array.isArray(this.data) ? { events: this.data } : this.data);
     this.events = upcoming(all, this.count);
     this._state = this.events.length ? 'ready' : 'empty';
+    this.requests.settle(); // data is shown: no answer is wanted any more
   }
 
   protected override updated() {
@@ -451,7 +487,7 @@ export class EventsSection extends UvalibElement {
     if (this.retrying) return;
     if (this.hostData) {
       this.refocus = this.focusedInside();
-      requestData(this, { reason: 'retry' });
+      requestData(this, this.requests.next({ reason: 'retry' }, ''));
       return;
     }
     const hadFocus = this.focusedInside();

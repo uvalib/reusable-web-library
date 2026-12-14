@@ -53,26 +53,24 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
    | `<site-alerts>`          | `alerts.json` `{ alerts, regional }` (or an array of alerts); every non-`inactive` regional alert shows               |
    - The hours elements also take a simple, documented shape, for a server that returns its own records: `{ libraries: [{ id: 'clemons', name, url, parent?, shortName?, priority?, type?, hoursInfo?, days: [{ date: 'YYYY-MM-DD', status: 'open' | 'closed' | 'by appointment' | '24 hours', open: '07:00', close: '02:00', note? }] }] }` (`id` is the slug `library-slug` matches; dates in America/New_York; 24-hour times, a close at or before the open is after midnight; `ranges: [{ open, close }]` for several spans; leave `days` out for a library with no calendar). Same output and states; use absolute `url`s. See the README's MCP App section.
    - `error` (hours, events): the error state; its Retry fires `uvalib-data-request` `{ reason: 'retry' }`.
-   - `uvalib-data-request` `{ reason: 'range', from, to, library? }`: another week (weekly hours) or today (site hours) is not in the data. Call the server tool and set `data` again. Always catch a failure (a throw, or a result with `isError`) and set `error = true` on `e.target`, or the week stays loading until `<library-weekly-hours>` gives up by itself after 30 seconds:
+   - `uvalib-data-request` `{ reason: 'range', from, to, library? }`: another week (weekly hours) or today (site hours) is not in the data. Call the server tool, then answer with `e.target.supply(e.detail.request, { data })`, or `{ error: true }` on a failure (a throw, or a result with `isError`; otherwise the week stays loading until `<library-weekly-hours>` gives up by itself after 30 seconds). Never set `data`/`error` from a request's answer directly (issue #89): `supply` applies it only while the element still wants it (`isCurrent(request)`: not after the visitor paged on, or back to a week the data covers), so a slow answer never replaces the week shown. `request` is not enumerable (passing `e.detail` as the arguments sends no id; a spread drops it):
 
      ```js
-     const latest = new WeakMap(); // per element: an older answer (it paged on) is dropped
      document.addEventListener('uvalib-data-request', async (e) => {
        const el = e.target;
-       latest.set(el, e.detail);
-       let result;
+       const { request, reason, from, to, library } = e.detail;
+       let answer;
        try {
-         result = await app.callServerTool({ name: 'library_hours', arguments: e.detail });
+         const result = await app.callServerTool({
+           name: 'library_hours',
+           arguments: { reason, from, to, library },
+         });
+         const data = result.isError ? undefined : result.structuredContent?.hours;
+         answer = data ? { data } : { error: true }; // the error state; its Retry asks again
        } catch {
-         result = { isError: true };
+         answer = { error: true };
        }
-       if (latest.get(el) !== e.detail) return;
-       if (result.isError || !result.structuredContent?.hours) {
-         el.error = true; // its Retry fires uvalib-data-request again
-         return;
-       }
-       el.error = false;
-       el.data = result.structuredContent.hours;
+       el.supply(request, answer); // false: stale, ignored
      });
      ```
 
@@ -98,7 +96,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 9. **Superseded views.** Each tool call mounts a new view and older ones stay live. When a newer view of the same tool appears (the build-mcp-app skill detects it with a `BroadcastChannel` and a sequence number), set `inert` on the old view's root (`document.querySelector('main').inert = true`), show a note outside it ("A newer version of this view is further down"), and guard your own `sendMessage` / `callServerTool` calls with `if (view.inert) return` (again after each `await`). A `BroadcastChannel` reaches only views of the same origin: in an opaque-origin frame (`sandbox` without `allow-same-origin`) it hears nothing, so let the server refuse a stale view's final action too. Do this for every view with `<uvalib-confirm>`, `<uvalib-time-slots>`, `<uvalib-tree checkboxes>` or selectable cards: under `inert` they take no clicks, keys or focus and fire nothing, and `<uvalib-confirm>` also ignores a scripted `click()` and stays silent if `state` is still set.
 
-10. **Events to App messages.** Selection changes (`uvalib-selection-change`, `uvalib-tree-selection-change`, `<uvalib-time-slots>` `change`) → `app.updateModelContext` (silent context, no chat message) with the view's whole current choice: each call replaces the last. A final action (`uvalib-confirm`) → `app.callServerTool`, then set `state` to `done`, `failed` (a result with `isError`: have the tool return it only when nothing was done) or `unknown` (the call threw: it may have gone through), and `app.sendMessage` when the conversation should go on. Data requests (`uvalib-data-request`, `uvalib-time-slots-day` with `available: false`, `uvalib-tree-load`) → `app.callServerTool` on an app-only helper tool (`_meta.ui.visibility: ['app']`), with `try`/`catch` (`error = true`, `loading = false`, a rejected `supply` promise). Links (`uvalib-navigate`: `connectMcpApp` routes it; `uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-tree-activate` when it has an `href`) → `preventDefault()` and `app.openLink({ url: e.detail.href })`.
+10. **Events to App messages.** Selection changes (`uvalib-selection-change`, `uvalib-tree-selection-change`, `<uvalib-time-slots>` `change`) → `app.updateModelContext` (silent context, no chat message) with the view's whole current choice: each call replaces the last. A final action (`uvalib-confirm`) → `app.callServerTool`, then set `state` to `done`, `failed` (a result with `isError`: have the tool return it only when nothing was done) or `unknown` (the call threw: it may have gone through), and `app.sendMessage` when the conversation should go on. Data requests (`uvalib-data-request`, `uvalib-time-slots-day` with `available: false`, `uvalib-tree-load`) → `app.callServerTool` on an app-only helper tool (`_meta.ui.visibility: ['app']`), with `try`/`catch` (`supply(request, { error: true })`, `loading = false`, a rejected `supply` promise). Links (`uvalib-navigate`: `connectMcpApp` routes it; `uvalib-card-navigate`, `uvalib-pager-navigate`, `uvalib-tree-activate` when it has an `href`) → `preventDefault()` and `app.openLink({ url: e.detail.href })`.
 
 11. **`<uvalib-confirm>` is not for a plain yes or no.** Ask that with MCP elicitation (no UI; where the host supports it); use the panel for a rich review (what, where, when, for whom, rules) and a visible outcome.
 
@@ -106,7 +104,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 ## Verify
 
-- Run the built App in a host: `fakeMcpHost(page, { html, theme, toolResult })` from `@uvalib/web-components/testing` serves it in a sandboxed 320px iframe under an App's strict CSP and speaks the MCP Apps protocol (handshake, tool input and result, `notify('ui/notifications/host-context-changed', { theme })`; the host page follows each change: `paint: 'styles'` paints it with the `--color-background-<surface>` its `hostContext.styles` sends, in its theme, `surface: 'primary' | 'secondary' | 'tertiary'`, and `colorScheme: 'follow'` sets its `color-scheme` as a real host page does, so a transparent App's `strictAxe(page, { frame: 'iframe', backdrop: 'host' })` checks the colour its transparency decision used; test each surface the App may sit on; `notify('ui/notifications/tool-result', result)` sends a new record, and `holdAnswers: true` keeps link and file answers until `release()`), and `state()` records the App's `ui/open-link`, `ui/download-file` (rejecting a request without the spec's `contents`), `ui/update-model-context`, `tools/call` and size changes. `test/mcp-app-host.test.mjs` runs `examples/mcp-app` this way.
+- Run the built App in a host: `fakeMcpHost(page, { html, theme, toolResult })` from `@uvalib/web-components/testing` serves it in a sandboxed 320px iframe under an App's strict CSP and speaks the MCP Apps protocol (handshake, tool input and result, `notify('ui/notifications/host-context-changed', { theme })`; the host page follows each change: `paint: 'styles'` paints it with the `--color-background-<surface>` its `hostContext.styles` sends, in its theme, `surface: 'primary' | 'secondary' | 'tertiary'`, and `colorScheme: 'follow'` sets its `color-scheme` as a real host page does, so a transparent App's `strictAxe(page, { frame: 'iframe', backdrop: 'host' })` checks the colour its transparency decision used; test each surface the App may sit on; `notify('ui/notifications/tool-result', result)` sends a new record, `holdAnswers: true` keeps link and file answers until `release()`, and `holdTools: true` keeps `tools/call` answers until `releaseTools(answer?)`: page on and back before an answer arrives, then check the week shown did not change), and `state()` records the App's `ui/open-link`, `ui/download-file` (rejecting a request without the spec's `contents`), `ui/update-model-context`, `tools/call` and size changes. `test/mcp-app-host.test.mjs` runs `examples/mcp-app` this way.
 - Load the built file in a sandboxed 320px iframe served with the CSP above: no request beyond the document, no `securitypolicyviolation`, every element defined, `document.fonts` shows `UVA Franklin Fallback` loaded and no `franklin-gothic-urw` face (the repository's `test/mcp-app.test.mjs` does this with Playwright).
 - Body height the same in a 200px and a 4000px frame; no sideways scroll at 320px.
 - axe on the App in its frame: `strictAxe(page, { frame: 'iframe' })` from `@uvalib/web-components/testing` waits for the frame's custom elements and audits only the frame (a plain `strictAxe(page)` mixes in the test page and compares landmarks across both documents); give the App's document `lang` and a `<title>`, which axe does not check inside a frame. A transparent App: add `backdrop: 'host'` (the test page's background behind the frame) or a colour, so contrast is checked on the host's light and dark backgrounds, not white.

@@ -63,7 +63,7 @@ export type {
   SimpleHoursLibrary,
   SimpleHoursDay,
 } from './components/library-hours/hours-data.js';
-export type { DataRequestDetail } from './data/host-data.js';
+export type { DataRequestDetail, DataAnswer } from './data/host-data.js';
 export { EventsSection } from './components/events-section/EventsSection.js';
 export type { EventsState } from './components/events-section/EventsSection.js';
 export type { EventItem } from './components/events-section/events-data.js';

@@ -685,3 +685,143 @@ for (const mode of ['explicit', 'option', 'none']) {
     }
   });
 }
+
+// Issue #89: the visitor pages on to a week the data lacks (request A; the host holds the
+// tools/call answer), then back to a covered week (no request). A's answer then arrives, as data
+// for A's week or as an error: with supply() the week shown stays as it is. ?mode=latest is the
+// control: the README's old pattern (drop an answer only when a newer request was made) lets A's
+// answer replace the data, or put the covered week in its error state.
+let requestsHtml;
+async function buildRequests() {
+  if (requestsHtml) return requestsHtml;
+  const { build } = await import('vite');
+  const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-app-requests-'));
+  try {
+    await build({
+      configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+      root: join(root, 'test/fixtures/mcp-app-requests'),
+      build: { outDir },
+      logLevel: 'error',
+    });
+    requestsHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+  return requestsHtml;
+}
+
+/** The week shown by the fixture's <library-weekly-hours>: its heading, state and first day. */
+const shownWeek = (frame) =>
+  frame.evaluate(() => {
+    const el = document.querySelector('library-weekly-hours');
+    const r = el.shadowRoot ?? el;
+    return {
+      heading: (r.querySelector('[role=heading]')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      state: el.state,
+      error: el.error,
+    };
+  }, null);
+const weekButton = (frame, name) =>
+  frame.evaluate((n) => {
+    const el = document.querySelector('library-weekly-hours');
+    [...(el.shadowRoot ?? el).querySelectorAll('button')]
+      .find((b) => b.textContent.trim() === n)
+      .click();
+  }, name);
+
+for (const mode of ['supply', 'latest'])
+  for (const answer of ['data', 'error'])
+    test(`a late answer (${answer}) after paging back to a covered week (${mode})`, async (t) => {
+      if (skip(t)) return;
+      const { context, host, errors } = await open({
+        html: await buildRequests(),
+        appUrl: `https://app.test/?mode=${mode}`,
+        toolResult: undefined,
+        holdTools: true,
+      });
+      try {
+        await host.ready();
+        await host.frame.waitForFunction(
+          () => document.querySelector('library-weekly-hours')?.state === 'ready',
+          null,
+          { timeout: 5000 },
+        );
+        const before = await shownWeek(host.frame);
+        await weekButton(host.frame, 'Next week');
+        await host.frame.waitForFunction(
+          () => document.querySelector('library-weekly-hours').state === 'loading',
+          null,
+          { timeout: 5000 },
+        );
+        // request A, held by the host; its arguments are what they were before issue #89
+        let calls = (await host.state()).toolCalls;
+        for (let i = 0; !calls.length && i < 50; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          calls = (await host.state()).toolCalls;
+        }
+        assert.equal(calls.length, 1);
+        assert.deepEqual(Object.keys(calls[0].arguments).sort(), [
+          'from',
+          'library',
+          'reason',
+          'to',
+        ]);
+        const { from } = calls[0].arguments;
+        await weekButton(host.frame, 'Previous week');
+        await host.frame.waitForFunction(
+          () => document.querySelector('library-weekly-hours').state === 'ready',
+          null,
+          { timeout: 5000 },
+        );
+        assert.deepEqual(await shownWeek(host.frame), before, 'back on the covered week');
+        // A's answer: only A's week (what a server returns for the range asked), or a failure
+        const aWeek = {
+          libraries: [
+            {
+              id: 'clemons',
+              name: 'Clemons Library',
+              url: 'https://www.library.virginia.edu/libraries/clemons',
+              days: Array.from({ length: 7 }, (_, i) => {
+                const d = new Date(`${from}T12:00:00Z`);
+                d.setUTCDate(d.getUTCDate() + i);
+                return { date: d.toISOString().slice(0, 10), status: 'closed' };
+              }),
+            },
+          ],
+        };
+        assert.equal(
+          await host.releaseTools(
+            answer === 'data'
+              ? { content: [{ type: 'text', text: 'hours' }], structuredContent: aWeek }
+              : { error: 'the hours service timed out' },
+          ),
+          1,
+        );
+        await host.frame.waitForFunction(() => window.__fixture.answers === 1, null, {
+          timeout: 5000,
+        });
+        await new Promise((r) => setTimeout(r, 100)); // let the element update
+        const after = await shownWeek(host.frame);
+        if (mode === 'supply') {
+          assert.deepEqual(after, before, 'the week shown did not change');
+          assert.deepEqual(
+            await host.frame.evaluate(() => window.__fixture.applied, null),
+            [false],
+            'supply() ignored the stale answer',
+          );
+          assert.equal((await host.state()).toolCalls.length, 1, 'nothing more was asked');
+        } else if (answer === 'data') {
+          // the control: A's week replaced the data, so the covered week is gone (asked for again)
+          assert.equal(after.state, 'loading');
+          assert.equal((await host.state()).toolCalls.length, 2);
+        } else {
+          // the control: the covered week shows the error state
+          assert.deepEqual([after.state, after.error], ['error', true]);
+        }
+        assert.deepEqual(errors(), [], 'no console error');
+        assert.deepEqual(await host.violations(), [], 'no CSP violation');
+        assert.deepEqual((await host.state()).protocolErrors, []);
+      } finally {
+        await context.close();
+      }
+    });

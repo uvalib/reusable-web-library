@@ -122,7 +122,7 @@ Upcoming UVA Library events from LibCal, as on the library.virginia.edu home pag
 
 | Event | Description |
 |---|---|
-| `uvalib-data-request` | With host data only: `{ reason: 'retry' }` when Retry is pressed in the error state (set with `error`). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: `{ reason: 'retry', request }` when Retry is pressed in the error state (set with `error`). `request` is the request's id: answer with `supply(request, { data } \| { error })`, which ignores the answer once a newer Retry was pressed or data has been set since (`isCurrent(request)`). Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: a click on an event, `['events-section', 'event-click', <category id, or all>, <position, from 1>]` (never its title or URL), and `['events-section', 'error', 'events-load']` once when the events cannot be loaded. Bubbles and is composed. |
 
 ### CSS custom properties
@@ -206,7 +206,7 @@ One library's opening hours for a week (Sunday to Saturday, in America/New_York)
 | Event | Description |
 |---|---|
 | `uvalib-analytics-event` | For `<site-analytics>`: `['library-weekly-hours', 'week-change', 'next' \| 'previous']` for the week buttons, and `['library-weekly-hours', 'error', 'hours-load']` once when the hours cannot be loaded. Bubbles and is composed. |
-| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to }` (Retry in the error state). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: the element needs data it was not given. `detail` is `{ reason: 'range', from, to, library, request }` (the week now shown, `YYYY-MM-DD` in America/New_York, has no dates in `data.hours`; the element stays `loading` until data covering it is set, or for 30 seconds: then it shows its error state, whose Retry asks again) or `{ reason: 'retry', from, to, library, request }` (Retry in the error state). `request` is the request's id: answer with `supply(request, { data } \| { error })`, which ignores the answer once the visitor has moved to another week (`isCurrent(request)`). Bubbles and is composed. |
 
 ### CSS custom properties
 
@@ -414,7 +414,7 @@ Today's hours for the UVA libraries, as on the library.virginia.edu home page: t
 | `got-library-hours` | The hours were loaded. `detail` is `{ message }`. Bubbles and is composed. |
 | `got-libraries` | The libraries were loaded (fired after `got-library-hours`). `detail` is `{ message }`. Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: `['site-hours-section', 'link-click', 'See all hours']` for a "See all hours" link, and `['site-hours-section', 'error', 'hours-load']` once when the libraries or their hours cannot be loaded. Bubbles and is composed. With host data (`data`, or `no-fetch` until it is set) the element never fetches: for an embedded view such as an MCP App, which reaches data only through its host. |
-| `uvalib-data-request` | With host data only: `{ reason: 'range', from, to }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). Bubbles and is composed. |
+| `uvalib-data-request` | With host data only: `{ reason: 'range', from, to, request }` when `data.hours` has no hours for today (America/New_York, `YYYY-MM-DD`; asked once per day, for example after midnight). `request` is the request's id: answer with `supply(request, { data } \| { error })`, which ignores the answer once the day has changed or data with today's hours has been set (`isCurrent(request)`). Bubbles and is composed. |
 
 ### CSS custom properties
 

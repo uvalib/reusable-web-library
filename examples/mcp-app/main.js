@@ -78,26 +78,27 @@ app.ontoolresult = (result) => {
   }
 };
 
-// An element needs data it was not given (another week, Retry): ask the server. If the call fails
-// (it throws, or the result has isError), show the element's error state: its Retry asks again.
-// Without that, the week would wait 30 seconds before giving up. An answer to an older request
-// (the visitor paged on meanwhile) is dropped.
-const latest = new WeakMap();
+// An element needs data it was not given (another week, Retry): ask the server, and answer the
+// element with supply(request, …) (issue #89): { data }, or { error } when the call fails (it
+// throws, or the result has isError), which shows the element's error state (its Retry asks
+// again; without it the week would wait 30 seconds before giving up). The element ignores an
+// answer it no longer wants: the visitor paged on, or back to a week it already has.
 document.addEventListener('uvalib-data-request', async (e) => {
   const el = e.target;
-  latest.set(el, e.detail);
-  let result;
+  const { request, reason, ...range } = e.detail;
+  const key = el.localName === 'events-section' ? 'events' : 'hours';
+  let answer;
   try {
-    result = await app.callServerTool({ name: 'get_library_hours', arguments: e.detail });
+    const result = await app.callServerTool({
+      name: key === 'events' ? 'get_library_events' : 'get_library_hours',
+      arguments: { reason, ...range },
+    });
+    const data = result.isError ? undefined : result.structuredContent?.[key];
+    answer = data === undefined ? { error: true } : { data };
   } catch {
-    result = { isError: true };
+    answer = { error: true };
   }
-  if (latest.get(el) !== e.detail) return;
-  if (result.isError || !result.structuredContent) el.error = true;
-  else {
-    el.error = false;
-    render(result.structuredContent);
-  }
+  el.supply(request, answer);
 });
 
 // The host's theme (the system's until it answers) and safe-area insets (--uva-safe-area-*,
