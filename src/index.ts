@@ -153,7 +153,10 @@ export type {
 } from './components/uvalib-floorplan/UvalibFloorplan.js';
 export type {
   FloorplanAvailability,
+  FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
+  FloorplanAvailabilityValue,
+  FloorplanFreeTime,
   CallNumberMatch,
   CallNumberRange,
   CallNumberScheme,

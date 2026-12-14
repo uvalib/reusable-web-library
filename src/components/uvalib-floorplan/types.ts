@@ -21,13 +21,35 @@ export type FloorplanLocationKind =
  */
 export type FloorplanAvailability = 'available' | 'busy' | 'closed' | 'unknown';
 
+/** A free window, ISO 8601 date-times (with an offset, or New York wall time without one). */
+export interface FloorplanFreeTime {
+  start: string;
+  end: string;
+}
+
+/**
+ * A space's availability for a chosen time (`availability-label` says which): its state, an
+ * optional short label in words for this space ("Free until 3pm"), and its free times that day.
+ */
+export interface FloorplanAvailabilityInfo {
+  status: FloorplanAvailability;
+  label?: string;
+  freeTimes?: FloorplanFreeTime[];
+}
+
+/** One space's entry in `availability`: the state alone, or with a label and free times. */
+export type FloorplanAvailabilityValue = FloorplanAvailability | FloorplanAvailabilityInfo;
+
 /**
  * The `availability` property: by LibCal space id (`location.libcal.id` of a `space` hotspot;
  * for hand-written data, the location's `id`), or a function asked for each space.
  */
 export type FloorplanAvailabilityMap =
-  | Record<string, FloorplanAvailability>
-  | ((spaceId: number | string, location: FloorplanLocation) => FloorplanAvailability | undefined);
+  | Record<string, FloorplanAvailabilityValue>
+  | ((
+      spaceId: number | string,
+      location: FloorplanLocation,
+    ) => FloorplanAvailabilityValue | undefined);
 
 /** Live or static availability status for a room or space. */
 export type FloorplanStatus = 'available' | 'occupied' | 'unavailable' | 'restricted';

@@ -3651,6 +3651,58 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     },
   },
   {
+    id: 'floorplan-app-answer',
+    group: 'Maps',
+    title: 'Floorplan: an App-sized answer (where is it, book it)',
+    description:
+      'The answer view for an MCP App (answer): one place, its floor zoomed to it, the answer in a sentence, and Directions and Show the whole floor buttons; under 500px tall at 320px, with no picker, filters or directory in the way. The first answers a call number; the second a room, with availability for a chosen time (availability-label, free times) and book-action, whose Book this space button fires uvalib-floorplan-book for the App to book with its own tools.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Floor plan answers',
+          components: ['uvalib-floorplan'],
+          body: `    <site-page>
+      <h1>Floor plan answers, App-sized</h1>
+      <div style="max-inline-size: 320px; display: grid; gap: 1.5rem">
+        <uvalib-floorplan library="shannon" answer call-number="PR6029.R8 N63 1982"></uvalib-floorplan>
+        <uvalib-floorplan
+          id="room"
+          library="clemons"
+          answer
+          book-action
+          selected="space-15080"
+          availability-label="Free 2–3 pm today"
+        ></uvalib-floorplan>
+      </div>
+      <p id="result" role="status"></p>
+    </site-page>
+    <script type="module">
+      const room = document.querySelector('#room');
+      await customElements.whenDefined('uvalib-floorplan');
+      // Availability for the chosen time, by LibCal space id: the state, a label, free times.
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      room.availability = {
+        15080: {
+          status: 'available',
+          label: 'Free 2–4 pm',
+          freeTimes: [
+            { start: today + 'T14:00', end: today + 'T16:00' },
+            { start: today + 'T18:00', end: today + 'T19:30' },
+          ],
+        },
+      };
+      // The App books with its own tools: cancel the event to say it took it.
+      room.addEventListener('uvalib-floorplan-book', (e) => {
+        e.preventDefault();
+        document.querySelector('#result').textContent =
+          'The App would book LibCal space ' + e.detail.libcalId + '.';
+      });
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'search-facets',
     group: 'Search',
     title: 'Search facets',
