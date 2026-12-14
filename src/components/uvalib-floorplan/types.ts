@@ -290,7 +290,10 @@ export interface LibmapsUnmatched {
 
 /**
  * One library's synced LibCal LibMaps data (`@uvalib/web-components/floorplans/<slug>.js`): a
- * `FloorplanData` with each floor's drawing (`svg`) and LibCal ids, and what did not join.
+ * `FloorplanData` with each floor's drawing (`svg`), places and LibCal ids, and what did not join.
+ * Its directory alone (`floorplans/<slug>/directory.js`) has no drawings: each is a module of
+ * its own (`LibmapsDrawing`, `floorplans/<slug>/<floor>.js`), put in with `withDrawings()`
+ * (`floorplans/index.js`), or imported by `<uvalib-floorplan>` for the floor it shows (on the CDN).
  */
 export interface LibmapsLibrary extends FloorplanData {
   /** Short id, the module's name (`clemons`, `shannon`, …). */
@@ -299,6 +302,16 @@ export interface LibmapsLibrary extends FloorplanData {
   libcal: LibmapsLibraryRef;
   /** Everything from LibCal for this library that could not be joined (never dropped silently). */
   unmatched: LibmapsUnmatched[];
+}
+
+/** One floor's drawing (`@uvalib/web-components/floorplans/<slug>/<floor>.js`). */
+export interface LibmapsDrawing {
+  /** The library's slug (`LibmapsLibrary.slug`). */
+  slug: string;
+  /** The floor's id (`FloorplanFloor.id`). */
+  floor: string;
+  /** The floor's drawing: LibCal's map, sanitised and slimmed at sync time (`FloorplanFloor.svg`). */
+  svg: string;
 }
 
 /** An entry of `@uvalib/web-components/floorplans/index.js`. */

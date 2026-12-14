@@ -28,7 +28,7 @@ const decodeXml = (s) =>
   });
 const escText = (s) =>
   xmlChars(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const escAttr = (s) => escText(s).replace(/"/g, '&quot;');
+const escAttr = (s) => escText(s).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_DEPTH = 200;
@@ -253,6 +253,41 @@ const PRESENTATION = new Set([
   'stop-opacity',
   'vector-effect',
 ]);
+/**
+ * The inherited presentation properties the component draws (drawing.ts's allowlist), and the
+ * values it gives a drawing's outermost group, so a drawing never inherits from the page.
+ */
+export const DRAWING_DEFAULTS = {
+  fill: '#000',
+  'fill-opacity': '1',
+  'fill-rule': 'nonzero',
+  stroke: 'none',
+  'stroke-width': '1',
+  'stroke-opacity': '1',
+  'stroke-linecap': 'butt',
+  'stroke-linejoin': 'miter',
+  'stroke-miterlimit': '4',
+  'stroke-dasharray': 'none',
+  'stroke-dashoffset': '0',
+  'clip-rule': 'nonzero',
+};
+const INHERITED = new Set(Object.keys(DRAWING_DEFAULTS));
+/** Shapes whose smaller side is under this (drawing units: outlined lettering, icons) keep half units. */
+export const FINE_BELOW = 30;
+const NAMED = { black: '#000', white: '#fff' };
+/** A presentation value written one way: colours lower case and short, numbers without `px`. */
+function presentationValue(k, v) {
+  let out = v;
+  if (/^#[0-9a-f]{6}$/i.test(out)) {
+    out = out.toLowerCase();
+    if (out[1] === out[2] && out[3] === out[4] && out[5] === out[6])
+      out = `#${out[1]}${out[3]}${out[5]}`;
+  } else if (/^#[0-9a-f]{3}$/i.test(out)) out = out.toLowerCase();
+  else if (NAMED[out.toLowerCase()]) out = NAMED[out.toLowerCase()];
+  if (/^[\d.]+(px)?$/.test(out) && k !== 'stroke-dasharray')
+    out = fine(Number(out.replace(/px$/, '')));
+  return out;
+}
 /** Properties that inherit, so a hidden parent's value still matters to its children. */
 const URL_PROPS = new Set(['fill', 'stroke', 'clip-path']);
 
@@ -296,6 +331,13 @@ const short = (x) => {
 /** Small numbers (opacity, stroke widths, matrix scales) keep 3 decimals. */
 const fine = (x) => {
   let r = Math.round(x * 1000) / 1000;
+  if (Object.is(r, -0)) r = 0;
+  return String(r).replace(/^(-?)0\./, '$1.');
+};
+/** A number to the nearest `step` (1, 0.5 or 0.1), written short (`numberAt(0.5, 0.1)` → ".5"). */
+const snap = (x, step) => Number((Math.round(x / step) * step).toFixed(1));
+const numberAt = (x, step) => {
+  let r = snap(x, step);
   if (Object.is(r, -0)) r = 0;
   return String(r).replace(/^(-?)0\./, '$1.');
 };
@@ -497,35 +539,42 @@ export function parsePath(d) {
 }
 
 /**
- * The path written short for the drawing: relative commands, numbers to 1 decimal, no needless
- * separators. Rounding is applied to absolute positions, so errors never accumulate.
+ * The path written short for the drawing: relative commands, numbers to the nearest `step` (a
+ * tenth by default; 1 or 0.5 units), no needless separators, no zero-length line after a line.
+ * Rounding is applied to absolute positions, so errors never accumulate.
  */
-export function formatPathShort(cmds) {
+export function formatPathShort(cmds, step = 0.1) {
   let out = '';
   let cx = 0;
   let cy = 0;
   let sx = 0;
   let sy = 0;
-  const q = (v) => Math.round(v * 10) / 10;
+  let prev = '';
+  const q = (v) => snap(v, step);
+  const n = (v) => numberAt(v, step);
   for (const { cmd, pts, arc } of cmds) {
     if (cmd === 'Z') {
       out += 'z';
       cx = sx;
       cy = sy;
+      prev = cmd;
       continue;
     }
     const end = pts[pts.length - 1];
     const ex = q(end[0]);
     const ey = q(end[1]);
-    const rel = pts.map(([px, py]) => [short(q(px) - cx), short(q(py) - cy)]).flat();
+    const rel = pts.map(([px, py]) => [n(q(px) - cx), n(q(py) - cy)]).flat();
     if (cmd === 'A') {
-      const [dx, dy] = [short(ex - cx), short(ey - cy)];
+      const [dx, dy] = [n(ex - cx), n(ey - cy)];
       out += `a${joinNumbers([short(arc.rx), short(arc.ry), short(arc.rot)])} ${arc.large} ${arc.sweep} ${joinNumbers([dx, dy])}`;
-    } else if (cmd === 'L' && ex === cx) out += `v${short(ey - cy)}`;
-    else if (cmd === 'L' && ey === cy) out += `h${short(ex - cx)}`;
+    } else if (cmd === 'L' && ex === cx && ey === cy && prev !== 'M') {
+      // A zero-length line (after rounding) draws nothing but a cap after a move.
+    } else if (cmd === 'L' && ex === cx) out += `v${n(ey - cy)}`;
+    else if (cmd === 'L' && ey === cy) out += `h${n(ex - cx)}`;
     else out += cmd.toLowerCase() + joinNumbers(rel);
     cx = ex;
     cy = ey;
+    prev = cmd;
     if (cmd === 'M') {
       sx = ex;
       sy = ey;
@@ -802,7 +851,10 @@ const rootSvg = (doc) => {
  * on gradients/clip paths something refers to. Returns `{ svg, width, height, removed, warnings }`:
  * `removed` counts what was taken out, by reason.
  */
-export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
+export function sanitizeSvg(
+  src,
+  { keepIds = new Set(), wholeUnits = true, fineBelow = FINE_BELOW } = {},
+) {
   const doc = typeof src === 'string' ? parseXml(src) : src;
   const svg = rootSvg(doc);
   const [minX, minY, width, height] = viewBoxOf(svg);
@@ -860,8 +912,13 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
   };
 
   const referenced = new Set();
+  /**
+   * The kept tree: `{ tag, attrs: [[name, value]], inner, id }` elements and `{ text }` nodes.
+   * `geometry` holds the element's geometry attributes apart, so the post passes below only
+   * ever touch presentation attributes.
+   */
   const out = [];
-  const write = (e, depth) => {
+  const write = (e, depth, inHotspot) => {
     const ln = localName(e.name);
     if (nsPrefix(e.name) && nsPrefix(e.name) !== 'svg') {
       count(`foreign element <${e.name}>`);
@@ -869,7 +926,7 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
     }
     if (UNWRAP.has(ln)) {
       count(`<${ln}> unwrapped`);
-      for (const c of e.children) if (c.name) write(c, depth);
+      for (const c of e.children) if (c.name) write(c, depth, inHotspot);
       return;
     }
     if (!KEEP.has(ln)) {
@@ -887,100 +944,248 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
       count('hidden (display:none)');
       return;
     }
-    const attrs = [];
+    const under = inHotspot || hotspot;
+    const geometry = [];
     if (ln === 'svg') {
-      attrs.push(['xmlns', 'http://www.w3.org/2000/svg']);
-      attrs.push(['viewBox', `0 0 ${round(width)} ${round(height)}`]);
+      geometry.push(['xmlns', 'http://www.w3.org/2000/svg']);
+      geometry.push(['viewBox', `0 0 ${round(width)} ${round(height)}`]);
     }
     // Ids only on hotspots and on the definitions themselves (never another element sharing
     // a definition's id): no clobbering of page globals, nothing else to point at.
     const isDef = ['linearGradient', 'radialGradient', 'clipPath'].includes(ln);
-    if (id !== undefined && (hotspot || (isDef && defIds.has(id)))) attrs.push(['id', id]);
-    for (const name of GEOMETRY[ln] ?? []) {
-      if (ln === 'svg') break;
-      const v = e.attrs.get(name);
-      if (v === undefined) continue;
-      if (name === 'd') {
-        try {
-          attrs.push(['d', formatPathShort(parsePath(v))]);
-        } catch (err) {
-          warnings.push(`path dropped (${err.message})`);
-          count('malformed path');
-          return;
+    const keptId = id !== undefined && (hotspot || (isDef && defIds.has(id))) ? id : undefined;
+    if (keptId !== undefined) geometry.push(['id', keptId]);
+    // Whole units for the drawing's own shapes at the root's scale; half units for small ones
+    // (outlined lettering, icons), a tenth for slivers under 2 units; a tenth for hotspots (the component outlines them from
+    // LibCal's exact geometry) and anything scaled.
+    let step = 0.1;
+    if (SHAPES.has(ln) && !under && wholeUnits) {
+      const m = ctm(e);
+      const sx = Math.hypot(m[0], m[1]);
+      const sy = Math.hypot(m[2], m[3]);
+      if (Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) {
+        // A shape by its smaller side: lettering and icons (a line of small text is long but no
+        // taller than its letters) and slivers keep finer units; lines are drawn by their stroke.
+        let side = Infinity;
+        if (ln !== 'line' && ln !== 'polyline') {
+          try {
+            const o = shapeOutline(e);
+            if (o?.points.length) {
+              const xs = o.points.map((p) => p[0]);
+              const ys = o.points.map((p) => p[1]);
+              side = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+            }
+          } catch {
+            // A malformed path is reported below.
+          }
         }
-      } else if (
-        name === 'gradientUnits' ||
-        name === 'spreadMethod' ||
-        name === 'clipPathUnits' ||
-        name === 'lengthAdjust'
-      ) {
-        if (/^[a-zA-Z]+$/.test(v)) attrs.push([name, v]);
-      } else if (name === 'gradientTransform') {
-        attrs.push([name, roundList(v, fine)]);
-      } else if (name === 'points') {
-        if (/^[-+\d.eE\s,]+$/.test(v))
-          attrs.push([name, joinNumbers((v.match(NUMBER) ?? []).map((x) => short(Number(x))))]);
-      } else if (name === 'offset') {
-        if (/^[-+\d.eE\s%]+$/.test(v)) attrs.push([name, v.trim()]);
-      } else if (/^[-+\d.eE\s,%]+$/.test(v)) attrs.push([name, roundList(v)]);
-    }
-    const t = e.attrs.get('transform');
-    if (t && /^[\s\w(),.+-]*$/.test(t)) attrs.push(['transform', roundList(t, fine)]);
-    for (const [k, v] of props) {
-      if (k === 'display' && v !== 'none') continue;
-      const safe = safeValue(k, v, defIds);
-      if (safe === null) {
-        count(`unsafe or external value (${k})`);
-        continue;
+        step = side < 2 ? 0.1 : side < fineBelow ? 0.5 : 1;
       }
-      for (const ref of safe.matchAll(/url\(#([\w.-]+)\)/g)) referenced.add(ref[1]);
-      attrs.push([k, /^[\d.]+$/.test(safe) ? fine(Number(safe)) : safe]);
+    }
+    const at = (v) => numberAt(Number(v), step);
+    const g = (name) => e.attrs.get(name);
+    const isNums = (v) => v !== undefined && /^[-+\d.eE\s,]+$/.test(v);
+    if (
+      ln === 'rect' &&
+      step === 1 &&
+      ['x', 'y', 'width', 'height'].every((k) => isNums(g(k) ?? '0'))
+    ) {
+      // Edges rounded, not sizes: shapes that meet in LibCal's drawing still meet.
+      const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => Number(g(k) ?? 0));
+      const [x0, y0, x1, y1] = [x, y, x + w, y + h].map((v) => Math.round(v));
+      const tiny = x1 - x0 < 2 || y1 - y0 < 2;
+      const f = (v) => (tiny ? short(v) : String(v));
+      // 0 is the default.
+      if (tiny ? short(x) !== '0' : x0) geometry.push(['x', tiny ? short(x) : String(x0)]);
+      if (tiny ? short(y) !== '0' : y0) geometry.push(['y', tiny ? short(y) : String(y0)]);
+      geometry.push(
+        ['width', tiny ? short(w) : f(x1 - x0)],
+        ['height', tiny ? short(h) : f(y1 - y0)],
+      );
+      for (const k of ['rx', 'ry']) if (isNums(g(k))) geometry.push([k, short(Number(g(k)))]);
+    } else
+      for (const name of GEOMETRY[ln] ?? []) {
+        if (ln === 'svg') break;
+        const v = g(name);
+        if (v === undefined) continue;
+        if (name === 'd') {
+          try {
+            geometry.push(['d', formatPathShort(parsePath(v), step)]);
+          } catch (err) {
+            warnings.push(`path dropped (${err.message})`);
+            count('malformed path');
+            return;
+          }
+        } else if (
+          name === 'gradientUnits' ||
+          name === 'spreadMethod' ||
+          name === 'clipPathUnits' ||
+          name === 'lengthAdjust'
+        ) {
+          if (/^[a-zA-Z]+$/.test(v)) geometry.push([name, v]);
+        } else if (name === 'gradientTransform') {
+          geometry.push([name, roundList(v, fine)]);
+        } else if (name === 'points') {
+          if (isNums(v)) {
+            const ns = (v.match(NUMBER) ?? []).map((x) => at(x));
+            // Consecutive points that rounding made the same are one point.
+            const pts = [];
+            for (let k = 0; k + 1 < ns.length; k += 2) {
+              const last = pts[pts.length - 1];
+              if (!last || last[0] !== ns[k] || last[1] !== ns[k + 1]) pts.push([ns[k], ns[k + 1]]);
+            }
+            geometry.push([name, joinNumbers(pts.flat())]);
+          }
+        } else if (name === 'offset') {
+          if (/^[-+\d.eE\s%]+$/.test(v)) geometry.push([name, v.trim()]);
+        } else if (['r', 'rx', 'ry'].includes(name)) {
+          if (isNums(v)) geometry.push([name, roundList(v)]);
+        } else if (/^[-+\d.eE\s,%]+$/.test(v))
+          geometry.push([
+            name,
+            /%/.test(v) ? roundList(v) : roundList(v, (x) => numberAt(x, step)),
+          ]);
+      }
+    const t = g('transform');
+    if (t && /^[\s\w(),.+-]*$/.test(t)) geometry.push(['transform', roundList(t, fine)]);
+    const attrs = [];
+    // The root's own presentation is not drawn (the component copies the root's children only).
+    if (ln !== 'svg')
+      for (const [k, v] of props) {
+        if (k === 'display' && v !== 'none') continue;
+        const safe = safeValue(k, v, defIds);
+        if (safe === null) {
+          count(`unsafe or external value (${k})`);
+          continue;
+        }
+        for (const ref of safe.matchAll(/url\(#([\w.-]+)\)/g)) referenced.add(ref[1]);
+        attrs.push([k, presentationValue(k, safe)]);
+      }
+    else if (props.size) {
+      count('presentation on the root <svg>');
+      warnings.push('presentation on the root <svg> dropped (the component never drew it)');
     }
     for (const k of e.attrs.keys()) {
       if (/^on/i.test(k)) count('event handler attribute');
       else if (/(^|:)href$/.test(k)) count('href attribute');
     }
-    const tag = ln;
-    const open = `<${tag}${attrs.map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('')}`;
-    const kids = [];
-    out.push({ open, kids, tag });
+    const node = { tag: ln, id: keptId, geometry, attrs, inner: [] };
+    out.push(node);
     const before = out.length;
     for (const c of e.children) {
-      if (c.name) write(c, depth + 1);
+      if (c.name) write(c, depth + 1, under);
       else if ((ln === 'text' || ln === 'tspan') && c.text.trim()) {
         out.push({ text: escText(c.text.replace(/\s+/g, ' ')) });
       }
     }
-    const inner = out.splice(before);
-    out[out.length - 1].inner = inner;
+    node.inner = out.splice(before);
   };
-  write(svg, 0);
+  write(svg, 0, false);
+  const [root] = out;
 
-  // Ids only on hotspots and on referenced definitions; unreferenced definitions removed.
+  // 1. Unreferenced definitions and empty containers removed, attribute-less groups unwrapped.
+  const prune = (nodes) =>
+    nodes.flatMap((nd) => {
+      if (nd.text !== undefined) return [nd];
+      if (nd.id !== undefined && !keepIds.has(nd.id) && !referenced.has(nd.id)) {
+        if (['linearGradient', 'radialGradient', 'clipPath'].includes(nd.tag)) {
+          count('unused definition');
+          return [];
+        }
+      }
+      nd.inner = prune(nd.inner);
+      if (!nd.inner.length && ['g', 'defs', 'text', 'tspan', 'clipPath'].includes(nd.tag))
+        return [];
+      if (nd.tag === 'g' && !nd.geometry.length && !nd.attrs.length) return nd.inner;
+      return [nd];
+    });
+  root.inner = prune(root.inner);
+
+  // 2. What an element inherits anyway is not written again; stroke details of a shape with no
+  // stroke say nothing. The component draws the drawing under these values (drawing.ts).
+  const dropInherited = (nodes, inherited) => {
+    for (const nd of nodes) {
+      if (nd.text !== undefined) continue;
+      nd.attrs = nd.attrs.filter(([k, v]) =>
+        INHERITED.has(k) ? inherited.get(k) !== v : !(k === 'opacity' && v === '1'),
+      );
+      const own = new Map(inherited);
+      for (const [k, v] of nd.attrs) if (INHERITED.has(k)) own.set(k, v);
+      if (SHAPES.has(nd.tag) && !nd.inner.length && own.get('stroke') === 'none')
+        nd.attrs = nd.attrs.filter(([k]) => !/^stroke-/.test(k));
+      dropInherited(nd.inner, own);
+    }
+  };
+  dropInherited(root.inner, new Map(Object.entries(DRAWING_DEFAULTS)));
+  // Groups left with nothing of their own say nothing.
+  const unwrap = (nodes) =>
+    nodes.flatMap((nd) => {
+      if (nd.text !== undefined) return [nd];
+      nd.inner = unwrap(nd.inner);
+      return nd.tag === 'g' && !nd.geometry.length && !nd.attrs.length ? nd.inner : [nd];
+    });
+  root.inner = unwrap(root.inner);
+
+  // 3. Runs of shapes with the same inherited presentation share it on one group.
+  const group = (nodes) => {
+    const res = [];
+    let run = [];
+    let key = '';
+    const keyOf = (nd) =>
+      nd.text === undefined && SHAPES.has(nd.tag) && nd.id === undefined && !nd.inner.length
+        ? nd.attrs
+            .filter(([k]) => INHERITED.has(k))
+            .map(([k, v]) => `${k}=${v}`)
+            .join(';')
+        : '';
+    const flush = () => {
+      if (run.length >= 2) {
+        const shared = run[0].attrs.filter(([k]) => INHERITED.has(k));
+        for (const nd of run) nd.attrs = nd.attrs.filter(([k]) => !INHERITED.has(k));
+        res.push({ tag: 'g', geometry: [], attrs: shared, inner: run });
+      } else res.push(...run);
+      run = [];
+    };
+    for (const nd of nodes) {
+      // (A clip path's children stay as they are: no group inside a <clipPath>.)
+      if (nd.text === undefined && nd.inner.length && nd.tag !== 'clipPath')
+        nd.inner = group(nd.inner);
+      const k = keyOf(nd);
+      if (k && k === key) run.push(nd);
+      else {
+        flush();
+        if (k) run = [nd];
+        else res.push(nd);
+      }
+      key = k;
+    }
+    flush();
+    return res;
+  };
+  root.inner = group(root.inner);
+
+  // Attributes in single quotes: the drawing travels inside JSON and JS strings, where every
+  // double quote would cost an escape.
   const serialise = (nodes) =>
     nodes
       .map((nd) => {
         if (nd.text !== undefined) return nd.text;
-        const idm = / id="([^"]*)"/.exec(nd.open);
-        if (idm && !keepIds.has(idm[1]) && !referenced.has(idm[1])) {
-          if (['linearGradient', 'radialGradient', 'clipPath'].includes(nd.tag)) {
-            count('unused definition');
-            return '';
-          }
-        }
-        const inner = serialise(nd.inner ?? []);
-        if (!inner && ['g', 'defs', 'text', 'tspan', 'clipPath'].includes(nd.tag)) return '';
-        if (nd.open === '<g') return inner;
-        return inner ? `${nd.open}>${inner}</${nd.tag}>` : `${nd.open}/>`;
+        const open = `<${nd.tag}${[...nd.geometry, ...nd.attrs].map(([k, v]) => ` ${k}='${escAttr(v)}'`).join('')}`;
+        const inner = serialise(nd.inner);
+        return inner ? `${open}>${inner}</${nd.tag}>` : `${open}/>`;
       })
       .join('');
-  let body = serialise(out);
   if (minX || minY) {
     // Move the drawing so its viewBox starts at 0,0 (the component's floor coordinates).
-    body = body.replace(
-      /^(<svg[^>]*>)([\s\S]*)(<\/svg>)$/,
-      `$1<g transform="translate(${round(-minX)} ${round(-minY)})">$2</g>$3`,
-    );
+    root.inner = [
+      {
+        tag: 'g',
+        geometry: [['transform', `translate(${round(-minX)} ${round(-minY)})`]],
+        attrs: [],
+        inner: root.inner,
+      },
+    ];
   }
+  const body = serialise([root]);
   return { svg: body, width: round(width), height: round(height), removed, warnings };
 }

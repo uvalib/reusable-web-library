@@ -722,6 +722,11 @@ for (const engine of await launchers()) {
     const html = await buildApp('test/fixtures/mcp-app-floorplan');
     assert.match(html, /Fifth Floor West Central South/, 'Shannon is in the bundle');
     assert.doesNotMatch(html, /Clemons 202/, 'a library the App does not import is not');
+    // Only the floors' drawings it imports (issue #93): Shannon's 5th floor, not its 3rd.
+    const drawingOf = (slug, floor) =>
+      JSON.parse(readFileSync(`src/data/libmaps/${slug}/${floor}.json`, 'utf8')).svg;
+    assert.ok(html.includes(drawingOf('shannon', 'fifth-floor').slice(0, 400)), 'the 5th floor');
+    assert.ok(!html.includes(drawingOf('shannon', 'third-floor').slice(0, 400)), 'not the 3rd');
     const opened = await openApp(t, engine, html);
     if (!opened) return;
     const { frame, requests, navigations, errors } = opened;

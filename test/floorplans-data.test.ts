@@ -13,6 +13,9 @@ import fineArts from '../src/floorplans/fine-arts.js';
 import harrisonSmall from '../src/floorplans/harrison-small.js';
 import music from '../src/floorplans/music.js';
 import shannon from '../src/floorplans/shannon.js';
+import shannonDirectory from '../src/floorplans/shannon/directory.js';
+import shannonThird from '../src/floorplans/shannon/third-floor.js';
+import { withDrawings } from '../src/floorplans/index.js';
 
 // The floor plans synced from LibCal (src/data/libmaps, `pnpm floorplans:sync`), as the
 // package entries give them, in today's <uvalib-floorplan>: it shows their floors and
@@ -29,6 +32,21 @@ describe('floorplans/* (LibCal LibMaps data)', () => {
       expect(entry.floors.map((f) => f.id)).to.deep.equal(lib.floors.map((f) => f.id));
     }
     expect(findLibrary('nowhere')).to.equal(undefined);
+  });
+
+  it('floorplans/<library>.js is all in one (every drawing); the directory has none (issue #93)', () => {
+    for (const lib of ALL)
+      expect(
+        lib.floors.every((f) => f.svg),
+        lib.slug,
+      ).to.equal(true);
+    expect(shannonDirectory.floors.some((f) => f.svg)).to.equal(false);
+    expect(shannonDirectory.floors.map((f) => f.id)).to.deep.equal(shannon.floors.map((f) => f.id));
+    const third = shannon.floors.find((f) => f.id === 'third-floor')!;
+    expect(third.svg).to.equal(shannonThird.svg);
+    const joined = withDrawings(shannonDirectory, shannonThird);
+    expect(joined.floors.find((f) => f.id === 'third-floor')!.svg).to.equal(third.svg);
+    expect(joined.floors.filter((f) => f.svg).length).to.equal(1);
   });
 
   it('every library is valid floorplan data', () => {

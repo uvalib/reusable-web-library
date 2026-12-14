@@ -20,6 +20,15 @@ const TYPES = new Set(['map', 'space', 'place', 'other', 'holdings']);
 const SCHEMES = new Set(['LC', 'SuDoc', 'other']);
 const UNMATCHED = new Set(['hotspot', 'stack', 'zone', 'space', 'location']);
 
+/** An attribute value as the sanitiser writes it (in single quotes). */
+const escAttr = (s) =>
+  s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isStr = (v) => typeof v === 'string' && v.length > 0;
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(isNum);
@@ -54,6 +63,8 @@ export function validateLibrary(lib) {
   for (const f of lib.floors) {
     const fw = `floor ${f?.id}`;
     if (!isStr(f?.id) || floorIds.has(f.id)) out.push(`${fw}: id missing or repeated`);
+    else if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(f.id) || f.id === 'directory')
+      out.push(`${fw}: id is not a module name (a-z0-9-, up to 41, not "directory")`);
     floorIds.add(f?.id);
     if (!isStr(f.label)) out.push(`${fw}: label missing`);
     if (!(f.width > 0) || !(f.height > 0)) out.push(`${fw}: width/height missing`);
@@ -61,13 +72,13 @@ export function validateLibrary(lib) {
     if (!f.libcal || !isNum(f.libcal.mapId)) out.push(`${fw}: libcal.mapId missing`);
     if (!isStr(f.svg)) out.push(`${fw}: svg missing`);
     else {
-      if (!f.svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '))
+      if (!f.svg.startsWith("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 "))
         out.push(`${fw}: svg root`);
-      const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(f.svg);
+      const vb = /viewBox='0 0 ([\d.]+) ([\d.]+)'/.exec(f.svg);
       if (!vb || Number(vb[1]) !== f.width || Number(vb[2]) !== f.height)
         out.push(`${fw}: svg viewBox ≠ width/height`);
       if (
-        /<(script|style|foreignObject|image|iframe|a)\b|\son\w+=|style=|javascript:|href="(?!#)|url\((?!#)/i.test(
+        /<(script|style|foreignObject|image|iframe|a)\b|\son\w+=|style=|javascript:|href=["'](?!#)|url\((?!#)/i.test(
           f.svg,
         )
       )
@@ -110,10 +121,7 @@ export function validateLibrary(lib) {
       const c = l.libcal;
       if (!c || !TYPES.has(c.type) || !isNum(c.id) || !isStr(c.shape))
         out.push(`${lw}: libcal type/id/shape missing`);
-      else if (
-        isStr(f.svg) &&
-        !f.svg.includes(` id="${c.shape.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`)
-      )
+      else if (isStr(f.svg) && !f.svg.includes(` id='${escAttr(c.shape)}'`))
         out.push(`${lw}: shape ${c.shape} not in the drawing`);
     }
   }

@@ -76,18 +76,24 @@ test('manifest lists every element and style, and each file exists', () => {
   for (const file of m.styles) assert.ok(existsSync(join(cdn, file)), `missing ${file}`);
 });
 
+const floorplanIndex = JSON.parse(
+  readFileSync(new URL('../src/data/libmaps/index.json', import.meta.url), 'utf8'),
+);
+
 test('manifest lists the plain modules (analytics.js, catalog.js, floorplans/*.js), each built with its helpers', () => {
   const m = manifest();
   assert.deepEqual(m.modules, [
     'analytics.js',
     'catalog.js',
     'floorplans/index.js',
-    'floorplans/brown.js',
-    'floorplans/clemons.js',
-    'floorplans/fine-arts.js',
-    'floorplans/harrison-small.js',
-    'floorplans/music.js',
-    'floorplans/shannon.js',
+    // Each library's directory, then its floors' drawings (issue #93), as the index lists them.
+    ...floorplanIndex.libraries
+      .flatMap((l) => [
+        `floorplans/${l.slug}.js`,
+        `floorplans/${l.slug}/directory.js`,
+        ...l.floors.map((f) => `floorplans/${l.slug}/${f.id}.js`),
+      ])
+      .sort(),
   ]);
   for (const file of m.modules) assert.ok(existsSync(join(cdn, file)), `missing ${file}`);
   const text = readFileSync(join(cdn, 'analytics.js'), 'utf8');
@@ -96,7 +102,8 @@ test('manifest lists the plain modules (analytics.js, catalog.js, floorplans/*.j
   const catalog = readFileSync(join(cdn, 'catalog.js'), 'utf8');
   assert.match(catalog, /export\s*\{[^}]*uniqueAuthors/);
   assert.deepEqual(m.dependencies['catalog.js'], []);
-  // Each library's floor plans stand alone (data only: no Lit, no other library).
+  // Each library's modules stand alone (data only: no Lit, no other library, no shared chunk):
+  // the all-in-one, its directory and each floor's drawing.
   for (const file of m.modules.filter((f) => f.startsWith('floorplans/'))) {
     assert.deepEqual(m.dependencies[file], [], file);
     assert.match(
