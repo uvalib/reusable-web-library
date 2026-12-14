@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.20.1 — 2026-12-14
+
+### Other
+
+- floorplan pin-size checks allow float rounding (WebKit on GitHub measured 43.99997px)
+
 ## v1.20.0 — 2026-12-14
 
 ### Features
