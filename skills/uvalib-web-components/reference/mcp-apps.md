@@ -7,11 +7,15 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 1. **Bundle into one file.** Copy `examples/mcp-app/vite.config.mjs` from the repository (Vite, a ~40-line inline plugin, no new dependency): it inlines the module script and the CSS and fails the build when a lazy chunk is left over. Import the stylesheets in the entry script:
 
    ```js
+   import '@uvalib/web-components/mcp-app/jitless.js'; // FIRST: before the MCP Apps SDK (below)
    import '@uvalib/web-components/tokens.css';
    import '@uvalib/web-components/base.css';
    import '@uvalib/web-components/uvalib-card.js'; // each element you use
    import { connectMcpApp } from '@uvalib/web-components/mcp-app.js'; // point 4
+   import { App } from '@modelcontextprotocol/ext-apps';
    ```
+
+   **zod jitless before the SDK (issue #88).** The SDK validates with zod 4, which tries `new Function('')` while the SDK's modules load, before the `App` constructor turns that off: under the App's CSP that is a `securitypolicyviolation` (`script-src eval`) even though it is caught, so a no-violation test fails and hosts may log it. `@uvalib/web-components/mcp-app/jitless.js`, imported before the SDK and anything else that uses zod, sets zod's `jitless` (on `globalThis.__zod_globalConfig`, so it imports nothing; zod 4.6 as ext-apps 2.0 resolves it; an older zod 4 needs `import { config } from 'zod/v4'; config({ jitless: true })` in your own first module) and warns if zod loaded first. The `sideEffects` pitfall: bundlers drop a bare `import './file.js'` when the package's `"sideEffects"` leaves the file out; this package lists `mcp-app/jitless.js`, but a module of your own must be listed in yours, or imported through a used binding (`import { JITLESS } from './zod-jitless.js'`). `connectMcpApp` warns only when zod is still not jitless when it runs (`allowUnsafeEval: true`); a missing or late `jitless.js` it cannot see (the constructor has set `jitless` by then), so assert `await host.violations()` is empty in a `fakeMcpHost` test (Chromium and Firefox report the attempt; WebKit blocks it silently).
 
    Never load the CDN (`unpkg.internal.lib.virginia.edu`) at run time, and never add the Adobe Fonts kit: text is set in `UVA Franklin Fallback` (a `local()` face in `tokens.css` and `base.css`), which is what must render.
 

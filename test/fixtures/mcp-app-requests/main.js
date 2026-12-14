@@ -1,10 +1,10 @@
 // Test fixture for issue #89 (test/mcp-app-host.test.mjs): the visitor pages to a week the data
 // lacks (request A, held by the host), then back to a covered week; A's late answer must not
 // replace the week shown.
+import '@uvalib/web-components/mcp-app/jitless.js'; // first: zod without eval (issue #88)
 import '@uvalib/web-components/tokens.css';
 import '@uvalib/web-components/base.css';
 import '@uvalib/web-components/library-weekly-hours.js';
-import { JITLESS } from '../../../examples/mcp-app/zod-jitless.js'; // before the SDK
 import { App } from '@modelcontextprotocol/ext-apps';
 
 const mode = new URLSearchParams(location.search).get('mode') ?? 'supply';
@@ -36,7 +36,7 @@ const hoursFrom = (from) => ({
 
 const hours = document.querySelector('library-weekly-hours');
 hours.data = hoursFrom(sunday); // this week only
-const seen = (window.__fixture = { mode, jitless: JITLESS, answers: 0, applied: [] });
+const seen = (window.__fixture = { mode, answers: 0, applied: [] });
 
 const app = new App({ name: 'Hours fixture', version: '1.0.0' }, {}, { autoResize: true });
 let latest;

@@ -825,3 +825,88 @@ for (const mode of ['supply', 'latest'])
         await context.close();
       }
     });
+
+// Issue #88: zod (the SDK's schema library) tries `new Function('')` while the SDK loads unless
+// it is jitless by then; under an App frame's CSP that is a securitypolicyviolation. Each fixture
+// imports the SDK; @uvalib/web-components/mcp-app/jitless.js (a bare import) first, not at all
+// (the control), or after the SDK (too late: it warns).
+const fixtureBuilds = new Map();
+async function buildFixture(dir) {
+  if (!fixtureBuilds.has(dir)) {
+    const { build } = await import('vite');
+    const outDir = mkdtempSync(join(tmpdir(), 'uvalib-mcp-fixture-'));
+    try {
+      await build({
+        configFile: join(root, 'examples/mcp-app/vite.config.mjs'),
+        root: join(root, 'test/fixtures', dir),
+        build: { outDir },
+        logLevel: 'error',
+      });
+      fixtureBuilds.set(dir, readFileSync(join(outDir, 'index.html'), 'utf8'));
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  }
+  return fixtureBuilds.get(dir);
+}
+
+for (const [dir, query, expected] of [
+  ['mcp-jitless-first', '', { eval: false, warnings: [] }],
+  ['mcp-jitless-none', '', { eval: true, warnings: [] }],
+  ['mcp-jitless-late', '', { eval: true, warnings: ['jitless.js: zod loaded before it'] }],
+  [
+    'mcp-jitless-none',
+    '?unsafe=1',
+    { eval: true, warnings: ['connectMcpApp: zod is not jitless'] },
+  ],
+])
+  test(`zod jitless: ${dir}${query}`, async (t) => {
+    if (skip(t)) return;
+    const html = await buildFixture(dir);
+    // the bare import is in the bundle: the package's sideEffects list keeps it
+    assert.equal(html.includes('zod loaded before it'), dir !== 'mcp-jitless-none');
+    const context = await browser.newContext({ viewport: { width: 800, height: 1000 } });
+    const page = await context.newPage();
+    const warnings = [];
+    const errors = [];
+    page.on('console', (m) => {
+      if (m.type() === 'warning') warnings.push(m.text());
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    try {
+      const host = await fakeMcpHost(page, { html, appUrl: `https://app.test/${query}` });
+      await host.ready();
+      // past the SDK's start-up and connectMcpApp
+      await host.frame.waitForFunction(
+        () => document.documentElement.dataset.uvaColorScheme,
+        null,
+        {
+          timeout: 5000,
+        },
+      );
+      await page.waitForTimeout(100);
+      const violations = await host.violations();
+      // WebKit blocks the attempt without reporting it (no event, no console message): there
+      // only the first fixture's "no violation" and the warnings can be checked
+      const reports = browser.browserType().name() !== 'webkit';
+      assert.equal(
+        violations.some((v) => /^script-src(-elem)? eval\b/.test(v)),
+        expected.eval && reports,
+        `CSP violations: ${JSON.stringify(violations)}`,
+      );
+      if (!expected.eval) assert.deepEqual(violations, []);
+      const ours = warnings.filter((w) => /jitless|zod/i.test(w));
+      assert.equal(ours.length, expected.warnings.length, JSON.stringify(warnings));
+      expected.warnings.forEach((w, i) => assert.ok(ours[i].includes(w), ours[i]));
+      assert.deepEqual(host.requests, []);
+      assert.deepEqual(
+        errors.filter(
+          (e) => !/Lit is in dev mode|Content Security Policy|unsafe-eval|eval/i.test(e),
+        ),
+        [],
+      );
+    } finally {
+      await context.close();
+    }
+  });

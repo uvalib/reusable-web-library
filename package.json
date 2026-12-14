@@ -23,6 +23,8 @@
     "./src/components/*/library-*.ts",
     "./src/components/events-section/events-section.ts",
     "./src/components/bento-box/bento-box.ts",
+    "./dist/mcp-app/jitless.js",
+    "./src/mcp-app/jitless.ts",
     "*.css"
   ],
   "customElements": "dist/custom-elements.json",
@@ -46,6 +48,10 @@
     "./mcp-app.js": {
       "types": "./dist/mcp-app.d.ts",
       "default": "./dist/mcp-app.js"
+    },
+    "./mcp-app/jitless.js": {
+      "types": "./dist/mcp-app/jitless.d.ts",
+      "default": "./dist/mcp-app/jitless.js"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",

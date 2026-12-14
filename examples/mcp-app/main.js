@@ -1,6 +1,9 @@
 // An MCP App view built with @uvalib/web-components (issue #66). The bundler puts this script,
 // the components it imports and the two stylesheets into index.html, so the App loads nothing
 // at run time: the frame's CSP allows no outside scripts, styles, fonts or requests.
+// First, before the MCP Apps SDK: zod (the SDK's schema library) set to jitless, so it never tries
+// eval while the SDK loads, which the frame's CSP would report as a violation (issue #88).
+import '@uvalib/web-components/mcp-app/jitless.js';
 import '@uvalib/web-components/tokens.css';
 import '@uvalib/web-components/base.css';
 import { connectMcpApp } from '@uvalib/web-components/mcp-app.js';
@@ -16,7 +19,6 @@ import '@uvalib/web-components/uvalib-citation.js';
 import '@uvalib/web-components/uvalib-dialog.js';
 import { availabilityStatus, uniqueAuthors } from '@uvalib/web-components/catalog.js';
 import '@uvalib/web-components/uvalib-copy.js';
-import { JITLESS } from './zod-jitless.js'; // before the SDK (see that file)
 import { App } from '@modelcontextprotocol/ext-apps';
 import { demoData } from './demo-data.js';
 
@@ -62,7 +64,6 @@ if (standalone) render(demoData());
 
 // The MCP Apps SDK (@modelcontextprotocol/ext-apps on npm). test/mcp-app-host.test.mjs runs this
 // App in the fake host from @uvalib/web-components/testing (fakeMcpHost).
-if (!JITLESS) console.warn('zod is not jitless: the strict CSP will report an eval probe');
 const app = new App({ name: 'UVA Library', version: '1.0.0' }, {}, { autoResize: true });
 let connected = false;
 let fromHost = false;
