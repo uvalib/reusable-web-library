@@ -147,7 +147,13 @@ export function createApi(fetcher, credentials) {
       redirect: 'manual',
     });
     if (!res.ok) throw new Error(`LibCal API token request failed: ${res.status}`);
-    const body = await res.json();
+    let body;
+    try {
+      body = await res.json();
+    } catch {
+      // Never the parser's message: it can quote the body, and so part of a token.
+      throw new Error('LibCal API token response is not JSON');
+    }
     if (!body.access_token) throw new Error('LibCal API token response has no access_token');
     token = body.access_token;
     return token;

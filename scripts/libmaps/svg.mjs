@@ -8,17 +8,26 @@
 // (style-src without 'unsafe-inline') or used as a data: image.
 
 const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+/** XML 1.0's Char production: what a well-formed document may hold. */
+const isXmlChar = (c) =>
+  c === 0x9 ||
+  c === 0xa ||
+  c === 0xd ||
+  (c >= 0x20 && c <= 0xd7ff) ||
+  (c >= 0xe000 && c <= 0xfffd) ||
+  (c >= 0x10000 && c <= 0x10ffff);
+/** Text without characters XML forbids (controls, lone surrogates), so the output always parses. */
+const xmlChars = (s) => s.replace(/[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '');
 const decodeXml = (s) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
     if (e[0] === '#') {
       const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : '';
+      return Number.isFinite(code) && isXmlChar(code) ? String.fromCodePoint(code) : '';
     }
     return XML_ENTITIES[e] ?? '';
   });
-const escText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escText = (s) =>
+  xmlChars(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escAttr = (s) => escText(s).replace(/"/g, '&quot;');
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -181,7 +190,6 @@ const KEEP = new Set([
   'radialGradient',
   'stop',
   'clipPath',
-  'use',
 ]);
 const UNWRAP = new Set(['a', 'switch']);
 
@@ -212,7 +220,6 @@ const GEOMETRY = {
   ],
   stop: ['offset'],
   clipPath: ['clipPathUnits'],
-  use: ['x', 'y', 'width', 'height'],
 };
 
 /** Presentation properties kept (as attributes), each value checked by `safeValue`. */
@@ -263,7 +270,9 @@ function safeValue(prop, value, localIds) {
     for (const [, ref] of urls) {
       if (!/^#[\w.-]+$/.test(ref) || !localIds.has(ref.slice(1))) return null;
     }
-    return v.replace(/url\s*\(\s*['"]?(#[\w.-]+)['"]?\s*\)/gi, 'url($1)');
+    const out = v.replace(/url\s*\(\s*['"]?(#[\w.-]+)['"]?\s*\)/gi, 'url($1)');
+    // Only one local reference, with at most a colour or keyword fallback: nothing else.
+    return /^url\(#[\w.-]+\)(\s+(none|#[0-9a-f]{3,8}|[a-z]+))?$/i.test(out) ? out : null;
   }
   if (/\(/.test(v) && !/^(rgba?|hsla?)\(\s*[\d.%,\s/-]+\)$/i.test(v)) return null;
   return v;
@@ -805,6 +814,8 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
   for (const e of elements(svg)) {
     if (localName(e.name) === 'style') {
       const css = e.children.map((c) => c.text ?? '').join('');
+      // A bound on the regex scan's work (LibCal's sheets are a few kB).
+      if (css.length > 256 * 1024) throw new Error(`<style> too large (${css.length} characters)`);
       const { rules, unsupported } = parseStylesheet(css);
       sheets.push(...rules);
       for (const u of unsupported) warnings.push(`unsupported CSS selector ignored: ${u}`);
@@ -817,10 +828,6 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
     const ln = localName(e.name);
     if (['linearGradient', 'radialGradient', 'clipPath'].includes(ln) && e.attrs.get('id'))
       defIds.add(e.attrs.get('id'));
-  }
-  const shapeIds = new Set();
-  for (const e of elements(svg)) {
-    if (KEEP.has(localName(e.name)) && e.attrs.get('id')) shapeIds.add(e.attrs.get('id'));
   }
 
   /** The element's resolved presentation properties (attribute < stylesheet < style=""). */
@@ -885,7 +892,10 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
       attrs.push(['xmlns', 'http://www.w3.org/2000/svg']);
       attrs.push(['viewBox', `0 0 ${round(width)} ${round(height)}`]);
     }
-    if (id !== undefined && (hotspot || defIds.has(id))) attrs.push(['id', id]);
+    // Ids only on hotspots and on the definitions themselves (never another element sharing
+    // a definition's id): no clobbering of page globals, nothing else to point at.
+    const isDef = ['linearGradient', 'radialGradient', 'clipPath'].includes(ln);
+    if (id !== undefined && (hotspot || (isDef && defIds.has(id)))) attrs.push(['id', id]);
     for (const name of GEOMETRY[ln] ?? []) {
       if (ln === 'svg') break;
       const v = e.attrs.get(name);
@@ -914,15 +924,6 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
         if (/^[-+\d.eE\s%]+$/.test(v)) attrs.push([name, v.trim()]);
       } else if (/^[-+\d.eE\s,%]+$/.test(v)) attrs.push([name, roundList(v)]);
     }
-    if (ln === 'use') {
-      const href = (e.attrs.get('href') ?? e.attrs.get('xlink:href') ?? '').trim();
-      if (!/^#[\w.-]+$/.test(href) || !shapeIds.has(href.slice(1))) {
-        count('<use> with a non-local reference');
-        return;
-      }
-      referenced.add(href.slice(1));
-      attrs.push(['href', href]);
-    }
     const t = e.attrs.get('transform');
     if (t && /^[\s\w(),.+-]*$/.test(t)) attrs.push(['transform', roundList(t, fine)]);
     for (const [k, v] of props) {
@@ -937,7 +938,7 @@ export function sanitizeSvg(src, { keepIds = new Set() } = {}) {
     }
     for (const k of e.attrs.keys()) {
       if (/^on/i.test(k)) count('event handler attribute');
-      else if (/(^|:)href$/.test(k) && ln !== 'use') count('href attribute');
+      else if (/(^|:)href$/.test(k)) count('href attribute');
     }
     const tag = ln;
     const open = `<${tag}${attrs.map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('')}`;

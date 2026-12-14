@@ -386,7 +386,7 @@ test('the drawing is cleaned: scripts, handlers, external refs, foreign objects 
   );
   assert.match(svg, /<linearGradient id="grad">/);
   assert.doesNotMatch(svg, /id="unused"|id="walls"|id="p"/);
-  assert.match(svg, /<use href="#room"\/>/);
+  assert.doesNotMatch(svg, /<use/);
   assert.match(svg, /<rect id="room" x="200" y="100" width="40" height="20" fill="red"\/>/);
   // The viewBox origin moves to 0,0 (the component's floor coordinates).
   assert.match(svg, /^<svg[^>]*><g transform="translate\(-100 -50\)">/);
@@ -394,6 +394,25 @@ test('the drawing is cleaned: scripts, handlers, external refs, foreign objects 
     removed['<script>'] && removed['<image>'] === 2 && removed['event handler attribute'] >= 2,
   );
   assert.ok(removed['hidden (display:none)'] >= 1);
+});
+
+test('no id but the hotspots and definitions, strict url() values, only XML characters', () => {
+  const { svg } = sanitizeSvg(
+    `<svg viewBox="0 0 10 10"><defs><linearGradient id="g"/><linearGradient id="config"/></defs>
+      <g id="config"><rect id="r" width="1" height="1" fill="url(#g) src('http://e/x')"/></g>
+      <rect id="spot" width="2" height="2" fill="url(#g) none"/><text>a&#1;b&#xD800;c\u0002d</text></svg>`,
+    { keepIds: new Set(['spot']) },
+  );
+  // A group sharing a definition's id keeps no id (no DOM clobbering, nothing for a <use>).
+  assert.doesNotMatch(svg, /<g id=|id="r"|id="config"/);
+  assert.match(svg, /<rect id="spot" width="2" height="2" fill="url\(#g\) none"\/>/);
+  assert.doesNotMatch(svg, /src\(|http:\/\/e/);
+  assert.match(svg, /<text>abcd<\/text>/);
+  assert.equal(new RegExp('[\\u0000-\\u0008\\ud800-\\udfff]').test(svg), false);
+  assert.throws(
+    () => sanitizeSvg(`<svg viewBox="0 0 1 1"><style>${'a'.repeat(300 * 1024)}</style></svg>`),
+    /<style> too large/,
+  );
 });
 
 test('malformed XML is refused', () => {
