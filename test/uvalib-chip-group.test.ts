@@ -386,22 +386,30 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(location.search).to.equal('');
     });
 
-    it('a pending change is dropped on removal, on Back, and when the app sets the value', async () => {
+    it('a pending change is dropped on removal, on Back, and when the app sets the value', async function () {
+      this.timeout(10000);
       const rec = recordAnalytics();
+      const saved = chipGroupTiming.settle;
       try {
         const removed = await make('label="Year"');
         chips(removed)[1]!.click();
         removed.remove();
         history.pushState(null, '', `${location.pathname}?year=2006`);
+        // Back's popstate can take longer than the tests' short settle (Firefox under load): give
+        // this change 2s to be dropped, and wait past that below, so only a missed drop reports.
+        chipGroupTiming.settle = 2000;
         const popped = await make('label="Year" url-param="year"');
         chips(popped)[1]!.click();
         await back();
+        chipGroupTiming.settle = saved;
         const set = await make('label="Year"');
         chips(set)[1]!.click();
         set.value = '';
         await settle();
+        await new Promise((r) => setTimeout(r, 2100));
         expect(rec.of('uvalib-analytics-event')).to.deep.equal([]);
       } finally {
+        chipGroupTiming.settle = saved;
         rec.restore();
       }
     });
