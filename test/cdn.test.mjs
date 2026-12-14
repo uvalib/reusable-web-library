@@ -90,6 +90,7 @@ test('manifest lists the plain modules (analytics.js, catalog.js, floorplans/*.j
     ...floorplanIndex.libraries
       .flatMap((l) => [
         `floorplans/${l.slug}.js`,
+        `floorplans/${l.slug}/directory.js`,
         ...l.floors.map((f) => `floorplans/${l.slug}/${f.id}.js`),
       ])
       .sort(),
@@ -101,7 +102,8 @@ test('manifest lists the plain modules (analytics.js, catalog.js, floorplans/*.j
   const catalog = readFileSync(join(cdn, 'catalog.js'), 'utf8');
   assert.match(catalog, /export\s*\{[^}]*uniqueAuthors/);
   assert.deepEqual(m.dependencies['catalog.js'], []);
-  // Each library's floor plans stand alone (data only: no Lit, no other library).
+  // Each library's modules stand alone (data only: no Lit, no other library, no shared chunk):
+  // the all-in-one, its directory and each floor's drawing.
   for (const file of m.modules.filter((f) => f.startsWith('floorplans/'))) {
     assert.deepEqual(m.dependencies[file], [], file);
     assert.match(

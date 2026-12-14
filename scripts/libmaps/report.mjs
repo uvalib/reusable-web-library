@@ -51,12 +51,13 @@ export function sizeLines(libraries) {
   const lines = [
     '## Sizes',
     '',
-    'As shipped (compact JSON in `dist/floorplans/…`), before gzip. A page or App loads a library’s',
-    'directory (`floorplans/<library>.js`: floors, places, call-number ranges) and the drawing of each',
-    'floor it shows (`floorplans/<library>/<floor>.js`).',
+    'As shipped (compact JSON in `dist/floorplans/…`), before gzip. `floorplans/<library>.js` is all',
+    'in one (the directory and every drawing). An App under a size cap, and the component on the CDN,',
+    'load the directory (`floorplans/<library>/directory.js`: floors, places, call-number ranges) and',
+    'the drawing of each floor shown (`floorplans/<library>/<floor>.js`).',
     '',
-    '| Library | Directory | Floor drawings | Directory + largest drawing |',
-    '| --- | ---: | --- | ---: |',
+    '| Library | All in one | Directory | Floor drawings | Directory + largest drawing |',
+    '| --- | ---: | ---: | --- | ---: |',
   ];
   for (const lib of libraries) {
     const { directory, drawings } = splitLibrary(lib);
@@ -64,7 +65,7 @@ export function sizeLines(libraries) {
     const each = drawings.map((d) => ({ floor: d.floor, bytes: shipped(d) }));
     const largest = Math.max(...each.map((d) => d.bytes));
     lines.push(
-      `| ${lib.building} (\`${lib.slug}\`) | ${kb(dir)} | ${each
+      `| ${lib.building} (\`${lib.slug}\`) | ${kb(shipped(lib))} | ${kb(dir)} | ${each
         .map((d) => `\`${d.floor}\` ${kb(d.bytes)}`)
         .join('<br>')} | ${kb(dir + largest)} |`,
     );

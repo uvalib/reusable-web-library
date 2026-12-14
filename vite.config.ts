@@ -1,5 +1,5 @@
-import { readdirSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { readdirSync, readFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
 
 const tags = [
   'site-page',
@@ -64,9 +64,35 @@ const floorplans = Object.fromEntries(
     .map((f) => [`floorplans/${f.slice(0, -3)}`, `src/floorplans/${f}`]),
 );
 
+/**
+ * A library's all-in-one module (src/floorplans/<slug>.ts imports its directory and floors) built
+ * from the data itself: with the directory and floor entries sharing nothing with it, each of
+ * them stays one standalone file on the CDN (no shared chunk, no facade).
+ */
+const allInOneFloorplans: Plugin = {
+  name: 'uvalib-floorplans-all-in-one',
+  enforce: 'pre',
+  load(id) {
+    const m = /\/src\/floorplans\/([a-z0-9-]+)\.ts$/.exec(id.split('?')[0]!.replace(/\\/g, '/'));
+    if (!m || m[1] === 'index') return null;
+    const data = new URL(`./src/data/libmaps/`, import.meta.url);
+    const read = (f: string) => JSON.parse(readFileSync(new URL(f, data), 'utf8'));
+    const directory = read(`${m[1]}.json`);
+    const library = {
+      ...directory,
+      floors: directory.floors.map((f: { id: string }) => ({
+        ...f,
+        svg: read(`${m[1]}/${f.id}.json`).svg,
+      })),
+    };
+    return `export default ${JSON.stringify(library)};`;
+  },
+};
+
 // Library mode, ES output: one self-contained entry per component, with Lit and shared
 // code split into hashed chunks. Nothing is external, so a page needs no import map.
 export default defineConfig({
+  plugins: [allInOneFloorplans],
   // <uvalib-floorplan library="…"> imports the package's own floor plans from beside it on the
   // CDN (floorplans/<slug>.js); the npm build leaves this undefined (no computed import there).
   define: { __UVALIB_FLOORPLANS_BASE__: JSON.stringify('./floorplans/') },

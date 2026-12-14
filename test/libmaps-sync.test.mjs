@@ -614,9 +614,15 @@ test('the sync writes deterministic data, and --check says when LibCal changed',
     'fourth-floor.json',
   ]);
   assert.deepEqual(readdirSync(join(out, 'floorplans/shannon')).sort(), [
+    'directory.ts',
     'fifth-floor.ts',
     'fourth-floor.ts',
   ]);
+  // The all-in-one entry joins the directory and every floor.
+  const allInOne = readFileSync(join(out, 'floorplans/shannon.ts'), 'utf8');
+  assert.match(allInOne, /import directory from '.\/shannon\/directory.js';/);
+  assert.match(allInOne, /import floor0 from '.\/shannon\/fourth-floor.js';/);
+  assert.match(allInOne, /import floor1 from '.\/shannon\/fifth-floor.js';/);
   const directory = JSON.parse(readFileSync(join(out, 'shannon.json'), 'utf8'));
   assert.ok(directory.floors.every((f) => f.svg === undefined));
   const drawing = JSON.parse(readFileSync(join(out, 'shannon/fourth-floor.json'), 'utf8'));
@@ -745,8 +751,10 @@ test('every committed library validates against the types, and the index matches
   assert.ok(libs.every(Boolean), order.join());
   assert.deepEqual(validateIndex(index, libs), []);
   for (const lib of committed) {
-    const entry = readFileSync(join(root, 'src/floorplans', `${lib.slug}.ts`), 'utf8');
+    const entry = readFileSync(join(root, 'src/floorplans', lib.slug, 'directory.ts'), 'utf8');
     assert.match(entry, new RegExp(`data/libmaps/${lib.slug}\\.json' with \\{ type: 'json' \\}`));
+    const allInOne = readFileSync(join(root, 'src/floorplans', `${lib.slug}.ts`), 'utf8');
+    for (const f of lib.floors) assert.ok(allInOne.includes(`from './${lib.slug}/${f.id}.js'`));
     for (const f of lib.floors) {
       const floorEntry = readFileSync(join(root, 'src/floorplans', lib.slug, `${f.id}.ts`), 'utf8');
       assert.match(floorEntry, new RegExp(`data/libmaps/${lib.slug}/${f.id}\\.json'`));

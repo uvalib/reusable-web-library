@@ -2,8 +2,9 @@
  * The library floor plans synced from LibCal LibMaps (`pnpm floorplans:sync`): which libraries
  * there are, their floors, and what in LibCal belongs to no library; and `withDrawings`, which
  * puts floors' drawings into a library. Data only, no imports of the libraries themselves: load
- * one with `@uvalib/web-components/floorplans/<slug>.js` (CDN `…/web-components/v1/floorplans/<slug>.js`)
- * and its floors' drawings with `floorplans/<slug>/<floor>.js`.
+ * one with `@uvalib/web-components/floorplans/<slug>.js` (CDN `…/web-components/v1/floorplans/<slug>.js`;
+ * all in one), or its directory (`floorplans/<slug>/directory.js`) and floors' drawings
+ * (`floorplans/<slug>/<floor>.js`).
  */
 import type {
   LibmapsDrawing,
@@ -28,7 +29,7 @@ export const findLibrary = (slug: string): LibmapsIndexEntry | undefined =>
  * `libraries`) where nothing may be loaded later (an MCP App, a bundle):
  *
  * ```js
- * import shannon from '@uvalib/web-components/floorplans/shannon.js';
+ * import shannon from '@uvalib/web-components/floorplans/shannon/directory.js';
  * import fourth from '@uvalib/web-components/floorplans/shannon/fourth-floor.js';
  * import { withDrawings } from '@uvalib/web-components/floorplans/index.js';
  * plan.data = withDrawings(shannon, fourth);

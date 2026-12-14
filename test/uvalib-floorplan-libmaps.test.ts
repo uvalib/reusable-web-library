@@ -11,8 +11,9 @@ import {
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
-import { clemons, shannon } from './helpers/libmaps.js';
-import shannonDirectory from '../src/floorplans/shannon.js';
+import clemons from '../src/floorplans/clemons.js';
+import shannon from '../src/floorplans/shannon.js';
+import shannonDirectory from '../src/floorplans/shannon/directory.js';
 import shannonFourth from '../src/floorplans/shannon/fourth-floor.js';
 import musicFirst from '../src/floorplans/music/first-floor.js';
 import { withDrawings } from '../src/floorplans/index.js';
@@ -365,7 +366,9 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
     const saved = floorplanLoader.resolve;
     // A module that is not a library stands for one that fails (no request leaves the page).
     floorplanLoader.resolve = (name) =>
-      name === 'nowhere' ? 'data:text/javascript,export default 1' : `/src/floorplans/${name}.ts`;
+      name === 'nowhere/directory'
+        ? 'data:text/javascript,export default 1'
+        : `/src/floorplans/${name}.ts`;
     try {
       const el = await make('<uvalib-floorplan library="music"></uvalib-floorplan>');
       await waitUntil(() => text(root(el)).includes('Music'), 'music loaded', { timeout: 5000 });
@@ -405,7 +408,7 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
       await waitUntil(() => root(el).querySelector('.fp-viewport .fp-drawing'), 'drawn', {
         timeout: 5000,
       });
-      expect(asked).to.deep.equal(['shannon', 'shannon/fourth-floor']);
+      expect(asked).to.deep.equal(['shannon/directory', 'shannon/fourth-floor']);
       expect(root(el).querySelector('.fp-drawing [data-shape="e-col4b-04-shannon"]')).to.not.equal(
         null,
       );
@@ -419,10 +422,37 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
       el.view = 'overview';
       await waitUntil(() => asked.length === 6, 'all floors', { timeout: 5000 });
       expect([...asked].sort()).to.deep.equal(
-        ['shannon', ...shannonDirectory.floors.map((f) => `shannon/${f.id}`)].sort(),
+        ['shannon/directory', ...shannonDirectory.floors.map((f) => `shannon/${f.id}`)].sort(),
       );
     } finally {
       floorplanLoader.resolve = saved;
+    }
+  });
+
+  it('the all-in-one library draws every floor with no import and no warning', async () => {
+    const saved = floorplanLoader.resolve;
+    const warn = console.warn;
+    const said: string[] = [];
+    console.warn = (m: string) => said.push(m);
+    let asked = 0;
+    floorplanLoader.resolve = (name) => {
+      asked += 1;
+      return `/src/floorplans/${name}.ts`;
+    };
+    try {
+      const el = await make('<uvalib-floorplan view="overview"></uvalib-floorplan>', {
+        data: shannon,
+      });
+      expect(root(el).querySelectorAll('.fp-stack-row .fp-drawing').length).to.equal(5);
+      el.view = 'floor';
+      el.floor = 'third-floor';
+      await el.updateComplete;
+      expect(root(el).querySelector('.fp-viewport .fp-drawing')).to.not.equal(null);
+      expect(asked).to.equal(0);
+      expect(said).to.deep.equal([]);
+    } finally {
+      floorplanLoader.resolve = saved;
+      console.warn = warn;
     }
   });
 

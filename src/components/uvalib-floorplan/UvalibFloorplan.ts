@@ -174,8 +174,8 @@ declare const __UVALIB_FLOORPLANS_BASE__: string | undefined;
 
 /**
  * Where `library="…"` and `libraries="…"` load the package's own floor plans from (a dynamic
- * `import()` of `floorplans/<slug>.js` and `floorplans/index.js`, and of a shown floor's drawing,
- * `floorplans/<slug>/<floor>.js`, when the library's data has none). Set in the CDN build, next to
+ * `import()` of `floorplans/index.js`, a library's directory `floorplans/<slug>/directory.js`,
+ * and each shown floor's drawing, `floorplans/<slug>/<floor>.js`, when the data has none). Set in the CDN build, next to
  * the component (`…/v1/floorplans/`); `null` in the npm build, where a bundler could not follow a
  * computed import: there, import the library (`@uvalib/web-components/floorplans/shannon.js`) and
  * give it as `data` or in `libraries`, or point this at a copy of the CDN's floor plans. Never
@@ -1821,7 +1821,8 @@ export class UvalibFloorplan extends UvalibElement {
     // focus never go away.
     this.libraryError = '';
     this.libraryLoading = slug;
-    loadModule(slug)
+    // The directory, not the all-in-one module: a shown floor's drawing is imported on its own.
+    loadModule(`${slug}/directory`)
       .then((m) => {
         const lib = (m as { default?: unknown }).default;
         if (this.library.trim() !== slug || this.data) return;

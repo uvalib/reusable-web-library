@@ -63,8 +63,8 @@ export function validateLibrary(lib) {
   for (const f of lib.floors) {
     const fw = `floor ${f?.id}`;
     if (!isStr(f?.id) || floorIds.has(f.id)) out.push(`${fw}: id missing or repeated`);
-    else if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(f.id))
-      out.push(`${fw}: id is not a module name (a-z0-9-, up to 41)`);
+    else if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(f.id) || f.id === 'directory')
+      out.push(`${fw}: id is not a module name (a-z0-9-, up to 41, not "directory")`);
     floorIds.add(f?.id);
     if (!isStr(f.label)) out.push(`${fw}: label missing`);
     if (!(f.width > 0) || !(f.height > 0)) out.push(`${fw}: width/height missing`);
