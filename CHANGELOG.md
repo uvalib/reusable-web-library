@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.19.0 — 2026-12-14
+
+### Features
+
+- 3D stacked overview with orbit controls, curved SVG footprints, floor summaries
+- resetLinkStatus() and resetOnToolResult for a new view (issue #86)
+- fakeMcpHost paints its page from the host context (issue #87)
+
+### Fixes
+
+- second-opinion fixes (codex code and 3D overview reviews)
+- screen-space place buttons, no re-render on pan, App frames, events and analytics
+- step-free routing, tours, per-visit route lines, walking steps, call-number bounds
+- review fixes for issue #86
+- the transparent check covers the colours buttons draw on the page (issue #85)
+
+### Other
+
+- Merge branch 'integrate/mcp-round4': transparent check covers button colours (issue #85), resetLinkStatus (issue #86), fakeMcpHost paints like a host (issue #87), and <uvalib-floorplan> back with its 3D overview and every review finding fixed
+- the srcdoc navigate test waits for the module before clicking (Firefox followed an early click)
+- Merge branch 'fix/floorplan': <uvalib-floorplan> with the 3D overview and every review finding fixed
+- Revert "Revert \"feat(floorplan): …\"": bring <uvalib-floorplan> back
+- focus-ring test uses keyboard focus (Firefox and WebKit)
+- Merge branch 'fix/link-status-reset' (MCP Apps round 4)
+- Merge branch 'fix/transparent-check' (MCP Apps round 4)
+- fakeMcpHost paints the theme's colour for a host value that is no colour (issue #87)
+
 ## v1.18.0 — 2026-12-13
 
 ### Features
