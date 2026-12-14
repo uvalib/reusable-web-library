@@ -626,6 +626,17 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         el.style.setProperty('--uvalib-floorplan-answer-height', '8rem');
         await settle(el);
         expect(stage.getBoundingClientRect().height).to.be.closeTo(128, 1);
+        // Moved elsewhere in the page: still watched (a style change alone re-fits it).
+        const box = document.createElement('div');
+        el.parentElement!.append(box);
+        box.append(el);
+        await settle(el);
+        el.style.removeProperty('--uvalib-floorplan-answer-height');
+        el.style.setProperty('--uvalib-floorplan-answer-max-height', '26rem');
+        await settle(el);
+        expect(el.getBoundingClientRect().height, 'height after a move').to.be.at.most(416);
+        const moved = root(el).querySelector<HTMLElement>('.fp-stage')!;
+        expect(moved.getBoundingClientRect().height).to.be.below(176);
       });
 
       it('text too long for even the smallest map: 6rem, no nested scrolling', async () => {

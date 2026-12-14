@@ -1824,6 +1824,8 @@ export class UvalibFloorplan extends UvalibElement {
     if (this.callNumber && !this.query) this.query = this.callNumber;
     this.viewGiven ||= this.hasAttribute('view');
     this.syncDefaults();
+    // Reconnected: updated() observes the answer view (and the map) again.
+    if (this.hasUpdated && this.answer) this.requestUpdate();
     // Reconnected after a disconnect aborted the load: start it again.
     if (this.hasUpdated && this.wantsFetch && !this.fetchedData && !this.fetchController) {
       void this.loadFromSrc(this.src);
@@ -1975,6 +1977,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (shell !== this.answerObserved) {
       this.answerObserver?.disconnect();
       this.answerObserved = shell;
+      this.answerRests = [];
       if (shell) {
         this.answerObserver ??= new ResizeObserver(() => this.scheduleAnswerFit());
         this.answerObserver.observe(this);
