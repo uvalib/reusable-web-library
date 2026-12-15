@@ -429,7 +429,8 @@ test('the drawing is cleaned: scripts, handlers, external refs, foreign objects 
     assert.doesNotMatch(svg, bad, `${bad} in ${svg}`);
   // Kept: shapes (the link's circle unwrapped), text, class rules as attributes, local refs;
   // attributes in single quotes; a stroke width without a stroke dropped; colours lower case.
-  assert.match(svg, /<rect x='110' y='60' width='50' height='40' fill='#64a5ce'\/>/);
+  // (A lone plain shape is written as a path when that is shorter.)
+  assert.match(svg, /<path d='M110 60h50v40h-50z' fill='#64a5ce'\/>/);
   assert.match(svg, /<g transform='translate\(10,0\)' fill='url\(#grad\)'>/);
   assert.match(svg, /<circle cx='300' cy='200' r='5'\/>/);
   assert.match(svg, /<path d='M100 50h20v20z'\/>/);
@@ -486,33 +487,79 @@ test('the drawing is slimmed: inherited values, shared values grouped, units by 
     { keepIds: new Set(['spot']) },
   );
   // A value an element inherits (or the drawing's defaults: fill #000, stroke none) is not
-  // repeated; stroke details without a stroke go; colours are short and lower case.
+  // repeated; stroke details without a stroke go; colours are short and lower case. (Plain
+  // shapes are written as paths when that is shorter.)
   assert.match(
     svg,
-    /<g fill='#2b2b2a' stroke='#000' stroke-width='2'><rect x='10' y='20' width='301' height='100' stroke-miterlimit='10'\/><line x1='5' y1='6' x2='905' y2='6'\/><\/g>/,
+    /<g fill='#2b2b2a' stroke='#000' stroke-width='2'><path d='M10 20h301v100h-301z' stroke-miterlimit='10'\/><path d='M5 6h900'\/><\/g>/,
   );
-  // Neighbours with the same values share a group; `opacity="1"` and stroke-width without a
-  // stroke say nothing.
-  assert.match(
-    svg,
-    /<g fill='#64a5ce'><rect width='100' height='50'\/><rect y='60' width='100' height='50'\/><\/g>/,
-  );
+  // Neighbours with the same values share them; `opacity="1"` and stroke-width without a
+  // stroke say nothing; apart, they are one path, which takes its group's values.
+  assert.match(svg, /<path d='M0 0h100v50h-100zm0 60h100v50h-100z' fill='#64a5ce'\/>/);
   // Small curves (lettering) to half units, large ones to whole units, hotspots and scaled
   // shapes to a tenth.
-  assert.match(svg, /<path d='M100.5 100c1 2.5 2 4.5 5 6.5z'\/>/);
-  assert.match(svg, /<path d='M500 500c101 201 201 5 500 6z'\/>/);
+  assert.match(svg, /<path d='M100.5 100c1 2.5 2 4.5 5 6.5zm399.5 400c101 201 201 5 500 6z'\/>/);
   assert.match(svg, /<rect id='spot' x='10.3' y='20.2' width='30.5' height='9.5'\/>/);
-  assert.match(
-    svg,
-    /<g transform='scale\(2\)'><rect x='1.3' y='1.2' width='300' height='300'\/><\/g>/,
-  );
+  assert.match(svg, /<g transform='scale\(2\)'><path d='M1.3 1.2h300v300h-300z'\/><\/g>/);
   // A sliver (under 2 units thick) keeps a tenth: it never collapses to a line.
-  assert.match(
-    svg,
-    /<polygon points='100.3 300 900.3 300 900.3 300.8 100.3 300.8' fill='#123456'\/>/,
-  );
+  assert.match(svg, /<path d='M100.3 300h800v.8h-800z' fill='#123456'\/>/);
   // Slimming again changes nothing.
   assert.equal(sanitizeSvg(svg, { keepIds: new Set(['spot']) }).svg, svg);
+});
+
+test('the drawing is joined losslessly: shapes that cannot touch, overlapping rects, covered rects (issue #96)', () => {
+  const slim = (body, keepIds = new Set()) =>
+    sanitizeSvg(`<svg viewBox="0 0 2000 1000">${body}</svg>`, { keepIds }).svg.replace(
+      /^<svg[^>]*>|<\/svg>$/g,
+      '',
+    );
+  // Fill only, apart: one path. Overlapping (a fill rule or paint order could differ): apart.
+  assert.equal(
+    slim('<path d="M0 0h10v10z"/><path d="M20 0h10v10z"/><path d="M25 5h10v10z"/>'),
+    "<path d='M0 0h10v10zm20 0h10v10z'/><path d='M25 5h10v10z'/>",
+  );
+  // Rects in one opaque colour are wound alike: overlapping, still one path; a rect inside
+  // another of the run paints nothing new and goes.
+  assert.equal(
+    slim(
+      '<rect width="100" height="20" fill="#ddd"/><rect y="10" width="100" height="20" fill="#ddd"/><rect x="10" y="2" width="50" height="6" fill="#ddd"/>',
+    ),
+    "<path d='M0 0h100v20h-100zm0 10h100v20h-100z' fill='#ddd'/>",
+  );
+  // Translucent or with group opacity: overlapping rects stay apart.
+  assert.equal(
+    slim(
+      '<g fill-opacity=".5"><rect width="100" height="20"/><rect y="10" width="100" height="20"/></g>',
+    ),
+    "<g fill-opacity='.5'><path d='M0 0h100v20h-100z'/><path d='M0 10h100v20h-100z'/></g>",
+  );
+  // Opaque strokes with no fill may cross: one path.
+  assert.equal(
+    slim(
+      '<g fill="none" stroke="#000"><line x1="0" y1="0" x2="100" y2="100"/><line x1="0" y1="100" x2="100" y2="0"/></g>',
+    ),
+    "<path d='M0 0l100 100m-100 0l100-100' fill='none' stroke='#000'/>",
+  );
+  // Stroked and filled: apart unless the strokes cannot meet.
+  assert.equal(
+    slim(
+      '<g stroke="#000" stroke-width="4"><rect width="10" height="10"/><rect x="14" width="10" height="10"/><rect x="100" width="10" height="10"/></g>',
+    ),
+    "<g stroke='#000' stroke-width='4'><path d='M0 0h10v10h-10z'/><path d='M14 0h10v10h-10zm86 0h10v10h-10z'/></g>",
+  );
+  // Never joined: hotspots (ids), a shape's own transform, a gradient fill.
+  const kept = slim(
+    '<defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><rect id="a" width="10" height="10"/><rect x="20" width="10" height="10"/><rect x="40" width="10" height="10" transform="rotate(5)"/><rect x="60" width="10" height="10" fill="url(#g)"/><rect x="80" width="10" height="10" fill="url(#g)"/>',
+    new Set(['a']),
+  );
+  assert.match(kept, /<rect id='a' width='10' height='10'\/>/);
+  assert.match(kept, /<rect x='40' width='10' height='10' transform='rotate\(5\)'\/>/);
+  assert.match(kept, /<g fill='url\(#g\)'><rect x='60' width='10' height='10'\/><rect x='80' /);
+  // A repeated command needs no letter when its numbers start with a sign.
+  assert.equal(
+    formatPathShort(parsePath('M0 0c1 1 2 2 3 3c-1 1-2 2-3 3c4 4 5 5 6 6')),
+    'M0 0c1 1 2 2 3 3-1 1-2 2-3 3c4 4 5 5 6 6',
+  );
 });
 
 test('malformed XML is refused', () => {
@@ -767,13 +814,19 @@ test('every committed library validates against the types, and the index matches
   }
 });
 
-test('each floor drawing is well under 100 KB as shipped (issue #93), the directories small', () => {
+test('a directory and any one of its floors are at most 100 KB as raw text (issues #93, #96)', () => {
+  // As shipped (compact JSON, the .json files and inside the .js modules), counted the way a tool
+  // result is: raw text, not gzip. 1 KB = 1,024 bytes, as in docs/floorplans-data.md.
   const shipped = (v) => Buffer.byteLength(JSON.stringify(v));
   for (const d of directories) {
-    assert.ok(shipped(d) < 50 * 1024, `${d.slug}: directory ${shipped(d)} B`);
+    assert.ok(shipped(d) < 40 * 1024, `${d.slug}: directory ${shipped(d)} B`);
     for (const f of d.floors) {
       const bytes = shipped(drawingOf(d.slug, f.id));
-      assert.ok(bytes < 80 * 1024, `${d.slug}/${f.id}: ${bytes} B`);
+      assert.ok(bytes < 64 * 1024, `${d.slug}/${f.id}: ${bytes} B`);
+      assert.ok(
+        shipped(d) + bytes <= 100 * 1024,
+        `${d.slug} directory + ${f.id}: ${shipped(d) + bytes} B`,
+      );
     }
   }
 });

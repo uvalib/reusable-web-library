@@ -34,9 +34,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15766,
-            "shape": "gov-docs_1",
-            "name": "Government Documents",
-            "stackIds": ["71fb9a74318a"]
+            "shape": "gov-docs_1"
           },
           "x": 1244.13,
           "y": 316.34,
@@ -58,9 +56,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15761,
-            "shape": "ne-01-shannon-hs",
-            "name": "Shannon First Floor Northeast Stacks",
-            "stackIds": ["87a72980bed3"]
+            "shape": "ne-01-shannon-hs"
           },
           "x": 849.2,
           "y": 498.45,
@@ -82,9 +78,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15762,
-            "shape": "nw-01-shannon-hs",
-            "name": "Shannon First Floor Northwest Stacks",
-            "stackIds": ["8a74bce65624"]
+            "shape": "nw-01-shannon-hs"
           },
           "x": 672.4,
           "y": 499.72,
@@ -106,9 +100,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15763,
-            "shape": "se-01-shannon-hs",
-            "name": "Shannon First Floor Southeast Stacks",
-            "stackIds": ["a879c85d5042"]
+            "shape": "se-01-shannon-hs"
           },
           "x": 848.22,
           "y": 778.85,
@@ -130,9 +122,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15758,
-            "shape": "sw-01-shannon-hs",
-            "name": "Shannon First Floor Southwest Stacks",
-            "stackIds": ["04ddb2d4d11b"]
+            "shape": "sw-01-shannon-hs"
           },
           "x": 673.71,
           "y": 782.77,
@@ -154,9 +144,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15767,
-            "shape": "tibet-coll_1",
-            "name": "Tibetan Stacks",
-            "stackIds": ["298440fd3f0d"]
+            "shape": "tibet-coll_1"
           },
           "x": 760.71,
           "y": 179.23,
@@ -174,7 +162,6 @@
             "type": "space",
             "id": 169211,
             "shape": "rs_134_1",
-            "name": "134 - Conference Room",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -191,8 +178,7 @@
           "libcal": {
             "type": "other",
             "id": 201801,
-            "shape": "ellipse117",
-            "name": "ellipse117"
+            "shape": "ellipse117"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -207,8 +193,7 @@
           "libcal": {
             "type": "other",
             "id": 201800,
-            "shape": "ellipse118",
-            "name": "ellipse118"
+            "shape": "ellipse118"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 923.84,
@@ -219,8 +204,7 @@
       "libcal": {
         "mapId": 457,
         "name": "First floor - Shannon",
-        "zoneIds": [9914],
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/457/20260716_120121.svg"
+        "zoneIds": [9914]
       }
     },
     {
@@ -240,8 +224,7 @@
           "libcal": {
             "type": "other",
             "id": 62918,
-            "shape": "charge_2",
-            "name": "charge_2"
+            "shape": "charge_2"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 684.77,
@@ -255,8 +238,7 @@
           "libcal": {
             "type": "other",
             "id": 62915,
-            "shape": "classroom_223_2",
-            "name": "classroom_223_2"
+            "shape": "classroom_223_2"
           },
           "description": "This is one of three classrooms located in the library.",
           "x": 484.4,
@@ -270,8 +252,7 @@
           "libcal": {
             "type": "other",
             "id": 62909,
-            "shape": "conector_2",
-            "name": "conector_2"
+            "shape": "conector_2"
           },
           "description": "A corridor connects this space to the 2nd floor of Clemons Library. The connection is open for anyone to use.",
           "x": 393.05,
@@ -286,8 +267,7 @@
           "libcal": {
             "type": "other",
             "id": 62917,
-            "shape": "info_2",
-            "name": "info_2"
+            "shape": "info_2"
           },
           "description": "Visit the Service & Information Desk to request items, ask questions, or get reference help. General help is also available through Ask a Librarian on web chat, email, or phone; or you can ask a Special Collections reference question . There are two Service & Information Desks located in this library, this is the smaller of the two. The primary desk is located on the 4th floor, in the main entryway. See all Library locations and hours.",
           "href": "https://www.library.virginia.edu/askalibrarian",
@@ -302,8 +282,7 @@
           "libcal": {
             "type": "other",
             "id": 62910,
-            "shape": "lactation_2",
-            "name": "lactation_2"
+            "shape": "lactation_2"
           },
           "description": "This room is available as a private place for new parents. It includes a sink, sitting area, and trash receptacle.",
           "x": 736.75,
@@ -317,8 +296,7 @@
           "libcal": {
             "type": "other",
             "id": 62913,
-            "shape": "printer_2",
-            "name": "printer_2"
+            "shape": "printer_2"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -334,8 +312,7 @@
           "libcal": {
             "type": "other",
             "id": 62916,
-            "shape": "saxbys_2",
-            "name": "saxbys_2"
+            "shape": "saxbys_2"
           },
           "description": "Saxbys serves coffee, grilled cheese, and more! For students, by students. See hours and learn more.",
           "href": "https://www.saxbyscoffee.com/location/university-of-virginia/",
@@ -350,8 +327,7 @@
           "libcal": {
             "type": "other",
             "id": 62914,
-            "shape": "scanner_2",
-            "name": "scanner_2"
+            "shape": "scanner_2"
           },
           "description": "Scanners, printers, and copiers are available in most Library spaces. Read about self-service scanning , or more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/scanning-self-service",
@@ -367,8 +343,7 @@
           "libcal": {
             "type": "other",
             "id": 62912,
-            "shape": "ss_214-216-218_2",
-            "name": "ss_214-216-218_2"
+            "shape": "ss_214-216-218_2"
           },
           "description": "This side of the building houses the Weinstein Room, the Lamsam Room, and McGregor Room, which is also known as the \"Harry Potter Room.\" Together, these three rooms offer tables and comfy chairs in a quiet and studious setting.",
           "x": 1532,
@@ -383,8 +358,7 @@
           "libcal": {
             "type": "other",
             "id": 62919,
-            "shape": "ss_220_2",
-            "name": "ss_220_2"
+            "shape": "ss_220_2"
           },
           "description": "The Z Society Reading Room has large windows overlooking a wooded hillside, and easy access to the entry/exit and the Service & Information Desk. Enjoy comfortable seating and natural light as you study or relax.",
           "x": 997.6,
@@ -399,8 +373,7 @@
           "libcal": {
             "type": "other",
             "id": 62911,
-            "shape": "ss_courts_2",
-            "name": "ss_courts_2"
+            "shape": "ss_courts_2"
           },
           "description": "There are two study courts in the center of the library, accessible from the 2nd floor. Both are full of natural light from full-size skylights. Here you'll find a mix of tables and comfortable chairs, for meeting friends, studying, or taking a break.",
           "x": 1003,
@@ -411,8 +384,7 @@
       "libcal": {
         "mapId": 458,
         "name": "Second floor - Shannon",
-        "zoneIds": [9915],
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/458/20250124_105432.svg"
+        "zoneIds": [9915]
       }
     },
     {
@@ -441,9 +413,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15779,
-            "shape": "318e-03-shannon",
-            "name": "Graphic Novels East",
-            "stackIds": ["73fa4ffe48de"]
+            "shape": "318e-03-shannon"
           },
           "x": 1178.55,
           "y": 173.63,
@@ -465,9 +435,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15769,
-            "shape": "318e-03-shannon_joun0eo",
-            "name": "Graphic Novels Oversize",
-            "stackIds": ["44b6b2bb65ab"]
+            "shape": "318e-03-shannon_joun0eo"
           },
           "x": 1178.55,
           "y": 281.07,
@@ -489,9 +457,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15777,
-            "shape": "318w-03-shannon",
-            "name": "Graphic Novels West",
-            "stackIds": ["5f803645c999"]
+            "shape": "318w-03-shannon"
           },
           "x": 821.21,
           "y": 211.12,
@@ -513,9 +479,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15775,
-            "shape": "ne-03-shannon",
-            "name": "Third Floor Northeast Stacks",
-            "stackIds": ["b46d72168991"]
+            "shape": "ne-03-shannon"
           },
           "x": 1087.59,
           "y": 526.91,
@@ -537,9 +501,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15774,
-            "shape": "nw-03-shannon",
-            "name": "Third Floor Northwest Stacks",
-            "stackIds": ["9193b34f4b26"]
+            "shape": "nw-03-shannon"
           },
           "x": 915.74,
           "y": 526.91,
@@ -561,9 +523,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15776,
-            "shape": "se-03-shannon",
-            "name": "Third Floor Southeast Stacks",
-            "stackIds": ["680f050b54dd"]
+            "shape": "se-03-shannon"
           },
           "x": 1089.74,
           "y": 788.99,
@@ -585,9 +545,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15773,
-            "shape": "sw-03-shannon",
-            "name": "Third Floor Southwest Stacks",
-            "stackIds": ["13f9a9dbceb5"]
+            "shape": "sw-03-shannon"
           },
           "x": 915.74,
           "y": 786.84,
@@ -605,7 +563,6 @@
             "type": "space",
             "id": 168181,
             "shape": "rect107",
-            "name": "318 G",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -627,7 +584,6 @@
             "type": "space",
             "id": 168175,
             "shape": "ss_318C_3",
-            "name": "318 C",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -649,7 +605,6 @@
             "type": "space",
             "id": 168177,
             "shape": "ss_318D_3",
-            "name": "318 D",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -671,7 +626,6 @@
             "type": "space",
             "id": 168179,
             "shape": "ss_318F_3",
-            "name": "318 F",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -693,7 +647,6 @@
             "type": "space",
             "id": 168182,
             "shape": "ss_318H_3",
-            "name": "318 H",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -715,7 +668,6 @@
             "type": "space",
             "id": 168183,
             "shape": "ss_318I_3",
-            "name": "318 I",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -737,7 +689,6 @@
             "type": "space",
             "id": 168185,
             "shape": "ss_318K_3",
-            "name": "318 K",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -759,7 +710,6 @@
             "type": "space",
             "id": 168186,
             "shape": "ss_318L_3",
-            "name": "318 L",
             "categoryId": 41529,
             "category": "Group Study Rooms",
             "locationId": 1076,
@@ -776,8 +726,7 @@
           "libcal": {
             "type": "other",
             "id": 62941,
-            "shape": "charge_3",
-            "name": "charge_3"
+            "shape": "charge_3"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1368.71,
@@ -791,8 +740,7 @@
           "libcal": {
             "type": "other",
             "id": 62944,
-            "shape": "classroom_317_3",
-            "name": "classroom_317_3"
+            "shape": "classroom_317_3"
           },
           "description": "This is one of three classrooms located in the library.",
           "x": 439.1,
@@ -806,8 +754,7 @@
           "libcal": {
             "type": "other",
             "id": 62955,
-            "shape": "classroom_330_3",
-            "name": "classroom_330_3"
+            "shape": "classroom_330_3"
           },
           "description": "This room is used for classes and special events. Read more about reservable spaces at the Library.",
           "href": "https://www.library.virginia.edu/spaces",
@@ -823,8 +770,7 @@
           "libcal": {
             "type": "other",
             "id": 62940,
-            "shape": "grad-lounge_313_3",
-            "name": "grad-lounge_313_3"
+            "shape": "grad-lounge_313_3"
           },
           "description": "The Graduate Student Lounge is available to any graduate student for study or relaxing. Space includes a variety of seating, shelving, small lockers, and a kitchenette.",
           "x": 469.45,
@@ -838,8 +784,7 @@
           "libcal": {
             "type": "other",
             "id": 62939,
-            "shape": "makerspace_3",
-            "name": "makerspace_3"
+            "shape": "makerspace_3"
           },
           "description": "The Scholars' Lab and makerspace is open to all members of the UVA population. The Scholars' Lab is a community lab for the practice of experimental scholarship in all fields, informed by digital humanities, spatial technologies, & cultural heritage thinking. Find out more about Scholars' Lab and the makerspace .",
           "href": "https://scholarslab.lib.virginia.edu/",
@@ -854,8 +799,7 @@
           "libcal": {
             "type": "other",
             "id": 62942,
-            "shape": "printer_3",
-            "name": "printer_3"
+            "shape": "printer_3"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -870,8 +814,7 @@
           "libcal": {
             "type": "other",
             "id": 62943,
-            "shape": "scanner_3",
-            "name": "scanner_3"
+            "shape": "scanner_3"
           },
           "description": "Scanners, printers, and copiers are available in most Library spaces. Read about self-service scanning , or more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/scanning-self-service",
@@ -887,8 +830,7 @@
           "libcal": {
             "type": "other",
             "id": 62956,
-            "shape": "ss_318B_3",
-            "name": "ss_318B_3"
+            "shape": "ss_318B_3"
           },
           "description": "This room has large windows and tables for working near the Library collections.",
           "x": 998.35,
@@ -903,8 +845,7 @@
           "libcal": {
             "type": "other",
             "id": 62957,
-            "shape": "ss_329_3",
-            "name": "ss_329_3"
+            "shape": "ss_329_3"
           },
           "description": "This room contains study carrels for independent work, and is set apart from the main floor to minimize distractions.",
           "x": 610.3,
@@ -919,8 +860,7 @@
           "libcal": {
             "type": "other",
             "id": 62945,
-            "shape": "ss_center_3",
-            "name": "ss_center_3"
+            "shape": "ss_center_3"
           },
           "description": "A number of chairs and couches are available in this area next to the stacks and conveniently located near the stairs and elevators.",
           "x": 999.65,
@@ -935,8 +875,7 @@
           "libcal": {
             "type": "other",
             "id": 201810,
-            "shape": "ss_stacks_3a",
-            "name": "ss_stacks_3a"
+            "shape": "ss_stacks_3a"
           },
           "description": "The third floor central area has book stacks and two reading rooms: one east, one west. Tables have electrical outlets and the spaces have ample natural light.",
           "x": 1265.9,
@@ -951,8 +890,7 @@
           "libcal": {
             "type": "other",
             "id": 201809,
-            "shape": "ss_stacks_3w",
-            "name": "ss_stacks_3w"
+            "shape": "ss_stacks_3w"
           },
           "description": "The third floor central area has book stacks and two reading rooms: one east, one west. Tables have electrical outlets and the spaces have ample natural light.",
           "x": 730.99,
@@ -963,8 +901,7 @@
       "libcal": {
         "mapId": 459,
         "name": "Third floor - Shannon",
-        "zoneIds": [9916],
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/459/20260716_120717.svg"
+        "zoneIds": [9916]
       }
     },
     {
@@ -993,9 +930,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15816,
-            "shape": "e-col4b-04-shannon",
-            "name": "Fourth Floor East Center",
-            "stackIds": ["fa273b463bb4"]
+            "shape": "e-col4b-04-shannon"
           },
           "x": 1272.1,
           "y": 605.05,
@@ -1017,9 +952,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15814,
-            "shape": "ne-col3-04-shannon",
-            "name": "Fourth Floor East Central North",
-            "stackIds": ["54e55ae08473"]
+            "shape": "ne-col3-04-shannon"
           },
           "x": 1101.71,
           "y": 464.15,
@@ -1041,9 +974,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15815,
-            "shape": "ne-col4a-04-shannon",
-            "name": "Fourth Floor East North",
-            "stackIds": ["a9aa5cbfd838"]
+            "shape": "ne-col4a-04-shannon"
           },
           "x": 1271.76,
           "y": 418.16,
@@ -1065,9 +996,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15810,
-            "shape": "nw-col1a-04-shannon",
-            "name": "Fourth Floor West North",
-            "stackIds": ["7c7eac3fc6b6"]
+            "shape": "nw-col1a-04-shannon"
           },
           "x": 737.18,
           "y": 418.16,
@@ -1089,9 +1018,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15811,
-            "shape": "nw-col2-04-shannon",
-            "name": "Fourth Floor West Central North",
-            "stackIds": ["a5d843235d27"]
+            "shape": "nw-col2-04-shannon"
           },
           "x": 901.96,
           "y": 463.3,
@@ -1119,9 +1046,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15780,
-            "shape": "ref-408a-04-shannon",
-            "name": "UVA, Local, and VIrginia History Reference",
-            "stackIds": ["07d67cf4b679","e0eef9e966b3"]
+            "shape": "ref-408a-04-shannon"
           },
           "x": 1526.67,
           "y": 970.86,
@@ -1143,9 +1068,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15764,
-            "shape": "ref-408b-04-shannon",
-            "name": "UVA Reference",
-            "stackIds": ["f1e65e2655d0"]
+            "shape": "ref-408b-04-shannon"
           },
           "x": 1527.25,
           "y": 1285.74,
@@ -1167,9 +1090,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15781,
-            "shape": "ref-408c-04-shannon",
-            "name": "Current Periodicals",
-            "stackIds": ["106e5d2e7905"]
+            "shape": "ref-408c-04-shannon"
           },
           "x": 1526.67,
           "y": 1590.86,
@@ -1191,9 +1112,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15813,
-            "shape": "se-col3-04-shannon",
-            "name": "Fourth Floor East Central South",
-            "stackIds": ["0dc0dc49d31b"]
+            "shape": "se-col3-04-shannon"
           },
           "x": 1102.49,
           "y": 732.1,
@@ -1215,9 +1134,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15817,
-            "shape": "se-col4c-04-shannon",
-            "name": "Fourth Floor East South",
-            "stackIds": ["bea22c7f2b1f"]
+            "shape": "se-col4c-04-shannon"
           },
           "x": 1274.28,
           "y": 779.01,
@@ -1239,9 +1156,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15822,
-            "shape": "ss_center-e_4",
-            "name": "Staff Picks",
-            "stackIds": ["3c6bbc864f3d"]
+            "shape": "ss_center-e_4"
           },
           "x": 1120.75,
           "y": 1007.1,
@@ -1263,9 +1178,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15808,
-            "shape": "sw-col1c-04-shannon",
-            "name": "Fourth Floor West South",
-            "stackIds": ["8d9af851ee59"]
+            "shape": "sw-col1c-04-shannon"
           },
           "x": 737.18,
           "y": 783.36,
@@ -1287,9 +1200,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15812,
-            "shape": "sw-col2-04-shannon",
-            "name": "Fourth Floor West Central South",
-            "stackIds": ["60baa4c00fc9"]
+            "shape": "sw-col2-04-shannon"
           },
           "x": 902.5,
           "y": 730.7,
@@ -1311,9 +1222,7 @@
           "libcal": {
             "type": "holdings",
             "id": 15809,
-            "shape": "w-col1b-04-shannon",
-            "name": "Fourth Floor West Center",
-            "stackIds": ["d928a25528eb"]
+            "shape": "w-col1b-04-shannon"
           },
           "x": 737.18,
           "y": 600.7,
@@ -1327,8 +1236,7 @@
           "libcal": {
             "type": "other",
             "id": 201817,
-            "shape": "408-04-shannon",
-            "name": "408-04-shannon"
+            "shape": "408-04-shannon"
           },
           "description": "This room holds reference materials and periodicals, and has a large number of tables for studing or writing.",
           "x": 1530.67,
@@ -1342,8 +1250,7 @@
           "libcal": {
             "type": "other",
             "id": 62978,
-            "shape": "charge_4",
-            "name": "charge_4"
+            "shape": "charge_4"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1368.5,
@@ -1357,8 +1264,7 @@
           "libcal": {
             "type": "other",
             "id": 62976,
-            "shape": "classroom_415_4",
-            "name": "classroom_415_4"
+            "shape": "classroom_415_4"
           },
           "description": "This is one of three classrooms located in the library.",
           "x": 447.65,
@@ -1372,8 +1278,7 @@
           "libcal": {
             "type": "other",
             "id": 62973,
-            "shape": "computer1_4",
-            "name": "computer1_4"
+            "shape": "computer1_4"
           },
           "description": "The Library offers a number of public computers. Read more about computing at the UVA Library.",
           "href": "https://www.library.virginia.edu/services/computing",
@@ -1388,8 +1293,7 @@
           "libcal": {
             "type": "other",
             "id": 62972,
-            "shape": "computer2_4",
-            "name": "computer2_4"
+            "shape": "computer2_4"
           },
           "description": "The Library offers a number of public computers. Read more about computing at the UVA Library.",
           "href": "https://www.library.virginia.edu/services/computing",
@@ -1405,8 +1309,7 @@
           "libcal": {
             "type": "other",
             "id": 62974,
-            "shape": "info_4",
-            "name": "info_4"
+            "shape": "info_4"
           },
           "description": "Visit the Service & Information Desk to request items, or ask questions. Reference help, when librarians offer specialty assistance for in-depth research questions, is also available here. General help is also available through Ask a Librarian on web chat, email, or phone; or you can ask a Special Collections reference question . There are two Service & Information Desks located in this library, there is a smaller one near the 2nd floor entrance. See all Library locations and hours.",
           "href": "https://www.library.virginia.edu/askalibrarian",
@@ -1421,8 +1324,7 @@
           "libcal": {
             "type": "other",
             "id": 62975,
-            "shape": "printer2_4",
-            "name": "printer2_4"
+            "shape": "printer2_4"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -1437,8 +1339,7 @@
           "libcal": {
             "type": "other",
             "id": 62979,
-            "shape": "printer_4",
-            "name": "printer_4"
+            "shape": "printer_4"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -1454,8 +1355,7 @@
           "libcal": {
             "type": "other",
             "id": 62985,
-            "shape": "rect85",
-            "name": "rect85"
+            "shape": "rect85"
           },
           "description": "This room contains study carrels for independent work, and is set apart from the main floor to minimize distractions.",
           "x": 618.9,
@@ -1469,8 +1369,7 @@
           "libcal": {
             "type": "other",
             "id": 62980,
-            "shape": "scanner_4",
-            "name": "scanner_4"
+            "shape": "scanner_4"
           },
           "description": "Scanners, printers, and copiers are available in most Library spaces. Read about self-service scanning , or more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/scanning-self-service",
@@ -1486,8 +1385,7 @@
           "libcal": {
             "type": "other",
             "id": 62984,
-            "shape": "ss_418b_4",
-            "name": "ss_418b_4"
+            "shape": "ss_418b_4"
           },
           "description": "This bright, airy, two-story space has tables for working in a natural setting alongside Library collections.",
           "x": 1001.7,
@@ -1502,8 +1400,7 @@
           "libcal": {
             "type": "other",
             "id": 62983,
-            "shape": "ss_428_4",
-            "name": "ss_428_4"
+            "shape": "ss_428_4"
           },
           "description": "This room contains study carrels for independent work, and is set apart from the main floor to minimize distractions.",
           "x": 1386.5,
@@ -1518,8 +1415,7 @@
           "libcal": {
             "type": "other",
             "id": 201814,
-            "shape": "ss_a_4",
-            "name": "ss_a_4"
+            "shape": "ss_a_4"
           },
           "description": "Open shelving on the 4th floor makes for easy browsing. The center of this area has a number of large tables.",
           "x": 736.17,
@@ -1534,8 +1430,7 @@
           "libcal": {
             "type": "other",
             "id": 201811,
-            "shape": "ss_b_4",
-            "name": "ss_b_4"
+            "shape": "ss_b_4"
           },
           "description": "Open shelving on the 4th floor makes for easy browsing. The center of this area has a number of large tables.",
           "x": 737.18,
@@ -1550,8 +1445,7 @@
           "libcal": {
             "type": "other",
             "id": 201813,
-            "shape": "ss_c_4",
-            "name": "ss_c_4"
+            "shape": "ss_c_4"
           },
           "description": "Open shelving on the 4th floor makes for easy browsing. The center of this area has a number of large tables.",
           "x": 1002.33,
@@ -1566,8 +1460,7 @@
           "libcal": {
             "type": "other",
             "id": 62981,
-            "shape": "ss_center_4",
-            "name": "ss_center_4"
+            "shape": "ss_center_4"
           },
           "description": "A number of chairs and couches are available in this area next to the stacks and conveniently located near the stairs and elevators.",
           "x": 884.45,
@@ -1582,8 +1475,7 @@
           "libcal": {
             "type": "other",
             "id": 201812,
-            "shape": "ss_d_4",
-            "name": "ss_d_4"
+            "shape": "ss_d_4"
           },
           "description": "Open shelving on the 4th floor makes for easy browsing. The center of this area has a number of large tables.",
           "x": 1271.85,
@@ -1598,8 +1490,7 @@
           "libcal": {
             "type": "other",
             "id": 201816,
-            "shape": "ss_e_4",
-            "name": "ss_e_4"
+            "shape": "ss_e_4"
           },
           "description": "Open shelving on the 4th floor makes for easy browsing. The center of this area has a number of large tables.",
           "x": 1274,
@@ -1610,8 +1501,7 @@
       "libcal": {
         "mapId": 460,
         "name": "Fourth floor - Shannon",
-        "zoneIds": [9917,13199],
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/460/20260717_131118.svg"
+        "zoneIds": [9917,13199]
       }
     },
     {
@@ -1631,8 +1521,7 @@
           "libcal": {
             "type": "other",
             "id": 57973,
-            "shape": "charge_5",
-            "name": "charge_5"
+            "shape": "charge_5"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1370.29,
@@ -1646,8 +1535,7 @@
           "libcal": {
             "type": "other",
             "id": 57974,
-            "shape": "printer_5",
-            "name": "printer_5"
+            "shape": "printer_5"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -1662,8 +1550,7 @@
           "libcal": {
             "type": "other",
             "id": 57975,
-            "shape": "scanner_5",
-            "name": "scanner_5"
+            "shape": "scanner_5"
           },
           "description": "Scanners, printers, and copiers are available in most Library spaces. Read about self-service scanning , or more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/scanning-self-service",
@@ -1679,8 +1566,7 @@
           "libcal": {
             "type": "other",
             "id": 57978,
-            "shape": "ss_528_5",
-            "name": "ss_528_5"
+            "shape": "ss_528_5"
           },
           "description": "This room contains study carrels for independent work, and is set apart from the main floor to minimize distractions.",
           "x": 1387.6,
@@ -1695,8 +1581,7 @@
           "libcal": {
             "type": "other",
             "id": 57979,
-            "shape": "ss_529_5",
-            "name": "ss_529_5"
+            "shape": "ss_529_5"
           },
           "description": "This room contains study carrels for independent work, and is set apart from the main floor to minimize distractions.",
           "x": 620,
@@ -1711,8 +1596,7 @@
           "libcal": {
             "type": "other",
             "id": 201818,
-            "shape": "ss_a_5",
-            "name": "ss_a_5"
+            "shape": "ss_a_5"
           },
           "description": "The 5th floor has a variety of study tables and are bathed in natural light from the skylight above.",
           "x": 737.7,
@@ -1727,8 +1611,7 @@
           "libcal": {
             "type": "other",
             "id": 201819,
-            "shape": "ss_b_5",
-            "name": "ss_b_5"
+            "shape": "ss_b_5"
           },
           "description": "The 5th floor has a variety of study tables and are bathed in natural light from the skylight above.",
           "x": 737.7,
@@ -1743,8 +1626,7 @@
           "libcal": {
             "type": "other",
             "id": 201820,
-            "shape": "ss_c_5",
-            "name": "ss_c_5"
+            "shape": "ss_c_5"
           },
           "description": "The 5th floor has a variety of study tables and are bathed in natural light from the skylight above.",
           "x": 1274.62,
@@ -1759,8 +1641,7 @@
           "libcal": {
             "type": "other",
             "id": 57976,
-            "shape": "ss_center_5",
-            "name": "ss_center_5"
+            "shape": "ss_center_5"
           },
           "description": "A number of chairs and couches are available in this area next to the stacks and conveniently located near the stairs and elevators.",
           "x": 1004.75,
@@ -1775,8 +1656,7 @@
           "libcal": {
             "type": "other",
             "id": 201821,
-            "shape": "ss_d_5",
-            "name": "ss_d_5"
+            "shape": "ss_d_5"
           },
           "description": "The 5th floor has a variety of study tables and are bathed in natural light from the skylight above.",
           "x": 1273.3,
@@ -1787,8 +1667,7 @@
       "libcal": {
         "mapId": 461,
         "name": "Fifth floor - Shannon",
-        "zoneIds": [9918,13200],
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/461/20260715_152004.svg"
+        "zoneIds": [9918,13200]
       }
     }
   ],
@@ -1808,13 +1687,6 @@
     },
     {
       "kind": "stack",
-      "reason": "duplicate of stack fceb412cdfc5 (same name and ranges, zone Fifth Floor)",
-      "id": "05265ddee86a",
-      "name": "Fifth Floor West Center",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
       "reason": "no holdings hotspot of that name on the floor map",
       "id": "0f2a630edb77",
       "name": "Fifth Floor West Central North",
@@ -1827,13 +1699,6 @@
           "collection": "Stacks"
         }
       ]
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 0f2a630edb77 (same name and ranges, zone Fifth Floor)",
-      "id": "13441f5ff97a",
-      "name": "Fifth Floor West Central North",
-      "floorId": "fifth-floor"
     },
     {
       "kind": "stack",
@@ -1852,41 +1717,6 @@
     },
     {
       "kind": "stack",
-      "reason": "duplicate of stack f42f4966008e (same name and ranges, zone Fifth Floor)",
-      "id": "2c518992a31c",
-      "name": "Fifth Floor East South",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 2b8b976977e8 (same name and ranges, zone Fifth Floor)",
-      "id": "35c261917f59",
-      "name": "Fifth Floor West Central South",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack da3890dc1f1f (same name and ranges, zone Fifth Floor)",
-      "id": "41f61386cf48",
-      "name": "Fifth Floor West North",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 85717f78e73c (same name and ranges, zone Fifth Floor)",
-      "id": "5695137adbc7",
-      "name": "Fifth Floor West South",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 5e55d085b3a7 (same name and ranges, zone Fifth Floor)",
-      "id": "5dbf0f46a57c",
-      "name": "Fifth Floor East Central South",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
       "reason": "no holdings hotspot of that name on the floor map",
       "id": "5e55d085b3a7",
       "name": "Fifth Floor East Central South",
@@ -1902,20 +1732,6 @@
     },
     {
       "kind": "stack",
-      "reason": "duplicate of stack decb3e2ed3ba (same name and ranges, zone Fifth Floor)",
-      "id": "641f46408370",
-      "name": "Fifth Floor East Central North",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 9649292220f9 (same name and ranges, zone Fifth Floor)",
-      "id": "7bc6c3303401",
-      "name": "Fifth Floor East North",
-      "floorId": "fifth-floor"
-    },
-    {
-      "kind": "stack",
       "reason": "no holdings hotspot of that name on the floor map",
       "id": "85717f78e73c",
       "name": "Fifth Floor West South",
@@ -1928,13 +1744,6 @@
           "collection": "Stacks"
         }
       ]
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 9d3203e7fb44 (same name and ranges, zone Fifth Floor)",
-      "id": "94e724622bcc",
-      "name": "Fifth Floor East Center",
-      "floorId": "fifth-floor"
     },
     {
       "kind": "stack",
@@ -2058,34 +1867,6 @@
     },
     {
       "kind": "stack",
-      "reason": "duplicate of stack 7c7eac3fc6b6 (same name and ranges, zone Fourth Floor)",
-      "id": "184f8dd8e391",
-      "name": "Fourth Floor West North",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 0dc0dc49d31b (same name and ranges, zone Fourth Floor)",
-      "id": "28f83aa6c84d",
-      "name": "Fourth Floor East Central South",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack fa273b463bb4 (same name and ranges, zone Fourth Floor)",
-      "id": "2a2462d6143e",
-      "name": "Fourth Floor East Center",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 0972131fbc44 (same name and ranges, zone Fourth Floor)",
-      "id": "3afc9b48100a",
-      "name": "New Books",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
       "reason": "no holdings hotspot of that name on the floor map",
       "id": "43cd0a209e0e",
       "name": "Popular Reading",
@@ -2101,41 +1882,6 @@
     },
     {
       "kind": "stack",
-      "reason": "duplicate of stack 43cd0a209e0e (same name and ranges, zone Fourth Floor)",
-      "id": "5054ed860b49",
-      "name": "Popular Reading",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 3c6bbc864f3d (same name and ranges, zone Fourth Floor)",
-      "id": "733866ad5692",
-      "name": "Staff Picks",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 106e5d2e7905 (same name and ranges, zone Fourth Floor)",
-      "id": "7b7665332710",
-      "name": "Current Periodicals",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack d928a25528eb (same name and ranges, zone Fourth Floor)",
-      "id": "a15a5f4b5ea9",
-      "name": "Fourth Floor West Center",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack ad5367699c55 (same name and ranges, zone Fourth Floor)",
-      "id": "a652318862ea",
-      "name": "Reference",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
       "reason": "no holdings hotspot of that name on the floor map",
       "id": "ad5367699c55",
       "name": "Reference",
@@ -2148,62 +1894,6 @@
           "collection": "Reference"
         }
       ]
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 60baa4c00fc9 (same name and ranges, zone Fourth Floor)",
-      "id": "b08c10ce5071",
-      "name": "Fourth Floor West Central South",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack a9aa5cbfd838 (same name and ranges, zone Fourth Floor)",
-      "id": "c14e6a236729",
-      "name": "Fourth Floor East North",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack a5d843235d27 (same name and ranges, zone Fourth Floor)",
-      "id": "c471f3754868",
-      "name": "Fourth Floor West Central North",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 54e55ae08473 (same name and ranges, zone Fourth Floor)",
-      "id": "c6a87809b765",
-      "name": "Fourth Floor East Central North",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack e0eef9e966b3 (same name and ranges, zone Fourth Floor)",
-      "id": "d52921194453",
-      "name": "UVA, Local, and Virginia History Reference",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 106e5d2e7905 (same name and ranges, zone Fourth floor - Shannon)",
-      "id": "d81010307599",
-      "name": "Current Periodicals",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack 8d9af851ee59 (same name and ranges, zone Fourth Floor)",
-      "id": "e8fc015c2511",
-      "name": "Fourth Floor West South",
-      "floorId": "fourth-floor"
-    },
-    {
-      "kind": "stack",
-      "reason": "duplicate of stack bea22c7f2b1f (same name and ranges, zone Fourth Floor)",
-      "id": "f727544f67f0",
-      "name": "Fourth Floor East South",
-      "floorId": "fourth-floor"
     }
   ]
 }

@@ -29,7 +29,6 @@
             "type": "space",
             "id": 8407,
             "shape": "rs_G046_g",
-            "name": "Brown G-046",
             "categoryId": 2181,
             "category": "Group Study Rooms",
             "locationId": 1411,
@@ -47,8 +46,7 @@
           "libcal": {
             "type": "other",
             "id": 58016,
-            "shape": "ss1_g",
-            "name": "ss1_g"
+            "shape": "ss1_g"
           },
           "description": "These hexagonal spaces offer study desks with natural light and outdoor views.",
           "x": 139,
@@ -63,8 +61,7 @@
           "libcal": {
             "type": "other",
             "id": 58014,
-            "shape": "ss2_g",
-            "name": "ss2_g"
+            "shape": "ss2_g"
           },
           "description": "This alcove holds chairs and desks, with natural light throughout.",
           "x": 1701.25,
@@ -79,8 +76,7 @@
           "libcal": {
             "type": "other",
             "id": 58013,
-            "shape": "ss3_g",
-            "name": "ss3_g"
+            "shape": "ss3_g"
           },
           "description": "These desks face windows at the edge of the building, creating private study space with outdoor views.",
           "x": 1866.4,
@@ -95,8 +91,7 @@
           "libcal": {
             "type": "other",
             "id": 58012,
-            "shape": "ss4_g",
-            "name": "ss4_g"
+            "shape": "ss4_g"
           },
           "description": "This alcove holds chairs and desks, with natural light throughout.",
           "x": 1623.45,
@@ -111,8 +106,7 @@
           "libcal": {
             "type": "other",
             "id": 58015,
-            "shape": "ss_carrels_g",
-            "name": "ss_carrels_g"
+            "shape": "ss_carrels_g"
           },
           "description": "Cozy carrels minimize distractions from the outside world.",
           "x": 990.2,
@@ -122,8 +116,7 @@
       ],
       "libcal": {
         "mapId": 293,
-        "name": "Ground Floor - Brown",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/293/20240223_124804.svg"
+        "name": "Ground Floor - Brown"
       }
     },
     {
@@ -148,7 +141,6 @@
             "type": "space",
             "id": 31372,
             "shape": "rs_table-A_I",
-            "name": "Table A",
             "categoryId": 8435,
             "category": "Group Study Tables",
             "locationId": 1411,
@@ -170,7 +162,6 @@
             "type": "space",
             "id": 31376,
             "shape": "rs_table-B_I",
-            "name": "Table B",
             "categoryId": 8435,
             "category": "Group Study Tables",
             "locationId": 1411,
@@ -188,8 +179,7 @@
           "libcal": {
             "type": "other",
             "id": 58010,
-            "shape": "ss1_I",
-            "name": "ss1_I"
+            "shape": "ss1_I"
           },
           "description": "These desks face windows at the end of the building, creating private places to work, with pleasant outdoor views.",
           "x": 105.05,
@@ -204,8 +194,7 @@
           "libcal": {
             "type": "other",
             "id": 58009,
-            "shape": "ss2_I",
-            "name": "ss2_I"
+            "shape": "ss2_I"
           },
           "description": "This room with wooden study tables offers limited distractions from work or study.",
           "x": 669.7,
@@ -220,8 +209,7 @@
           "libcal": {
             "type": "other",
             "id": 58007,
-            "shape": "ss3_I",
-            "name": "ss3_I"
+            "shape": "ss3_I"
           },
           "description": "This room has tables along the windows as well as inside the space, with semi-private desks for work or reading.",
           "x": 1641.1,
@@ -236,8 +224,7 @@
           "libcal": {
             "type": "other",
             "id": 58008,
-            "shape": "ss_carrels_I",
-            "name": "ss_carrels_I"
+            "shape": "ss_carrels_I"
           },
           "description": "Cozy carrels minimize distractions from the outside world.",
           "x": 1083.95,
@@ -247,8 +234,7 @@
       ],
       "libcal": {
         "mapId": 294,
-        "name": "Intermediate Floor - Brown",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/294/20240223_124817.svg"
+        "name": "Intermediate Floor - Brown"
       }
     },
     {
@@ -273,7 +259,6 @@
             "type": "space",
             "id": 158145,
             "shape": "rs_145_1",
-            "name": "Brown 145 - Sensory Room",
             "categoryId": 2181,
             "category": "Group Study Rooms",
             "locationId": 1411,
@@ -295,7 +280,6 @@
             "type": "space",
             "id": 8403,
             "shape": "rs_147_1",
-            "name": "Brown 147",
             "categoryId": 2181,
             "category": "Group Study Rooms",
             "locationId": 1411,
@@ -317,7 +301,6 @@
             "type": "space",
             "id": 8402,
             "shape": "rs_148_1",
-            "name": "Brown 148",
             "categoryId": 2181,
             "category": "Group Study Rooms",
             "locationId": 1411,
@@ -339,7 +322,6 @@
             "type": "space",
             "id": 8405,
             "shape": "rs_155_1",
-            "name": "Brown 155",
             "categoryId": 2181,
             "category": "Group Study Rooms",
             "locationId": 1411,
@@ -361,7 +343,6 @@
             "type": "space",
             "id": 8406,
             "shape": "rs_156_1",
-            "name": "Brown 156",
             "categoryId": 2181,
             "category": "Group Study Rooms",
             "locationId": 1411,
@@ -378,8 +359,7 @@
           "libcal": {
             "type": "other",
             "id": 75004,
-            "shape": "charge1_1",
-            "name": "charge1_1"
+            "shape": "charge1_1"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 737.43,
@@ -393,8 +373,7 @@
           "libcal": {
             "type": "other",
             "id": 75002,
-            "shape": "charge2_1",
-            "name": "charge2_1"
+            "shape": "charge2_1"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1243.71,
@@ -408,8 +387,7 @@
           "libcal": {
             "type": "other",
             "id": 75001,
-            "shape": "computer1_1",
-            "name": "computer1_1"
+            "shape": "computer1_1"
           },
           "description": "The Library offers a number of public computers. Read more about computing at the UVA Library.",
           "href": "https://www.library.virginia.edu/services/computing",
@@ -424,8 +402,7 @@
           "libcal": {
             "type": "other",
             "id": 74998,
-            "shape": "computer2_1",
-            "name": "computer2_1"
+            "shape": "computer2_1"
           },
           "description": "The Library offers a number of public computers. Read more about computing at the UVA Library.",
           "href": "https://www.library.virginia.edu/services/computing",
@@ -441,8 +418,7 @@
           "libcal": {
             "type": "other",
             "id": 74997,
-            "shape": "info_1",
-            "name": "info_1"
+            "shape": "info_1"
           },
           "description": "Visit the Service & Information Desk to check out books, ask questions, or get reference help. Help is also available through Ask a Librarian on web chat, email, or phone. Most Library locations also offer basic equipment at the desk, such as whiteboard markers, calculators, headphones, laptop locks, bike pumps, and toolkits. See all Library locations and hours.",
           "href": "https://www.library.virginia.edu/askalibrarian",
@@ -457,8 +433,7 @@
           "libcal": {
             "type": "other",
             "id": 75000,
-            "shape": "printer2_1",
-            "name": "printer2_1"
+            "shape": "printer2_1"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -473,8 +448,7 @@
           "libcal": {
             "type": "other",
             "id": 75005,
-            "shape": "printer_1",
-            "name": "printer_1"
+            "shape": "printer_1"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -489,8 +463,7 @@
           "libcal": {
             "type": "other",
             "id": 75010,
-            "shape": "rs_133-classroom_1",
-            "name": "rs_133-classroom_1"
+            "shape": "rs_133-classroom_1"
           },
           "description": "This large classroom is located next to the women's restrooms on the main floor of Brown Library.",
           "x": 1248.75,
@@ -505,8 +478,7 @@
           "libcal": {
             "type": "other",
             "id": 75003,
-            "shape": "seating1_1",
-            "name": "seating1_1"
+            "shape": "seating1_1"
           },
           "description": "This seating is near the main entrance, alongside bookshelves in the center of Brown Library.",
           "x": 1136,
@@ -521,8 +493,7 @@
           "libcal": {
             "type": "other",
             "id": 74996,
-            "shape": "seating2_1",
-            "name": "seating2_1"
+            "shape": "seating2_1"
           },
           "description": "This seating is adjacent to the Service & Information Desk, alongside bookshelves in the center of Brown Library.",
           "x": 1320.65,
@@ -537,8 +508,7 @@
           "libcal": {
             "type": "other",
             "id": 75006,
-            "shape": "ss1_1",
-            "name": "ss1_1"
+            "shape": "ss1_1"
           },
           "description": "This area has plenty of seating at long wooden tables. The room has tall windows and lots of natural light.",
           "x": 347.65,
@@ -553,8 +523,7 @@
           "libcal": {
             "type": "other",
             "id": 74999,
-            "shape": "ss2_1",
-            "name": "ss2_1"
+            "shape": "ss2_1"
           },
           "description": "This area offers partial walls between individual spaces, creating a unique place for private work and study.",
           "x": 1671.4,
@@ -569,8 +538,7 @@
           "libcal": {
             "type": "other",
             "id": 74993,
-            "shape": "ss3_1",
-            "name": "ss3_1"
+            "shape": "ss3_1"
           },
           "description": "This popular study space offers plenty of seating in a room with high ceilings and natural light.",
           "x": 1008.7,
@@ -580,8 +548,7 @@
       ],
       "libcal": {
         "mapId": 295,
-        "name": "Main Floor - Brown",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/295/20250122_171955.svg"
+        "name": "Main Floor - Brown"
       }
     }
   ],

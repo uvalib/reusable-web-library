@@ -550,11 +550,24 @@ export function formatPathShort(cmds, step = 0.1) {
   let sx = 0;
   let sy = 0;
   let prev = '';
+  let letter = '';
   const q = (v) => snap(v, step);
   const n = (v) => numberAt(v, step);
+  // A command repeating the one before it needs no letter when its numbers cannot run into the
+  // previous number ("c1 2 3 4 5 6c-1…" → "c1 2 3 4 5 6-1…"); never after a move (an m's extra
+  // pairs are lines).
+  const put = (cmdLetter, nums) => {
+    const glued =
+      cmdLetter === letter &&
+      letter !== 'm' &&
+      (nums[0] === '-' || (nums[0] === '.' && /\.\d*$/.test(out.split(/[ a-zA-Z-]/).pop() ?? '')));
+    out += glued ? nums : cmdLetter + nums;
+    letter = cmdLetter;
+  };
   for (const { cmd, pts, arc } of cmds) {
     if (cmd === 'Z') {
       out += 'z';
+      letter = 'z';
       cx = sx;
       cy = sy;
       prev = cmd;
@@ -566,12 +579,15 @@ export function formatPathShort(cmds, step = 0.1) {
     const rel = pts.map(([px, py]) => [n(q(px) - cx), n(q(py) - cy)]).flat();
     if (cmd === 'A') {
       const [dx, dy] = [n(ex - cx), n(ey - cy)];
-      out += `a${joinNumbers([short(arc.rx), short(arc.ry), short(arc.rot)])} ${arc.large} ${arc.sweep} ${joinNumbers([dx, dy])}`;
+      put(
+        'a',
+        `${joinNumbers([short(arc.rx), short(arc.ry), short(arc.rot)])} ${arc.large} ${arc.sweep} ${joinNumbers([dx, dy])}`,
+      );
     } else if (cmd === 'L' && ex === cx && ey === cy && prev !== 'M') {
       // A zero-length line (after rounding) draws nothing but a cap after a move.
-    } else if (cmd === 'L' && ex === cx) out += `v${n(ey - cy)}`;
-    else if (cmd === 'L' && ey === cy) out += `h${n(ex - cx)}`;
-    else out += cmd.toLowerCase() + joinNumbers(rel);
+    } else if (cmd === 'L' && ex === cx) put('v', n(ey - cy));
+    else if (cmd === 'L' && ey === cy) put('h', n(ex - cx));
+    else put(cmd.toLowerCase(), joinNumbers(rel));
     cx = ex;
     cy = ey;
     prev = cmd;
@@ -637,6 +653,28 @@ function arcPoints({ rx, ry, rot, large, sweep, from }, to, steps = 16) {
     ]);
   }
   return pts;
+}
+
+/**
+ * A parsed path's subpaths, each starting with its move (a subpath after a close starts where the
+ * last one did, so its first command is made a move there).
+ */
+function subpaths(cmds) {
+  const out = [];
+  let start = [0, 0];
+  let closed = false;
+  for (const c of cmds) {
+    if (c.cmd === 'M') {
+      out.push([c]);
+      start = c.pts[0];
+      closed = false;
+    } else if (closed) {
+      out.push([{ cmd: 'M', pts: [start] }, c]);
+      closed = false;
+    } else if (out.length) out[out.length - 1].push(c);
+    if (c.cmd === 'Z') closed = true;
+  }
+  return out;
 }
 
 /** Points on a path, curves flattened (8 samples a curve, 16 an arc), in the path's own units. */
@@ -844,6 +882,217 @@ const rootSvg = (doc) => {
 // ---------------------------------------------------------------------------------------------
 // Sanitising.
 
+/** Shapes `mergeShapes` writes as path data (circles and ellipses stay as they are). */
+const MERGEABLE = new Set(['path', 'rect', 'line', 'polyline', 'polygon']);
+const negate = (n) => (n.startsWith('-') ? n.slice(1) : `-${n}`);
+/** Absolute path data, already rounded, written short (relative, h/v): the same points. */
+const relative = (d) => formatPathShort(parsePath(d), 0.1);
+
+/**
+ * A kept shape's outline as the path SVG defines for it (SVG 2, "equivalent path"), written from
+ * its already rounded geometry, and its bounds `[x0, y0, x1, y1]`; `null` for a shape that is not
+ * a plain outline (a rounded rect, a rect with no area, an odd list of points).
+ */
+function plainOutline(nd) {
+  const g = new Map(nd.geometry);
+  switch (nd.tag) {
+    case 'rect': {
+      if (g.has('rx') || g.has('ry')) return null;
+      const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => g.get(k) ?? '0');
+      const [nx, ny, nw, nh] = [x, y, w, h].map(Number);
+      if (!(nw > 0 && nh > 0)) return null;
+      return {
+        d: `M${joinNumbers([x, y])}h${w}v${h}h${negate(w)}z`,
+        box: [nx, ny, nx + nw, ny + nh],
+        rect: true,
+      };
+    }
+    case 'line': {
+      const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((k) => g.get(k) ?? '0');
+      const [a, b, c, e] = [x1, y1, x2, y2].map(Number);
+      return {
+        d: relative(`M${joinNumbers([x1, y1])}L${joinNumbers([x2, y2])}`),
+        box: [Math.min(a, c), Math.min(b, e), Math.max(a, c), Math.max(b, e)],
+      };
+    }
+    case 'polyline':
+    case 'polygon': {
+      const raw = g.get('points')?.match(NUMBER) ?? [];
+      if (raw.length < 4 || raw.length % 2) return null;
+      const ns = raw.map(Number);
+      const xs = ns.filter((_, k) => k % 2 === 0);
+      const ys = ns.filter((_, k) => k % 2 === 1);
+      return {
+        d: relative(
+          `M${joinNumbers(raw.slice(0, 2))}L${joinNumbers(raw.slice(2))}${nd.tag === 'polygon' ? 'z' : ''}`,
+        ),
+        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      };
+    }
+    case 'path': {
+      const d = g.get('d');
+      if (!d || !/^M/.test(d)) return null;
+      const cmds = parsePath(d);
+      // Control points bound a curve; an arc's own points are sampled.
+      const pts = [...cmds.flatMap((c) => c.pts), ...pathPoints(cmds)];
+      if (!pts.length) return null;
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      return { d, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The drawing's last passes, lossless: the drawing looks the same, in fewer bytes.
+ *
+ * 4. A plain rect inside another plain rect of the same run (consecutive siblings with the same
+ *    presentation, an opaque fill and no stroke) paints only what that one paints: left out.
+ * 5. Runs of consecutive plain shapes (no id, no transform of their own, the same presentation,
+ *    no gradient, clip or group opacity) are one `<path>`: each shape's equivalent path, one after
+ *    another. Only shapes whose bounds (with their stroke) do not touch share a path, so no fill
+ *    rule, overlap or paint order can differ; outlines with an opaque stroke and no fill may
+ *    overlap (a stroke painted twice in one opaque colour is the same stroke). A group left with
+ *    one child gives it its presentation.
+ */
+function mergeShapes(nodes, inherited, count) {
+  const out = [];
+  let run = [];
+  let runKey = null;
+  const own = (nd) => {
+    const m = new Map(inherited);
+    for (const [k, v] of nd.attrs) if (INHERITED.has(k)) m.set(k, v);
+    return m;
+  };
+  const flush = () => {
+    if (!run.length) return;
+    const props = own(run[0]);
+    const opaque =
+      props.get('fill-opacity') === '1' && !run[0].attrs.some(([k]) => k === 'opacity');
+    const stroked = props.get('stroke') !== 'none';
+    // 4. Rects inside another rect of the run (opaque fill, no stroke) draw nothing new.
+    let items = run.map((nd) => ({ nd, o: plainOutline(nd) }));
+    if (opaque && !stroked && props.get('fill') !== 'none') {
+      items = items.filter((it, k) => {
+        if (!it.o?.rect) return true;
+        const [a0, b0, a1, b1] = it.o.box;
+        const covered = items.some(
+          (other, j) =>
+            j !== k &&
+            other.o?.rect &&
+            other.o.box[0] <= a0 &&
+            other.o.box[1] <= b0 &&
+            other.o.box[2] >= a1 &&
+            other.o.box[3] >= b1 &&
+            // Of two identical rects, the later one goes.
+            (j < k || other.o.box.some((v, i) => v !== it.o.box[i])),
+        );
+        if (covered) count('rect inside another of the same colour');
+        return !covered;
+      });
+    }
+    // 5. Consecutive outlines whose painted areas cannot meet: one path.
+    const sw = Number(props.get('stroke-width')) || 0;
+    const miter = Math.max(Number(props.get('stroke-miterlimit')) || 4, 1.5);
+    const pad = stroked ? (sw * miter) / 2 + 1 : 0;
+    const strokeOnly =
+      props.get('fill') === 'none' &&
+      stroked &&
+      props.get('stroke-opacity') === '1' &&
+      !run[0].attrs.some(([k]) => k === 'opacity');
+    // Rects are all wound the same way: under the nonzero rule, rects filled in one opaque
+    // colour may overlap in one path.
+    const rectsMayOverlap =
+      opaque && !stroked && props.get('fill') !== 'none' && props.get('fill-rule') === 'nonzero';
+    const meets = (a, b) =>
+      !(rectsMayOverlap && a.rect && b.rect) &&
+      a.box[0] - pad < b.box[2] + pad &&
+      b.box[0] - pad < a.box[2] + pad &&
+      a.box[1] - pad < b.box[3] + pad &&
+      b.box[1] - pad < a.box[3] + pad;
+    let chunk = [];
+    // Bytes of a shape's own markup, to write a lone shape as a path only when that is shorter.
+    const size = (nd) =>
+      nd.tag.length + nd.geometry.reduce((n, [k, v]) => n + k.length + v.length + 4, 0);
+    const emit = () => {
+      if (chunk.length === 1) {
+        const [{ nd, o }] = chunk;
+        if (nd.tag !== 'path' && o.d.length + 8 < size(nd)) {
+          count('shape written as a path');
+          out.push({ ...nd, tag: 'path', geometry: [['d', o.d]] });
+        } else out.push(nd);
+      } else if (chunk.length) {
+        count('shapes joined into one path');
+        out.push({
+          tag: 'path',
+          id: undefined,
+          geometry: [['d', relative(chunk.map((c) => c.o.d).join(''))]],
+          attrs: chunk[0].nd.attrs,
+          inner: [],
+        });
+      }
+      chunk = [];
+    };
+    for (const it of items) {
+      if (!it.o) {
+        emit();
+        out.push(it.nd);
+        continue;
+      }
+      if (!strokeOnly && chunk.some((c) => meets(c.o, it.o))) emit();
+      chunk.push(it);
+    }
+    emit();
+    run = [];
+    runKey = null;
+  };
+  for (const nd of nodes) {
+    if (nd.text !== undefined) {
+      flush();
+      out.push(nd);
+      continue;
+    }
+    if (nd.inner.length && nd.tag !== 'clipPath' && nd.tag !== 'text') {
+      nd.inner = mergeShapes(nd.inner, own(nd), count);
+      // A group with one child left: the child carries the group's presentation.
+      if (
+        nd.tag === 'g' &&
+        !nd.geometry.length &&
+        nd.inner.length === 1 &&
+        nd.inner[0].text === undefined &&
+        SHAPES.has(nd.inner[0].tag) &&
+        nd.attrs.every(([k]) => INHERITED.has(k)) &&
+        nd.inner[0].attrs.every(([k]) => !nd.attrs.some(([g]) => g === k))
+      ) {
+        const [child] = nd.inner;
+        child.attrs = [...child.attrs, ...nd.attrs];
+        flush();
+        out.push(child);
+        continue;
+      }
+    }
+    const props = own(nd);
+    const plain =
+      MERGEABLE.has(nd.tag) &&
+      nd.id === undefined &&
+      !nd.inner.length &&
+      !nd.geometry.some(([k]) => k === 'transform') &&
+      !nd.attrs.some(([k]) => k === 'clip-path' || k === 'vector-effect') &&
+      !/url\(/.test(`${props.get('fill')} ${props.get('stroke')}`);
+    const key = plain ? nd.attrs.map(([k, v]) => `${k}=${v}`).join(';') : null;
+    if (key === null || key !== runKey) flush();
+    if (key === null) out.push(nd);
+    else {
+      run.push(nd);
+      runKey = key;
+    }
+  }
+  flush();
+  return out;
+}
+
 /**
  * The drawing cleaned for use in a page: only allowlisted elements and attributes, styles resolved
  * into presentation attributes, hidden (display:none) parts and metadata dropped, numbers rounded
@@ -970,10 +1219,17 @@ export function sanitizeSvg(
         if (ln !== 'line' && ln !== 'polyline') {
           try {
             const o = shapeOutline(e);
-            if (o?.points.length) {
-              const xs = o.points.map((p) => p[0]);
-              const ys = o.points.map((p) => p[1]);
-              side = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+            // A path's smallest subpath decides (a path the sync joined from small shapes keeps
+            // their units when slimmed again).
+            const parts = o?.path ? subpaths(o.path).map(pathPoints) : [o?.points ?? []];
+            for (const pts of parts.filter((p) => p.length)) {
+              const xs = pts.map((p) => p[0]);
+              const ys = pts.map((p) => p[1]);
+              side = Math.min(
+                side,
+                Math.max(...xs) - Math.min(...xs),
+                Math.max(...ys) - Math.min(...ys),
+              );
             }
           } catch {
             // A malformed path is reported below.
@@ -1163,6 +1419,9 @@ export function sanitizeSvg(
     return res;
   };
   root.inner = group(root.inner);
+
+  // 4. and 5. Shapes that cannot change one another's pixels drawn as one path (`mergeShapes`).
+  root.inner = mergeShapes(root.inner, new Map(Object.entries(DRAWING_DEFAULTS)), count);
 
   // Attributes in single quotes: the drawing travels inside JSON and JS strings, where every
   // double quote would cost an escape.

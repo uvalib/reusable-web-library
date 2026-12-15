@@ -68,7 +68,8 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         const drawing = root(el).querySelector('.fp-viewport svg .fp-drawing')!;
         expect(drawing, 'drawing').to.not.equal(null);
         expect(drawing.getAttribute('aria-hidden')).to.equal('true');
-        expect(drawing.querySelectorAll('path, rect, line').length).to.be.above(100);
+        // (Shapes that cannot touch are one path since issue #96: 88 on this floor.)
+        expect(drawing.querySelectorAll('path, rect, line').length).to.be.above(50);
         // Hotspot shapes are kept by name, never as ids (they repeat on every floor).
         expect(drawing.querySelector('[data-shape="e-col4b-04-shannon"]')).to.not.equal(null);
         expect(drawing.querySelectorAll('[id]').length).to.equal(0);

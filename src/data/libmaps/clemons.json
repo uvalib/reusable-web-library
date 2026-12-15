@@ -29,7 +29,6 @@
             "type": "space",
             "id": 185894,
             "shape": "rs_112_1",
-            "name": "112",
             "categoryId": 44970,
             "category": "Group Study 1st Floor",
             "locationId": 1079,
@@ -46,8 +45,7 @@
           "libcal": {
             "type": "other",
             "id": 75011,
-            "shape": "charge_1",
-            "name": "charge_1"
+            "shape": "charge_1"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1109.5,
@@ -62,8 +60,7 @@
           "libcal": {
             "type": "other",
             "id": 75012,
-            "shape": "ss_1",
-            "name": "ss_1"
+            "shape": "ss_1"
           },
           "description": "The first floor of Clemons has tables for studying, nestled among a large collection of book stacks. The floor is generally quiet for studying, and has plenty of natural light.",
           "x": 1012.7,
@@ -73,8 +70,7 @@
       ],
       "libcal": {
         "mapId": 335,
-        "name": "First Floor - Clemons",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/335/20250122_173631.svg"
+        "name": "First Floor - Clemons"
       }
     },
     {
@@ -99,7 +95,6 @@
             "type": "space",
             "id": 15080,
             "shape": "rs_202_2",
-            "name": "Clemons 202",
             "categoryId": 3781,
             "category": "Conference Rooms",
             "locationId": 2172,
@@ -121,7 +116,6 @@
             "type": "space",
             "id": 15082,
             "shape": "rs_203_2",
-            "name": "Clemons 203",
             "categoryId": 3781,
             "category": "Conference Rooms",
             "locationId": 2172,
@@ -143,7 +137,6 @@
             "type": "space",
             "id": 15084,
             "shape": "rs_204_2",
-            "name": "Clemons 204",
             "categoryId": 3781,
             "category": "Conference Rooms",
             "locationId": 2172,
@@ -165,7 +158,6 @@
             "type": "space",
             "id": 19357,
             "shape": "rs_220_2",
-            "name": "Clemons 220",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -187,7 +179,6 @@
             "type": "space",
             "id": 15065,
             "shape": "rs_221_2",
-            "name": "Clemons 221",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -209,7 +200,6 @@
             "type": "space",
             "id": 15066,
             "shape": "rs_222_2",
-            "name": "Clemons 222",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -231,7 +221,6 @@
             "type": "space",
             "id": 15067,
             "shape": "rs_224_2",
-            "name": "Clemons 224",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -253,7 +242,6 @@
             "type": "space",
             "id": 15068,
             "shape": "rs_226_2",
-            "name": "Clemons 226",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -275,7 +263,6 @@
             "type": "space",
             "id": 15069,
             "shape": "rs_227_2",
-            "name": "Clemons 227",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -297,7 +284,6 @@
             "type": "space",
             "id": 15070,
             "shape": "rs_230_2",
-            "name": "Clemons 230",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -319,7 +305,6 @@
             "type": "space",
             "id": 15071,
             "shape": "rs_234_2",
-            "name": "Clemons 234",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -341,7 +326,6 @@
             "type": "space",
             "id": 15073,
             "shape": "rs_237_2",
-            "name": "Clemons 237",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -363,7 +347,6 @@
             "type": "space",
             "id": 15075,
             "shape": "rs_238_2",
-            "name": "Clemons 238",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -385,7 +368,6 @@
             "type": "space",
             "id": 15077,
             "shape": "rs_241_2",
-            "name": "Clemons 241",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -407,7 +389,6 @@
             "type": "space",
             "id": 15078,
             "shape": "rs_245_2",
-            "name": "Clemons 245",
             "categoryId": 3780,
             "category": "Group Study Rooms",
             "locationId": 2172,
@@ -424,8 +405,7 @@
           "libcal": {
             "type": "other",
             "id": 62844,
-            "shape": "charge_2",
-            "name": "charge_2"
+            "shape": "charge_2"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1453.36,
@@ -439,8 +419,7 @@
           "libcal": {
             "type": "other",
             "id": 62853,
-            "shape": "connector_2",
-            "name": "connector_2"
+            "shape": "connector_2"
           },
           "description": "This hallway connects Clemons to Shannon Library . The connector takes you to the second floor in either building.",
           "href": "https://cal.lib.virginia.edu/map/459",
@@ -456,8 +435,7 @@
           "libcal": {
             "type": "other",
             "id": 62858,
-            "shape": "ss1_2",
-            "name": "ss1_2"
+            "shape": "ss1_2"
           },
           "description": "The second floor of Clemons has a large area filled with varied study spaces, from cozy booths to individual carrels, to larger tables that can be shared. The space is airy and located near a number of resources connected to the Georges Student Center .",
           "href": "https://advising.virginia.edu/georges-student-center",
@@ -473,8 +451,7 @@
           "libcal": {
             "type": "other",
             "id": 62851,
-            "shape": "ss2_2",
-            "name": "ss2_2"
+            "shape": "ss2_2"
           },
           "description": "A few small study areas are located among the reservable study rooms. These spaces are first-come, first served.",
           "x": 1711.65,
@@ -489,8 +466,7 @@
           "libcal": {
             "type": "other",
             "id": 62847,
-            "shape": "ss3_2",
-            "name": "ss3_2"
+            "shape": "ss3_2"
           },
           "description": "A few small study areas are located among the reservable study rooms. These spaces are first-come, first served.",
           "x": 1711.5,
@@ -505,8 +481,7 @@
           "libcal": {
             "type": "other",
             "id": 62838,
-            "shape": "ss4_2",
-            "name": "ss4_2"
+            "shape": "ss4_2"
           },
           "description": "A small seating area is located behind the information desk when you enter the second floor.",
           "x": 1468.75,
@@ -521,8 +496,7 @@
           "libcal": {
             "type": "other",
             "id": 62836,
-            "shape": "ss5_2",
-            "name": "ss5_2"
+            "shape": "ss5_2"
           },
           "description": "Comfortable booths are available outside the vending area, across from the conference rooms.",
           "x": 689.95,
@@ -537,8 +511,7 @@
           "libcal": {
             "type": "other",
             "id": 62845,
-            "shape": "ss_math_2",
-            "name": "ss_math_2"
+            "shape": "ss_math_2"
           },
           "description": "This area contains a number of tables and chairs. It's used for math help during some hours of the day; other hours it's open for general study space.",
           "x": 1105.15,
@@ -548,8 +521,7 @@
       ],
       "libcal": {
         "mapId": 337,
-        "name": "Georges Student Center",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/337/20240223_152209.svg"
+        "name": "Georges Student Center"
       }
     },
     {
@@ -574,7 +546,6 @@
             "type": "space",
             "id": 8468,
             "shape": "rs_audio_3",
-            "name": "RMC Audio Studio",
             "categoryId": 2196,
             "category": "Studio & Creation Spaces",
             "locationId": 241,
@@ -596,7 +567,6 @@
             "type": "space",
             "id": 8478,
             "shape": "rs_vr-lab1_3",
-            "name": "RMC HTC Vive Immersive Station 1",
             "categoryId": 2200,
             "category": "Immersive VR Space",
             "locationId": 241,
@@ -618,7 +588,6 @@
             "type": "space",
             "id": 14407,
             "shape": "rs_vr-lab2_3",
-            "name": "RMC HTC Vive Immersive Station 2",
             "categoryId": 2200,
             "category": "Immersive VR Space",
             "locationId": 241,
@@ -635,8 +604,7 @@
           "libcal": {
             "type": "other",
             "id": 58525,
-            "shape": "charge_3",
-            "name": "charge_3"
+            "shape": "charge_3"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1404.38,
@@ -651,8 +619,7 @@
           "libcal": {
             "type": "other",
             "id": 58516,
-            "shape": "info_3",
-            "name": "info_3"
+            "shape": "info_3"
           },
           "description": "Whether you're exploring and creating in this reality or a virtual one, RMC's free and easily accessible equipment and audio, video, 3D printing and VR studios, skilled staff, and tutorials can help your digital projects shine! This information is staffed with helpful people who can help with equipment rentals, and using equipment throughout this floor. Learn more about RMC.",
           "href": "https://library.virginia.edu/rmc",
@@ -667,8 +634,7 @@
           "libcal": {
             "type": "other",
             "id": 58522,
-            "shape": "lab-3D_3",
-            "name": "lab-3D_3"
+            "shape": "lab-3D_3"
           },
           "description": "The 3D Printing Studio houses 3D printers that (after an online orientation and an in-person assessment) are free and open to anyone at the University. Learn more about 3D printing at the Library.",
           "href": "https://library.virginia.edu/services/3d-printing",
@@ -683,8 +649,7 @@
           "libcal": {
             "type": "other",
             "id": 58515,
-            "shape": "rs_video_3",
-            "name": "rs_video_3"
+            "shape": "rs_video_3"
           },
           "description": "The Video Studio has a wide variety of professional-level equipment. See Video Studio availability and make a reservation.",
           "href": "https://cal.lib.virginia.edu/space/8474",
@@ -699,8 +664,7 @@
           "libcal": {
             "type": "other",
             "id": 58517,
-            "shape": "rs_workstations_3",
-            "name": "rs_workstations_3"
+            "shape": "rs_workstations_3"
           },
           "description": "RMC's Digital Media Lab has a number of workstations, each with its own technology for working with media. See a full list of workstations and make a reservation.",
           "href": "https://cal.lib.virginia.edu/spaces?lid=1510",
@@ -716,8 +680,7 @@
           "libcal": {
             "type": "other",
             "id": 58524,
-            "shape": "ss_3",
-            "name": "ss_3"
+            "shape": "ss_3"
           },
           "description": "There are tables throughout this floor for working in a group or studying.",
           "x": 1259.7,
@@ -732,8 +695,7 @@
           "libcal": {
             "type": "other",
             "id": 58526,
-            "shape": "ss_glab_3",
-            "name": "ss_glab_3"
+            "shape": "ss_glab_3"
           },
           "description": "The G-Lab or &ldquo;Group-Lab&rdquo; is a modular and flexible teaching space, available for class reservations. It has Mac computers with a variety of software, along with two drop-down projection screens and audio system. When not in use as a classroom, it is available for walk-in use as a computer lab. Read more about reserving Clemons G-Lab.",
           "href": "https://library.virginia.edu/services/media-screening-classrooms",
@@ -749,8 +711,7 @@
           "libcal": {
             "type": "other",
             "id": 58519,
-            "shape": "ss_vr-wall_3",
-            "name": "ss_vr-wall_3"
+            "shape": "ss_vr-wall_3"
           },
           "description": "The VizWall area has a large display screen and a curved seating area. It's open for study when it's not in use for classes.",
           "x": 1151.9,
@@ -760,8 +721,7 @@
       ],
       "libcal": {
         "mapId": 336,
-        "name": "Third Floor - RMC",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/336/20250123_115055.svg"
+        "name": "Third Floor - RMC"
       }
     },
     {
@@ -786,7 +746,6 @@
             "type": "space",
             "id": 10365,
             "shape": "rs_table_4",
-            "name": "Clemons 4th Floor Lobby Table",
             "categoryId": 2660,
             "category": "Tabling for UVA organizations (Not study space!)",
             "locationId": 1079,
@@ -803,8 +762,7 @@
           "libcal": {
             "type": "other",
             "id": 58508,
-            "shape": "charge_4",
-            "name": "charge_4"
+            "shape": "charge_4"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 952.19,
@@ -818,8 +776,7 @@
           "libcal": {
             "type": "other",
             "id": 58509,
-            "shape": "computers_4",
-            "name": "computers_4"
+            "shape": "computers_4"
           },
           "description": "The Library offers a number of public computers. Read more about computing at the UVA Library.",
           "href": "https://www.library.virginia.edu/services/computing",
@@ -835,8 +792,7 @@
           "libcal": {
             "type": "other",
             "id": 58511,
-            "shape": "info_4",
-            "name": "info_4"
+            "shape": "info_4"
           },
           "description": "Visit the Service & Information Desk to check out books, ask questions, or get reference help. Help is also available through Ask a Librarian on web chat, email, or phone. Most Library locations also offer basic equipment at the desk, such as whiteboard markers, calculators, headphones, laptop locks, bike pumps, and toolkits. See all Library locations and hours.",
           "href": "https://www.library.virginia.edu/askalibrarian",
@@ -851,8 +807,7 @@
           "libcal": {
             "type": "other",
             "id": 58506,
-            "shape": "printer_4",
-            "name": "printer_4"
+            "shape": "printer_4"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -867,8 +822,7 @@
           "libcal": {
             "type": "other",
             "id": 58513,
-            "shape": "rs_407-classroom_4",
-            "name": "rs_407-classroom_4"
+            "shape": "rs_407-classroom_4"
           },
           "description": "Room 407 is frequently used for Library classes and other gatherings. The room has chairs and tables that can be rearranged in various formations. This room may be reservable for classes, read more about reserving Clemons 407 .",
           "href": "https://library.virginia.edu/services/media-screening-classrooms",
@@ -883,8 +837,7 @@
           "libcal": {
             "type": "other",
             "id": 58510,
-            "shape": "scanner_4",
-            "name": "scanner_4"
+            "shape": "scanner_4"
           },
           "description": "Scanners, printers, and copiers are available in most Library spaces. Read about self-service scanning , or more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/scanning-self-service",
@@ -900,8 +853,7 @@
           "libcal": {
             "type": "other",
             "id": 58514,
-            "shape": "ss1_4",
-            "name": "ss1_4"
+            "shape": "ss1_4"
           },
           "description": "The 4th floor of Clemons, just inside the main entrance, has a wide variety of study spaces. There are booths alongside the windows, comfortable chairs, and semi-private rooms throughout the floor.",
           "x": 599.25,
@@ -916,8 +868,7 @@
           "libcal": {
             "type": "other",
             "id": 58507,
-            "shape": "ss2_4",
-            "name": "ss2_4"
+            "shape": "ss2_4"
           },
           "description": "This area contains Gallery 4, which is a student-centered outreach space featuring student-created art, multimedia work, and interactive, rotating displays. The space has comfortable seating and is located near the Service & Information Desk.",
           "x": 1258.4,
@@ -927,8 +878,7 @@
       ],
       "libcal": {
         "mapId": 334,
-        "name": "Fourth Floor - Main Level - Clemons",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/334/20240223_152236.svg"
+        "name": "Fourth Floor - Main Level - Clemons"
       }
     }
   ],
