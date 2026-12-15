@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.22.0 — 2026-12-15
+
+### Features
+
+- a floor's map has its own bar only with hide-floor-buttons; taller floor list
+- choose the library and the floor in the map itself; hide-floor-buttons
+
+### Fixes
+
+- review fixes for the in-map controls
+
+### Other
+
+- Merge branch 'feat/floorplan-inmap-select': choose the floor and the library in the map itself; hide-floor-buttons
+
 ## v1.21.5 — 2026-12-15
 
 ### Fixes
