@@ -795,7 +795,6 @@ describe('playground presets', function () {
       await waitUntil(() => plan.shadowRoot?.querySelector('.fp-drawing'), 'drawn', {
         timeout: 8000,
       });
-      await waitUntil(() => plan.shadowRoot!.querySelectorAll('.fp-library-btn').length === 6);
       expect(plan.floor).to.equal('fifth-floor');
       expect(plan.shadowRoot!.querySelector('.fp-callout')!.textContent).to.include(
         'Fifth Floor West Central South',
@@ -803,6 +802,15 @@ describe('playground presets', function () {
       expect(doc.querySelector('#result')!.textContent).to.equal(
         'Result: not-mapped, Fifth Floor West Central South.',
       );
+      // hide-floor-buttons: no row above the map; "All floors", then the library list in the stack.
+      const r = plan.shadowRoot!;
+      expect(r.querySelector('.fp-floors, .fp-libraries')).to.equal(null);
+      r.querySelector<HTMLButtonElement>('.fp-all-floors')!.click();
+      await waitUntil(() => r.querySelector('.fp-menu[data-menu="library"] > .fp-menu-toggle'));
+      r.querySelector<HTMLButtonElement>(
+        '.fp-menu[data-menu="library"] > .fp-menu-toggle',
+      )!.click();
+      await waitUntil(() => r.querySelectorAll('.fp-menu-item').length === 6);
       await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
