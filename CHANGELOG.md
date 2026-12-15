@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.21.5 — 2026-12-15
+
+### Fixes
+
+- one visible retry in release and nightly runs; back-to-top from scroll position; two timing-sensitive tests
+
+### Other
+
+- the skill snippets' error probe gets its missing outside resources as local 404s (no waiting on the network)
+
 ## v1.21.4 — 2026-12-14
 
 ### Features
