@@ -1,7 +1,7 @@
 // <uvalib-floorplan>: choosing the library and the floor in the map itself. Each floor's title in
 // the 3D stack is its button (and a click on its slab opens it too), the stack's corner has a
-// library list when there are several, a floor's map has "All floors" and a floor list in a bar
-// of its own above the map, and `hide-floor-buttons` removes the row of buttons above the map.
+// library list when there are several, and `hide-floor-buttons` removes the row of buttons above
+// the map and gives a floor's map "All floors" and a floor list in a bar of its own instead.
 import { expect, fixture } from '@open-wc/testing';
 import { emulateMedia, sendKeys, sendMouse, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
@@ -115,7 +115,7 @@ describe('uvalib-floorplan: choosing in the map', function () {
 
       it('a floor opens from its title button (keyboard) and from its slab (mouse)', async () => {
         const el = await make(
-          `<uvalib-floorplan ${attr(mode)} hide-search view="overview"></uvalib-floorplan>`,
+          `<uvalib-floorplan ${attr(mode)} hide-search hide-floor-buttons view="overview"></uvalib-floorplan>`,
           { data: shannon, floor: 'first-floor' },
         );
         const rec = recordAnalytics();
@@ -343,15 +343,16 @@ describe('uvalib-floorplan: choosing in the map', function () {
         expect(changes.length).to.equal(1);
       });
 
-      it('by default the row above stays, with the map’s own controls too; answer has neither', async () => {
+      it('by default the row above stays and a floor’s map has no bar; answer has neither', async () => {
         const el = await make(
           `<uvalib-floorplan ${attr(mode)} hide-search library="shannon" view="floor"></uvalib-floorplan>`,
           { libraries: [clemons, shannon] },
         );
         expect(root(el).querySelector('.fp-floors')).to.not.equal(null);
         expect(root(el).querySelector('.fp-libraries')).to.not.equal(null);
-        expect(root(el).querySelector('.fp-all-floors')).to.not.equal(null);
-        expect(toggle(el, 'floor')).to.not.equal(null);
+        expect(root(el).querySelector('.fp-all-floors')).to.equal(null);
+        expect(toggle(el, 'floor')).to.equal(null);
+        expect(root(el).querySelector('.fp-stage-top.is-bar, .fp-stage.has-bar')).to.equal(null);
         const answer = await make(`<uvalib-floorplan ${attr(mode)} answer></uvalib-floorplan>`, {
           data: shannon,
         });
@@ -368,7 +369,7 @@ describe('uvalib-floorplan: choosing in the map', function () {
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
         const vpHeight = async (extra: string, width = '') => {
           const el = await make(
-            `<uvalib-floorplan ${attr(mode)} hide-search ${extra} view="floor" style="${width}"></uvalib-floorplan>`,
+            `<uvalib-floorplan ${attr(mode)} hide-search hide-floor-buttons ${extra} view="floor" style="${width}"></uvalib-floorplan>`,
             { data: shannon },
           );
           const stage = root(el).querySelector('.fp-stage.has-bar')!;
@@ -389,6 +390,7 @@ describe('uvalib-floorplan: choosing in the map', function () {
         const el = document.createElement('uvalib-floorplan') as UvalibFloorplan;
         if (mode === 'light') el.setAttribute('no-shadow-dom', '');
         el.setAttribute('hide-search', '');
+        el.setAttribute('hide-floor-buttons', '');
         el.setAttribute('view', 'floor');
         sr.append(el);
         el.data = shannon;

@@ -507,7 +507,7 @@ const structuralRules = (host: string) => {
       inline-size: max-content;
       min-inline-size: min(12rem, calc(100% - 1rem));
       max-inline-size: calc(100% - 1rem);
-      max-block-size: min(11rem, calc(var(--uvalib-floorplan-height, 16rem) - 1rem));
+      max-block-size: min(16.5rem, calc(var(--uvalib-floorplan-height, 16rem) - 1rem));
       overflow-y: auto;
       margin: 0;
       padding: 0.25rem;
@@ -1014,10 +1014,10 @@ function footprintShape(
  * component's). The map chooses the floor and the library itself: in the 3D overview each
  * floor's title is its button (one tab stop per floor, the current one `aria-current`; a click
  * on its slab opens it too), and with several libraries the overview's corner names the
- * current one in a button that opens a list of them; a floor's map has "All floors" and a
- * button naming the floor that opens a list of the floors, in a bar above the map (never over
- * it). The row of buttons above the map ("3D Stack", the floors, the library picker) stays
- * unless `hide-floor-buttons`. Tilt and Rotate buttons do what dragging the overview does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is
+ * current one in a button that opens a list of them; with `hide-floor-buttons` a floor's map has
+ * "All floors" and a button naming the floor that opens a list of the floors, in a bar above the
+ * map (never over it), in place of the row of buttons above the map ("3D Stack", the floors,
+ * the library picker), which otherwise stays. Tilt and Rotate buttons do what dragging the overview does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is
  * fetched: no `src`, and only `data:` PNG, JPEG, GIF or WebP backdrops (otherwise a backdrop
  * must be a same-origin raster file; never SVG).
  *
@@ -1754,7 +1754,8 @@ export class UvalibFloorplan extends UvalibElement {
   /**
    * Hides the row of buttons above the map: "3D Stack", the floor buttons and the library picker.
    * The map's own controls choose instead: each floor's title in the 3D stack, the library list
-   * in the 3D stack's corner, and "All floors" and the floor list in a floor's map. (While the
+   * in the 3D stack's corner, and a bar above a floor's map (shown only with this attribute) with
+   * "All floors" and the floor list. (While the
    * plan cannot show, loading or failed, the picker stays, so another library can be chosen.)
    */
   @property({ type: Boolean, attribute: 'hide-floor-buttons' }) hideFloorButtons = false;
@@ -3197,8 +3198,12 @@ export class UvalibFloorplan extends UvalibElement {
     this.onOverviewClick();
   }
 
-  /** A floor's map has its bar of controls: several floors, or one floor of several libraries. */
+  /**
+   * A floor's map has its bar of controls only with `hide-floor-buttons` (otherwise the row above
+   * the map does the same): several floors, or one floor of several libraries.
+   */
   private get hasMapBar(): boolean {
+    if (!this.hideFloorButtons) return false;
     const n = this.effectiveData?.floors.length ?? 0;
     return n > 1 || (n === 1 && this.mapLibraries.length > 1);
   }
