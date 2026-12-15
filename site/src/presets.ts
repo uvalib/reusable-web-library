@@ -860,7 +860,7 @@ site-footer footer {
     group: 'Page',
     title: 'Back to top',
     description:
-      'uvalib-back-to-top, last in a long page: hidden until the top 400px scroll away (an IntersectionObserver, not a scroll listener), then a 44px “Back to top” button in the bottom corner. It scrolls to the top (smoothly unless you prefer reduced motion) and moves focus to the h1, so keyboard and screen reader users land there too. Hidden, it is not a tab stop. It keeps its own space at the end of the content and sits in it there, so it never covers the last lines or the footer. Hidden in print.',
+      'uvalib-back-to-top, last in a long page: hidden until the top 400px scroll away (read from the page’s own scroll position, in a frame the frame’s), then a 44px “Back to top” button in the bottom corner. It scrolls to the top (smoothly unless you prefer reduced motion) and moves focus to the h1, so keyboard and screen reader users land there too. Hidden, it is not a tab stop. It keeps its own space at the end of the content and sits in it there, so it never covers the last lines or the footer. Hidden in print.',
     files: {
       'index.html': {
         content: page({

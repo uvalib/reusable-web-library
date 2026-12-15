@@ -202,16 +202,26 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(getComputedStyle(el).display).to.equal('none');
     });
 
-    it('honours no-analytics and removes its sentinel when removed', async () => {
+    it('honours no-analytics and stops following the scroll when removed', async () => {
       const rec = recordAnalytics();
       try {
-        const { el } = await make('no-analytics');
-        expect(document.querySelectorAll('[data-uvalib-back-to-top]').length).to.equal(1);
+        const { el, wrap } = await make('no-analytics');
+        await scrollDown(el);
+        expect(button(el).classList.contains('shown')).to.equal(true);
+        el.remove();
+        window.scrollTo(0, 0);
+        await nextFrame();
+        await nextFrame();
+        expect(button(el).classList.contains('shown'), 'no listener left').to.equal(true);
+        wrap.append(el);
+        await nextFrame();
+        await nextFrame();
+        expect(button(el).classList.contains('shown'), 'follows again when put back').to.equal(
+          false,
+        );
         await scrollDown(el);
         button(el).click();
         expect(rec.events).to.deep.equal([]);
-        el.remove();
-        expect(document.querySelectorAll('[data-uvalib-back-to-top]').length).to.equal(0);
       } finally {
         rec.restore();
       }
@@ -249,4 +259,43 @@ describe("uvalib-back-to-top in a frame below its parent page's fold", () => {
       spacer.remove();
     }
   });
+});
+
+describe('uvalib-back-to-top in a frame that is resized after it loads', () => {
+  for (const start of ['hidden', 'small'] as const) {
+    it(`a frame created ${start} and then resized does not show it until the frame scrolls`, async () => {
+      const iframe = document.createElement('iframe');
+      iframe.style.cssText =
+        start === 'hidden'
+          ? 'display: none; border: 0'
+          : 'width: 1px; height: 1px; border: 0; display: block';
+      iframe.srcdoc = `<!doctype html><html lang="en"><head><title>Frame</title>
+        <script type="module" src="${location.origin}/dist-cdn/uvalib-back-to-top.js"></script>
+        </head><body><h1>Top</h1><div style="height: 3000px"></div>
+        <uvalib-back-to-top></uvalib-back-to-top></body></html>`;
+      document.body.append(iframe);
+      await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+      try {
+        const win = iframe.contentWindow!;
+        await waitUntil(() => win.customElements.get('uvalib-back-to-top'), 'defined in the frame');
+        const el = iframe.contentDocument!.querySelector('uvalib-back-to-top') as UvalibBackToTop;
+        await el.updateComplete;
+        const btn = el.shadowRoot!.querySelector('button')!;
+        const shown = () => btn.classList.contains('shown');
+        for (let i = 0; i < 3; i++) await nextFrame();
+        expect(shown(), `hidden while ${start}`).to.equal(false);
+        iframe.style.cssText = 'width: 400px; height: 300px; border: 0; display: block';
+        for (let i = 0; i < 5; i++) await nextFrame();
+        await new Promise((r) => setTimeout(r, 100));
+        expect(shown(), 'hidden after the resize, at the top').to.equal(false);
+        expect(win.getComputedStyle(btn).visibility).to.equal('hidden');
+        win.scrollTo(0, 1500);
+        await waitUntil(shown, 'shown once the frame scrolls');
+        win.scrollTo(0, 0);
+        await waitUntil(() => !shown(), 'hidden again at the top');
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
 });

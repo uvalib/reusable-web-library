@@ -2,12 +2,16 @@
 // need a page run against a fake page object, and stubMatomo / waitForUpgrade / matomoQueue
 // also against the built CDN files in a real Chromium (playwright, already a devDependency),
 // served from a route: nothing reaches the network.
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
+import { retrying } from './helpers/retry.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** node:test's test, retried on a failure in the release and nightly runs (test/helpers/retry.mjs). */
+const test = (name, ...rest) => nodeTest(name, ...rest.slice(0, -1), retrying(rest.at(-1)));
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));

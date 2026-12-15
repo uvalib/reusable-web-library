@@ -4,12 +4,16 @@
 // component must upgrade and render its data, the font fallback must be what renders, the
 // host theme must apply, and the content's height must not depend on the frame's.
 // Needs `pnpm build` first (the example imports the package's dist through its exports).
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
+import { retrying } from './helpers/retry.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** node:test's test, retried on a failure in the release and nightly runs (test/helpers/retry.mjs). */
+const test = (name, ...rest) => nodeTest(name, ...rest.slice(0, -1), retrying(rest.at(-1)));
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CSP =
@@ -323,7 +327,36 @@ for (const engine of await launchers()) {
     });
 
     // Auto-height: the content's height does not follow the frame's.
-    const height = () => frame.evaluate(() => document.body.scrollHeight);
+    // First, the content must stop changing on its own: a copy that worked (WebKit) says so for
+    // five seconds and then clears its status, one line less. Measured either side of that, the
+    // short and tall frames differed by that line (2597 and 2567 in WebKit on Linux).
+    await frame.waitForFunction(
+      () =>
+        ['uvalib-copy', 'uvalib-metadata'].every(
+          (tag) =>
+            ![...document.querySelector(tag).shadowRoot.querySelectorAll('[role="status"]')].some(
+              (s) => /copied$/i.test(s.textContent.trim()),
+            ),
+        ),
+      null,
+      { timeout: 10_000 },
+    );
+    // Then each height once layout has settled: fonts loaded, two frames, and the same on two
+    // reads in a row.
+    const height = () =>
+      frame.evaluate(async () => {
+        await document.fonts.ready;
+        const frames = () =>
+          new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        let last = -1;
+        for (let i = 0; i < 20; i++) {
+          await frames();
+          const h = document.body.scrollHeight;
+          if (h === last) return h;
+          last = h;
+        }
+        return last;
+      });
     const setFrame = (h) =>
       page.evaluate((h) => (document.querySelector('iframe').style.height = `${h}px`), h);
     await setFrame(200);

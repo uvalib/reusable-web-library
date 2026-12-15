@@ -1,4 +1,4 @@
-import { expect } from '@open-wc/testing';
+import { expect, waitUntil } from '@open-wc/testing';
 import {
   SIGN_IN_TITLE,
   bentoEndpoints,
@@ -232,8 +232,16 @@ describe('bento data', () => {
         const pb = searchVirgo('catalog', 'test', 3, b.signal);
         a.abort(new DOMException('a', 'AbortError'));
         expect(((await pa) as DOMException).name).to.equal('AbortError');
-        // b still waits, and gets the answer.
-        await new Promise((r) => setTimeout(r, 50));
+        // b still waits, and gets the answer. Released once the response is held: a fixed delay
+        // released nothing when the response came later (Firefox on a busy runner), and the
+        // response was then held for good.
+        let settled = false;
+        void pb.then(
+          () => (settled = true),
+          () => (settled = true),
+        );
+        await waitUntil(() => hold.count > 0, 'the shared fetch was not held', { timeout: 4000 });
+        expect(settled, 'b settled before the answer came').to.equal(false);
         hold.release();
         const { items } = await pb;
         expect(items).to.have.length(3);

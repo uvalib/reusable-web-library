@@ -65,6 +65,32 @@ for (const e of engines) {
 }
 const browsers = (options = {}) => engines.map((e) => launcher(e, options));
 
+/**
+ * Retries: UVALIB_TEST_RETRIES (a whole number, default 0) runs a failing test again that many
+ * times. Only the release and nightly workflows set it (1), against one-off timing failures on
+ * GitHub's runners; local runs and pull requests stay strict. A test that passed only on a retry
+ * is still reported: RETRY_PROBE logs `[uvalib-retry] passed on retry N: <title>` from the page
+ * (the default reporter prints it under the file), the JSON reporter marks the test `retried`,
+ * and scripts/report/retries.mjs lists them in the job log and summary.
+ */
+const retries = Number.parseInt(process.env.UVALIB_TEST_RETRIES ?? '', 10) || 0;
+if (retries < 0) throw new Error('UVALIB_TEST_RETRIES: a whole number of retries');
+const RETRY_PROBE = `<script>(() => {
+  let runner;
+  // Set by the mocha framework (autorun) as it starts the run, before any test has run.
+  Object.defineProperty(window, '__WTR_MOCHA_RUNNER__', {
+    configurable: true,
+    get: () => runner,
+    set(r) {
+      runner = r;
+      r.on('pass', (test) => {
+        const n = test.currentRetry();
+        if (n > 0) console.log('[uvalib-retry] passed on retry ' + n + ': ' + test.titlePath().join(' › '));
+      });
+    },
+  });
+})();</script>`;
+
 export default {
   nodeResolve: true,
   // The usual output, plus reports/browser.json for the test report (scripts/test-report.mjs).
@@ -79,7 +105,11 @@ export default {
   ],
   // Full-page axe runs take close to mocha's 2s default when the whole suite runs in
   // parallel, which made them flaky; suites that mount whole pages still set more.
-  testFramework: { config: { timeout: 5000 } },
+  testFramework: { config: { timeout: 5000, retries } },
+  ...(retries && {
+    testRunnerHtml: (testFramework) =>
+      `<!DOCTYPE html><html><head></head><body>${RETRY_PROBE}<script type="module" src="${testFramework}"></script></body></html>`,
+  }),
   // The whole run's limit. The default (2 minutes) is now shorter than a full run on a busy
   // machine (98 files, about 2.5 minutes), and a run that hits it fails with every test passing.
   // Ten minutes per engine: a three-engine run took 626s on a busy machine.

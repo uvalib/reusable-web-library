@@ -68,9 +68,17 @@ jobs:
       # A release must pass the browser tests in all three engines (Chromium, Firefox and
       # WebKit, Safari's engine); pull requests and pushes to main run Chromium only, and
       # nightly.yml runs all three on main every night.
+      # One retry for a failing test (the browser tests and the node tests that drive browsers):
+      # 1.21.x releases failed on one different timing-sensitive test each time out of ~12,000.
+      # A test that fails twice still fails the release; one that passed only on its retry is
+      # listed by the next step (job summary and a warning on the run). See README "Development", Retries.
       - run: pnpm test
         env:
           UVALIB_BROWSERS: all
+          UVALIB_TEST_RETRIES: 1
+      - name: List the tests that passed only on a retry
+        if: always()
+        run: node scripts/report/retries.mjs
 
   publish:
     needs: verify

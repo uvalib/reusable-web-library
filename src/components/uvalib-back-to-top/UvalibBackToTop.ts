@@ -19,9 +19,12 @@ const arrow = svg`<svg class="btt-icon" viewBox="0 0 16 16" width="16" height="1
  * lists.
  *
  * It stays hidden (`visibility: hidden`, so it is neither a tab stop nor in the accessibility
- * tree) until the top `offset` pixels of the page (default 400) have scrolled out of view,
- * watched with an IntersectionObserver on a small sentinel at the top of the page, never a
- * scroll listener. If it has focus as it hides, focus moves to the target. Activating it
+ * tree) until the top `offset` pixels of the page (default 400) have scrolled out of view:
+ * its own document's scroll position (`scrollingElement.scrollTop >= offset`), read on load
+ * and on scroll and resize (passive listeners, at most once a frame, or within 100ms where a
+ * browser holds back an off-screen frame's animation frames). In a frame, that is the
+ * frame's own scrolling, wherever the frame sits in its parent page and however its size
+ * changes. If it has focus as it hides, focus moves to the target. Activating it
  * scrolls to the top (smoothly unless the visitor prefers reduced motion) and moves focus to
  * the page's `<h1>` (the first in `<main>`, else the first anywhere, else `#top`), or to
  * `target` (a selector), adding `tabindex="-1"` when it is not focusable, so keyboard and
@@ -140,9 +143,11 @@ export class UvalibBackToTop extends UvalibElement {
   /** Whether the element's own space is fully in view (the button sits in it). */
   @state() private docked = false;
 
-  private sentinel?: HTMLDivElement;
-  private topObserver?: IntersectionObserver;
   private dockObserver?: IntersectionObserver;
+  /** The window whose scrolling it follows (its own document's), while connected. */
+  private view?: Window | null;
+  private frame = 0;
+  private timer = 0;
 
   private get button(): HTMLButtonElement | null {
     return (this.renderRoot as ParentNode).querySelector<HTMLButtonElement>('button.btt-button');
@@ -156,22 +161,16 @@ export class UvalibBackToTop extends UvalibElement {
   override connectedCallback(): void {
     super.connectedCallback();
     const doc = this.ownerDocument;
-    const sentinel = (this.sentinel ??= doc.createElement('div'));
-    sentinel.setAttribute('aria-hidden', 'true');
-    sentinel.dataset.uvalibBackToTop = '';
-    sentinel.style.cssText = `position:absolute;top:0;left:0;width:1px;height:${this.px}px;margin:0;padding:0;border:0;pointer-events:none;visibility:hidden`;
-    doc.body.append(sentinel);
-    // root: the element's own document. Without it the observer measures against the top-level
-    // window, so in a frame placed below its parent page's fold (an embedded or MCP App view)
-    // the sentinel counted as scrolled away and the button showed before any scrolling.
-    this.topObserver = new IntersectionObserver(
-      (entries) => {
-        const last = entries[entries.length - 1];
-        if (last) this.setShown(!last.isIntersecting);
-      },
-      { root: doc },
-    );
-    this.topObserver.observe(sentinel);
+    // Shown from the document's own scroll position, not an IntersectionObserver on a sentinel at
+    // the top: WebKit could compute a frame's first intersection before the frame had its size
+    // and not compute it again after the frame was resized, so the button showed in a frame
+    // that had never scrolled. A scroll position does not depend on the frame's size or where
+    // the frame sits in its parent (an embedded or MCP App view below the parent's fold).
+    const view = (this.view = doc.defaultView);
+    view?.addEventListener('scroll', this.onScroll, { passive: true });
+    view?.addEventListener('resize', this.onScroll, { passive: true });
+    this.measure();
+    // root: the element's own document (not the top-level window, for the same reason).
     this.dockObserver = new IntersectionObserver(
       (entries) => {
         const last = entries[entries.length - 1];
@@ -184,13 +183,44 @@ export class UvalibBackToTop extends UvalibElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.topObserver?.disconnect();
+    this.view?.removeEventListener('scroll', this.onScroll);
+    this.view?.removeEventListener('resize', this.onScroll);
+    if (this.frame) this.view?.cancelAnimationFrame(this.frame);
+    if (this.timer) this.view?.clearTimeout(this.timer);
+    this.frame = 0;
+    this.timer = 0;
+    this.view = null;
     this.dockObserver?.disconnect();
-    this.sentinel?.remove();
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has('offset') && this.sentinel) this.sentinel.style.height = `${this.px}px`;
+    if (changed.has('offset') && this.view) this.measure();
+  }
+
+  /**
+   * At most once a frame: scroll and resize events can come many times in one. A timer backs up
+   * the frame callback, which a browser may hold back in a frame outside its parent's viewport
+   * (Firefox did, so a frame scrolled while off screen never showed the button).
+   */
+  private readonly onScroll = (): void => {
+    const view = this.view;
+    if (this.frame || !view) return;
+    const run = () => {
+      view.cancelAnimationFrame(this.frame);
+      view.clearTimeout(this.timer);
+      this.frame = 0;
+      this.timer = 0;
+      if (this.view === view) this.measure();
+    };
+    this.frame = view.requestAnimationFrame(run);
+    this.timer = view.setTimeout(run, 100);
+  };
+
+  /** Shown once the top `offset` pixels of its document have scrolled out of view. */
+  private measure(): void {
+    const doc = this.ownerDocument;
+    const top = doc.scrollingElement?.scrollTop ?? this.view?.scrollY ?? 0;
+    this.setShown(top >= this.px);
   }
 
   private setShown(shown: boolean): void {

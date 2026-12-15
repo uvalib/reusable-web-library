@@ -3,12 +3,16 @@
 // protocol to it, as Claude or ChatGPT would: the handshake, the tool result, the host's theme and
 // safe-area insets, links opened by the host, files saved by the host. Needs `pnpm build` first
 // (the example and the helper come from dist).
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
+import { retrying } from './helpers/retry.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** node:test's test, retried on a failure in the release and nightly runs (test/helpers/retry.mjs). */
+const test = (name, ...rest) => nodeTest(name, ...rest.slice(0, -1), retrying(rest.at(-1)));
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { fakeMcpHost, strictAxe, formatViolations } = await import('../dist/testing/index.js');
