@@ -398,7 +398,7 @@ describe('<uvalib-floorplan>', function () {
       expect(stage3d).to.not.equal(null);
 
       // Slabs render in descending level order (Second Floor above First Floor)
-      const slabs = [...r.querySelectorAll<HTMLButtonElement>('.fp-stack-row')];
+      const slabs = [...r.querySelectorAll<HTMLElement>('.fp-stack-row')];
       expect(slabs.length).to.equal(2);
       expect(slabs[0]!.textContent).to.include('Second Floor');
       expect(slabs[1]!.textContent).to.include('First Floor');

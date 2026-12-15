@@ -466,7 +466,64 @@ const structuralRules = (host: string) => {
       min-inline-size: 0;
       overflow-wrap: anywhere;
     }
-    ${host} .fp-overview-hint { margin: 0; justify-self: start; }
+    ${host} .fp-overview-hint { margin: 0; }
+    /* The map's own controls: a bar in the 3D stack and above a floor's map (never over it). */
+    ${host} .fp-overview-bar {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      min-inline-size: 0;
+    }
+    ${host} .fp-stage.has-bar { block-size: auto; display: grid; grid-template-rows: auto auto; }
+    ${host} .fp-stage.has-bar .fp-viewport { block-size: var(--uvalib-floorplan-height, 16rem); }
+    ${host} .fp-stage-top.is-bar {
+      position: relative;
+      inset: auto;
+      justify-content: flex-start;
+      padding: 0.5rem;
+      pointer-events: auto;
+      z-index: 6;
+      min-inline-size: 0;
+    }
+    ${host} .fp-menu { min-inline-size: 0; max-inline-size: 100%; }
+    ${host} :is(.fp-menu-toggle, .fp-slab-title, .fp-all-floors) {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      text-align: start;
+    }
+    ${host} :is(.fp-caret, .fp-chevron) { flex: none; }
+    /* The open list: over the stage, below its bar, scrolled when long. */
+    ${host} .fp-menu-list {
+      position: absolute;
+      inset-block-start: calc(100% + 0.25rem);
+      inset-inline-start: 0;
+      z-index: 12;
+      inline-size: max-content;
+      min-inline-size: min(12rem, calc(100% - 1rem));
+      max-inline-size: calc(100% - 1rem);
+      max-block-size: min(11rem, calc(var(--uvalib-floorplan-height, 16rem) - 1rem));
+      overflow-y: auto;
+      margin: 0;
+      padding: 0.25rem;
+      list-style: none;
+      display: grid;
+      gap: 0.25rem;
+      background: var(--uva-color-surface-raised, #ffffff);
+      color: var(--uva-color-text, #2b2b2b);
+      border: 1px solid var(--uva-color-control-border, #808080);
+      border-radius: 4px;
+    }
+    ${host} .fp-stage-top.is-bar .fp-menu-list { inset-inline-start: 0.5rem; }
+    ${host} .fp-menu-item { inline-size: 100%; text-align: start; justify-content: flex-start; }
+    ${host} .fp-menu-item:focus-visible {
+      outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+      outline-offset: -3px;
+      box-shadow: inset 0 0 0 5px var(--uva-color-text, #2b2b2b);
+    }
     ${host} .fp-orbit {
       display: flex;
       flex-wrap: wrap;
@@ -686,12 +743,13 @@ const structuralRules = (host: string) => {
       pointer-events: none;
     }
     /* Pressed: underlined, not colour alone. Data-driven labels wrap at 320px. */
-    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'] {
+    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'],
+    ${host} :is(.fp-menu-item, .fp-slab-title)[aria-current='true'] {
       text-decoration: underline;
       text-decoration-thickness: 0.15em;
       text-underline-offset: 0.25em;
     }
-    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip, .fp-btn, .fp-action-link, .fp-step-btn, .fp-dir-btn, .fp-pill, .fp-badge, .fp-stack-row, .fp-card-title, .fp-route-title) {
+    ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip, .fp-btn, .fp-action-link, .fp-step-btn, .fp-dir-btn, .fp-pill, .fp-badge, .fp-stack-row, .fp-card-title, .fp-route-title, .fp-menu-toggle, .fp-menu-item, .fp-slab-title) {
       max-inline-size: 100%;
       overflow-wrap: anywhere;
       white-space: normal;
@@ -733,6 +791,8 @@ const structuralRules = (host: string) => {
         block-size: auto;
         min-block-size: var(--uvalib-floorplan-height, 22rem);
       }
+      ${host} .fp-stage.has-bar { block-size: auto; }
+      ${host} .fp-stage.has-bar .fp-viewport { block-size: var(--uvalib-floorplan-height, 21rem); }
     }
     @container (width >= 30rem) {
       ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage {
@@ -755,6 +815,10 @@ const structuralRules = (host: string) => {
         block-size: auto;
         min-block-size: var(--uvalib-floorplan-height, 26rem);
       }
+      ${hostIs(':not([compact])')} .fp-stage.has-bar { block-size: auto; }
+      ${hostIs(':not([compact])')} .fp-stage.has-bar .fp-viewport {
+        block-size: var(--uvalib-floorplan-height, 26rem);
+      }
     }
     @media (forced-colors: active) {
       ${host} .fp-stage,
@@ -768,7 +832,11 @@ const structuralRules = (host: string) => {
       ${host} .fp-tab-btn,
       ${host} .fp-zoom button,
       ${host} .fp-orbit button,
-      ${host} .fp-action-link {
+      ${host} .fp-action-link,
+      ${host} .fp-slab-title,
+      ${host} .fp-menu-toggle,
+      ${host} .fp-menu-item,
+      ${host} .fp-menu-list {
         border: 1px solid ButtonText !important;
       }
       ${host} .fp-route-line { stroke: Highlight !important; }
@@ -793,7 +861,8 @@ const structuralRules = (host: string) => {
       ${host} .on-drawing .fp-zone.is-hover .fp-footprint { stroke: Highlight !important; }
       ${host} .fp-avail { forced-color-adjust: none; background: Canvas !important; color: CanvasText !important; border-color: CanvasText !important; }
       ${host} .fp-libraries .fp-library-btn { border: 1px solid ButtonText !important; }
-      ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'] {
+      ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'],
+      ${host} :is(.fp-menu-item, .fp-slab-title)[aria-current='true'] {
         forced-color-adjust: none;
         background: Highlight !important;
         color: HighlightText !important;
@@ -940,8 +1009,13 @@ function footprintShape(
  * the ones in view; places a filter leaves out are disabled. The map itself is one image named
  * with the floor and its `imageAlt`. With the map focused, + and − zoom and the arrow keys pan.
  * Choosing a place from the directory moves focus to its Details heading (one level below the
- * component's). The 3D overview's floors are buttons; Tilt and Rotate buttons do what dragging
- * it does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is
+ * component's). The map chooses the floor and the library itself: in the 3D overview each
+ * floor's title is its button (one tab stop per floor, the current one `aria-current`; a click
+ * on its slab opens it too), and with several libraries the overview's corner names the
+ * current one in a button that opens a list of them; a floor's map has "All floors" and a
+ * button naming the floor that opens a list of the floors, in a bar above the map (never over
+ * it). The row of buttons above the map ("3D Stack", the floors, the library picker) stays
+ * unless `hide-floor-buttons`. Tilt and Rotate buttons do what dragging the overview does. In an embedded view (`<html data-uva-embedded>`) or with `no-fetch` nothing is
  * fetched: no `src`, and only `data:` PNG, JPEG, GIF or WebP backdrops (otherwise a backdrop
  * must be a same-origin raster file; never SVG).
  *
@@ -964,13 +1038,13 @@ function footprintShape(
  * @fires uvalib-floorplan-view-change - View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed.
  * @fires uvalib-floorplan-select - A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange, kind, libcalId, libcalType, availability }` (the LibCal fields for synced data). Bubbles and is composed.
  * @fires uvalib-floorplan-call-number - A call number was looked up (`call-number`, `findCallNumber()`, the search box): `detail` is `{ callNumber, status, floorId, locationId, libcalId, stack, range }`, `status` being `found`, `not-mapped` (its floor is known, its stack is not marked on the map), `not-found` or `invalid`. Bubbles and is composed.
- * @fires uvalib-floorplan-library-change - The visitor chose a library in the picker: `detail` is `{ slug }`. Bubbles and is composed.
+ * @fires uvalib-floorplan-library-change - The visitor chose a library in the picker or the map's library list: `detail` is `{ slug }`. Bubbles and is composed.
  * @fires uvalib-floorplan-route - Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed.
  * @slot actions - The App's own buttons in a place's details, after the built-in ones (shown while a place's details are; in light DOM the `slot="actions"` children are moved there). Read the place from `uvalib-floorplan-select`.
  * @fires uvalib-floorplan-expand - The answer view's "Show the whole floor" (or "Show the floor plans") was pressed: `detail` is `{ reason: 'whole-floor' }`. Cancelable: cancel it to ask the host for more room first, then set `answer` to `false` yourself; otherwise the component leaves the answer view (focus goes to the map). Bubbles and is composed.
  * @fires uvalib-floorplan-book - "Book this space" was activated (the `book-action` button, or the `book-href` link): `detail` is `{ libcalId, id, location, floor, availability, availabilityLabel, freeTimes }`. Cancelable: cancel it to say the App books it (a link is then not followed). Bubbles and is composed.
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors` or `overview`, the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions` or `whole-floor`, 1). Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors`, from the floor buttons or the map's floor list, or `overview`, a floor's title or slab; the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, the picker or the map's library list; its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions` or `whole-floor`, 1). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
  * @cssprop [--uvalib-floorplan-answer-height] - The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`.
  * @cssprop [--uvalib-floorplan-answer-max-height=500px] - The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels.
@@ -1036,7 +1110,10 @@ export class UvalibFloorplan extends UvalibElement {
       .fp-tab-btn,
       .fp-btn,
       .fp-zoom button,
-      .fp-dir-btn {
+      .fp-dir-btn,
+      .fp-menu-toggle,
+      .fp-menu-item,
+      .fp-slab-title {
         font: inherit;
         cursor: pointer;
         border: 1px solid var(--uva-color-control-border, #808080);
@@ -1048,7 +1125,10 @@ export class UvalibFloorplan extends UvalibElement {
       .fp-floor-btn,
       .fp-view-btn,
       .fp-tab-btn,
-      .fp-btn {
+      .fp-btn,
+      .fp-menu-toggle,
+      .fp-menu-item,
+      .fp-slab-title {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -1061,7 +1141,9 @@ export class UvalibFloorplan extends UvalibElement {
       .fp-floor-btn[aria-pressed='true'],
       .fp-view-btn[aria-pressed='true'],
       .fp-tab-btn[aria-pressed='true'],
-      .fp-chip[aria-pressed='true'] {
+      .fp-chip[aria-pressed='true'],
+      .fp-menu-item[aria-current='true'],
+      .fp-slab-title[aria-current='true'] {
         background: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
         border-color: var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
         color: var(--uva-color-on-accent, #ffffff);
@@ -1073,7 +1155,11 @@ export class UvalibFloorplan extends UvalibElement {
       .fp-chip:hover:not([aria-pressed='true']),
       .fp-btn:hover,
       .fp-zoom button:hover:not(:disabled),
-      .fp-dir-btn:hover {
+      .fp-dir-btn:hover,
+      .fp-menu-toggle:hover,
+      .fp-menu-item:hover:not([aria-current='true']),
+      .fp-slab-title:hover:not([aria-current='true']),
+      .fp-stack-row:hover .fp-slab-title:not([aria-current='true']) {
         background: var(--uva-color-surface-hover, #dadada);
       }
 
@@ -1219,7 +1305,7 @@ export class UvalibFloorplan extends UvalibElement {
       }
 
       .fp-stack-row:hover,
-      .fp-stack-row:focus-visible {
+      .fp-stack-row:focus-within {
         border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
         background: var(--uva-color-surface-raised, #ffffff);
       }
@@ -1239,7 +1325,7 @@ export class UvalibFloorplan extends UvalibElement {
       }
 
       .fp-stack-row:hover .fp-slab-3d,
-      .fp-stack-row:focus-visible .fp-slab-3d,
+      .fp-stack-row:focus-within .fp-slab-3d,
       .fp-stack-row.is-current .fp-slab-3d {
         border-color: var(--uva-color-focus, var(--uva-brand-orange, #e57200));
         box-shadow:
@@ -1259,10 +1345,27 @@ export class UvalibFloorplan extends UvalibElement {
         gap: 0.375rem;
       }
 
+      /* Each floor's title is its button: a raised, bordered control with a chevron. */
       .fp-slab-title {
         font-size: 1rem;
         font-weight: 700;
-        color: var(--uva-color-text, #2b2b2b);
+        border-width: 2px;
+        border-color: var(--uva-color-link, var(--uva-brand-blue, #232d4b));
+      }
+
+      .fp-slab-badges {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 0.375rem;
+      }
+
+      .fp-stage-top.is-bar {
+        background: var(--uva-color-surface, #ffffff);
+        border-block-end: 1px solid var(--uva-color-control-border, #808080);
+      }
+
+      .fp-menu-list {
+        box-shadow: 0 4px 12px var(--uva-color-shadow, rgba(0, 0, 0, 0.25));
       }
 
       .fp-slab-summary {
@@ -1647,6 +1750,14 @@ export class UvalibFloorplan extends UvalibElement {
   @property({ type: Boolean, attribute: 'hide-directory' }) hideDirectory = false;
 
   /**
+   * Hides the row of buttons above the map: "3D Stack", the floor buttons and the library picker.
+   * The map's own controls choose instead: each floor's title in the 3D stack, the library list
+   * in the 3D stack's corner, and "All floors" and the floor list in a floor's map. (While the
+   * plan cannot show, loading or failed, the picker stays, so another library can be chosen.)
+   */
+  @property({ type: Boolean, attribute: 'hide-floor-buttons' }) hideFloorButtons = false;
+
+  /**
    * Requires step-free routes for directions and tours: never stairs, nor anything marked
    * `accessible: false`.
    */
@@ -1746,6 +1857,10 @@ export class UvalibFloorplan extends UvalibElement {
   private centreRequest = 0;
   /** Focus was inside when the answer view was turned off (it moves to the map). */
   private refocusMap = false;
+  /** The map's open list: the libraries or the floors (one at a time). */
+  @state() private openMenu: '' | 'library' | 'floor' = '';
+  /** Where focus goes once the map's controls are drawn again (after a choice in them). */
+  private pendingFocus: '' | 'library' | 'floor' | 'stack' = '';
 
   // The map view is not reactive: panning, zooming and hovering write the SVG's viewBox and the
   // place buttons' positions directly (applyViewport), and never re-render the floor.
@@ -1823,6 +1938,7 @@ export class UvalibFloorplan extends UvalibElement {
     this.inferredLevel = above === null ? 2 : Math.min(Math.max(above + 1, 2), 6);
     if (this.callNumber && !this.query) this.query = this.callNumber;
     this.viewGiven ||= this.hasAttribute('view');
+    document.addEventListener('pointerdown', this.onDocumentPointerDown, true);
     this.syncDefaults();
     // Reconnected: updated() observes the answer view (and the map) again.
     if (this.hasUpdated && this.answer) this.requestUpdate();
@@ -1834,6 +1950,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    document.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
     clearTimeout(this.zoomTimer);
     clearTimeout(this.filterTimer);
     cancelAnimationFrame(this.frame);
@@ -1850,6 +1967,17 @@ export class UvalibFloorplan extends UvalibElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('selected')) this.bookRefused = '';
+    if (
+      this.openMenu &&
+      (changed.has('view') ||
+        changed.has('floor') ||
+        changed.has('library') ||
+        changed.has('data') ||
+        changed.has('libraryData') ||
+        changed.has('answer'))
+    ) {
+      this.openMenu = '';
+    }
     if (changed.has('answer') && this.hasUpdated) {
       this.answerDirections = false;
       this.centredKey = '';
@@ -1966,6 +2094,34 @@ export class UvalibFloorplan extends UvalibElement {
       if (!this.matches(':focus-within'))
         this.renderRoot.querySelector<HTMLElement>('.fp-viewport')?.focus();
     }
+    this.applyPendingFocus();
+  }
+
+  /**
+   * After a choice in the map's controls: focus goes back to the control (its new label), or
+   * for "All floors" to the current floor's title, once it is drawn. A library still loading
+   * keeps the wish; one that failed sends focus to the picker shown in its place. Focus the
+   * visitor has since moved elsewhere is left alone.
+   */
+  private applyPendingFocus(): void {
+    const want = this.pendingFocus;
+    if (!want) return;
+    const r = this.renderRoot;
+    const target =
+      want === 'stack'
+        ? (r.querySelector<HTMLElement>('.fp-slab-title[aria-current="true"]') ??
+          r.querySelector<HTMLElement>('.fp-slab-title'))
+        : (r.querySelector<HTMLElement>(`.fp-menu[data-menu="${want}"] > .fp-menu-toggle`) ??
+          (this.libraryLoading
+            ? null
+            : r.querySelector<HTMLElement>(
+                '.fp-library-btn[aria-pressed="true"], .fp-library-btn',
+              )));
+    if (!target && this.libraryLoading) return;
+    this.pendingFocus = '';
+    const active = document.activeElement;
+    const free = !active || active === document.body || active === this || this.contains(active);
+    if (target && free && !target.matches(':focus')) target.focus();
   }
 
   /**
@@ -2978,6 +3134,155 @@ export class UvalibFloorplan extends UvalibElement {
     this.setView('overview');
   }
 
+  // ---------------------------------------------------------------- the map's own controls
+
+  /** A press outside the open list closes it (a click inside it never does). */
+  private onDocumentPointerDown = (e: PointerEvent): void => {
+    if (!this.openMenu) return;
+    const menu = this.renderRoot.querySelector('.fp-menu.is-open');
+    if (menu && !e.composedPath().includes(menu)) this.openMenu = '';
+  };
+
+  private toggleMenu(which: 'library' | 'floor'): void {
+    if (this.isInert) return;
+    this.openMenu = this.openMenu === which ? '' : which;
+  }
+
+  /** Escape closes the open list (and goes no further); focus returns to its button. */
+  private onMenuKeyDown(e: KeyboardEvent): void {
+    if (e.key !== 'Escape' || !this.openMenu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.pendingFocus = this.openMenu;
+    this.openMenu = '';
+  }
+
+  /**
+   * Focus moving to something outside closes the list. A focus loss with nowhere to go (a click
+   * in Safari, which does not focus buttons) does not: the pointerdown listener handles clicks.
+   */
+  private onMenuFocusOut(e: FocusEvent): void {
+    const to = e.relatedTarget as Node | null;
+    if (to && !(e.currentTarget as Element).contains(to)) this.openMenu = '';
+  }
+
+  /** The map's library list: as the picker above it (same event, analytics and loading). */
+  private onLibraryPick(slug: string, name: string, index: number): void {
+    if (this.isInert) return;
+    this.openMenu = '';
+    this.pendingFocus = 'library';
+    this.onLibraryClick(slug, name, index);
+  }
+
+  /** The floor map's floor list: as the floor buttons above it (same event and analytics). */
+  private onFloorPick(floor: FloorplanFloor, index: number): void {
+    if (this.isInert) return;
+    this.openMenu = '';
+    this.pendingFocus = 'floor';
+    this.onFloorClick(floor, index, 'floors');
+  }
+
+  /** "All floors" in a floor's map: the 3D stack, focus on the current floor's title. */
+  private onAllFloors(): void {
+    if (this.isInert) return;
+    this.pendingFocus = 'stack';
+    this.onOverviewClick();
+  }
+
+  /** A floor's map has its bar of controls: several floors, or one floor of several libraries. */
+  private get hasMapBar(): boolean {
+    const n = this.effectiveData?.floors.length ?? 0;
+    return n > 1 || (n === 1 && this.mapLibraries.length > 1);
+  }
+
+  /** The libraries the map's own list offers: as the picker, when there are two or more. */
+  private get mapLibraries(): { slug: string; name: string }[] {
+    if (this.data) return [];
+    const entries = this.pickerEntries;
+    return entries.length > 1 ? entries : [];
+  }
+
+  /**
+   * A disclosure in the map: a button named with the current choice ("Library: Clemons
+   * Library"), and while open, a list of 44px buttons, the current one marked `aria-current`.
+   */
+  private renderMenu(
+    which: 'library' | 'floor',
+    noun: string,
+    current: string,
+    items: { name: string; current: boolean; pick: () => void }[],
+  ) {
+    const open = this.openMenu === which;
+    const listId = `${this.uid}-${which}-list`;
+    return html`<div
+      class="fp-menu ${open ? 'is-open' : ''}"
+      data-menu=${which}
+      @keydown=${this.onMenuKeyDown}
+      @focusout=${this.onMenuFocusOut}
+    >
+      <button
+        type="button"
+        class="fp-menu-toggle"
+        aria-expanded=${open ? 'true' : 'false'}
+        aria-controls=${open ? listId : nothing}
+        @click=${() => this.toggleMenu(which)}
+      >
+        <span class="visually-hidden">${noun}: </span><span>${current}</span>
+        <svg class="fp-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path
+            d="M2 4l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      ${
+        open
+          ? html`<ul
+              class="fp-menu-list"
+              id=${listId}
+              aria-label=${which === 'library' ? 'Libraries' : 'Floors'}
+            >
+              ${items.map(
+                (it) =>
+                  html`<li>
+                    <button
+                      type="button"
+                      class="fp-menu-item"
+                      aria-current=${it.current ? 'true' : nothing}
+                      @click=${it.pick}
+                    >
+                      ${it.name}
+                    </button>
+                  </li>`,
+              )}
+            </ul>`
+          : nothing
+      }
+    </div>`;
+  }
+
+  /** The library list in the map, or nothing with one library (or `data`). */
+  private renderLibraryMenu() {
+    const entries = this.mapLibraries;
+    if (!entries.length) return nothing;
+    const slug = this.library.trim();
+    const current = entries.find((l) => l.slug === slug)?.name ?? 'Choose a library';
+    return this.renderMenu(
+      'library',
+      'Library',
+      current,
+      entries.map((l, i) => ({
+        name: l.name,
+        current: l.slug === slug,
+        pick: () => this.onLibraryPick(l.slug, l.name, i),
+      })),
+    );
+  }
+
   private onLocationSelect(id: string, source: 'map' | 'directory' | 'search'): void {
     if (this.isInert) return;
     const found = this.findLocationById(id);
@@ -3312,7 +3617,8 @@ export class UvalibFloorplan extends UvalibElement {
 
   private onOverviewPointerDown(e: PointerEvent): void {
     if (this.isInert) return;
-    if ((e.target as Element | null)?.closest('button')) return;
+    // A floor (its title or its slab) and the library list are clicked, never dragged.
+    if ((e.target as Element | null)?.closest('button, .fp-stack-row, .fp-menu')) return;
     const stage = e.currentTarget as HTMLElement;
     stage.setPointerCapture?.(e.pointerId);
     this.orbitDrag = { x: e.clientX, y: e.clientY, tilt: this.tilt, yaw: this.yaw };
@@ -3691,7 +3997,10 @@ export class UvalibFloorplan extends UvalibElement {
         @pointerup=${this.onOverviewPointerUp}
         @pointercancel=${this.onOverviewPointerUp}
       >
-        <p class="fp-overview-hint fp-pill">Choose a floor to open its map.</p>
+        <div class="fp-overview-bar">
+          ${this.renderLibraryMenu()}
+          <p class="fp-overview-hint fp-pill">Choose a floor to open its map.</p>
+        </div>
         <ul class="fp-stack-list" aria-label="Floors">
           ${ordered.map(({ f, index }) => {
             const matchCount = f.locations.filter((l) => ids.has(l.id)).length;
@@ -3700,52 +4009,86 @@ export class UvalibFloorplan extends UvalibElement {
             const hasCn = cnFloorIds.has(f.id);
             const hasRoute = routeFloorIds.has(f.id);
             const summaryLines = f.summary?.length ? f.summary.slice(0, 3) : f.note ? [f.note] : [];
+            const badges = [
+              hasCn ? html`<span class="fp-badge status-available">Call number match</span>` : null,
+              !hasCn && filtering
+                ? html`<span class="fp-badge">${matchesText(matchCount, false)}</span>`
+                : null,
+              hasRoute ? html`<span class="fp-badge">On the route</span>` : null,
+            ].filter(Boolean);
+            const badgesId = `${this.uid}-floor-${index}-badges`;
+            const summaryId = `${this.uid}-floor-${index}-summary`;
+            const describedBy = [
+              badges.length ? badgesId : '',
+              summaryLines.length ? summaryId : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            // The title is the floor's one control; a click anywhere on the row (its slab, its
+            // summary) does what it does. The button's own click bubbles here too.
             return html`
-              <li>
-                <button
-                  type="button"
-                  class="fp-stack-row ${isCurrent ? 'is-current' : ''} ${isDim ? 'is-dimmed' : ''}"
-                  aria-current=${isCurrent ? 'true' : nothing}
-                  @click=${() => this.onFloorClick(f, index, 'overview')}
-                >
-                  <span class="fp-slab-perspective">
-                    <span
-                      class="fp-slab-3d"
-                      style=${`transform: rotateX(${this.tilt}deg) rotateZ(${this.yaw}deg);`}
-                    >
-                      ${guard(
-                        [
-                          f,
-                          version,
-                          this.remoteImagesAllowed,
-                          this.availabilityVersion,
-                          this.drawingsVersion,
-                        ],
-                        () => this.renderSvg(f, true),
-                      )}
-                    </span>
+              <li
+                class="fp-stack-row ${isCurrent ? 'is-current' : ''} ${isDim ? 'is-dimmed' : ''}"
+                @click=${() => this.onFloorClick(f, index, 'overview')}
+              >
+                <span class="fp-slab-perspective" aria-hidden="true">
+                  <span
+                    class="fp-slab-3d"
+                    style=${`transform: rotateX(${this.tilt}deg) rotateZ(${this.yaw}deg);`}
+                  >
+                    ${guard(
+                      [
+                        f,
+                        version,
+                        this.remoteImagesAllowed,
+                        this.availabilityVersion,
+                        this.drawingsVersion,
+                      ],
+                      () => this.renderSvg(f, true),
+                    )}
                   </span>
-                  <span class="fp-slab-info">
-                    <span class="fp-slab-head">
-                      <span class="fp-slab-title">${f.label}</span>
-                      ${isCurrent ? html`<span class="fp-badge">Current floor</span>` : nothing}
-                      ${hasCn ? html`<span class="fp-badge status-available">Call number match</span>` : nothing}
-                      ${
-                        !hasCn && filtering
-                          ? html`<span class="fp-badge">${matchesText(matchCount, false)}</span>`
-                          : nothing
-                      }
-                      ${hasRoute ? html`<span class="fp-badge">On the route</span>` : nothing}
-                    </span>
+                </span>
+                <span class="fp-slab-info">
+                  <span class="fp-slab-head">
+                    <button
+                      type="button"
+                      class="fp-slab-title"
+                      aria-current=${isCurrent ? 'true' : nothing}
+                      aria-describedby=${describedBy || nothing}
+                    >
+                      <span>${f.label}</span>
+                      <svg
+                        class="fp-chevron"
+                        width="12"
+                        height="12"
+                        viewBox="0 0 12 12"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M4 2l4 4-4 4"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </button>
                     ${
-                      summaryLines.length
-                        ? html`<span class="fp-slab-summary">
-                            ${summaryLines.map((line) => html`<span>• ${line}</span>`)}
-                          </span>`
+                      isCurrent
+                        ? html`<span class="fp-badge" aria-hidden="true">Current floor</span>`
                         : nothing
                     }
+                    ${badges.length ? html`<span class="fp-slab-badges" id=${badgesId}>${badges}</span>` : nothing}
                   </span>
-                </button>
+                  ${
+                    summaryLines.length
+                      ? html`<span class="fp-slab-summary" id=${summaryId}>
+                          ${summaryLines.map((line) => html`<span>• ${line}</span>`)}
+                        </span>`
+                      : nothing
+                  }
+                </span>
               </li>
             `;
           })}
@@ -4320,13 +4663,52 @@ export class UvalibFloorplan extends UvalibElement {
     `;
   }
 
-  private renderFloorView(activeFloor: FloorplanFloor, titleText: string, describedBy = '') {
+  /**
+   * The floor's map. With `controls` (not in the answer view) and more than one floor (or one
+   * floor of several libraries), its top becomes a bar of its own, above the map and never over
+   * it: "All floors" and the floor list (or the library list).
+   */
+  private renderFloorView(
+    activeFloor: FloorplanFloor,
+    titleText: string,
+    describedBy = '',
+    controls = false,
+  ) {
     const northAngle = activeFloor.northAngle === undefined ? 0 : activeFloor.northAngle;
     const { version } = this.matchState;
     const imageKey = this.remoteImagesAllowed;
+    const floors = this.effectiveData?.floors ?? [];
+    const bar = controls && this.hasMapBar;
     return html`
-      <div class="fp-stage-top">
-        <span class="fp-pill">${activeFloor.label}</span>
+      <div class="fp-stage-top ${bar ? 'is-bar' : ''}">
+        ${
+          bar && floors.length > 1
+            ? html`<button type="button" class="fp-btn fp-all-floors" @click=${this.onAllFloors}>
+                  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                    <path
+                      d="M9 2l7 3.5-7 3.5-7-3.5zM2 9l7 3.5 7-3.5M2 12.5l7 3.5 7-3.5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  All floors
+                </button>
+                ${this.renderMenu(
+                  'floor',
+                  'Floor',
+                  activeFloor.label,
+                  floors.map((f, i) => ({
+                    name: f.label,
+                    current: f.id === activeFloor.id,
+                    pick: () => this.onFloorPick(f, i),
+                  })),
+                )}`
+            : bar
+              ? html`${this.renderLibraryMenu()}<span class="fp-pill">${activeFloor.label}</span>`
+              : html`<span class="fp-pill">${activeFloor.label}</span>`
+        }
         ${activeFloor.note ? html`<span class="fp-pill">${activeFloor.note}</span>` : nothing}
         ${
           northAngle !== null
@@ -4638,7 +5020,11 @@ export class UvalibFloorplan extends UvalibElement {
     const error = this.loadError || this.dataError || (this.data ? '' : this.libraryError);
     // The picker and the live region stay put whatever the plan below shows, so focus and
     // announcements survive a library loading or failing.
-    return html`${this.answer ? nothing : this.renderPicker()}${this.renderBody(data, error)}
+    // With hide-floor-buttons the map's own controls choose, unless the plan cannot show.
+    const planShows = !error && Boolean(data?.floors.length);
+    return html`${
+        this.answer || (this.hideFloorButtons && planShows) ? nothing : this.renderPicker()
+      }${this.renderBody(data, error)}
       <div class="visually-hidden" role="status" aria-live="polite">${this.announcement}</div>`;
   }
 
@@ -4688,7 +5074,7 @@ export class UvalibFloorplan extends UvalibElement {
           </div>
 
           ${
-            data.floors.length > 1
+            data.floors.length > 1 && !this.hideFloorButtons
               ? html`
                   <div class="fp-floors" role="group" aria-label="Floors">
                     <button
@@ -4787,8 +5173,15 @@ export class UvalibFloorplan extends UvalibElement {
 
         <div class="fp-body">
           <div class="fp-stage-col">
-            <div class="fp-stage ${overview ? 'is-overview' : ''}" part="stage">
-              ${overview ? this.renderOverview(data, titleText) : this.renderFloorView(activeFloor, titleText)}
+            <div
+              class="fp-stage ${overview ? 'is-overview' : this.hasMapBar ? 'has-bar' : ''}"
+              part="stage"
+            >
+              ${
+                overview
+                  ? this.renderOverview(data, titleText)
+                  : this.renderFloorView(activeFloor, titleText, '', true)
+              }
             </div>
             ${this.renderLegend()}
           </div>

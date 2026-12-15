@@ -3582,7 +3582,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     group: 'Maps',
     title: 'Floorplan: Shannon from LibCal, with a call number',
     description:
-      'The Library’s own floor plans, synced from LibCal LibMaps and shipped in the package: library="shannon" loads them, libraries="all" adds a picker, and call-number opens the floor of PS3545 .I345, whose stack LibCal lists but the map does not mark. Try PR6071 .N8 Q40 2015 (a mapped stack) or B 105 (not on these plans).',
+      'The Library’s own floor plans, synced from LibCal LibMaps and shipped in the package: library="shannon" loads them, libraries="all" adds a library list, hide-floor-buttons leaves the choosing to the map itself ("All floors" and the floor list above the map; the floor titles and the library list in the 3D stack), and call-number opens the floor of PS3545 .I345, whose stack LibCal lists but the map does not mark. Try PR6071 .N8 Q40 2015 (a mapped stack) or B 105 (not on these plans).',
     files: {
       'index.html': {
         content: page({
@@ -3596,6 +3596,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
         libraries="all"
         library="shannon"
         call-number="PS3545 .I345"
+        hide-floor-buttons
       ></uvalib-floorplan>
       <p id="result"></p>
     </site-page>
