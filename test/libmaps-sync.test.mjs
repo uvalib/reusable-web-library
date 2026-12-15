@@ -533,6 +533,13 @@ test('the drawing is joined losslessly: shapes that cannot touch, overlapping re
     ),
     "<g fill-opacity='.5'><path d='M0 0h100v20h-100z'/><path d='M0 10h100v20h-100z'/></g>",
   );
+  // A colour with its own alpha is not opaque: overlapping rects stay apart.
+  assert.equal(
+    slim(
+      '<g fill="rgba(0,0,0,.5)"><rect width="100" height="20"/><rect y="10" width="100" height="20"/></g>',
+    ),
+    "<g fill='rgba(0,0,0,.5)'><path d='M0 0h100v20h-100z'/><path d='M0 10h100v20h-100z'/></g>",
+  );
   // Opaque strokes with no fill may cross: one path.
   assert.equal(
     slim(

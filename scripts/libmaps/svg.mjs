@@ -882,6 +882,11 @@ const rootSvg = (doc) => {
 // ---------------------------------------------------------------------------------------------
 // Sanitising.
 
+/** A colour with no alpha of its own (`#rgb`, `#rrggbb`, a named colour but `transparent`). */
+const solid = (v = '') =>
+  /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ||
+  (/^[a-z]+$/i.test(v) && !/^(transparent|none|currentcolor)$/i.test(v));
+
 /** Shapes `mergeShapes` writes as path data (circles and ellipses stay as they are). */
 const MERGEABLE = new Set(['path', 'rect', 'line', 'polyline', 'polygon']);
 const negate = (n) => (n.startsWith('-') ? n.slice(1) : `-${n}`);
@@ -938,7 +943,13 @@ function plainOutline(nd) {
       if (!pts.length) return null;
       const xs = pts.map((p) => p[0]);
       const ys = pts.map((p) => p[1]);
-      return { d, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+      // Sampled arcs can miss their extremes by about 2% of the radius: widen by that.
+      const r = Math.max(0, ...cmds.filter((c) => c.arc).map((c) => Math.max(c.arc.rx, c.arc.ry)));
+      const e = r * 0.03;
+      return {
+        d,
+        box: [Math.min(...xs) - e, Math.min(...ys) - e, Math.max(...xs) + e, Math.max(...ys) + e],
+      };
     }
     default:
       return null;
@@ -970,7 +981,9 @@ function mergeShapes(nodes, inherited, count) {
     if (!run.length) return;
     const props = own(run[0]);
     const opaque =
-      props.get('fill-opacity') === '1' && !run[0].attrs.some(([k]) => k === 'opacity');
+      props.get('fill-opacity') === '1' &&
+      solid(props.get('fill')) &&
+      !run[0].attrs.some(([k]) => k === 'opacity');
     const stroked = props.get('stroke') !== 'none';
     // 4. Rects inside another rect of the run (opaque fill, no stroke) draw nothing new.
     let items = run.map((nd) => ({ nd, o: plainOutline(nd) }));
@@ -1001,6 +1014,7 @@ function mergeShapes(nodes, inherited, count) {
       props.get('fill') === 'none' &&
       stroked &&
       props.get('stroke-opacity') === '1' &&
+      solid(props.get('stroke')) &&
       !run[0].attrs.some(([k]) => k === 'opacity');
     // Rects are all wound the same way: under the nonzero rule, rects filled in one opaque
     // colour may overlap in one path.
