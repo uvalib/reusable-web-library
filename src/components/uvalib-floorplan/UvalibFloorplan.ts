@@ -721,6 +721,16 @@ const structuralRules = (host: string) => {
         var(--uvalib-floorplan-answer-height, 11rem)
       );
     }
+    /* An answer with no plan yet (loading, or waiting for the App's data) keeps about the
+       answer's room (its text and actions, about 11rem, and the map's preferred height, within
+       the budget), so what follows does not jump when it arrives. */
+    ${host} .fp-card.is-answer-loading {
+      box-sizing: border-box;
+      min-block-size: min(
+        calc(var(--uvalib-floorplan-answer-height, 11rem) + 11rem),
+        var(--uvalib-floorplan-answer-max-height, 500px)
+      );
+    }
     /* A map too short for the zoom column: two columns, closer to the edge. */
     ${host} .fp-stage.is-short .fp-zoom { display: grid; grid-template-columns: repeat(2, auto); inset-block-end: 0.25rem; }
     ${host} .fp-legend-caption { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -797,6 +807,12 @@ const structuralRules = (host: string) => {
       ${host} .fp-stage.has-bar .fp-viewport { block-size: var(--uvalib-floorplan-height, 21rem); }
     }
     @container (width >= 30rem) {
+      ${host} .fp-card.is-answer-loading {
+        min-block-size: min(
+          calc(var(--uvalib-floorplan-answer-height, 16rem) + 11rem),
+          var(--uvalib-floorplan-answer-max-height, 500px)
+        );
+      }
       ${hostIs('[answer]')} .fp-shell.is-answer .fp-stage {
         block-size: clamp(
           min(6rem, var(--uvalib-floorplan-answer-height, 16rem)),
@@ -5047,7 +5063,10 @@ export class UvalibFloorplan extends UvalibElement {
     }
     if (!data?.floors.length) {
       return html`
-        <div class="fp-card" aria-busy=${this.libraryLoading ? 'true' : 'false'}>
+        <div
+          class="fp-card ${this.answer ? 'is-answer-loading' : ''}"
+          aria-busy=${this.libraryLoading ? 'true' : 'false'}
+        >
           <p class="fp-muted" style="margin:0">
             ${this.libraryLoading ? 'Loading the floor plans…' : 'No floorplan floors are available yet.'}
           </p>

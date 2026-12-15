@@ -544,6 +544,38 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         await inDarkMode(() => expectNoAxeViolations(el));
       });
 
+      it('before its plan arrives, an answer keeps about its room, so what follows does not jump', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const empty = async (style = '') => {
+          const el = await make(
+            `<uvalib-floorplan ${attr(mode)} answer style="${style}"></uvalib-floorplan>`,
+          );
+          return el;
+        };
+        // 11rem of text and actions plus the map's preferred height (11rem narrow, 16rem wide),
+        // within the 500px budget.
+        const narrow = await empty();
+        expect(narrow.getBoundingClientRect().height).to.be.closeTo(22 * rem, 1);
+        await setViewport({ width: 900, height: 800 });
+        const wide = await empty('display:block;width:40rem');
+        expect(wide.getBoundingClientRect().height).to.be.closeTo(Math.min(27 * rem, 500), 1);
+        await setViewport({ width: 320, height: 800 });
+        const set = await empty(
+          '--uvalib-floorplan-answer-height: 20rem; --uvalib-floorplan-answer-max-height: 400px',
+        );
+        expect(set.getBoundingClientRect().height).to.be.closeTo(400, 1);
+        // The answer that arrives is near that height (fonts vary: within 6rem).
+        narrow.data = shannon;
+        narrow.callNumber = 'PR6029.R8 N63 1982';
+        await narrow.updateComplete;
+        await frame();
+        expect(narrow.getBoundingClientRect().height).to.be.closeTo(22 * rem, 6 * rem);
+        // Without answer, the loading card stays a line.
+        const plain = await make(`<uvalib-floorplan ${attr(mode)}></uvalib-floorplan>`);
+        expect(plain.getBoundingClientRect().height).to.be.below(8 * rem);
+      });
+
       it('a space with free times, Book and the App’s button: still ≤ 500px at 320px', async () => {
         await setViewport({ width: 320, height: 800 });
         const [a] = gsc();
