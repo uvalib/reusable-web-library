@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.21.4 — 2026-12-14
+
+### Features
+
+- every directory + floor under 100,000 characters (#96)
+- JSON exports, a directory and any floor under 100 KB, App guidance (#96)
+
+### Fixes
+
+- alpha colours are not opaque, arc bounds widened, the 100 KB figure in bytes (review)
+
+### Other
+
+- Merge branch 'feat/floorplan-json': JSON exports of the floor plan data, every directory + floor under 100,000 characters, In an MCP App guidance (issue #96)
+
 ## v1.21.3 — 2026-12-14
 
 ### Other
