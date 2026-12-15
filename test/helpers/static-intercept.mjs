@@ -78,6 +78,12 @@ export async function interceptStatic(contextOrPromise) {
         body: logo(),
       }),
   );
+  // Missing outside resources a test asks for on purpose (the skill snippets' error probe): a
+  // local 404, so the test never waits on Adobe Fonts or library.virginia.edu answering.
+  await context.route(
+    (url) => url.pathname.includes('uvalib-probe-missing'),
+    (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }),
+  );
   await context.route(
     (url) => url.href === TYPEKIT_CSS,
     (route) =>
