@@ -317,7 +317,14 @@ const lhci = (args) =>
     ),
   );
 
-const pagesAudited = pages.map((p) => p.id);
+// LHCI_ONLY=id,id audits just those example pages (for checking one page locally).
+const only = (process.env.LHCI_ONLY ?? '').split(',').filter(Boolean);
+const pagesAudited = pages.map((p) => p.id).filter((id) => !only.length || only.includes(id));
+if (only.length && pagesAudited.length !== only.length) {
+  throw new Error(
+    `LHCI_ONLY: no example page named ${only.filter((id) => !pagesAudited.includes(id))}`,
+  );
+}
 const urls = pagesAudited.map((id) => `${base}/${id}/`);
 console.log(`Auditing ${urls.length} example pages from ${dir}`);
 let code = await lhci([
