@@ -194,7 +194,7 @@ describe('uvalib-floorplan: choosing in the map', function () {
         expect(root(el).querySelector('.fp-libraries')).to.equal(null);
         expect(root(el).querySelector('.fp-floors')).to.equal(null);
         const tg = toggle(el, 'library')!;
-        expect(nameOf(tg)).to.equal('Library: Shannon Library');
+        expect(nameOf(tg)).to.equal('Shannon Library, choose library');
         expect(tg.getAttribute('aria-expanded')).to.equal('false');
         expect(tg.getBoundingClientRect().height).to.be.at.least(MIN);
         // The hint stays as text beside it.
@@ -231,7 +231,7 @@ describe('uvalib-floorplan: choosing in the map', function () {
         expect(tracked(rec).at(-1)).to.deep.equal(['uvalib-floorplan', 'library', 'picker', 1]);
         rec.restore();
         expect(root(el).querySelector('.fp-menu-list')).to.equal(null);
-        expect(nameOf(toggle(el, 'library'))).to.equal('Library: Clemons Library');
+        expect(nameOf(toggle(el, 'library'))).to.equal('Clemons Library, choose library');
         expect(focused(el)).to.equal(toggle(el, 'library'));
         expect(text(root(el).querySelector('.fp-stage-3d'))).to.include(clemons.floors[0]!.label);
       });
@@ -290,7 +290,7 @@ describe('uvalib-floorplan: choosing in the map', function () {
         const all = root(el).querySelector<HTMLButtonElement>('.fp-all-floors')!;
         const tg = toggle(el, 'floor')!;
         expect(text(all)).to.equal('All floors');
-        expect(nameOf(tg)).to.equal('Floor: Fourth floor - Shannon');
+        expect(nameOf(tg)).to.equal('Fourth floor - Shannon, choose floor');
         for (const b of [all, tg]) {
           const r = b.getBoundingClientRect();
           expect(r.height).to.be.at.least(MIN);
@@ -332,7 +332,7 @@ describe('uvalib-floorplan: choosing in the map', function () {
         expect(changes).to.deep.equal(['second-floor']);
         expect(tracked(rec).at(-1)).to.deep.equal(['uvalib-floorplan', 'floor', 'floors', 2]);
         rec.restore();
-        expect(nameOf(toggle(el, 'floor'))).to.equal('Floor: Second floor - Shannon');
+        expect(nameOf(toggle(el, 'floor'))).to.equal('Second floor - Shannon, choose floor');
         expect(focused(el)).to.equal(toggle(el, 'floor'));
         // The current floor again: the list closes, nothing changes.
         toggle(el, 'floor')!.click();
@@ -361,6 +361,48 @@ describe('uvalib-floorplan: choosing in the map', function () {
         expect(
           root(answer).querySelector('.fp-menu, .fp-all-floors, .fp-stage-top.is-bar'),
         ).to.equal(null);
+      });
+
+      it('the map keeps its height under the bar: 26rem wide, 21rem compact or 30rem, the custom height', async () => {
+        await setViewport({ width: 1100, height: 900 });
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const vpHeight = async (extra: string, width = '') => {
+          const el = await make(
+            `<uvalib-floorplan ${attr(mode)} hide-search ${extra} view="floor" style="${width}"></uvalib-floorplan>`,
+            { data: shannon },
+          );
+          const stage = root(el).querySelector('.fp-stage.has-bar')!;
+          expect(stage, extra).to.not.equal(null);
+          return Math.round(root(el).querySelector('.fp-viewport')!.getBoundingClientRect().height);
+        };
+        expect(await vpHeight('')).to.equal(Math.round(26 * rem));
+        expect(await vpHeight('compact')).to.equal(Math.round(21 * rem));
+        expect(await vpHeight('', 'display:block;width:31rem')).to.equal(Math.round(21 * rem));
+        expect(await vpHeight('', '--uvalib-floorplan-height: 12rem')).to.equal(
+          Math.round(12 * rem),
+        );
+      });
+
+      it('inside another component’s shadow root, focus returns to the control after a choice', async () => {
+        const outer = await fixture<HTMLDivElement>('<div></div>');
+        const sr = outer.attachShadow({ mode: 'open' });
+        const el = document.createElement('uvalib-floorplan') as UvalibFloorplan;
+        if (mode === 'light') el.setAttribute('no-shadow-dom', '');
+        el.setAttribute('hide-search', '');
+        el.setAttribute('view', 'floor');
+        sr.append(el);
+        el.data = shannon;
+        await el.updateComplete;
+        await frame();
+        toggle(el, 'floor')!.click();
+        await el.updateComplete;
+        items(el)[2]!.focus();
+        await sendKeys({ press: 'Enter' });
+        await el.updateComplete;
+        await frame();
+        expect(el.floor).to.equal('third-floor');
+        const active = el.shadowRoot ? el.shadowRoot.activeElement : sr.activeElement;
+        expect(active).to.equal(toggle(el, 'floor'));
       });
 
       it('one library: the hint is text, not a control', async () => {

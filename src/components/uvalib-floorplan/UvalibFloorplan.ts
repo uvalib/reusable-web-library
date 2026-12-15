@@ -351,6 +351,8 @@ function parseCallNumberAttr(raw: string): CallNumberRange[] {
 
 /**
  * Kept with `no-style`: container query responsive layout, visually-hidden live & skip regions,
+ * the open lists of the map's own controls as opaque panels (a list drawn over the map must hide
+ * it to be read),
  * stage sizing without viewport units (for MCP App auto-height frames), 44px controls, and
  * `[hidden]`. `host` is `:host` or the tag.
  */
@@ -1861,6 +1863,8 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private openMenu: '' | 'library' | 'floor' = '';
   /** Where focus goes once the map's controls are drawn again (after a choice in them). */
   private pendingFocus: '' | 'library' | 'floor' | 'stack' = '';
+  /** The document whose pointerdown closes an open list. */
+  private listenedDocument?: Document;
 
   // The map view is not reactive: panning, zooming and hovering write the SVG's viewBox and the
   // place buttons' positions directly (applyViewport), and never re-render the floor.
@@ -1938,7 +1942,8 @@ export class UvalibFloorplan extends UvalibElement {
     this.inferredLevel = above === null ? 2 : Math.min(Math.max(above + 1, 2), 6);
     if (this.callNumber && !this.query) this.query = this.callNumber;
     this.viewGiven ||= this.hasAttribute('view');
-    document.addEventListener('pointerdown', this.onDocumentPointerDown, true);
+    this.ownerDocument.addEventListener('pointerdown', this.onDocumentPointerDown, true);
+    this.listenedDocument = this.ownerDocument;
     this.syncDefaults();
     // Reconnected: updated() observes the answer view (and the map) again.
     if (this.hasUpdated && this.answer) this.requestUpdate();
@@ -1950,7 +1955,8 @@ export class UvalibFloorplan extends UvalibElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    document.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
+    this.listenedDocument?.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
+    this.listenedDocument = undefined;
     clearTimeout(this.zoomTimer);
     clearTimeout(this.filterTimer);
     cancelAnimationFrame(this.frame);
@@ -1972,10 +1978,11 @@ export class UvalibFloorplan extends UvalibElement {
       (changed.has('view') ||
         changed.has('floor') ||
         changed.has('library') ||
-        changed.has('data') ||
-        changed.has('libraryData') ||
         changed.has('answer'))
     ) {
+      // Closed by a change from outside: focus in the list goes back to its button.
+      if (this.renderRoot.querySelector('.fp-menu.is-open')?.matches(':focus-within'))
+        this.pendingFocus ||= this.openMenu;
       this.openMenu = '';
     }
     if (changed.has('answer') && this.hasUpdated) {
@@ -2114,14 +2121,15 @@ export class UvalibFloorplan extends UvalibElement {
         : (r.querySelector<HTMLElement>(`.fp-menu[data-menu="${want}"] > .fp-menu-toggle`) ??
           (this.libraryLoading
             ? null
-            : r.querySelector<HTMLElement>(
-                '.fp-library-btn[aria-pressed="true"], .fp-library-btn',
-              )));
+            : (r.querySelector<HTMLElement>('.fp-library-btn[aria-pressed="true"]') ??
+              r.querySelector<HTMLElement>('.fp-library-btn'))));
     if (!target && this.libraryLoading) return;
     this.pendingFocus = '';
-    const active = document.activeElement;
-    const free = !active || active === document.body || active === this || this.contains(active);
-    if (target && free && !target.matches(':focus')) target.focus();
+    // Only when focus went nowhere (the control the visitor used was redrawn or removed): focus
+    // they have since moved anywhere, inside the component or out, stays where it is.
+    const active = (this.getRootNode() as Document | ShadowRoot).activeElement;
+    const free = !active || active === this.ownerDocument.body;
+    if (target && free) target.focus();
   }
 
   /**
@@ -3227,7 +3235,7 @@ export class UvalibFloorplan extends UvalibElement {
         aria-controls=${open ? listId : nothing}
         @click=${() => this.toggleMenu(which)}
       >
-        <span class="visually-hidden">${noun}: </span><span>${current}</span>
+        <span>${current}</span><span class="visually-hidden">, choose ${noun.toLowerCase()}</span>
         <svg class="fp-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path
             d="M2 4l4 4 4-4"
