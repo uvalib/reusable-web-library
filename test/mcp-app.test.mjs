@@ -750,7 +750,8 @@ for (const engine of await launchers()) {
     assert.equal(state.floor, 'fifth-floor');
     assert.match(state.callout, /Fifth Floor West Central South.*not marked on this floor's map/);
     assert.deepEqual(state.libraries, ['Shannon Library', 'Music Library']);
-    assert.ok(state.shapes > 100, `the drawing has ${state.shapes} shapes`);
+    // (The sync joins shapes that cannot touch into one path, issue #96: 54 on this floor.)
+    assert.ok(state.shapes > 40, `the drawing has ${state.shapes} shapes`);
     assert.equal(state.overflow, 0, 'nothing scrolls sideways at 320px');
     assert.deepEqual(state.callNumber, ['not-mapped']);
 

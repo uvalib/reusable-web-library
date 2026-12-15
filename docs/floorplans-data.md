@@ -278,16 +278,22 @@ Clemons, Brown, Fine Arts, Music and Harrison/Small have no stacks in LibMaps, s
 
 ## Sizes
 
-As shipped (compact JSON in `dist/floorplans/…`), before gzip. `floorplans/<library>.js` is all
-in one (the directory and every drawing). An App under a size cap, and the component on the CDN,
-load the directory (`floorplans/<library>/directory.js`: floors, places, call-number ranges) and
-the drawing of each floor shown (`floorplans/<library>/<floor>.js`).
+Raw bytes as shipped (compact JSON: `dist/floorplans/<library>/directory.json` and
+`<floor>.json`, and the same data inside the `.js` modules), the way a tool result counts them;
+gzip over the wire is about a quarter of this. `floorplans/<library>.js` is all in one (the
+directory and every drawing). An App under a size cap, and the component on the CDN, load the
+directory (`floorplans/<library>/directory.json` or `.js`: floors, places, call-number ranges)
+and the drawing of each floor shown (`floorplans/<library>/<floor>.json` or `.js`). 1 KB is
+1,024 bytes. A tool result is capped in characters (the MCP team's cap: 100,000); a character
+is at least one byte, so the last column, in bytes, bounds it: each is under 100,000.
 
-| Library | All in one | Directory | Floor drawings | Directory + largest drawing |
+| Library | All in one | Directory | Floor drawings | Directory + largest drawing (bytes) |
 | --- | ---: | ---: | --- | ---: |
-| Clemons Library (`clemons`) | 197.5 KB | 23.8 KB | `first-floor` 14.1 KB<br>`georges-student-center` 58.2 KB<br>`third-floor-rmc` 60.4 KB<br>`fourth-floor-main-level` 41.2 KB | 84.2 KB |
-| Shannon Library (`shannon`) | 355.9 KB | 45.1 KB | `first-floor` 55.9 KB<br>`second-floor` 70.1 KB<br>`third-floor` 75.0 KB<br>`fourth-floor` 59.6 KB<br>`fifth-floor` 50.5 KB | 120.1 KB |
-| Brown Science & Engineering Library (Clark Hall) (`brown`) | 129.0 KB | 12.9 KB | `ground-floor` 30.7 KB<br>`intermediate-floor` 34.7 KB<br>`main-floor` 50.8 KB | 63.7 KB |
-| Fine Arts Library (`fine-arts`) | 102.5 KB | 8.6 KB | `first-floor` 47.8 KB<br>`mezzanine` 12.1 KB<br>`second-floor` 34.2 KB | 56.3 KB |
-| Music Library (`music`) | 64.5 KB | 7.0 KB | `lower-level` 28.6 KB<br>`first-floor` 29.0 KB | 36.0 KB |
-| Harrison/Small (`harrison-small`) | 80.1 KB | 3.9 KB | `lower-level` 48.9 KB<br>`street-level` 14.7 KB<br>`upper-level` 12.7 KB | 52.8 KB |
+| Clemons Library (`clemons`) | 171.4 KB | 20.8 KB | `first-floor` 12.6 KB<br>`georges-student-center` 49.7 KB<br>`third-floor-rmc` 52.2 KB<br>`fourth-floor-main-level` 36.2 KB | 74,785 |
+| Shannon Library (`shannon`) | 286.7 KB | 36.4 KB | `first-floor` 42.3 KB<br>`second-floor` 59.0 KB<br>`third-floor` 59.8 KB<br>`fourth-floor` 48.6 KB<br>`fifth-floor` 40.8 KB | 98,520 |
+| Brown Science & Engineering Library (Clark Hall) (`brown`) | 111.6 KB | 11.3 KB | `ground-floor` 27.0 KB<br>`intermediate-floor` 30.0 KB<br>`main-floor` 43.4 KB | 56,061 |
+| Fine Arts Library (`fine-arts`) | 90.1 KB | 7.7 KB | `first-floor` 41.6 KB<br>`mezzanine` 10.9 KB<br>`second-floor` 30.0 KB | 50,569 |
+| Music Library (`music`) | 57.2 KB | 6.5 KB | `lower-level` 25.4 KB<br>`first-floor` 25.5 KB | 32,739 |
+| Harrison/Small (`harrison-small`) | 71.4 KB | 3.6 KB | `lower-level` 42.8 KB<br>`street-level` 13.3 KB<br>`upper-level` 11.9 KB | 47,477 |
+
+All 6 directories: 86.3 KB; all floor drawings: 702.9 KB; everything: 789.2 KB. The largest directory and floor together: 98,520 bytes (`shannon/third-floor`).

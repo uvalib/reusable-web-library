@@ -99,7 +99,7 @@ export const DRAWING_DEFAULTS: Readonly<Record<string, string>> = {
   'clip-rule': 'nonzero',
 };
 
-/** The largest drawing accepted (the largest synced one is about 75 kB). */
+/** The largest drawing accepted (the largest synced one is about 61 KB). */
 const MAX_LENGTH = 2_000_000;
 
 /** Why a drawing was refused (for the console), or `''` when it may be drawn. */

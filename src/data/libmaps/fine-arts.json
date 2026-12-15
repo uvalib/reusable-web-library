@@ -3,8 +3,7 @@
   "building": "Fine Arts Library",
   "libcal": {
     "mapId": 445,
-    "mapUrl": "https://cal.lib.virginia.edu/map/3a8cf435a1fb",
-    "spaceLocationIds": [1412]
+    "mapUrl": "https://cal.lib.virginia.edu/map/3a8cf435a1fb"
   },
   "floors": [
     {
@@ -29,11 +28,7 @@
             "type": "space",
             "id": 8388,
             "shape": "rs_conf_1",
-            "name": "Fine Arts Conference Room",
-            "categoryId": 2177,
-            "category": "Conference Room",
-            "locationId": 1412,
-            "location": "Fine Arts Library"
+            "category": "Conference Room"
           },
           "x": 1464.8,
           "y": 250.25,
@@ -51,11 +46,7 @@
             "type": "space",
             "id": 8389,
             "shape": "rs_materials_1",
-            "name": "Fine Arts Materials Collection",
-            "categoryId": 11625,
-            "category": "Materials Collection",
-            "locationId": 1412,
-            "location": "Fine Arts Library"
+            "category": "Materials Collection"
           },
           "x": 1184.3,
           "y": 250.25,
@@ -73,11 +64,7 @@
             "type": "space",
             "id": 8473,
             "shape": "rs_rlab_1",
-            "name": "Fine Arts R Lab",
-            "categoryId": 2197,
-            "category": "Fine Arts R Lab (Mediated)",
-            "locationId": 1412,
-            "location": "Fine Arts Library"
+            "category": "Fine Arts R Lab (Mediated)"
           },
           "x": 790.45,
           "y": 322.35,
@@ -90,8 +77,7 @@
           "libcal": {
             "type": "other",
             "id": 57845,
-            "shape": "charge_1",
-            "name": "charge_1"
+            "shape": "charge_1"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1353.9,
@@ -105,8 +91,7 @@
           "libcal": {
             "type": "other",
             "id": 57838,
-            "shape": "computer2_1",
-            "name": "computer2_1"
+            "shape": "computer2_1"
           },
           "description": "The Library offers a number of public computers. Read more about computing at the UVA Library.",
           "href": "https://www.library.virginia.edu/services/computing",
@@ -121,8 +106,7 @@
           "libcal": {
             "type": "other",
             "id": 57846,
-            "shape": "computers1_1",
-            "name": "computers1_1"
+            "shape": "computers1_1"
           },
           "description": "The Library offers a number of public computers. Read more about computing at the UVA Library.",
           "href": "https://www.library.virginia.edu/services/computing",
@@ -138,8 +122,7 @@
           "libcal": {
             "type": "other",
             "id": 57841,
-            "shape": "info_1",
-            "name": "info_1"
+            "shape": "info_1"
           },
           "description": "Visit the Service & Information Desk to check out books, ask questions, or get reference help. Help is also available through Ask a Librarian on web chat, email, or phone. Most Library locations also offer basic equipment at the desk, such as whiteboard markers, calculators, headphones, laptop locks, bike pumps, and toolkits.",
           "href": "https://www.library.virginia.edu/askalibrarian",
@@ -154,8 +137,7 @@
           "libcal": {
             "type": "other",
             "id": 57844,
-            "shape": "printer_1",
-            "name": "printer_1"
+            "shape": "printer_1"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -170,8 +152,7 @@
           "libcal": {
             "type": "other",
             "id": 57843,
-            "shape": "scanner_1",
-            "name": "scanner_1"
+            "shape": "scanner_1"
           },
           "description": "Scanners, printers, and copiers are available in most Library spaces. Read about self-service scanning , or more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/scanning-self-service",
@@ -187,8 +168,7 @@
           "libcal": {
             "type": "other",
             "id": 57842,
-            "shape": "ss1_1",
-            "name": "ss1_1"
+            "shape": "ss1_1"
           },
           "description": "Small study areas are scattered all around the Fine Arts Library, including a variety of seating options like tables, carrels, and comfy chairs and couches.",
           "x": 203.8,
@@ -203,8 +183,7 @@
           "libcal": {
             "type": "other",
             "id": 57840,
-            "shape": "ss2_1",
-            "name": "ss2_1"
+            "shape": "ss2_1"
           },
           "description": "Small study areas are scattered all around the Fine Arts Library, including a variety of seating options like tables, carrels, and comfy chairs and couches.",
           "x": 1558.4,
@@ -219,8 +198,7 @@
           "libcal": {
             "type": "other",
             "id": 57839,
-            "shape": "ss3_1",
-            "name": "ss3_1"
+            "shape": "ss3_1"
           },
           "description": "To the left of the information desk is a sizable study space with couches and tables for working or study.",
           "x": 646.65,
@@ -230,8 +208,7 @@
       ],
       "libcal": {
         "mapId": 341,
-        "name": "First Floor - Fine Arts",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/341/20240223_122909.svg"
+        "name": "First Floor - Fine Arts"
       }
     },
     {
@@ -246,8 +223,7 @@
       "locations": [],
       "libcal": {
         "mapId": 343,
-        "name": "Mezzanine",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/343/20240215_123701.svg"
+        "name": "Mezzanine"
       }
     },
     {
@@ -268,8 +244,7 @@
           "libcal": {
             "type": "other",
             "id": 57869,
-            "shape": "rs1_carrels_2",
-            "name": "rs1_carrels_2"
+            "shape": "rs1_carrels_2"
           },
           "description": "The Fine Arts Library offers reservable carrels and shelves to graduate students in Art History, Architectural History, Architectural Design, Planning, and Drama. Find out more about study carrels and shelves at the Library.",
           "href": "https://www.library.virginia.edu/services/graduate-students/carrels-and-shelves",
@@ -285,8 +260,7 @@
           "libcal": {
             "type": "other",
             "id": 57867,
-            "shape": "rs2_x5F_carrels_x5F_2",
-            "name": "rs2_x5F_carrels_x5F_2"
+            "shape": "rs2_x5F_carrels_x5F_2"
           },
           "description": "The Fine Arts Library offers reservable carrels and shelves to graduate students in Art History, Architectural History, Architectural Design, Planning, and Drama. Find out more about study carrels and shelves at the Library.",
           "href": "https://www.library.virginia.edu/services/graduate-students/carrels-and-shelves",
@@ -302,8 +276,7 @@
           "libcal": {
             "type": "other",
             "id": 57870,
-            "shape": "ss1_2",
-            "name": "ss1_2"
+            "shape": "ss1_2"
           },
           "description": "Enjoy a great view in this unique study spot!",
           "x": 171.45,
@@ -318,8 +291,7 @@
           "libcal": {
             "type": "other",
             "id": 57868,
-            "shape": "ss2_2",
-            "name": "ss2_2"
+            "shape": "ss2_2"
           },
           "description": "Enjoy a great view in this unique study spot!",
           "x": 174.05,
@@ -334,8 +306,7 @@
           "libcal": {
             "type": "other",
             "id": 57866,
-            "shape": "ss3_x5F_2",
-            "name": "ss3_x5F_2"
+            "shape": "ss3_x5F_2"
           },
           "description": "Tables on the 2nd floor offer quiet study and natural light.",
           "x": 1698.6,
@@ -345,8 +316,7 @@
       ],
       "libcal": {
         "mapId": 342,
-        "name": "Second Floor - Fine Arts",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/342/20240223_122852.svg"
+        "name": "Second Floor - Fine Arts"
       }
     }
   ],

@@ -23,8 +23,7 @@
           "libcal": {
             "type": "other",
             "id": 58187,
-            "shape": "dec_exhibit_g",
-            "name": "dec_exhibit_g"
+            "shape": "dec_exhibit_g"
           },
           "description": "An exhibition featuring the Albert H. Small Declaration of Independence Collection at the Albert and Shirley Small Special Collections Library. The exhibition is open during the building's hours of operation . Learn more about the collection.",
           "href": "https://www.library.virginia.edu/hours",
@@ -40,8 +39,7 @@
           "libcal": {
             "type": "other",
             "id": 58186,
-            "shape": "info_g",
-            "name": "info_g"
+            "shape": "info_g"
           },
           "description": "Visit the Service & Information Desk to request items, ask questions, or get reference help. General help is also available through Ask a Librarian on web chat, email, or phone; or you can ask a Special Collections reference question . See all Library locations and hours.",
           "href": "https://www.library.virginia.edu/askalibrarian",
@@ -56,8 +54,7 @@
           "libcal": {
             "type": "other",
             "id": 58188,
-            "shape": "rs_aud_g",
-            "name": "rs_aud_g"
+            "shape": "rs_aud_g"
           },
           "description": "The Harrison/Small Auditorium is an all-purpose space that can be set up for a variety of purposes, including events. Learn more and request use of the Harrison/Small Auditorium.",
           "href": "https://www.library.virginia.edu/services/harrison-facilities/",
@@ -68,8 +65,7 @@
       ],
       "libcal": {
         "mapId": 346,
-        "name": "Harrison/Small lower level",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/346/20240223_125640.svg"
+        "name": "Harrison/Small lower level"
       }
     },
     {
@@ -89,8 +85,7 @@
           "libcal": {
             "type": "other",
             "id": 58527,
-            "shape": "main-gallery_1",
-            "name": "main-gallery_1"
+            "shape": "main-gallery_1"
           },
           "description": "The exhibition space on the main floor of Harrison/Small holds the Library's major exhibitions. See what's on view now, and a history of past Library exhibitions.",
           "href": "https://library.virginia.edu/exhibitions",
@@ -101,8 +96,7 @@
       ],
       "libcal": {
         "mapId": 347,
-        "name": "Harrison/Small street level",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/347/20240605_165304.svg"
+        "name": "Harrison/Small street level"
       }
     },
     {
@@ -123,8 +117,7 @@
           "libcal": {
             "type": "other",
             "id": 58529,
-            "shape": "ss_2",
-            "name": "ss_2"
+            "shape": "ss_2"
           },
           "description": "A cozy seating space with a variety of seating options and natural light.",
           "x": 998.9,
@@ -134,8 +127,7 @@
       ],
       "libcal": {
         "mapId": 348,
-        "name": "Harrison/Small upper level",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/348/20240223_125740.svg"
+        "name": "Harrison/Small upper level"
       }
     }
   ],

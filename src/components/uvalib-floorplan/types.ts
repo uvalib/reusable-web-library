@@ -87,11 +87,20 @@ export interface FloorplanLibcalLocation {
   id: number;
   /** The hotspot shape's `id` in the floor's drawing (`FloorplanFloor.svg`). */
   shape: string;
-  /** The hotspot's name in LibCal (for `other` hotspots often only the shape's id). */
+  /**
+   * The hotspot's name in LibCal, shipped only when it differs from the location's `name` and
+   * from `shape` (LibCal names most `other` hotspots only by their shape's id).
+   */
   name?: string;
-  /** For `holdings`: the API's stack ids (12-hex) whose ranges are in `callNumbers`. */
+  /**
+   * For `holdings`: the API's stack ids (12-hex) whose ranges are in `callNumbers`. In the sync's
+   * own data and report only: not shipped in `floorplans/*`.
+   */
   stackIds?: string[];
-  /** For `space`: the Spaces API category and location. */
+  /**
+   * For `space`: the Spaces API category (shown). Its `categoryId`, `location` and `locationId` are
+   * the sync's only: not shipped in `floorplans/*`.
+   */
   categoryId?: number;
   category?: string;
   locationId?: number;
@@ -104,9 +113,9 @@ export interface FloorplanLibcalFloor {
   mapId: number;
   /** The map's name in LibCal. */
   name: string;
-  /** The LibMaps API zones joined to this floor (by name), for stacks. */
+  /** The LibMaps API zones joined to this floor (by name), for stacks. The sync's only: not shipped. */
   zoneIds?: number[];
-  /** The drawing LibCal serves for this floor (the source of `svg`). */
+  /** The drawing LibCal serves for this floor (the source of `svg`). The sync's only: not shipped. */
   svgUrl?: string;
 }
 
@@ -267,9 +276,9 @@ export interface LibmapsLibraryRef {
   mapId: number;
   /** The building map's public page. */
   mapUrl: string;
-  /** The LibMaps API location (stacks), when the library has one. */
+  /** The LibMaps API location (stacks), when the library has one. The sync's only: not shipped. */
   locationId?: number;
-  /** The Spaces API locations of the spaces on its floors. */
+  /** The Spaces API locations of the spaces on its floors. The sync's only: not shipped. */
   spaceLocationIds?: number[];
 }
 
@@ -300,7 +309,11 @@ export interface LibmapsLibrary extends FloorplanData {
   slug: string;
   building: string;
   libcal: LibmapsLibraryRef;
-  /** Everything from LibCal for this library that could not be joined (never dropped silently). */
+  /**
+   * Everything from LibCal for this library that could not be joined (never dropped silently; a
+   * stack LibCal lists twice, with the same name and ranges, once: docs/floorplans-data.md lists
+   * the duplicates).
+   */
   unmatched: LibmapsUnmatched[];
 }
 

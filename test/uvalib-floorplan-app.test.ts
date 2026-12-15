@@ -7,6 +7,7 @@ import type { UvalibFloorplan } from '../src/components/uvalib-floorplan/UvalibF
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
 import clemons from '../src/floorplans/clemons.js';
 import shannon from '../src/floorplans/shannon.js';
+import shannonDirectory from '../src/floorplans/shannon/directory.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 import { recordAnalytics } from './helpers/analytics.js';
@@ -815,6 +816,45 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         await plain.updateComplete;
         expect(text(root(plain).querySelector('.fp-answer-text'))).to.include(' is on ');
         await expectNoAxeViolations(plain);
+      });
+
+      it('no drawing (the App’s floor call failed): the sentence, the floor drawn from its places (#96)', async () => {
+        const html = document.documentElement;
+        const wasEmbedded = html.hasAttribute('data-uva-embedded');
+        html.setAttribute('data-uva-embedded', '');
+        const warn = console.warn;
+        const said: string[] = [];
+        console.warn = (m: unknown) => said.push(String(m));
+        try {
+          await setViewport({ width: 320, height: 800 });
+          // The directory alone, as an App has it when its helper tool could not return the floor.
+          const el = await make(
+            `<uvalib-floorplan ${attr(mode)} answer call-number="PR6029.R8 N63 1982"></uvalib-floorplan>`,
+            { data: shannonDirectory },
+          );
+          await frame();
+          expect(text(root(el).querySelector('.fp-answer-text'))).to.include(
+            'is in Fourth Floor East Central North',
+          );
+          expect(el.floor).to.equal('fourth-floor');
+          // No drawing, nothing imported: the floor's places, the stack selected and in view.
+          expect(root(el).querySelector('.fp-drawing')).to.equal(null);
+          const vp = root(el).querySelector<HTMLElement>('.fp-viewport')!;
+          expect(vp).to.not.equal(null);
+          const pin = root(el).querySelector<HTMLButtonElement>('.fp-pin.is-selected')!;
+          expect(pin.hidden).to.equal(false);
+          const pr = pin.getBoundingClientRect();
+          const vr = vp.getBoundingClientRect();
+          expect(pr.left + pr.width / 2).to.be.within(vr.left, vr.right);
+          expect(pr.top + pr.height / 2).to.be.within(vr.top, vr.bottom);
+          expect(said.join(' ')).to.include('floorplans/shannon/fourth-floor.js');
+          expect(el.getBoundingClientRect().height, 'height').to.be.at.most(500);
+          expect(scrollers(el), 'no nested scrolling').to.deep.equal([]);
+          await expectNoAxeViolations(el);
+        } finally {
+          if (!wasEmbedded) html.removeAttribute('data-uva-embedded');
+          console.warn = warn;
+        }
       });
     });
   }

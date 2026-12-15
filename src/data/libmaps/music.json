@@ -3,8 +3,7 @@
   "building": "Music Library",
   "libcal": {
     "mapId": 444,
-    "mapUrl": "https://cal.lib.virginia.edu/map/048ed11e5c50",
-    "spaceLocationIds": [263]
+    "mapUrl": "https://cal.lib.virginia.edu/map/048ed11e5c50"
   },
   "floors": [
     {
@@ -25,8 +24,7 @@
           "libcal": {
             "type": "other",
             "id": 57862,
-            "shape": "ss-tables_L",
-            "name": "ss-tables_L"
+            "shape": "ss-tables_L"
           },
           "description": "There are several tables and a variety of chairs arranged between book shelves in this area of the Music Library.",
           "x": 1432.21,
@@ -41,8 +39,7 @@
           "libcal": {
             "type": "other",
             "id": 57865,
-            "shape": "ss1_L",
-            "name": "ss1_L"
+            "shape": "ss1_L"
           },
           "description": "Study carrels in the Music Library are not reservable, but shelves can be reserved by graduate students. Find out more about study carrels at the Library.",
           "href": "https://www.library.virginia.edu/services/graduate-students/carrels-and-shelves",
@@ -58,8 +55,7 @@
           "libcal": {
             "type": "other",
             "id": 57864,
-            "shape": "ss2_L",
-            "name": "ss2_L"
+            "shape": "ss2_L"
           },
           "description": "There are several tables and study carrels in this area of the Music Library. Study carrels in the Music Library are not reservable, but shelves can be reserved by graduate students. Find out more about study carrels at the Library.",
           "href": "https://www.library.virginia.edu/services/graduate-students/carrels-and-shelves",
@@ -75,8 +71,7 @@
           "libcal": {
             "type": "other",
             "id": 57863,
-            "shape": "ss3_L",
-            "name": "ss3_L"
+            "shape": "ss3_L"
           },
           "description": "This area holds a variety of chairs and a table for working. It has a ramp that leads to the inner study area and stacks.",
           "x": 742,
@@ -91,8 +86,7 @@
           "libcal": {
             "type": "other",
             "id": 57861,
-            "shape": "ss4_L",
-            "name": "ss4_L"
+            "shape": "ss4_L"
           },
           "description": "This open sitting room has comfortable chairs for group work or quiet study.",
           "x": 615.85,
@@ -102,8 +96,7 @@
       ],
       "libcal": {
         "mapId": 344,
-        "name": "Lower Level - Music",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/344/20240223_125224.svg"
+        "name": "Lower Level - Music"
       }
     },
     {
@@ -128,11 +121,7 @@
             "type": "space",
             "id": 8447,
             "shape": "rs_L013_1",
-            "name": "L013 - Music Library Semi-Private Study Space",
-            "categoryId": 2188,
-            "category": "Group Study Rooms",
-            "locationId": 263,
-            "location": "Music Library"
+            "category": "Group Study Rooms"
           },
           "x": 255.65,
           "y": 677.7,
@@ -145,8 +134,7 @@
           "libcal": {
             "type": "other",
             "id": 57850,
-            "shape": "charge_1",
-            "name": "charge_1"
+            "shape": "charge_1"
           },
           "description": "Charging lockers provide a safe place to plug in devices like phones, laptops, and tablets. Charging is free.",
           "x": 1467.67,
@@ -161,8 +149,7 @@
           "libcal": {
             "type": "other",
             "id": 57854,
-            "shape": "info_1",
-            "name": "info_1"
+            "shape": "info_1"
           },
           "description": "Visit the Service & Information Desk to check out books, ask questions, or get reference help. Help is also available through Ask a Librarian on web chat, email, or phone. Most Library locations also offer basic equipment at the desk, such as whiteboard markers, calculators, headphones, laptop locks, bike pumps, and toolkits. See all Library locations and hours.",
           "href": "https://www.library.virginia.edu/askalibrarian",
@@ -177,8 +164,7 @@
           "libcal": {
             "type": "other",
             "id": 57853,
-            "shape": "printer_1",
-            "name": "printer_1"
+            "shape": "printer_1"
           },
           "description": "Printers and copiers are available in most Library spaces. Read more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/printing-photocopying",
@@ -193,8 +179,7 @@
           "libcal": {
             "type": "other",
             "id": 57852,
-            "shape": "scanner_1",
-            "name": "scanner_1"
+            "shape": "scanner_1"
           },
           "description": "Scanners, printers, and copiers are available in most Library spaces. Read about self-service scanning , or more about printing and copying at UVA Library.",
           "href": "https://www.library.virginia.edu/services/scanning-self-service",
@@ -210,8 +195,7 @@
           "libcal": {
             "type": "other",
             "id": 57851,
-            "shape": "ss_1",
-            "name": "ss_1"
+            "shape": "ss_1"
           },
           "description": "The main floor of the Music Library has a mix of tables and comfortable seating, for individual or group work. The unique shape of the space and natural light from high windows make for a great place to work, study, or relax!",
           "x": 1093.35,
@@ -221,8 +205,7 @@
       ],
       "libcal": {
         "mapId": 345,
-        "name": "First Floor - Music",
-        "svgUrl": "https://d68g328n4ug0e.cloudfront.net/maps/863/345/20240223_125243.svg"
+        "name": "First Floor - Music"
       }
     }
   ],
