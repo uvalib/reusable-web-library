@@ -3,8 +3,7 @@
   "building": "Music Library",
   "libcal": {
     "mapId": 444,
-    "mapUrl": "https://cal.lib.virginia.edu/map/048ed11e5c50",
-    "spaceLocationIds": [263]
+    "mapUrl": "https://cal.lib.virginia.edu/map/048ed11e5c50"
   },
   "floors": [
     {
@@ -122,10 +121,7 @@
             "type": "space",
             "id": 8447,
             "shape": "rs_L013_1",
-            "categoryId": 2188,
-            "category": "Group Study Rooms",
-            "locationId": 263,
-            "location": "Music Library"
+            "category": "Group Study Rooms"
           },
           "x": 255.65,
           "y": 677.7,

@@ -97,7 +97,10 @@ export interface FloorplanLibcalLocation {
    * own data and report only: not shipped in `floorplans/*`.
    */
   stackIds?: string[];
-  /** For `space`: the Spaces API category and location. */
+  /**
+   * For `space`: the Spaces API category (shown). Its `categoryId`, `location` and `locationId` are
+   * the sync's only: not shipped in `floorplans/*`.
+   */
   categoryId?: number;
   category?: string;
   locationId?: number;
@@ -110,7 +113,7 @@ export interface FloorplanLibcalFloor {
   mapId: number;
   /** The map's name in LibCal. */
   name: string;
-  /** The LibMaps API zones joined to this floor (by name), for stacks. */
+  /** The LibMaps API zones joined to this floor (by name), for stacks. The sync's only: not shipped. */
   zoneIds?: number[];
   /** The drawing LibCal serves for this floor (the source of `svg`). The sync's only: not shipped. */
   svgUrl?: string;
@@ -273,9 +276,9 @@ export interface LibmapsLibraryRef {
   mapId: number;
   /** The building map's public page. */
   mapUrl: string;
-  /** The LibMaps API location (stacks), when the library has one. */
+  /** The LibMaps API location (stacks), when the library has one. The sync's only: not shipped. */
   locationId?: number;
-  /** The Spaces API locations of the spaces on its floors. */
+  /** The Spaces API locations of the spaces on its floors. The sync's only: not shipped. */
   spaceLocationIds?: number[];
 }
 

@@ -556,15 +556,39 @@ export function formatPathShort(cmds, step = 0.1) {
   // A command repeating the one before it needs no letter when its numbers cannot run into the
   // previous number ("c1 2 3 4 5 6c-1…" → "c1 2 3 4 5 6-1…"); never after a move (an m's extra
   // pairs are lines).
-  const put = (cmdLetter, nums) => {
+  const write = (cmdLetter, nums) => {
     const glued =
       cmdLetter === letter &&
-      letter !== 'm' &&
+      !/^[mM]$/.test(letter) &&
       (nums[0] === '-' || (nums[0] === '.' && /\.\d*$/.test(out.split(/[ a-zA-Z-]/).pop() ?? '')));
-    out += glued ? nums : cmdLetter + nums;
-    letter = cmdLetter;
+    return glued ? nums : cmdLetter + nums;
   };
-  for (const { cmd, pts, arc } of cmds) {
+  // Relative or absolute (`abs`, the same command in absolute numbers), whichever is shorter.
+  const put = (cmdLetter, nums, abs) => {
+    const r = write(cmdLetter, nums);
+    const a = abs === undefined ? null : write(cmdLetter.toUpperCase(), abs);
+    const [text, used] =
+      a !== null && a.length < r.length ? [a, cmdLetter.toUpperCase()] : [r, cmdLetter];
+    out += text;
+    letter = used;
+  };
+  for (const c of cmds) {
+    let { cmd, pts } = c;
+    const { arc } = c;
+    // A cubic whose control points lie on the chord, between its ends, is that straight line.
+    if (cmd === 'C') {
+      const [a, b, e] = pts.map(([px, py]) => [q(px), q(py)]);
+      const onChord = ([px, py]) =>
+        Math.abs((e[0] - cx) * (py - cy) - (e[1] - cy) * (px - cx)) < 1e-9 &&
+        Math.min(cx, e[0]) - 1e-9 <= px &&
+        px <= Math.max(cx, e[0]) + 1e-9 &&
+        Math.min(cy, e[1]) - 1e-9 <= py &&
+        py <= Math.max(cy, e[1]) + 1e-9;
+      if (onChord(a) && onChord(b)) {
+        cmd = 'L';
+        pts = [pts[2]];
+      }
+    }
     if (cmd === 'Z') {
       out += 'z';
       letter = 'z';
@@ -577,6 +601,7 @@ export function formatPathShort(cmds, step = 0.1) {
     const ex = q(end[0]);
     const ey = q(end[1]);
     const rel = pts.map(([px, py]) => [n(q(px) - cx), n(q(py) - cy)]).flat();
+    const abs = pts.map(([px, py]) => [n(q(px)), n(q(py))]).flat();
     if (cmd === 'A') {
       const [dx, dy] = [n(ex - cx), n(ey - cy)];
       put(
@@ -585,9 +610,9 @@ export function formatPathShort(cmds, step = 0.1) {
       );
     } else if (cmd === 'L' && ex === cx && ey === cy && prev !== 'M') {
       // A zero-length line (after rounding) draws nothing but a cap after a move.
-    } else if (cmd === 'L' && ex === cx) put('v', n(ey - cy));
-    else if (cmd === 'L' && ey === cy) put('h', n(ex - cx));
-    else put(cmd.toLowerCase(), joinNumbers(rel));
+    } else if (cmd === 'L' && ex === cx) put('v', n(ey - cy), n(ey));
+    else if (cmd === 'L' && ey === cy) put('h', n(ex - cx), n(ex));
+    else put(cmd.toLowerCase(), joinNumbers(rel), joinNumbers(abs));
     cx = ex;
     cy = ey;
     prev = cmd;
@@ -907,7 +932,7 @@ function plainOutline(nd) {
       const [nx, ny, nw, nh] = [x, y, w, h].map(Number);
       if (!(nw > 0 && nh > 0)) return null;
       return {
-        d: `M${joinNumbers([x, y])}h${w}v${h}h${negate(w)}z`,
+        d: relative(`M${joinNumbers([x, y])}h${w}v${h}h${negate(w)}z`),
         box: [nx, ny, nx + nw, ny + nh],
         rect: true,
       };

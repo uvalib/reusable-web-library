@@ -3,8 +3,7 @@
   "building": "Clemons Library",
   "libcal": {
     "mapId": 338,
-    "mapUrl": "https://cal.lib.virginia.edu/map/cd2c457042b2",
-    "spaceLocationIds": [241,1079,2172]
+    "mapUrl": "https://cal.lib.virginia.edu/map/cd2c457042b2"
   },
   "floors": [
     {
@@ -29,10 +28,7 @@
             "type": "space",
             "id": 185894,
             "shape": "rs_112_1",
-            "categoryId": 44970,
-            "category": "Group Study 1st Floor",
-            "locationId": 1079,
-            "location": "Clemons Library"
+            "category": "Group Study 1st Floor"
           },
           "x": 1298.4,
           "y": 1760.15,
@@ -95,10 +91,7 @@
             "type": "space",
             "id": 15080,
             "shape": "rs_202_2",
-            "categoryId": 3781,
-            "category": "Conference Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Conference Rooms"
           },
           "x": 242,
           "y": 1457.9,
@@ -116,10 +109,7 @@
             "type": "space",
             "id": 15082,
             "shape": "rs_203_2",
-            "categoryId": 3781,
-            "category": "Conference Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Conference Rooms"
           },
           "x": 462.5,
           "y": 1457.9,
@@ -137,10 +127,7 @@
             "type": "space",
             "id": 15084,
             "shape": "rs_204_2",
-            "categoryId": 3781,
-            "category": "Conference Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Conference Rooms"
           },
           "x": 746.75,
           "y": 1457.9,
@@ -158,10 +145,7 @@
             "type": "space",
             "id": 19357,
             "shape": "rs_220_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1643.8,
           "y": 1442.45,
@@ -179,10 +163,7 @@
             "type": "space",
             "id": 15065,
             "shape": "rs_221_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.9,
           "y": 1278.3,
@@ -200,10 +181,7 @@
             "type": "space",
             "id": 15066,
             "shape": "rs_222_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1711.65,
           "y": 1278.3,
@@ -221,10 +199,7 @@
             "type": "space",
             "id": 15067,
             "shape": "rs_224_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1818.15,
           "y": 1123.3,
@@ -242,10 +217,7 @@
             "type": "space",
             "id": 15068,
             "shape": "rs_226_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.7,
           "y": 1123.3,
@@ -263,10 +235,7 @@
             "type": "space",
             "id": 15069,
             "shape": "rs_227_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.7,
           "y": 966.6,
@@ -284,10 +253,7 @@
             "type": "space",
             "id": 15070,
             "shape": "rs_230_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.7,
           "y": 848.2,
@@ -305,10 +271,7 @@
             "type": "space",
             "id": 15071,
             "shape": "rs_234_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.9,
           "y": 690.8,
@@ -326,10 +289,7 @@
             "type": "space",
             "id": 15073,
             "shape": "rs_237_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.9,
           "y": 532.4,
@@ -347,10 +307,7 @@
             "type": "space",
             "id": 15075,
             "shape": "rs_238_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1711.65,
           "y": 532.4,
@@ -368,10 +325,7 @@
             "type": "space",
             "id": 15077,
             "shape": "rs_241_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.84,
           "y": 395,
@@ -389,10 +343,7 @@
             "type": "space",
             "id": 15078,
             "shape": "rs_245_2",
-            "categoryId": 3780,
-            "category": "Group Study Rooms",
-            "locationId": 2172,
-            "location": "Georges Student Center (Clemons 2nd Floor)"
+            "category": "Group Study Rooms"
           },
           "x": 1611.7,
           "y": 122.6,
@@ -546,10 +497,7 @@
             "type": "space",
             "id": 8468,
             "shape": "rs_audio_3",
-            "categoryId": 2196,
-            "category": "Studio & Creation Spaces",
-            "locationId": 241,
-            "location": "Robertson Media Center (RMC)"
+            "category": "Studio & Creation Spaces"
           },
           "x": 1816.35,
           "y": 408.1,
@@ -567,10 +515,7 @@
             "type": "space",
             "id": 8478,
             "shape": "rs_vr-lab1_3",
-            "categoryId": 2200,
-            "category": "Immersive VR Space",
-            "locationId": 241,
-            "location": "Robertson Media Center (RMC)"
+            "category": "Immersive VR Space"
           },
           "x": 1156.75,
           "y": 853.15,
@@ -588,10 +533,7 @@
             "type": "space",
             "id": 14407,
             "shape": "rs_vr-lab2_3",
-            "categoryId": 2200,
-            "category": "Immersive VR Space",
-            "locationId": 241,
-            "location": "Robertson Media Center (RMC)"
+            "category": "Immersive VR Space"
           },
           "x": 1156.75,
           "y": 724.8,
@@ -746,10 +688,7 @@
             "type": "space",
             "id": 10365,
             "shape": "rs_table_4",
-            "categoryId": 2660,
-            "category": "Tabling for UVA organizations (Not study space!)",
-            "locationId": 1079,
-            "location": "Clemons Library"
+            "category": "Tabling for UVA organizations (Not study space!)"
           },
           "x": 1180.5,
           "y": 491.75,

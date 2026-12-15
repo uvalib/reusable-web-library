@@ -3,9 +3,7 @@
   "building": "Shannon Library",
   "libcal": {
     "mapId": 462,
-    "mapUrl": "https://cal.lib.virginia.edu/map/c443404cd2be",
-    "locationId": 1076,
-    "spaceLocationIds": [1076]
+    "mapUrl": "https://cal.lib.virginia.edu/map/c443404cd2be"
   },
   "floors": [
     {
@@ -162,10 +160,7 @@
             "type": "space",
             "id": 169211,
             "shape": "rs_134_1",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 1029.72,
           "y": 701.23,
@@ -203,8 +198,7 @@
       ],
       "libcal": {
         "mapId": 457,
-        "name": "First floor - Shannon",
-        "zoneIds": [9914]
+        "name": "First floor - Shannon"
       }
     },
     {
@@ -383,8 +377,7 @@
       ],
       "libcal": {
         "mapId": 458,
-        "name": "Second floor - Shannon",
-        "zoneIds": [9915]
+        "name": "Second floor - Shannon"
       }
     },
     {
@@ -563,10 +556,7 @@
             "type": "space",
             "id": 168181,
             "shape": "rect107",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 1268.7,
           "y": 894.5,
@@ -584,10 +574,7 @@
             "type": "space",
             "id": 168175,
             "shape": "ss_318C_3",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 1244.85,
           "y": 429.25,
@@ -605,10 +592,7 @@
             "type": "space",
             "id": 168177,
             "shape": "ss_318D_3",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 1244.85,
           "y": 498.5,
@@ -626,10 +610,7 @@
             "type": "space",
             "id": 168179,
             "shape": "ss_318F_3",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 1268.7,
           "y": 827.35,
@@ -647,10 +628,7 @@
             "type": "space",
             "id": 168182,
             "shape": "ss_318H_3",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 732.75,
           "y": 893.6,
@@ -668,10 +646,7 @@
             "type": "space",
             "id": 168183,
             "shape": "ss_318I_3",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 732.75,
           "y": 826.4,
@@ -689,10 +664,7 @@
             "type": "space",
             "id": 168185,
             "shape": "ss_318K_3",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 732.85,
           "y": 498.7,
@@ -710,10 +682,7 @@
             "type": "space",
             "id": 168186,
             "shape": "ss_318L_3",
-            "categoryId": 41529,
-            "category": "Group Study Rooms",
-            "locationId": 1076,
-            "location": "Shannon Library"
+            "category": "Group Study Rooms"
           },
           "x": 732.85,
           "y": 429.25,
@@ -900,8 +869,7 @@
       ],
       "libcal": {
         "mapId": 459,
-        "name": "Third floor - Shannon",
-        "zoneIds": [9916]
+        "name": "Third floor - Shannon"
       }
     },
     {
@@ -1500,8 +1468,7 @@
       ],
       "libcal": {
         "mapId": 460,
-        "name": "Fourth floor - Shannon",
-        "zoneIds": [9917,13199]
+        "name": "Fourth floor - Shannon"
       }
     },
     {
@@ -1666,8 +1633,7 @@
       ],
       "libcal": {
         "mapId": 461,
-        "name": "Fifth floor - Shannon",
-        "zoneIds": [9918,13200]
+        "name": "Fifth floor - Shannon"
       }
     }
   ],

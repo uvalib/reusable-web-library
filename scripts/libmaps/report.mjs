@@ -57,9 +57,10 @@ export function sizeLines(libraries) {
     'directory and every drawing). An App under a size cap, and the component on the CDN, load the',
     'directory (`floorplans/<library>/directory.json` or `.js`: floors, places, call-number ranges)',
     'and the drawing of each floor shown (`floorplans/<library>/<floor>.json` or `.js`). 1 KB is',
-    '1,024 bytes.',
+    "1,024 bytes. A tool result is capped in characters (the MCP team's cap: 100,000); a character",
+    'is at least one byte, so the last column, in bytes, bounds it: each is under 100,000.',
     '',
-    '| Library | All in one | Directory | Floor drawings | Directory + largest drawing |',
+    '| Library | All in one | Directory | Floor drawings | Directory + largest drawing (bytes) |',
     '| --- | ---: | ---: | --- | ---: |',
   ];
   let directories = 0;
@@ -77,12 +78,12 @@ export function sizeLines(libraries) {
     lines.push(
       `| ${lib.building} (\`${lib.slug}\`) | ${kb(shipped(joinLibrary(directory, drawings)))} | ${kb(dir)} | ${each
         .map((d) => `\`${d.floor}\` ${kb(d.bytes)}`)
-        .join('<br>')} | ${kb(dir + most.bytes)} |`,
+        .join('<br>')} | ${(dir + most.bytes).toLocaleString('en-US')} |`,
     );
   }
   lines.push(
     '',
-    `All ${libraries.length} directories: ${kb(directories)}; all floor drawings: ${kb(floors)}; everything: ${kb(directories + floors)}. The largest directory and floor together: ${kb(largest.bytes)} (\`${largest.name}\`, ${largest.bytes.toLocaleString('en-US')} bytes).`,
+    `All ${libraries.length} directories: ${kb(directories)}; all floor drawings: ${kb(floors)}; everything: ${kb(directories + floors)}. The largest directory and floor together: ${largest.bytes.toLocaleString('en-US')} bytes (\`${largest.name}\`).`,
   );
   return lines;
 }

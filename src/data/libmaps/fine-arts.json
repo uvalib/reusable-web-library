@@ -3,8 +3,7 @@
   "building": "Fine Arts Library",
   "libcal": {
     "mapId": 445,
-    "mapUrl": "https://cal.lib.virginia.edu/map/3a8cf435a1fb",
-    "spaceLocationIds": [1412]
+    "mapUrl": "https://cal.lib.virginia.edu/map/3a8cf435a1fb"
   },
   "floors": [
     {
@@ -29,10 +28,7 @@
             "type": "space",
             "id": 8388,
             "shape": "rs_conf_1",
-            "categoryId": 2177,
-            "category": "Conference Room",
-            "locationId": 1412,
-            "location": "Fine Arts Library"
+            "category": "Conference Room"
           },
           "x": 1464.8,
           "y": 250.25,
@@ -50,10 +46,7 @@
             "type": "space",
             "id": 8389,
             "shape": "rs_materials_1",
-            "categoryId": 11625,
-            "category": "Materials Collection",
-            "locationId": 1412,
-            "location": "Fine Arts Library"
+            "category": "Materials Collection"
           },
           "x": 1184.3,
           "y": 250.25,
@@ -71,10 +64,7 @@
             "type": "space",
             "id": 8473,
             "shape": "rs_rlab_1",
-            "categoryId": 2197,
-            "category": "Fine Arts R Lab (Mediated)",
-            "locationId": 1412,
-            "location": "Fine Arts Library"
+            "category": "Fine Arts R Lab (Mediated)"
           },
           "x": 790.45,
           "y": 322.35,

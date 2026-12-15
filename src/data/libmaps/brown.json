@@ -3,8 +3,7 @@
   "building": "Brown Science & Engineering Library (Clark Hall)",
   "libcal": {
     "mapId": 339,
-    "mapUrl": "https://cal.lib.virginia.edu/map/01b18a48c715",
-    "spaceLocationIds": [1411]
+    "mapUrl": "https://cal.lib.virginia.edu/map/01b18a48c715"
   },
   "floors": [
     {
@@ -29,10 +28,7 @@
             "type": "space",
             "id": 8407,
             "shape": "rs_G046_g",
-            "categoryId": 2181,
-            "category": "Group Study Rooms",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Rooms"
           },
           "x": 1733.9,
           "y": 636.4,
@@ -141,10 +137,7 @@
             "type": "space",
             "id": 31372,
             "shape": "rs_table-A_I",
-            "categoryId": 8435,
-            "category": "Group Study Tables",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Tables"
           },
           "x": 1508.95,
           "y": 443.2,
@@ -162,10 +155,7 @@
             "type": "space",
             "id": 31376,
             "shape": "rs_table-B_I",
-            "categoryId": 8435,
-            "category": "Group Study Tables",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Tables"
           },
           "x": 1508.9,
           "y": 346.15,
@@ -259,10 +249,7 @@
             "type": "space",
             "id": 158145,
             "shape": "rs_145_1",
-            "categoryId": 2181,
-            "category": "Group Study Rooms",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Rooms"
           },
           "x": 1511.25,
           "y": 895.85,
@@ -280,10 +267,7 @@
             "type": "space",
             "id": 8403,
             "shape": "rs_147_1",
-            "categoryId": 2181,
-            "category": "Group Study Rooms",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Rooms"
           },
           "x": 1557.1,
           "y": 529.85,
@@ -301,10 +285,7 @@
             "type": "space",
             "id": 8402,
             "shape": "rs_148_1",
-            "categoryId": 2181,
-            "category": "Group Study Rooms",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Rooms"
           },
           "x": 1705.2,
           "y": 529.85,
@@ -322,10 +303,7 @@
             "type": "space",
             "id": 8405,
             "shape": "rs_155_1",
-            "categoryId": 2181,
-            "category": "Group Study Rooms",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Rooms"
           },
           "x": 259.15,
           "y": 912.95,
@@ -343,10 +321,7 @@
             "type": "space",
             "id": 8406,
             "shape": "rs_156_1",
-            "categoryId": 2181,
-            "category": "Group Study Rooms",
-            "locationId": 1411,
-            "location": "Brown Science & Engineering Library (Clark Hall)"
+            "category": "Group Study Rooms"
           },
           "x": 390.45,
           "y": 912.95,

@@ -2,17 +2,20 @@
 
 /**
  * The library as the package ships it (issue #96): without what only the sync and its report
- * read, so a directory and any one of its floors stay under 100 KB as raw text. The report
+ * read, so a directory and any one of its floors stay under 100,000 characters as raw text. The report
  * (docs/floorplans-data.md) still lists all of it.
  * - `unmatched`: a stack LibCal lists twice (`duplicate of stack …`, no ranges of its own) is left
  *   out; the stack it repeats is kept.
  * - `libcal.name` only when it says something `name` and `libcal.shape` do not.
- * - `libcal.stackIds` (a holdings hotspot's API stack ids) and a floor's `libcal.svgUrl` (the
- *   drawing's source on LibCal's CDN) are left out.
+ * - LibCal ids and URLs only the sync reads are left out: a holdings hotspot's `stackIds`, a
+ *   space's `categoryId`, `location` and `locationId` (its library's; `category` is kept, it is
+ *   shown), a floor's `zoneIds` and `svgUrl`, the library's `locationId` and `spaceLocationIds`.
  */
 export function shippedLibrary(lib) {
+  const libcal = lib.libcal && { mapId: lib.libcal.mapId, mapUrl: lib.libcal.mapUrl };
   return {
     ...lib,
+    ...(libcal ? { libcal } : {}),
     floors: lib.floors.map((f) => {
       const floor = {
         ...f,
@@ -20,13 +23,14 @@ export function shippedLibrary(lib) {
           if (!l.libcal) return l;
           const libcal = { ...l.libcal };
           if (libcal.name === l.name || libcal.name === libcal.shape) delete libcal.name;
-          delete libcal.stackIds;
+          for (const k of ['stackIds', 'categoryId', 'location', 'locationId']) delete libcal[k];
           return { ...l, libcal };
         }),
       };
       if (f.libcal) {
         floor.libcal = { ...f.libcal };
         delete floor.libcal.svgUrl;
+        delete floor.libcal.zoneIds;
       }
       return floor;
     }),
