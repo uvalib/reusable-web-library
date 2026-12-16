@@ -1003,9 +1003,19 @@ describe('analytics catalogue', () => {
         await quietRender(el);
         const r = root(el);
         const a = r.querySelector('audio')!;
-        const ended = new Promise((res) => a.addEventListener('ended', res, { once: true }));
+        const ended = new Promise((res) =>
+          a.addEventListener('ended', () => res(true), { once: true }),
+        );
         r.querySelector<HTMLButtonElement>('button.chapter-play')!.click();
-        await ended;
+        await waitUntil(() => !a.paused || a.ended, 'chapter 1 never started', { timeout: 3000 });
+        // The 0.3s clip normally ends at once; in a loaded full run the media clock can stall, so
+        // after 1.5s the end is fired by hand (it is the component's 'ended' handler under test
+        // here; uvalib-audio.test.ts plays to a real end).
+        const late = new Promise((res) => setTimeout(() => res(false), 1500));
+        if (!(await Promise.race([ended, late]))) {
+          a.pause();
+          a.dispatchEvent(new Event('ended'));
+        }
         r.querySelectorAll<HTMLButtonElement>('button.chapter-play')[1]!.click();
         await waitUntil(() => !a.paused);
         a.pause();
