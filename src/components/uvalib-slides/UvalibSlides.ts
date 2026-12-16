@@ -14,6 +14,7 @@ import {
   slideTarget,
 } from './pacer.js';
 import type { SlidePosition, Stage, StageOptions } from './stage.js';
+import { isSoftwareRenderer } from './webgl.js';
 
 export type { SlidePosition, Stage, StageOptions } from './stage.js';
 
@@ -34,6 +35,25 @@ export interface SlidesChangeDetail {
 
 /** What started a move: it decides focus, the URL and whether the other window is told. */
 type Source = 'key' | 'button' | 'api' | 'history' | 'remote' | 'pacer' | 'swipe';
+
+/**
+ * WebGL 2 on a GPU, not a software renderer (see webgl.ts)? The probe's context is released at
+ * once; the answer is kept for the page.
+ */
+let hardwareGL: boolean | undefined;
+function hardwareWebGL(): boolean {
+  if (hardwareGL !== undefined) return hardwareGL;
+  try {
+    const gl = document
+      .createElement('canvas')
+      .getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+    hardwareGL = Boolean(gl) && !isSoftwareRenderer(gl!);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    hardwareGL = false;
+  }
+  return hardwareGL;
+}
 
 /** The stage module, as `import('./stage.js')` gives it. */
 export interface StageModule {
@@ -587,8 +607,9 @@ let seq = 0;
  *
  * `effects="stage"` moves between slides in 3D (the slides' `data-x`, `data-y`, `data-z`,
  * `data-rotate`, `data-rotate-x`, `data-rotate-y`, `data-scale`), loaded only while
- * presenting, without reduced motion, and only where WebGL works; otherwise (and always
- * without it) slides change with a View Transition, a crossfade under reduced motion.
+ * presenting, without reduced motion, and only where WebGL 2 runs on a GPU (not in software);
+ * otherwise (and always without it) slides change with a View Transition, a crossfade under
+ * reduced motion.
  *
  * @tagname uvalib-slides
  * @slot - The slides: one `<section>` each (optionally `class="uvalib-slide uvalib-slide--title"` and so on; see slides.css).
@@ -621,10 +642,15 @@ export class UvalibSlides extends UvalibElement {
   static styles = [chromeStructure, look];
 
   /**
-   * Loads the 3D stage (`effects="stage"`). Tests replace it with a stub; anything else should
-   * leave it alone.
+   * Loads the 3D stage (`effects="stage"`), only where WebGL 2 runs on a GPU: in software (no GPU,
+   * a blocked driver, most virtual machines) each frame takes hundreds of milliseconds, so the
+   * slides change with View Transitions instead and three.js is never downloaded. Tests replace
+   * it with a stub; anything else should leave it alone.
    */
-  static loadStage: () => Promise<StageModule> = () => import('./stage.js');
+  static loadStage: () => Promise<StageModule> = async () => {
+    if (!hardwareWebGL()) throw new Error('WebGL 2 is unavailable or runs in software');
+    return import('./stage.js');
+  };
 
   /** `light` (white slides, navy text) or `navy` (navy slides, white text). Empty follows dark mode. */
   @property({ reflect: true }) theme = '';
