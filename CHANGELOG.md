@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.23.2 — 2026-12-16
+
+### Fixes
+
+- no 3D stage on software WebGL (Lighthouse TBT on slides-stage)
+
+### Other
+
+- Merge branch 'fix/slides-stage-tbt': no 3D stage on software WebGL (Lighthouse TBT on slides-stage)
+
 ## v1.23.1 — 2026-12-16
 
 ### Other
