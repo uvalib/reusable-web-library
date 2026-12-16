@@ -844,7 +844,7 @@ describe('playground presets', function () {
     }
   }).timeout(20000);
 
-  it('floorplan-app-answer: two answers, each under 500px; Book this space goes to the App; axe passes', async () => {
+  it('floorplan-app-answer: the answers, each under 500px (the small ones 230px); Book this space goes to the App; axe passes', async () => {
     const p = presets.find((x) => x.id === 'floorplan-app-answer')!;
     const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
     iframe.style.width = '400px';
@@ -853,11 +853,30 @@ describe('playground presets', function () {
       const doc = iframe.contentDocument!;
       await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-floorplan']);
       const plans = [...doc.querySelectorAll('uvalib-floorplan')] as HTMLElement[];
+      expect(plans.length).to.equal(4);
+      const [, , smallMap, sentenceOnly] = plans;
       await waitUntil(
-        () => plans.every((el) => el.shadowRoot?.querySelector('.fp-viewport')),
-        'both answers drawn',
+        () =>
+          plans.slice(0, 3).every((el) => el.shadowRoot?.querySelector('.fp-viewport')) &&
+          sentenceOnly!.shadowRoot?.querySelector('.fp-answer.is-empty'),
+        'the answers drawn',
         { timeout: 8000 },
       );
+      // The small answer: a strip and "Show the map"; the one the plans can't place, its desk.
+      expect(smallMap!.shadowRoot!.querySelector('.fp-strip-btn')!.textContent!.trim()).to.equal(
+        'Show the map',
+      );
+      expect(sentenceOnly!.shadowRoot!.querySelector('.fp-answer-text')!.textContent).to.include(
+        'Ask at the service and information desk on the fourth floor of Shannon Library.',
+      );
+      // Fonts differ by platform: the rule is the fit (the strip at 6rem at least), so allow a
+      // little over 230px only when the text itself is taller.
+      for (const el of [smallMap!, sentenceOnly!]) {
+        const strip = el.shadowRoot!.querySelector('.fp-stage');
+        const rest =
+          el.getBoundingClientRect().height - (strip?.getBoundingClientRect().height ?? 0);
+        expect(el.getBoundingClientRect().height).to.be.at.most(Math.max(230, rest + 96) + 1);
+      }
       const room = doc.querySelector('#room') as HTMLElement;
       await waitUntil(() => room.shadowRoot!.querySelector('.fp-answer-meta'), 'availability');
       for (const el of plans) expect(el.getBoundingClientRect().height).to.be.at.most(500);

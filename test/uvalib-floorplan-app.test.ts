@@ -411,6 +411,7 @@ function tabStops(el: Element): HTMLElement[] {
         continue;
       }
       const h = c as HTMLElement;
+      if (h.inert) continue;
       if (
         h.tabIndex >= 0 &&
         !(h as HTMLButtonElement).disabled &&
@@ -967,4 +968,178 @@ describe('uvalib-floorplan: the skip link stays in its own box (#97)', function 
           const active = (el.shadowRoot ?? document).activeElement;
           expect(active?.classList.contains('fp-panel')).to.equal(true);
         });
+});
+
+describe('uvalib-floorplan: the small answer (#100)', function () {
+  this.timeout(30000);
+  afterEach(async () => {
+    await setViewport({ width: 900, height: 700 });
+    await emulateMedia({ forcedColors: 'none' });
+  });
+  const SMALL = 230;
+  const STRIP = 144;
+  const small = async (mode: (typeof MODES)[number], cn = 'PR6029.R8 N63 1982', extra = '') => {
+    const el = await make(
+      `<uvalib-floorplan ${attr(mode)} ${extra} answer answer-size="small" call-number="${cn}"></uvalib-floorplan>`,
+      { data: shannon },
+    );
+    await settle(el);
+    return el;
+  };
+  const strip = (el: Element) =>
+    root(el).querySelector<HTMLElement>('.fp-shell.is-small > .fp-stage');
+
+  for (const mode of MODES) {
+    describe(mode, () => {
+      it('the sentence over a short strip centred on the place, one tab stop, within its budget at 320px', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const el = await small(mode);
+        expect(text(root(el).querySelector('.fp-answer-text'))).to.equal(
+          'PR6029.R8 N63 1982 is on the fourth floor of Shannon Library, in Fourth Floor East Central North.',
+        );
+        // The fit rule, as the answer's own (fonts differ by platform): the strip takes what the
+        // budget leaves, between 6rem and 9rem; the whole within 230px unless the text alone
+        // (with the smallest strip) is taller.
+        expectFits(el, SMALL, STRIP, 96);
+        const h = strip(el)!.getBoundingClientRect().height;
+        expect(h).to.be.within(95.5, STRIP + 0.5);
+        expect(scrollers(el), 'no nested scrolling').to.deep.equal([]);
+        expect(el.scrollWidth).to.be.at.most(el.clientWidth + 1);
+        // Centred on the stack: its outline in the middle of the strip.
+        const ring = root(el).querySelector('.fp-footprint.is-selected')!.getBoundingClientRect();
+        const sr = strip(el)!.getBoundingClientRect();
+        expect(ring.left + ring.width / 2).to.be.closeTo(sr.left + sr.width / 2, 8);
+        expect(ring.top + ring.height / 2).to.be.closeTo(sr.top + sr.height / 2, 8);
+        // The map is a picture here: no zoom buttons, no place buttons, one tab stop.
+        expect(root(el).querySelector<HTMLElement>('.fp-strip')!.inert).to.equal(true);
+        const stops = tabStops(el);
+        expect(stops.map(text)).to.deep.equal(['Show the map']);
+        expect(stops[0]!.getBoundingClientRect().height).to.be.at.least(44);
+        // The button sits inside the strip.
+        const br = stops[0]!.getBoundingClientRect();
+        expect(br.bottom).to.be.at.most(sr.bottom + 0.5);
+        expect(br.right).to.be.at.most(sr.right + 0.5);
+        // A heading for the structure, not drawn.
+        const heading = root(el).querySelector('[role="heading"]')!;
+        expect(text(heading)).to.equal('Library floorplan');
+        expect(heading.getBoundingClientRect().height).to.be.at.most(1);
+        await expectNoAxeViolations(el);
+        await inDarkMode(() => expectNoAxeViolations(el));
+        await emulateMedia({ forcedColors: 'active' });
+        await expectNoAxeViolations(el);
+      });
+
+      it('wider fonts: the strip shrinks, never below 6rem, and the whole stays within 230px', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const el = await small(mode);
+        const before = strip(el)!.getBoundingClientRect().height;
+        const box = () =>
+          root(el).querySelector('.fp-callout.fp-answer')!.getBoundingClientRect().height;
+        const t0 = box();
+        // Another platform's fonts: the same words, wider and taller, until 48px taller.
+        const style = document.createElement('style');
+        (el.shadowRoot ?? document.head).append(style);
+        let grew = 0;
+        for (let lh = 1.5; lh < 4 && grew < 48; lh += 0.05) {
+          style.textContent = `.fp-answer-text { letter-spacing: 0.05em; line-height: ${lh}; }`;
+          await settle(el);
+          grew = box() - t0;
+        }
+        expect(grew, 'the text grew').to.be.at.least(48);
+        expectFits(el, SMALL, STRIP, 96);
+        const after = strip(el)!.getBoundingClientRect().height;
+        expect(after, 'the strip shrank').to.be.at.most(Math.max(before - 30, 96.5));
+        expect(after, 'not below 6rem').to.be.at.least(95.5);
+        expect(scrollers(el)).to.deep.equal([]);
+        style.remove();
+        await settle(el);
+        expect(strip(el)!.getBoundingClientRect().height).to.be.closeTo(before, 1);
+      });
+
+      it('Show the map fires the cancelable expand, then opens the full answer, focus on its map', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const rec = recordAnalytics();
+        const el = await small(mode);
+        const reasons: string[] = [];
+        el.addEventListener('uvalib-floorplan-expand', (e) =>
+          reasons.push((e as CustomEvent).detail.reason),
+        );
+        const show = () => root(el).querySelector<HTMLButtonElement>('.fp-strip-btn')!;
+        el.addEventListener('uvalib-floorplan-expand', (e) => e.preventDefault(), { once: true });
+        show().click();
+        await settle(el);
+        expect(show(), 'canceled: still small').to.not.equal(null);
+        show().focus();
+        show().click();
+        await settle(el);
+        expect(reasons).to.deep.equal(['show-map', 'show-map']);
+        expect(root(el).querySelector('.fp-shell.is-small')).to.equal(null);
+        expect(root(el).querySelector('.fp-zoom')).to.not.equal(null);
+        expect(el.answer).to.equal(true);
+        const active = (el.shadowRoot ?? document).activeElement;
+        expect(active?.classList.contains('fp-viewport'), 'focus on the map').to.equal(true);
+        expect(el.getBoundingClientRect().height).to.be.at.most(500);
+        expect(
+          rec
+            .of('uvalib-analytics-event')
+            .map((x) => x.event as unknown[])
+            .filter((x) => x[1] === 'answer'),
+        ).to.deep.equal([
+          ['uvalib-floorplan', 'answer', 'show-map', 1],
+          ['uvalib-floorplan', 'answer', 'show-map', 1],
+        ]);
+        rec.restore();
+        // Canceled, then the host makes room itself (answer-size="normal"): focus to the map.
+        el.callNumber = 'PR6071 .N8 Q40 2015';
+        await settle(el);
+        el.addEventListener('uvalib-floorplan-expand', (e) => e.preventDefault(), { once: true });
+        show().focus();
+        show().click();
+        el.answerSize = 'normal';
+        await settle(el);
+        expect(root(el).querySelector('.fp-shell.is-small')).to.equal(null);
+        expect(
+          (el.shadowRoot ?? document).activeElement?.classList.contains('fp-viewport'),
+          'focus on the map after the host made room',
+        ).to.equal(true);
+        el.answerSize = 'small';
+        await settle(el);
+        expect(root(el).querySelector('.fp-shell.is-small')).to.not.equal(null);
+        show().click();
+        await settle(el);
+        // Another call number: small again.
+        el.callNumber = 'PR6029.R8 N63 1982';
+        await settle(el);
+        expect(root(el).querySelector('.fp-shell.is-small')).to.not.equal(null);
+      });
+
+      it('a call number the plans can’t place: the sentence alone, as in the full view', async () => {
+        await setViewport({ width: 320, height: 800 });
+        for (const cn of ['ZZ9999 .Q1', 'PS3545 .I345']) {
+          const el = await small(mode, cn);
+          expect(root(el).querySelector('.fp-stage')).to.equal(null);
+          expect(root(el).querySelector('.fp-answer.is-empty')).to.not.equal(null);
+          expect(tabStops(el).map(text)).to.deep.equal(['Show the floor plans']);
+          expect(el.getBoundingClientRect().height).to.be.at.most(SMALL);
+          await expectNoAxeViolations(el);
+          await inDarkMode(() => expectNoAxeViolations(el));
+        }
+      });
+
+      it('before its plan arrives, it keeps the small answer’s room', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const el = await make(
+          `<uvalib-floorplan ${attr(mode)} answer answer-size="small"></uvalib-floorplan>`,
+        );
+        expect(el.getBoundingClientRect().height).to.be.closeTo(Math.min(14 * rem, SMALL), 1);
+        el.data = shannon;
+        el.callNumber = 'PR6029.R8 N63 1982';
+        await settle(el);
+        // Near that height (fonts vary: within 3rem), and never past the budget's rule.
+        expect(el.getBoundingClientRect().height).to.be.closeTo(14 * rem, 3 * rem);
+        expectFits(el, SMALL, STRIP, 96);
+      });
+    });
+  }
 });

@@ -758,6 +758,32 @@ const structuralRules = (host: string) => {
         var(--uvalib-floorplan-answer-max-height, 500px)
       );
     }
+    /* The small answer (answer-size="small", #100): the sentence over a short strip of the map
+       (inert: the sentence says it all) with "Show the map" in its corner. The strip takes what
+       its own budget leaves, between 6rem and its preferred height, as the answer's map does. */
+    ${hostIs('[answer]')} .fp-shell.is-answer.is-small > .fp-stage {
+      block-size: clamp(
+        min(6rem, var(--uvalib-floorplan-answer-small-height, 9rem)),
+        calc(var(--uvalib-floorplan-answer-small-max-height, 230px) - var(--fp-answer-rest, 0px)),
+        var(--uvalib-floorplan-answer-small-height, 9rem)
+      );
+    }
+    ${host} .fp-strip { position: absolute; inset: 0; }
+    ${host} .fp-strip :is(.fp-stage-top, .fp-zoom, .fp-pin:not(.is-selected)) { display: none; }
+    ${host} .fp-strip-btn {
+      position: absolute;
+      inset-block-end: 0.5rem;
+      inset-inline-end: 0.5rem;
+      z-index: 5;
+      max-inline-size: calc(100% - 1rem);
+    }
+    /* Loading, the small answer keeps its own room: about 5rem of text and the strip. */
+    ${host} .fp-card.is-answer-loading.is-small {
+      min-block-size: min(
+        calc(var(--uvalib-floorplan-answer-small-height, 9rem) + 5rem),
+        var(--uvalib-floorplan-answer-small-max-height, 230px)
+      );
+    }
     /* A map too short for the zoom column: two columns, closer to the edge. */
     ${host} .fp-stage.is-short .fp-zoom { display: grid; grid-template-columns: repeat(2, auto); inset-block-end: 0.25rem; }
     ${host} .fp-legend-caption { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -1086,13 +1112,15 @@ function footprintShape(
  * @fires uvalib-floorplan-library-change - The visitor chose a library in the picker or the map's library list: `detail` is `{ slug }`. Bubbles and is composed.
  * @fires uvalib-floorplan-route - Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed.
  * @slot actions - The App's own buttons in a place's details, after the built-in ones (shown while a place's details are; in light DOM the `slot="actions"` children are moved there). Read the place from `uvalib-floorplan-select`.
- * @fires uvalib-floorplan-expand - The answer view's "Show the whole floor" (or "Show the floor plans") was pressed: `detail` is `{ reason: 'whole-floor' }`. Cancelable: cancel it to ask the host for more room first, then set `answer` to `false` yourself; otherwise the component leaves the answer view (focus goes to the map). Bubbles and is composed.
+ * @fires uvalib-floorplan-expand - The answer view's "Show the whole floor" (or "Show the floor plans") was pressed: `detail` is `{ reason: 'whole-floor' }`; or the small answer's "Show the map": `{ reason: 'show-map' }`. Cancelable: cancel it to ask the host for more room first, then set `answer` to `false` (or `answer-size` to `normal`) yourself; otherwise the component leaves the answer view (focus goes to the map), or the small answer opens the full answer view (focus on its map). Bubbles and is composed.
  * @fires uvalib-floorplan-book - "Book this space" was activated (the `book-action` button, or the `book-href` link): `detail` is `{ libcalId, id, location, floor, availability, availabilityLabel, freeTimes }`. Cancelable: cancel it to say the App books it (a link is then not followed). Bubbles and is composed.
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors`, from the floor buttons or the map's floor list, or `overview`, a floor's title or slab; the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, the picker or the map's library list; its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions` or `whole-floor`, 1). Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors`, from the floor buttons or the map's floor list, or `overview`, a floor's title or slab; the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, the picker or the map's library list; its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions`, `whole-floor` or `show-map`, 1). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
  * @cssprop [--uvalib-floorplan-answer-height] - The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`.
- * @cssprop [--uvalib-floorplan-answer-max-height=500px] - The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels.
+ * @cssprop [--uvalib-floorplan-answer-max-height=500px] - The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels. Its least height, with the 6rem map, is about 330px at 320px wide for a call number (more with free times, Book and the App's buttons): for less, use `answer-size="small"`.
+ * @cssprop [--uvalib-floorplan-answer-small-height=9rem] - The small answer's map strip: its preferred (and largest) height (`answer-size="small"`). It shrinks, to 6rem at least, when the small answer would pass `--uvalib-floorplan-answer-small-max-height`.
+ * @cssprop [--uvalib-floorplan-answer-small-max-height=230px] - The small answer's height budget (`answer-size="small"`): the strip takes what the sentence leaves, so it fits under an App's own content (a 420px card) within a host's 500px whatever the fonts. If the sentence is so long that even a 6rem strip does not fit, it grows past the budget (it never scrolls inside).
  * @cssprop [--uva-brand-blue=#232D4B] - Primary brand accent in light mode.
  * @cssprop [--uva-brand-orange=#E57200] - Route line and focus/selection highlight.
  * @cssprop [--uva-color-surface] - Dark-mode role token: stage and shell surface.
@@ -1785,6 +1813,18 @@ export class UvalibFloorplan extends UvalibElement {
    */
   @property({ type: Boolean, reflect: true }) answer = false;
 
+  /**
+   * With `answer`, `small`: the answer to sit under other content in an App (an item's card):
+   * the sentence and a short strip of the map centred on the place (it takes no tab stop), with
+   * one "Show the map" button, about 230px tall at 320px wide whatever the fonts
+   * (`--uvalib-floorplan-answer-small-max-height`). "Show the map" fires
+   * `uvalib-floorplan-expand` (`{ reason: 'show-map' }`, cancelable) and, unless canceled, opens
+   * the full answer view (the attribute stays; it is small again when `answer`, `answer-size` or
+   * `call-number` changes). A call number the plans can't place is its sentence alone, as in the
+   * full view. `normal` (the default): the full answer view.
+   */
+  @property({ type: String, attribute: 'answer-size' }) answerSize: 'normal' | 'small' = 'normal';
+
   /** Hides the search box and category filter bar. */
   @property({ type: Boolean, attribute: 'hide-search' }) hideSearch = false;
 
@@ -1897,6 +1937,8 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private bookRefused = '';
   /** The answer view's Directions disclosure is open. */
   @state() private answerDirections = false;
+  /** The small answer's "Show the map" opened the full answer view. */
+  @state() private smallOpened = false;
   /** What the answer view last centred on: [floor, place, request]. */
   private centredKey = '';
   /** Bumped whenever the component chooses a place: the answer view centres on it again. */
@@ -2029,6 +2071,12 @@ export class UvalibFloorplan extends UvalibElement {
         this.pendingFocus ||= this.openMenu;
       this.openMenu = '';
     }
+    if (changed.has('answer') || changed.has('answerSize') || changed.has('callNumber'))
+      this.smallOpened = false;
+    // The host made room after canceling "Show the map" (answer-size="normal"): its button goes,
+    // so focus that was inside moves to the full answer's map.
+    if (changed.get('answerSize') === 'small' && this.answerSize !== 'small' && this.hasUpdated)
+      this.refocusMap ||= this.matches(':focus-within');
     if (changed.has('answer') && this.hasUpdated) {
       this.answerDirections = false;
       this.centredKey = '';
@@ -4940,6 +4988,43 @@ export class UvalibFloorplan extends UvalibElement {
     const found = this.selected ? this.findLocationById(this.selected) : null;
     const loc = found?.location;
     const info = loc ? this.availabilityInfoOf(loc) : undefined;
+    if (this.isSmallAnswer) {
+      return html`
+        <div
+          class="fp-shell is-answer is-small"
+          aria-busy=${this.libraryLoading ? 'true' : 'false'}
+        >
+          <div class="visually-hidden" role="heading" aria-level=${this.level}>${titleText}</div>
+          <div class="fp-callout fp-answer ${tone}">
+            <p class="fp-answer-text" id=${sentenceId}>${text}</p>
+            ${
+              info
+                ? html`<span class="fp-answer-meta"
+                    >${this.renderAvailability(info.status, info.label)}</span
+                  >`
+                : nothing
+            }
+          </div>
+          ${
+            map
+              ? html`<div class="fp-stage" part="stage">
+                  <div class="fp-strip" inert>
+                    ${this.renderFloorView(this.activeFloor!, titleText, sentenceId)}
+                  </div>
+                  <button type="button" class="fp-btn fp-strip-btn" @click=${this.onShowMap}>
+                    Show the map
+                  </button>
+                </div>`
+              : html`<div class="fp-actions fp-answer-actions">
+                  <button type="button" class="fp-btn" @click=${this.onShowWholeFloor}>
+                    Show the floor plans
+                  </button>
+                </div>`
+          }
+          ${this.lightDom ? nothing : html`<slot hidden></slot>`}
+        </div>
+      `;
+    }
     const book = loc ? this.bookLink(loc) : null;
     const bookButton = Boolean(loc && !book && this.bookAction && isBookable(loc));
     return html`
@@ -5038,6 +5123,32 @@ export class UvalibFloorplan extends UvalibElement {
     }
   }
 
+  /** The small answer, until "Show the map" opens the full one. */
+  private get isSmallAnswer(): boolean {
+    return this.answer && this.answerSize === 'small' && !this.smallOpened;
+  }
+
+  /**
+   * The small answer's "Show the map": fires `uvalib-floorplan-expand` (`show-map`, cancelable:
+   * an App may make room first, then set `answer-size="normal"`); unless canceled, the full
+   * answer view opens, focus on its map.
+   */
+  private onShowMap(): void {
+    if (this.isInert) return;
+    trackEvent(this, [TAG, 'answer', 'show-map', 1]);
+    const go = this.dispatchEvent(
+      new CustomEvent('uvalib-floorplan-expand', {
+        detail: { reason: 'show-map' },
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    );
+    if (!go) return;
+    this.smallOpened = true;
+    this.refocusMap = true;
+  }
+
   /**
    * "Show the whole floor": fires `uvalib-floorplan-expand` (cancelable, so an App can ask its
    * host for more room first and then turn `answer` off itself); unless canceled, the answer
@@ -5077,7 +5188,9 @@ export class UvalibFloorplan extends UvalibElement {
     if (!data?.floors.length) {
       return html`
         <div
-          class="fp-card ${this.answer ? 'is-answer-loading' : ''}"
+          class="fp-card ${this.answer ? 'is-answer-loading' : ''} ${
+            this.isSmallAnswer ? 'is-small' : ''
+          }"
           aria-busy=${this.libraryLoading ? 'true' : 'false'}
         >
           <p class="fp-muted" style="margin:0">
