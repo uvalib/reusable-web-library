@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.24.0 — 2026-12-16
+
+### Features
+
+- <uvalib-show-more>, the first N items of a list or table, then Show all (#101)
+
+### Fixes
+
+- review fixes: light-DOM controls kept after a swapped or late list, page-hidden items not counted, removed items shown again, a table replaced in its wrapper followed, focus kept on a script collapse
+
+### Other
+
+- Merge branch 'feat/show-more': <uvalib-show-more>, the first N items of a list or table, then Show all (#101)
+
 ## v1.23.2 — 2026-12-16
 
 ### Fixes
