@@ -103,6 +103,8 @@ export { UvalibCitation } from './components/uvalib-citation/UvalibCitation.js';
 export type { CitationItem } from './components/uvalib-citation/UvalibCitation.js';
 export { UvalibListFilter } from './components/uvalib-list-filter/UvalibListFilter.js';
 export type { ListFilterChangeDetail } from './components/uvalib-list-filter/UvalibListFilter.js';
+export { UvalibShowMore } from './components/uvalib-show-more/UvalibShowMore.js';
+export type { ShowMoreToggleDetail } from './components/uvalib-show-more/UvalibShowMore.js';
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';
 export type { QrCode, QrErrorCorrection } from './components/uvalib-qr/UvalibQr.js';

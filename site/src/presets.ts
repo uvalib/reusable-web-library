@@ -624,6 +624,32 @@ export function slidesLayoutsDeck(attrs: string): string {
       </uvalib-slides>`;
 }
 
+/** The show-more example's activity log: 24 sign-ins, newest first. */
+const SHOW_MORE_ACTIVITY = Array.from({ length: 24 }, (_, i) => {
+  const day = 30 - i;
+  const from = ['Claude', 'a desktop app', 'Claude Code'][i % 3];
+  return `          <li><time datetime="2026-11-${String(day).padStart(2, '0')}">${day} November 2026</time> Signed in from ${from}</li>`;
+}).join('\n');
+
+/** The show-more example's connections: 10 agents. */
+const SHOW_MORE_CONNECTIONS = [
+  'Claude',
+  'Claude Code',
+  'A desktop app',
+  'Research assistant',
+  'Course reserves helper',
+  'Citation manager',
+  'Reading list builder',
+  'Special Collections finder',
+  'Data services notebook',
+  'Interlibrary loan tracker',
+]
+  .map(
+    (name, i) =>
+      `            <tr><th scope="row">${name}</th><td>${i + 1} September 2026</td><td>${30 - i} November 2026</td></tr>`,
+  )
+  .join('\n');
+
 export const presets: Preset[] = [
   {
     id: 'full-page',
@@ -2070,6 +2096,65 @@ ${CIRCULATION}
       </div>
     </site-page>`,
         }),
+      },
+    },
+  },
+  {
+    id: 'show-more',
+    group: 'Tables',
+    title: 'Show more: an activity log and a table',
+    description:
+      'uvalib-show-more around the page’s own list or table, as the Library connector’s sign-in pages show their activity: the first five items and “Show all 24 sign-ins”. It reveals the rest in place and moves focus to the first new item; “Show fewer” brings focus back to the button. A polite status says “Showing all 24 sign-ins” or “Showing 5 of 24 sign-ins”. A table hides the rows of its bodies; its header stays. With limit + 1 items or fewer there is no button. The last example is link mode (href): the server sent only the short list, so the button is a plain link to ?activity=all. Without JavaScript every item shows, and only the hidden attribute is used, so a strict CSP is fine.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Connected agents',
+          styles: true,
+          components: ['uvalib-show-more'],
+          body: `    <site-page>
+      <h1>Connected agents</h1>
+      <h2>Recent activity</h2>
+      <uvalib-show-more limit="5" noun="sign-ins">
+        <ul class="activity">
+${SHOW_MORE_ACTIVITY}
+        </ul>
+      </uvalib-show-more>
+      <h2>Connections</h2>
+      <uvalib-show-more limit="4" noun="connections">
+        <table class="uvalib-table uvalib-table--striped">
+          <caption>Agents connected to your Library account</caption>
+          <thead>
+            <tr><th scope="col">Agent</th><th scope="col">Connected</th><th scope="col">Last used</th></tr>
+          </thead>
+          <tbody>
+${SHOW_MORE_CONNECTIONS}
+          </tbody>
+        </table>
+      </uvalib-show-more>
+      <h2>Older activity</h2>
+      <uvalib-show-more href="?activity=all" total="212" noun="sign-ins">
+        <ul class="activity">
+          <li><time datetime="2026-10-02">2 October 2026</time> Signed in from Claude</li>
+          <li><time datetime="2026-09-28">28 September 2026</time> Signed in from Claude</li>
+          <li><time datetime="2026-09-21">21 September 2026</time> Signed in from a desktop app</li>
+        </ul>
+        <a data-show-more-fallback href="?activity=all">All 212 sign-ins</a>
+      </uvalib-show-more>
+    </site-page>`,
+        }),
+      },
+      'styles.css': {
+        content: `.activity {
+  padding-inline-start: 1.25rem;
+}
+.activity li {
+  margin-block: 0.25rem;
+}
+.activity time {
+  font-weight: 600;
+  margin-inline-end: 0.5rem;
+}
+`,
       },
     },
   },

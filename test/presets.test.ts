@@ -81,6 +81,7 @@ describe('playground presets', function () {
       'citation',
       'copy',
       'tables',
+      'show-more',
       'edition',
       'audiobook',
       'photo-grid',
@@ -183,7 +184,7 @@ describe('playground presets', function () {
       Chips: ['chip-groups'],
       Contents: ['contents-sidebar', 'contents-headings', 'contents-window', 'finding-aid-tree'],
       Metadata: ['record-metadata', 'citation', 'copy'],
-      Tables: ['tables'],
+      Tables: ['tables', 'show-more'],
       Texts: ['edition', 'audiobook'],
       Images: ['photo-grid', 'photo-grid-badges', 'page-images', 'image-regions', 'image-versions'],
       Maps: [
@@ -1145,6 +1146,42 @@ describe('playground presets', function () {
       await type(letters, '1866');
       const groups = [...doc.querySelectorAll<HTMLElement>('#by-decade [data-filter-group]')];
       expect(groups.map((g) => g.hidden)).to.deep.equal([true, false, true]);
+      expect(doc.documentElement.scrollWidth).to.be.at.most(400);
+      expect(countMain(doc)).to.equal(1);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('show-more: five items and Show all, the table, the link, and axe passes', async () => {
+    const p = presets.find((x) => x.id === 'show-more')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    try {
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(win, ['site-page', 'uvalib-show-more']);
+      const [log, table, linked] = [...doc.querySelectorAll('uvalib-show-more')] as (HTMLElement & {
+        updateComplete: Promise<unknown>;
+      })[];
+      await Promise.all([log, table, linked].map((e) => e!.updateComplete));
+      const shown = (el: Element, sel: string) =>
+        [...el.querySelectorAll(sel)].filter((e) => win.getComputedStyle(e).display !== 'none')
+          .length;
+      const button = (el: Element) => el.shadowRoot!.querySelector<HTMLElement>('[part="button"]')!;
+      expect(shown(log!, 'li')).to.equal(5);
+      expect(button(log!).textContent!.trim()).to.equal('Show all 24 sign-ins');
+      expect(shown(table!, 'tbody tr')).to.equal(4);
+      expect(button(linked!).getAttribute('href')).to.equal('?activity=all');
+      expect(linked!.querySelector<HTMLElement>('[data-show-more-fallback]')!.hidden).to.equal(
+        true,
+      );
+      await auditPage(doc);
+      button(log!).click();
+      await log!.updateComplete;
+      expect(shown(log!, 'li')).to.equal(24);
+      await auditPage(doc);
       expect(doc.documentElement.scrollWidth).to.be.at.most(400);
       expect(countMain(doc)).to.equal(1);
       expect(errors).to.deep.equal([]);

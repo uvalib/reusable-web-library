@@ -31,6 +31,7 @@ import '../src/components/uvalib-confirm/uvalib-confirm.js';
 import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-copy/uvalib-copy.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
+import '../src/components/uvalib-show-more/uvalib-show-more.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
 import '../src/components/uvalib-time-slots/uvalib-time-slots.js';
@@ -76,6 +77,7 @@ import {
   floorplanTiming,
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
+import type { UvalibShowMore } from '../src/components/uvalib-show-more/UvalibShowMore.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -984,6 +986,33 @@ describe('analytics catalogue', () => {
         } finally {
           listFilterTiming.settle = settle;
         }
+      });
+    });
+
+    describe(`uvalib-show-more (${mode})`, () => {
+      it('show-all and show-fewer with the item count, and the link; never the noun or items', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div><uvalib-show-more ${attr(mode)} limit="2" noun="secret connections"><ul>
+              <li>Secret one</li><li>Secret two</li><li>Secret three</li><li>Secret four</li></ul>
+            </uvalib-show-more>
+            <uvalib-show-more ${attr(mode)} href="?activity=all" total="24" noun="secret sign-ins">
+              <ul><li>Secret five</li></ul></uvalib-show-more></div>`,
+        );
+        const [list, linked] = [...wrap.querySelectorAll('uvalib-show-more')] as UvalibShowMore[];
+        await quietRender(list!);
+        await quietRender(linked!);
+        const button = root(list!).querySelector<HTMLButtonElement>('button')!;
+        button.click();
+        await list!.updateComplete;
+        button.click();
+        await list!.updateComplete;
+        root(linked!).querySelector<HTMLAnchorElement>('a')!.click();
+        expect(events()).to.deep.equal([
+          ['uvalib-show-more', 'show-all', '', 4],
+          ['uvalib-show-more', 'show-fewer', '', 4],
+          ['uvalib-show-more', 'show-all', '', 24],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
       });
     });
 
