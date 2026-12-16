@@ -891,3 +891,67 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
     });
   }
 });
+
+describe('uvalib-floorplan: the skip link stays in its own box (#97)', function () {
+  this.timeout(30000);
+  afterEach(async () => {
+    await setViewport({ width: 900, height: 700 });
+    await emulateMedia({ forcedColors: 'none' });
+  });
+  const overlaps = (a: DOMRect, b: DOMRect) =>
+    a.width > 0 &&
+    a.height > 0 &&
+    a.left < b.right - 0.5 &&
+    b.left < a.right - 0.5 &&
+    a.top < b.bottom - 0.5 &&
+    b.top < a.bottom - 0.5;
+
+  for (const mode of MODES)
+    for (const width of [320, 900])
+      for (const picker of [false, true])
+        it(`${mode}, ${width}px${picker ? ', with the library picker' : ''}: never over the control above, nor its own`, async () => {
+          await setViewport({ width, height: 900 });
+          const box = await fixture<HTMLDivElement>(
+            `<div><button type="button" class="above" style="min-block-size:44px">Tab above</button><uvalib-floorplan ${attr(mode)} answer></uvalib-floorplan></div>`,
+          );
+          const el = box.querySelector<UvalibFloorplan>('uvalib-floorplan')!;
+          Object.assign(el, picker ? { libraries: [shannon, clemons] } : {}, { data: shannon });
+          // The whole-floor view (after "Show the whole floor"), where the skip link is.
+          el.answer = false;
+          await el.updateComplete;
+          await frame();
+          const above = box.querySelector<HTMLButtonElement>('.above')!.getBoundingClientRect();
+          const skip = root(el).querySelector<HTMLButtonElement>('.fp-skip')!;
+          // Unfocused it draws nothing anywhere.
+          const hidden = skip.getBoundingClientRect();
+          expect(hidden.width * hidden.height, 'hidden').to.be.at.most(1);
+          expect(overlaps(hidden, above)).to.equal(false);
+          skip.focus();
+          await frame();
+          const r = skip.getBoundingClientRect();
+          const host = el.getBoundingClientRect();
+          expect(r.height).to.be.at.least(44);
+          expect(r.top, 'inside the box').to.be.at.least(host.top - 0.5);
+          expect(r.left).to.be.at.least(host.left - 0.5);
+          expect(r.right).to.be.at.most(host.right + 0.5);
+          expect(overlaps(r, above), 'over the control above').to.equal(false);
+          for (const b of root(el).querySelectorAll<HTMLElement>(
+            'button, a, input, [tabindex="0"]',
+          ))
+            if (b !== skip)
+              expect(overlaps(r, b.getBoundingClientRect()), `over ${b.className}`).to.equal(false);
+          await expectNoAxeViolations(box);
+          await inDarkMode(() => expectNoAxeViolations(box));
+          // Forced colours: still over nothing (contrast there is the system palette's: Firefox's
+          // emulated Highlight fails it on every pressed button, so target size only).
+          await emulateMedia({ forcedColors: 'active' });
+          await frame();
+          expect(overlaps(skip.getBoundingClientRect(), above)).to.equal(false);
+          await expectNoAxeViolations(box, undefined, { rules: ['target-size'] });
+          // Activated: focus goes to the directory panel.
+          skip.click();
+          await el.updateComplete;
+          const active = (el.shadowRoot ?? document).activeElement;
+          expect(active?.classList.contains('fp-panel')).to.equal(true);
+        });
+});

@@ -380,16 +380,30 @@ const structuralRules = (host: string) => {
       white-space: nowrap !important;
       border: 0 !important;
     }
-    ${host} .fp-skip {
-      position: absolute;
-      inset-inline-start: 0;
-      inset-block-start: 0;
-      z-index: 20;
-      transform: translateY(-140%);
+    /* The skip link: hidden (as .visually-hidden) until focused, then a row of its own at the top
+       of the component, inside its box: never drawn over the page above it, nor over the
+       component's own controls (issue #97). */
+    ${host} .fp-skip:not(:focus) {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      min-block-size: 0 !important;
+      min-inline-size: 0 !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      clip: rect(0, 0, 0, 0) !important;
+      white-space: nowrap !important;
+      border: 0 !important;
+    }
+    ${host} .fp-skip:focus {
+      position: relative;
+      justify-self: start;
+      z-index: 1;
       min-block-size: 44px;
+      max-inline-size: 100%;
       padding: 0.5rem 0.75rem;
     }
-    ${host} .fp-skip:focus-visible { transform: translateY(0); }
     ${host} .fp-shell { display: grid; gap: 0.75rem; min-inline-size: 0; }
     ${host} .fp-header {
       display: flex;
