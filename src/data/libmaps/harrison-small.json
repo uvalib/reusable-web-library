@@ -9,6 +9,7 @@
     {
       "id": "lower-level",
       "label": "Harrison/Small lower level",
+      "shortName": "Lower level",
       "shortLabel": "L",
       "level": 0,
       "width": 2000,
@@ -71,6 +72,7 @@
     {
       "id": "street-level",
       "label": "Harrison/Small street level",
+      "shortName": "Street level",
       "shortLabel": "S",
       "level": 1,
       "width": 2000,
@@ -102,6 +104,7 @@
     {
       "id": "upper-level",
       "label": "Harrison/Small upper level",
+      "shortName": "Upper level",
       "shortLabel": "U",
       "level": 2,
       "width": 2000,

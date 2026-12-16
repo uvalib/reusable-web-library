@@ -152,6 +152,9 @@ function libraryLines(lib, result, cn) {
       named.filter((h) => h.from === 'kind').length
     } by their kind (“Printers and copiers”, “Classroom 223”), ${fromShape.length} only generically from their shape id |`,
   );
+  lines.push(
+    `| Floors in sentences | ${lib.floors.map((f) => `${cell(f.label)} → ${cell(f.shortName ?? f.label)}`).join('; ')} |`,
+  );
   lines.push('');
 
   if (general.length) {

@@ -337,6 +337,20 @@ export function checkData(raw: unknown): string {
   return '';
 }
 
+/** Floor names that read as a common phrase: "on the fourth floor", "on the mezzanine". */
+const FLOOR_WORDS =
+  /^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|ground|lower|street|upper|main|intermediate|mezzanine|basement)\b/i;
+
+/**
+ * "On" a floor in a sentence (issue #99): its short name ("on the fourth floor", "on the second
+ * floor (Georges Student Center)"), else its label as it is ("on First Floor").
+ */
+const onFloor = (floor: FloorplanFloor): string => {
+  const name = floor.shortName?.trim();
+  if (name && FLOOR_WORDS.test(name)) return `on the ${name[0]!.toLowerCase()}${name.slice(1)}`;
+  return `on ${name || floor.label}`;
+};
+
 function parseCallNumberAttr(raw: string): CallNumberRange[] {
   return raw
     .split(';')
@@ -2745,7 +2759,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (!found) return false;
     this.choose(found);
     this.resetViewState();
-    this.announcement = `${found.location.name} on ${found.floor.label}.`;
+    this.announcement = `${found.location.name} ${onFloor(found.floor)}.`;
     return true;
   }
 
@@ -2835,9 +2849,9 @@ export class UvalibFloorplan extends UvalibElement {
       range.to ? `${range.from} to ${range.to}` : range.from;
     switch (r.status) {
       case 'found':
-        return `Call number ${r.normalized} is in ${r.match!.location.name} on ${r.floor!.label}.`;
+        return `Call number ${r.normalized} is in ${r.match!.location.name} ${onFloor(r.floor!)}.`;
       case 'not-mapped':
-        return `Call number ${r.normalized} is on ${r.floor!.label}, in ${r.stack!.name} (${span(
+        return `Call number ${r.normalized} is ${onFloor(r.floor!)}, in ${r.stack!.name} (${span(
           r.stack!.range,
         )}). That stack is not marked on this floor's map.`;
       case 'invalid':
@@ -2847,7 +2861,7 @@ export class UvalibFloorplan extends UvalibElement {
           .flatMap((f) => f.locations.map((l) => ({ f, l })))
           .find(({ l }) => l.kind === 'service');
         return `No shelf range on these floor plans holds call number ${r.normalized}.${
-          desk ? ` Ask at ${desk.l.name} (${desk.f.label}).` : ''
+          desk ? ` Ask at ${desk.l.name} (${onFloor(desk.f)}).` : ''
         }`;
       }
     }
@@ -3332,7 +3346,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (!found) return;
     const matchedRange = this.matchState.cn.find((m) => m.location.id === id)?.range;
     this.choose(found, matchedRange);
-    this.announcement = `${found.location.name} selected on ${found.floor.label}.`;
+    this.announcement = `${found.location.name} selected ${onFloor(found.floor)}.`;
     trackEvent(this, [TAG, 'select', source, found.index]);
     if (source !== 'map') {
       // The directory (or the search) the choice came from is replaced by the details.
@@ -3373,7 +3387,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (located) this.dispatchCallNumber(located);
     if (top) {
       this.onLocationSelect(top.location.id, 'search');
-      this.announcement = `Call number ${top.normalized} is in ${top.location.name} on ${top.floor.label}.`;
+      this.announcement = `Call number ${top.normalized} is in ${top.location.name} ${onFloor(top.floor)}.`;
       return;
     }
     if (located?.status === 'not-mapped') {
@@ -4528,8 +4542,12 @@ export class UvalibFloorplan extends UvalibElement {
     return html`
       <div class="fp-card">
         <p style="margin:0">
-          ${found ? html`<strong>${found.location.name}</strong> is on ` : 'Showing '}
-          ${floor.label}${building}: ${n} of ${order.length} floors, counting from the lowest.
+          ${
+            found
+              ? html`<strong>${found.location.name}</strong> is ${onFloor(floor)}`
+              : `Showing ${floor.label}`
+          }${building}:
+          ${n} of ${order.length} floors, counting from the lowest.
         </p>
         ${
           helpful.length
@@ -4905,7 +4923,7 @@ export class UvalibFloorplan extends UvalibElement {
     const building = data.building ? ` of ${data.building}` : '';
     // Its availability is the badge beside the sentence, said once.
     return {
-      text: `${loc.name}${loc.roomNumber ? ` (room ${loc.roomNumber})` : ''} is on ${floor.label}${building}.`,
+      text: `${loc.name}${loc.roomNumber ? ` (room ${loc.roomNumber})` : ''} is ${onFloor(floor)}${building}.`,
       tone: '',
       map: true,
     };

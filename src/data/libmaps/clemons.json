@@ -9,6 +9,7 @@
     {
       "id": "first-floor",
       "label": "First Floor - Clemons",
+      "shortName": "First floor",
       "shortLabel": "1",
       "level": 1,
       "width": 2000,
@@ -72,6 +73,7 @@
     {
       "id": "georges-student-center",
       "label": "Georges Student Center",
+      "shortName": "Second floor (Georges Student Center)",
       "shortLabel": "2",
       "level": 2,
       "width": 2000,
@@ -478,6 +480,7 @@
     {
       "id": "third-floor-rmc",
       "label": "Third Floor - RMC",
+      "shortName": "Third floor (Robertson Media Center)",
       "shortLabel": "3",
       "level": 3,
       "width": 2000,
@@ -669,6 +672,7 @@
     {
       "id": "fourth-floor-main-level",
       "label": "Fourth Floor - Main Level - Clemons",
+      "shortName": "Fourth floor (main level)",
       "shortLabel": "4",
       "level": 4,
       "width": 2000,

@@ -245,7 +245,7 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         await el.updateComplete;
         expect(el.floor).to.equal('fourth-floor');
         expect(el.selected).to.equal('stack-15816');
-        expect(live()).to.include('is in Fourth Floor East Center on Fourth floor - Shannon');
+        expect(live()).to.include('is in Fourth Floor East Center on the fourth floor');
         expect(root(el).querySelector('.fp-footprint.is-selected')).to.not.equal(null);
         expect(results.at(-1)).to.include({
           status: 'found',
@@ -291,7 +291,7 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         await el.updateComplete;
         const panel = text(root(el).querySelector('.fp-panel'));
         expect(panel).to.include(
-          'Fourth Floor East Center is on Fourth floor - Shannon of Shannon Library: 4 of 5 floors, counting from the lowest.',
+          'Fourth Floor East Center is on the fourth floor of Shannon Library: 4 of 5 floors, counting from the lowest.',
         );
         expect(panel).to.include("step-free routes can't be shown here");
         expect(root(el).querySelector('.fp-panel select')).to.equal(null);

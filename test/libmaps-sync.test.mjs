@@ -17,6 +17,7 @@ import {
   convert,
   describeOther,
   floorLevel,
+  floorShortName,
   LABELS,
   summarize,
 } from '../scripts/libmaps/convert.mjs';
@@ -358,6 +359,68 @@ const NASTY = `<?xml version="1.0"?>
   <rect id="room" x="200" y="100" width="40" height="20" fill="none"/>
   <circle id="spot" cx="0" cy="0" r="10" transform="rotate(-45) translate(300 200)"/>
 </svg>`;
+
+test('short floor names for sentences: generated, overridden in labels.json, checked (issue #99)', () => {
+  const words = (name) => new Set([...name.toLowerCase().split(/[^a-z]+/), 'library', 'and']);
+  const cases = [
+    ['Fourth floor - Shannon', 'Shannon Library', 'Fourth floor'],
+    ['First Floor - Fine Arts', 'Fine Arts Library', 'First floor'],
+    ['Fourth Floor - Main Level - Clemons', 'Clemons Library', 'Fourth floor (main level)'],
+    ['Third Floor - RMC', 'Clemons Library', 'Third floor (RMC)'],
+    ['Harrison/Small lower level', 'Harrison/Small', 'Lower level'],
+    ['Ground Floor - Brown', 'Brown Science & Engineering Library (Clark Hall)', 'Ground floor'],
+    ['Mezzanine', 'Fine Arts Library', 'Mezzanine'],
+    ['Shannon', 'Shannon Library', 'Shannon'],
+  ];
+  for (const [label, library, want] of cases)
+    assert.equal(floorShortName(label, words(library)), want, label);
+
+  // Every floor has one, in the directory and in the index; an override wins.
+  const plain = convert(fixtureRaw(), { labels: {} });
+  const shannon = plain.libraries.find((l) => l.slug === 'shannon');
+  assert.deepEqual(
+    shannon.floors.map((f) => f.shortName),
+    shannon.floors.map((f) => f.label.replace(/ - Shannon$/, '')),
+  );
+  const entry = plain.index.find((l) => l.slug === 'shannon');
+  assert.deepEqual(
+    entry.floors.map((f) => f.shortName),
+    shannon.floors.map((f) => f.shortName),
+  );
+  assert.deepEqual(plain.problems, []);
+  const fourth = shannon.floors.find((f) => f.id === 'fourth-floor');
+  const over = convert(fixtureRaw(), {
+    labels: {
+      $libraries: { shannon: { shortNames: { 'fourth-floor': 'Fourth floor (stacks)' } } },
+    },
+  });
+  const fourthOver = over.libraries
+    .find((l) => l.slug === 'shannon')
+    .floors.find((f) => f.id === fourth.id);
+  assert.equal(fourthOver.shortName, 'Fourth floor (stacks)');
+  assert.deepEqual(over.problems, []);
+  assert.deepEqual(over.names.unusedLabels, []);
+  // An override for a floor LibCal no longer has fails the sync.
+  const stale = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { shortNames: { 'sixth-floor': 'Sixth floor' } } } },
+  });
+  assert.match(stale.problems.join('\n'), /shannon.+"sixth-floor".+labels\.json/);
+  // The index and the directory never disagree; a short name is text.
+  const lib = structuredClone(shannon);
+  lib.floors[0].shortName = '';
+  assert.ok(validateLibrary(lib).some((p) => /shortName/.test(p)));
+  const index = structuredClone({ libraries: plain.index, unmatched: plain.unmatched });
+  index.libraries.find((l) => l.slug === 'shannon').floors[0].shortName = 'Elsewhere';
+  assert.ok(
+    validateIndex(index, plain.libraries).some((p) => /shortName/.test(p)),
+    'index shortName checked',
+  );
+  // The committed data: every floor of every library has one, the same in the index.
+  const committedIndex = JSON.parse(readFileSync(join(DATA, 'index.json'), 'utf8'));
+  for (const e of committedIndex.libraries)
+    for (const f of e.floors)
+      assert.ok(f.shortName && !/ - /.test(f.shortName), `${e.slug} ${f.id}`);
+});
 
 test('the data report: checklist, sample call numbers, known and new gaps (issue #94)', async () => {
   const result = convert(fixtureRaw(), {

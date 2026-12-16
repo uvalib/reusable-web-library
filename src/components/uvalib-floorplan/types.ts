@@ -195,7 +195,15 @@ export interface FloorplanWall {
 /** One floor level in a building floorplan. */
 export interface FloorplanFloor {
   id: string;
+  /** The floor's name (synced data: LibCal's, with the library's, "Fourth floor - Shannon"). */
   label: string;
+  /**
+   * The floor's name in a sentence that already names the library, in sentence case ("Fourth
+   * floor", "Lower level", "Second floor (Georges Student Center)"). Synced data has it; the
+   * component's own sentences use it, else `label`.
+   */
+  shortName?: string;
+  /** The floor button's short text ("4", "L"); else `label`. */
   shortLabel?: string;
   level?: number;
   /** SVG viewBox width (default 1000). */
@@ -332,7 +340,7 @@ export interface LibmapsIndexEntry {
   slug: string;
   name: string;
   /** Floor ids and labels, bottom to top. */
-  floors: { id: string; label: string; shortLabel?: string; level?: number }[];
+  floors: { id: string; label: string; shortName?: string; shortLabel?: string; level?: number }[];
   mapId: number;
 }
 

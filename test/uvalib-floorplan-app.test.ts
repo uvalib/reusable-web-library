@@ -598,10 +598,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         await frame();
         const sentence = text(root(el).querySelector('.fp-answer-text'));
         expect(sentence).to.equal(
-          `${a!.name}${a!.roomNumber ? ` (room ${a!.roomNumber})` : ''} is on Georges Student Center of Clemons Library.`.replace(
-            'Georges Student Center',
-            clemons.floors.find((f) => f.id === 'georges-student-center')!.label,
-          ),
+          `${a!.name}${a!.roomNumber ? ` (room ${a!.roomNumber})` : ''} is on the second floor (Georges Student Center) of Clemons Library.`,
         );
         const meta = text(root(el).querySelector('.fp-answer-meta'));
         // Its state is said once, in the badge beside the sentence.
@@ -724,7 +721,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         await el.updateComplete;
         expect(dir.getAttribute('aria-expanded')).to.equal('true');
         expect(panel.hidden).to.equal(false);
-        expect(text(panel)).to.include('is on Fourth floor');
+        expect(text(panel)).to.include('is on the fourth floor of Shannon Library');
         // Canceled: the App asks its host first; nothing changes.
         el.addEventListener('uvalib-floorplan-expand', (e) => e.preventDefault(), { once: true });
         const whole = btn('Show the whole floor');

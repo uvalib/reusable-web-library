@@ -13,7 +13,9 @@ import { hotspotGeometry, parseXml, sanitizeSvg } from './svg.mjs';
 
 /**
  * The reviewed names for hotspots LibCal names only by shape id (scripts/libmaps/labels.json):
- * `{ [slug]: { [floorId]: { [shape]: name } } }`.
+ * `{ [slug]: { [floorId]: { [shape]: name } } }`. Its `$libraries` section holds what is set per
+ * library: `{ [slug]: { shortNames: { [floorId]: name } } }`, the floors' short names where the
+ * one made from the label is wrong (issue #99).
  */
 export const LABELS = JSON.parse(readFileSync(new URL('./labels.json', import.meta.url), 'utf8'));
 
@@ -53,6 +55,39 @@ const withoutLibrary = (s, libraryWords) =>
     .split(' ')
     .filter((w) => !libraryWords.has(w))
     .join(' ');
+
+/** An ALL-CAPS word ("RMC") keeps its case in a short name. */
+const ACRONYM = /^[A-Z][A-Z0-9&]+$/;
+const lowerWord = (w) => (ACRONYM.test(w) ? w : w.toLowerCase());
+
+/**
+ * A floor's name for a sentence, without the library's name (issue #99): "Fourth floor - Shannon"
+ * → "Fourth floor", "Harrison/Small lower level" → "Lower level", "Fourth Floor - Main Level -
+ * Clemons" → "Fourth floor (main level)", "Third Floor - RMC" → "Third floor (RMC)". Sentence
+ * case: the first letter capital, the other words lower case unless ALL CAPS. The label itself
+ * when nothing is left.
+ */
+export function floorShortName(label, libraryWords) {
+  const own = (t) => {
+    const n = normalize(t);
+    return Boolean(n) && n.split(' ').every((w) => libraryWords.has(w));
+  };
+  const parts = String(label ?? '')
+    .split(/\s+-\s+/)
+    .map((seg) => {
+      const t = seg.trim().split(/\s+/).filter(Boolean);
+      while (t.length && own(t[0])) t.shift();
+      while (t.length && own(t.at(-1))) t.pop();
+      return t;
+    })
+    .filter((t) => t.length);
+  if (!parts.length) return String(label ?? '').trim();
+  const [first, ...rest] = parts;
+  const head = first.map((w, i) =>
+    i === 0 ? (ACRONYM.test(w) ? w : w[0].toUpperCase() + w.slice(1).toLowerCase()) : lowerWord(w),
+  );
+  return [head.join(' '), ...rest.map((t) => `(${t.map(lowerWord).join(' ')})`)].join(' ');
+}
 
 const ORDINALS = {
   first: 1,
@@ -220,6 +255,9 @@ const footprint = (g) => ({
  */
 export function convert(raw, { labels = LABELS } = {}) {
   const names = { hotspots: [], unusedLabels: [] };
+  const perLibrary = labels?.$libraries ?? {};
+  // labels.json lines that name a library or floor LibCal no longer has (the sync fails on them).
+  const problems = [];
   const usedLabels = new Set();
   const cards = parseLanding(raw.landing);
   const report = [];
@@ -479,9 +517,13 @@ export function convert(raw, { labels = LABELS } = {}) {
           l.name = `${l.name} ${k}`;
         }
 
+      const shortNames = perLibrary[slug]?.shortNames ?? {};
       floors.push({
         id,
         label: link.name,
+        shortName: Object.hasOwn(shortNames, id)
+          ? shortNames[id]
+          : floorShortName(link.name, libraryWords),
         ...(shortLabel ? { shortLabel } : {}),
         ...(level !== null ? { level } : {}),
         width: clean.width,
@@ -533,6 +575,11 @@ export function convert(raw, { labels = LABELS } = {}) {
     const order = floors.map((f, i) => ({ f, i }));
     order.sort((a, b) => (a.f.level ?? a.i) - (b.f.level ?? b.i) || a.i - b.i);
     const sorted = order.map((o) => o.f);
+    for (const floorId of Object.keys(perLibrary[slug]?.shortNames ?? {}))
+      if (!floorIds.has(floorId))
+        problems.push(
+          `${slug}: labels.json $libraries.${slug}.shortNames names floor "${floorId}", which ${card.name} no longer has: fix scripts/libmaps/labels.json`,
+        );
 
     libraries.push({
       slug,
@@ -594,6 +641,7 @@ export function convert(raw, { labels = LABELS } = {}) {
     floors: lib.floors.map((f) => ({
       id: f.id,
       label: f.label,
+      ...(f.shortName ? { shortName: f.shortName } : {}),
       ...(f.shortLabel ? { shortLabel: f.shortLabel } : {}),
       ...(f.level !== undefined ? { level: f.level } : {}),
     })),
@@ -605,7 +653,7 @@ export function convert(raw, { labels = LABELS } = {}) {
         for (const shape of Object.keys(shapes))
           if (!usedLabels.has(`${slug}/${floorId}/${shape}`))
             names.unusedLabels.push({ slug, floorId, shape });
-  return { libraries, index, unmatched: globalUnmatched, report, names };
+  return { libraries, index, unmatched: globalUnmatched, report, names, problems };
 }
 
 /** One line per library: floors, locations by LibCal type, joins and what did not join. */

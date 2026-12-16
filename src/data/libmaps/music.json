@@ -9,6 +9,7 @@
     {
       "id": "lower-level",
       "label": "Lower Level - Music",
+      "shortName": "Lower level",
       "shortLabel": "L",
       "level": 0,
       "width": 2000,
@@ -102,6 +103,7 @@
     {
       "id": "first-floor",
       "label": "First Floor - Music",
+      "shortName": "First floor",
       "shortLabel": "1",
       "level": 1,
       "width": 2000,

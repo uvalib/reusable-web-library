@@ -7,24 +7,28 @@
         {
           "id": "first-floor",
           "label": "First Floor - Clemons",
+          "shortName": "First floor",
           "shortLabel": "1",
           "level": 1
         },
         {
           "id": "georges-student-center",
           "label": "Georges Student Center",
+          "shortName": "Second floor (Georges Student Center)",
           "shortLabel": "2",
           "level": 2
         },
         {
           "id": "third-floor-rmc",
           "label": "Third Floor - RMC",
+          "shortName": "Third floor (Robertson Media Center)",
           "shortLabel": "3",
           "level": 3
         },
         {
           "id": "fourth-floor-main-level",
           "label": "Fourth Floor - Main Level - Clemons",
+          "shortName": "Fourth floor (main level)",
           "shortLabel": "4",
           "level": 4
         }
@@ -38,30 +42,35 @@
         {
           "id": "first-floor",
           "label": "First floor - Shannon",
+          "shortName": "First floor",
           "shortLabel": "1",
           "level": 1
         },
         {
           "id": "second-floor",
           "label": "Second floor - Shannon",
+          "shortName": "Second floor",
           "shortLabel": "2",
           "level": 2
         },
         {
           "id": "third-floor",
           "label": "Third floor - Shannon",
+          "shortName": "Third floor",
           "shortLabel": "3",
           "level": 3
         },
         {
           "id": "fourth-floor",
           "label": "Fourth floor - Shannon",
+          "shortName": "Fourth floor",
           "shortLabel": "4",
           "level": 4
         },
         {
           "id": "fifth-floor",
           "label": "Fifth floor - Shannon",
+          "shortName": "Fifth floor",
           "shortLabel": "5",
           "level": 5
         }
@@ -75,18 +84,21 @@
         {
           "id": "ground-floor",
           "label": "Ground Floor - Brown",
+          "shortName": "Ground floor",
           "shortLabel": "L",
           "level": 0
         },
         {
           "id": "intermediate-floor",
           "label": "Intermediate Floor - Brown",
+          "shortName": "Intermediate floor",
           "shortLabel": "I",
           "level": 0.5
         },
         {
           "id": "main-floor",
           "label": "Main Floor - Brown",
+          "shortName": "Main floor",
           "shortLabel": "M",
           "level": 1
         }
@@ -100,18 +112,21 @@
         {
           "id": "first-floor",
           "label": "First Floor - Fine Arts",
+          "shortName": "First floor",
           "shortLabel": "1",
           "level": 1
         },
         {
           "id": "mezzanine",
           "label": "Mezzanine",
+          "shortName": "Mezzanine",
           "shortLabel": "M",
           "level": 1.5
         },
         {
           "id": "second-floor",
           "label": "Second Floor - Fine Arts",
+          "shortName": "Second floor",
           "shortLabel": "2",
           "level": 2
         }
@@ -125,12 +140,14 @@
         {
           "id": "lower-level",
           "label": "Lower Level - Music",
+          "shortName": "Lower level",
           "shortLabel": "L",
           "level": 0
         },
         {
           "id": "first-floor",
           "label": "First Floor - Music",
+          "shortName": "First floor",
           "shortLabel": "1",
           "level": 1
         }
@@ -144,18 +161,21 @@
         {
           "id": "lower-level",
           "label": "Harrison/Small lower level",
+          "shortName": "Lower level",
           "shortLabel": "L",
           "level": 0
         },
         {
           "id": "street-level",
           "label": "Harrison/Small street level",
+          "shortName": "Street level",
           "shortLabel": "S",
           "level": 1
         },
         {
           "id": "upper-level",
           "label": "Harrison/Small upper level",
+          "shortName": "Upper level",
           "shortLabel": "U",
           "level": 2
         }
