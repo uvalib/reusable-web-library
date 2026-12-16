@@ -324,7 +324,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await settle(el);
       expect(button(el)).to.equal(null);
       expect(visible(ul.children)).to.equal(4);
-      // Expanded, new items show; a nested list inside an item does not count.
+      // Expanded, new items show; a nested list inside an item does not change the count.
       ul.insertAdjacentHTML('beforeend', lis(4));
       await waitUntil(() => el.count === 8);
       el.expanded = true;
@@ -361,29 +361,88 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect([...old.children].every((li) => !(li as HTMLElement).hidden)).to.equal(true);
     });
 
-    it('shows everything again when removed, and leaves items the page hid alone', async () => {
+    it('leaves items the page hid alone (not counted), and shows everything again when removed', async () => {
       const el = await make(
         'limit="2"',
-        `<ul><li>a</li><li>b</li><li>c</li><li hidden>d</li><li>e</li></ul>`,
+        `<ul><li>a</li><li>b</li><li hidden>c</li><li>d</li><li>e</li><li>f</li></ul>`,
       );
       const ul = el.querySelector('ul')!;
+      expect(el.count).to.equal(5);
+      expect(text(button(el))).to.equal('Show all 5 items');
       expect(visible(ul.children)).to.equal(2);
       button(el)!.click();
       await settle(el);
-      expect((ul.children[3] as HTMLElement).hidden).to.equal(true);
+      expect((ul.children[2] as HTMLElement).hidden).to.equal(true);
+      // Focus goes to the first item it revealed, not the one the page hid.
+      expect(deepActive()).to.equal(ul.children[3]);
       el.expanded = false;
       await settle(el);
+      // Closed in script with focus in a now-hidden item: focus moves to the button.
+      expect(deepActive()).to.equal(button(el));
       el.replaceWith(ul);
       expect([...ul.children].map((li) => (li as HTMLElement).hidden)).to.deep.equal([
         false,
         false,
-        false,
         true,
+        false,
+        false,
         false,
       ]);
       expect(ul.hasAttribute('id')).to.equal(false);
       expect(ul.hasAttribute('data-uvalib-show-more')).to.equal(false);
       ul.remove();
+    });
+
+    it('an item taken out while hidden is shown again', async () => {
+      const el = await make('limit="2"', `<ul>${lis(6)}</ul>`);
+      const ul = el.querySelector('ul')!;
+      const last = ul.lastElementChild as HTMLElement;
+      expect(last.hidden).to.equal(true);
+      last.remove();
+      await waitUntil(() => el.count === 5);
+      expect(last.hidden).to.equal(false);
+      // Put back, it is counted and hidden by the element again (and shown on Show all).
+      ul.append(last);
+      await waitUntil(() => el.count === 6);
+      expect(last.hidden).to.equal(true);
+      el.expanded = true;
+      await settle(el);
+      expect(last.hidden).to.equal(false);
+    });
+
+    it('follows a table replaced inside its scrolling wrapper', async () => {
+      const el = await make(
+        'limit="2"',
+        `<div class="uvalib-table-scroll"><table><tbody>${rows(1, 5)}</tbody></table></div>`,
+      );
+      const fresh = document.createElement('table');
+      fresh.innerHTML = `<tbody>${rows(1, 7)}</tbody>`;
+      el.querySelector('table')!.replaceWith(fresh);
+      await waitUntil(() => el.count === 7, 'no recount');
+      expect(visible(fresh.querySelectorAll('tr'))).to.equal(2);
+    });
+
+    it('keeps its button after the list when the content is swapped or added later', async () => {
+      const el = await make('limit="2" noun="sign-ins"', '');
+      expect(button(el)).to.equal(null);
+      // A list a script adds after load.
+      el.insertAdjacentHTML('afterbegin', `<ul>${lis(6)}</ul>`);
+      await waitUntil(() => el.count === 6, 'no list');
+      await settle(el);
+      const after = (list: Element) =>
+        (list.compareDocumentPosition(button(el)!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(text(button(el))).to.equal('Show all 6 sign-ins');
+      if (mode === 'no-shadow-dom') expect(after(el.querySelector('ul')!)).to.equal(true);
+      // The host's content replaced wholesale (htmx, innerHTML).
+      el.innerHTML = `<ol>${lis(9)}</ol>`;
+      await waitUntil(() => el.count === 9, 'no recount');
+      await settle(el);
+      expect(text(button(el))).to.equal('Show all 9 sign-ins');
+      expect(visible(el.querySelectorAll('li'))).to.equal(2);
+      if (mode === 'no-shadow-dom') expect(after(el.querySelector('ol')!)).to.equal(true);
+      button(el)!.click();
+      await settle(el);
+      expect(visible(el.querySelectorAll('li'))).to.equal(9);
     });
 
     it('href: a plain link styled as the button, nothing hidden', async () => {
@@ -545,7 +604,11 @@ async function frame(body: string, { csp = '', script = true } = {}) {
     s.src = `${o}/dist-cdn/uvalib-show-more.js`;
     const ran = new Promise((r, j) => {
       s.addEventListener('load', r, { once: true });
-      s.addEventListener('error', j, { once: true });
+      s.addEventListener(
+        'error',
+        () => j(new Error(`the script did not load; CSP violations: ${violations.join(', ')}`)),
+        { once: true },
+      );
     });
     doc.head.append(s);
     await ran;
@@ -574,8 +637,10 @@ describe('uvalib-show-more in a page', function () {
   });
 
   it('works under a strict CSP (no inline script or style), in shadow and light DOM', async () => {
-    const csp =
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'";
+    // The test server's origin, not 'self': Firefox does not match 'self' to the parent's
+    // origin in an about:srcdoc frame. No 'unsafe-inline' anywhere.
+    const o = location.origin;
+    const csp = `default-src 'none'; script-src ${o}; style-src ${o}; img-src ${o} data:; font-src ${o} data:; base-uri 'none'`;
     const { iframe, doc, win, violations } = await frame(LIST, { csp });
     try {
       const [shadow, light] = [...doc.querySelectorAll('uvalib-show-more')] as UvalibShowMore[];

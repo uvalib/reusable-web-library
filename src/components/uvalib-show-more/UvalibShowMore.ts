@@ -116,7 +116,9 @@ const ON_ACCENT = unsafeCSS('var(--uva-color-on-accent, #ffffff)');
  * a table in a `.uvalib-table-scroll` wrapper). Its items are the `<li>` children, or for a
  * table the rows of all its bodies (`<tbody>`), in order; header and footer rows always show.
  * Items past the limit get the `hidden` attribute (kept hidden whatever `display` the page
- * gives them; no inline style, so a strict CSP is fine). With `limit` + 1 items or fewer
+ * gives them; no inline style, so a strict CSP is fine). Items the page hid itself are left
+ * alone and not counted; do not also filter the same list with `<uvalib-list-filter>` (both
+ * set `hidden`). With `limit` + 1 items or fewer
  * nothing is hidden and there is no button: a button to reveal one item would take as much
  * room as the item.
  *
@@ -228,6 +230,10 @@ export class UvalibShowMore extends UvalibElement {
   private addedId = false;
   private hostObserver?: MutationObserver;
   private listObserver?: MutationObserver;
+  /** The list's parent when that is not the host (a scrolling wrapper): a new list there is followed. */
+  private wrapObserver?: MutationObserver;
+  /** Light DOM: the box the controls render into, kept after the list. */
+  private container?: HTMLElement;
   private clearing?: ReturnType<typeof setTimeout>;
   private announcing?: ReturnType<typeof setTimeout>;
   private warnedHref = false;
@@ -244,6 +250,15 @@ export class UvalibShowMore extends UvalibElement {
 
   protected override createRenderRoot(): HTMLElement | DocumentFragment {
     const root = super.createRenderRoot();
+    if (root === this) {
+      // Light DOM: a box of its own, so content swapped into the host (innerHTML, htmx) or a
+      // list added later cannot strand the controls; sync() puts it back after the list.
+      const box = this.ownerDocument.createElement('div');
+      box.className = 'show-more-root';
+      this.container = box;
+      this.append(box);
+      return box;
+    }
     if (root instanceof ShadowRoot && this.noStyle) {
       const sheet = shadowStructure.styleSheet;
       if (sheet) root.adoptedStyleSheets = [sheet];
@@ -297,9 +312,13 @@ export class UvalibShowMore extends UvalibElement {
 
   private collect(list: HTMLElement | null): HTMLElement[] {
     if (!list) return [];
-    if (list instanceof HTMLTableElement) return [...list.tBodies].flatMap((b) => [...b.rows]);
-    return [...list.children].filter(
-      (e): e is HTMLElement => e instanceof HTMLElement && e.localName === 'li',
+    const all: Element[] =
+      list instanceof HTMLTableElement
+        ? [...list.tBodies].flatMap((b) => [...b.rows])
+        : [...list.children].filter((e) => e.localName === 'li');
+    // Items the page hid itself are left alone and not counted.
+    return all.filter(
+      (e): e is HTMLElement => e instanceof HTMLElement && (!e.hidden || this.hid.has(e)),
     );
   }
 
@@ -312,13 +331,26 @@ export class UvalibShowMore extends UvalibElement {
       this.bind(list);
       this.requestUpdate();
     }
+    const box = this.container;
+    if (
+      box &&
+      (box.parentNode !== this ||
+        (list && list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_PRECEDING))
+    ) {
+      this.append(box);
+      this.requestUpdate();
+    }
     this.markTables();
     this.items = this.collect(list);
-    for (const el of this.hid)
-      if (!this.items.includes(el) && !el.hasAttribute('data-show-more-fallback'))
+    const fallbacks = [...this.querySelectorAll<HTMLElement>(':scope > [data-show-more-fallback]')];
+    // Items that left the list (and fallbacks that left the host) are shown again: a script
+    // that moves them elsewhere, or puts them back, must not find them hidden.
+    for (const el of [...this.hid])
+      if (!this.items.includes(el) && !fallbacks.includes(el)) {
+        el.hidden = false;
         this.hid.delete(el);
-    for (const el of this.querySelectorAll<HTMLElement>(':scope > [data-show-more-fallback]'))
-      this.hide(el);
+      }
+    for (const el of fallbacks) this.hide(el);
     this.itemCount = this.items.length;
     this.apply();
   }
@@ -343,10 +375,16 @@ export class UvalibShowMore extends UvalibElement {
       if (ours) this.sync();
     });
     this.listObserver.observe(list, { childList: true, subtree: true });
+    const parent = list.parentElement;
+    if (parent && parent !== this) {
+      this.wrapObserver ??= new MutationObserver(() => this.sync());
+      this.wrapObserver.observe(parent, { childList: true });
+    }
   }
 
   private unbind(): void {
     this.listObserver?.disconnect();
+    this.wrapObserver?.disconnect();
     for (const el of this.items) this.show(el);
     for (const el of this.marked) el.removeAttribute(MARK);
     this.marked.clear();
@@ -403,15 +441,15 @@ export class UvalibShowMore extends UvalibElement {
     });
   }
 
-  protected override shouldUpdate(changed: PropertyValues<this>): boolean {
-    // Light DOM: wait for the list while the page is still parsing, so the controls Lit
-    // appends come after it.
-    if (this.lightDom && !this.hasUpdated && !this.list && document.readyState === 'loading')
-      return false;
-    return super.shouldUpdate(changed);
-  }
+  /** Where focus was when `expanded` turned false, read before the items hide. */
+  private focusAtCollapse: Element | null = null;
 
   protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('expanded') && changed.get('expanded') === true && !this.expanded) {
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      this.focusAtCollapse = active && this.contains(active) ? active : null;
+    }
     if (changed.has('expanded') || changed.has('limit') || changed.has('href')) this.apply();
   }
 
@@ -421,6 +459,10 @@ export class UvalibShowMore extends UvalibElement {
       (
         button as HTMLButtonElement & { ariaControlsElements: Element[] | null }
       ).ariaControlsElements = this.list ? [this.list] : null;
+    // Closed in script while focus was in an item that is now hidden: focus the button.
+    const was = this.focusAtCollapse;
+    this.focusAtCollapse = null;
+    if (was && was.closest('[hidden]')) button?.focus();
     if (changed.has('expanded') && changed.get('expanded') !== undefined && !this.linkMode)
       this.dispatchEvent(
         new CustomEvent<ShowMoreToggleDetail>('uvalib-show-more-toggle', {
