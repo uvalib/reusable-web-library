@@ -86,6 +86,7 @@ describe('playground presets', function () {
       'copy',
       'tables',
       'show-more',
+      'show-more-server',
       'edition',
       'audiobook',
       'photo-grid',
@@ -188,7 +189,7 @@ describe('playground presets', function () {
       Chips: ['chip-groups'],
       Contents: ['contents-sidebar', 'contents-headings', 'contents-window', 'finding-aid-tree'],
       Metadata: ['record-metadata', 'citation', 'copy'],
-      Tables: ['tables', 'show-more'],
+      Tables: ['tables', 'show-more', 'show-more-server'],
       Texts: ['edition', 'audiobook'],
       Images: ['photo-grid', 'photo-grid-badges', 'page-images', 'image-regions', 'image-versions'],
       Maps: [
@@ -1191,6 +1192,72 @@ describe('playground presets', function () {
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();
+    }
+  });
+
+  it('show-more-server: with JavaScript the link replaces the fallback; without, the fallback shows', async () => {
+    const p = presets.find((x) => x.id === 'show-more-server')!;
+    const html = p.files['index.html']!.content;
+    expect(html).to.include('href="?activity=all" total="12"');
+    expect(html).to.include('data-show-more-fallback');
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '400px';
+    try {
+      const win = iframe.contentWindow!;
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(win, ['site-page', 'uvalib-show-more']);
+      const el = doc.querySelector('uvalib-show-more') as HTMLElement & {
+        updateComplete: Promise<unknown>;
+      };
+      await el.updateComplete;
+      const visible = (e: Element) => (e as HTMLElement).getClientRects().length > 0;
+      // With JavaScript: all ten entries, the element's link, the fallback hidden.
+      expect([...el.querySelectorAll('li')].filter(visible).length).to.equal(10);
+      const link = el.shadowRoot!.querySelector<HTMLAnchorElement>('[part="button"]')!;
+      expect(link.getAttribute('href')).to.equal('?activity=all');
+      expect(link.textContent!.trim()).to.equal('Show all 12 entries');
+      const fallback = el.querySelector<HTMLElement>('[data-show-more-fallback]')!;
+      expect(fallback.hidden).to.equal(true);
+      expect(visible(fallback)).to.equal(false);
+      // Without JavaScript (the sandboxed frame): undefined, the ten entries and the fallback.
+      const frame = doc.querySelector<HTMLIFrameElement>('iframe.no-js')!;
+      expect(frame.hasAttribute('sandbox')).to.equal(true);
+      expect(frame.getAttribute('sandbox')).to.equal('');
+      // An opaque origin: the frame's document can't be read from here, so check its markup.
+      const srcdoc = frame.getAttribute('srcdoc')!;
+      expect(srcdoc).to.not.include('<script');
+      expect(srcdoc).to.include('data-show-more-fallback');
+      expect(srcdoc.match(/<li>/g)!.length).to.equal(10);
+      await auditPage(doc);
+      expect(doc.documentElement.scrollWidth).to.be.at.most(400);
+      expect(countMain(doc)).to.equal(1);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('show-more-server: the markup without JavaScript shows every entry and the fallback link', async () => {
+    // The frame's markup in this page, the element never defined (a name nothing registers).
+    const p = presets.find((x) => x.id === 'show-more-server')!;
+    const srcdoc = new DOMParser()
+      .parseFromString(p.files['index.html']!.content, 'text/html')
+      .querySelector('iframe.no-js')!
+      .getAttribute('srcdoc')!;
+    const host = document.createElement('div');
+    host.innerHTML = new DOMParser()
+      .parseFromString(srcdoc, 'text/html')
+      .body.innerHTML.replaceAll('uvalib-show-more', 'uvalib-show-more-undefined');
+    document.body.append(host);
+    try {
+      const visible = (e: Element) => (e as HTMLElement).getClientRects().length > 0;
+      expect([...host.querySelectorAll('li')].filter(visible).length).to.equal(10);
+      const fallback = host.querySelector<HTMLElement>('[data-show-more-fallback] a')!;
+      expect(visible(fallback)).to.equal(true);
+      expect(fallback.getAttribute('href')).to.equal('?activity=all');
+      expect(fallback.textContent).to.equal('All 12 entries');
+    } finally {
+      host.remove();
     }
   });
 
