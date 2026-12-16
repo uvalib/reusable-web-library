@@ -72,7 +72,9 @@ jobs:
       # 1.21.x releases failed on one different timing-sensitive test each time out of ~12,000.
       # A test that fails twice still fails the release; one that passed only on its retry is
       # listed by the next step (job summary and a warning on the run). See README "Development", Retries.
-      - run: pnpm test
+      # A page that hangs (WebKit has frozen in presets.test.ts a few times) is beyond a test
+      # retry: if hung files were the only failures, rerun-hung.mjs runs them once more.
+      - run: pnpm test || node scripts/rerun-hung.mjs
         env:
           UVALIB_BROWSERS: all
           UVALIB_TEST_RETRIES: 1

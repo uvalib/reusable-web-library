@@ -1,5 +1,6 @@
 import { expect, waitUntil } from '@open-wc/testing';
 import { countMain, mount, whenAllDefined } from './helpers/page-probe.js';
+import { reportProgress } from './helpers/progress.js';
 import { setClock } from './helpers/hours.js';
 import { expectNoPageAxeViolations } from './helpers/axe.js';
 import {
@@ -41,6 +42,9 @@ function previewSource(p: Preset): string {
   }
   return html;
 }
+
+// WebKit has frozen in this file a few times on CI: say which test, if it does again.
+reportProgress();
 
 describe('playground presets', function () {
   this.timeout(5000); // each test mounts a full page from dist-cdn

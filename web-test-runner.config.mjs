@@ -9,6 +9,7 @@ import { hoursClockPlugin, interceptHours } from './test/helpers/hours-intercept
 import { interceptMainNav } from './test/helpers/main-nav-intercept.mjs';
 import { interceptStatic } from './test/helpers/static-intercept.mjs';
 import { pagefindFixturePlugin } from './test/helpers/pagefind-fixture.mjs';
+import { progressPlugin } from './test/helpers/progress-plugin.mjs';
 import { jsonReporter } from './scripts/report/wtr-reporter.mjs';
 
 const TZ_FILES = 'test/**/*-tz.test.ts';
@@ -102,6 +103,7 @@ export default {
     hoursClockPlugin(),
     // A tiny Pagefind index, built locally at start-up and served at /pagefind-demo/.
     pagefindFixturePlugin(),
+    progressPlugin(),
   ],
   // Full-page axe runs take close to mocha's 2s default when the whole suite runs in
   // parallel, which made them flaky; suites that mount whole pages still set more.
@@ -110,10 +112,13 @@ export default {
     testRunnerHtml: (testFramework) =>
       `<!DOCTYPE html><html><head></head><body>${RETRY_PROBE}<script type="module" src="${testFramework}"></script></body></html>`,
   }),
-  // The whole run's limit. The default (2 minutes) is now shorter than a full run on a busy
-  // machine (98 files, about 2.5 minutes), and a run that hits it fails with every test passing.
-  // Ten minutes per engine: a three-engine run took 626s on a busy machine.
-  testsFinishTimeout: 600_000 * engines.length,
+  // Each file's time limit, from its first test (web-test-runner arms it per session; the
+  // default, 2 minutes, is too short on a busy machine). presets.test.ts, the longest, takes about 3 minutes in one engine; a
+  // page that hangs (WebKit has, a few times) is given up on after this, and on CI rerun once
+  // by scripts/rerun-hung.mjs. UVALIB_FILE_TIMEOUT (ms) overrides it, e.g. to test that path.
+  testsFinishTimeout:
+    Number.parseInt(process.env.UVALIB_FILE_TIMEOUT ?? '', 10) ||
+    Math.max(600_000, 300_000 * engines.length),
   // Opening a test page (default 30s) and its first test reporting in (default 20s). With all
   // three engines, each time-zone group starts its own browsers while the main group's are busy,
   // and Firefox then took over 30s to open a page ("unable to create and start a test page",

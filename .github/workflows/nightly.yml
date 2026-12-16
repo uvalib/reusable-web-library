@@ -45,7 +45,9 @@ jobs:
       # One retry for a failing test, as the release has (README "Development", Retries). A test that fails
       # twice fails the run; one that passed only on its retry is flaky, and the next step lists
       # it in the run's summary and as a warning on the run's page: fix it before a release meets it.
-      - run: pnpm test
+      # A page that hangs (WebKit has frozen in presets.test.ts a few times) is beyond a test
+      # retry: if hung files were the only failures, rerun-hung.mjs runs them once more.
+      - run: pnpm test || node scripts/rerun-hung.mjs
         env:
           UVALIB_BROWSERS: all
           UVALIB_TEST_RETRIES: 1
