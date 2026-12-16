@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.23.0 — 2026-12-15
+
+### Features
+
+- a small answer to sit under other content, answer-size="small" (#100)
+- a sentence for every call-number status, and the desk to ask at (#98)
+- a short floor name for sentences, shortName (#99)
+
+### Fixes
+
+- the focused skip link stays inside the component's box (#97)
+- the search-facets example holds each facet's height until it loads (Lighthouse CLS)
+
+### Other
+
+- Merge branch 'feat/floorplan-97-100': skip link inside the box (#97), short floor names (#99), a sentence for every call-number status and the desk to ask at (#98), a small answer (#100)
+- Merge branch 'fix/search-facets-cls': the search-facets example holds each facet's height until it loads (Lighthouse CLS)
+
 ## v1.22.1 — 2026-12-15
 
 ### Fixes
