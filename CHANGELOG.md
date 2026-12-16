@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.22.1 — 2026-12-15
+
+### Fixes
+
+- an answer keeps its room while its plan loads (Lighthouse CLS)
+
+### Other
+
+- the audio case no longer waits on the media clock
+- Merge branch 'fix/lighthouse-answer-cls': an answer keeps its room while its plan loads (Lighthouse CLS); LHCI_ONLY
+
 ## v1.22.0 — 2026-12-15
 
 ### Features
