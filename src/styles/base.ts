@@ -278,6 +278,7 @@ export const base = css`
       uvalib-tree,
       uvalib-time-slots,
       uvalib-copy,
+      uvalib-show-more,
       uvalib-floorplan
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {

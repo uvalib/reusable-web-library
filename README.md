@@ -5220,6 +5220,45 @@ The results summary of a search or listing page, such as “Showing 48 of 3,694 
 |---|---|---|
 | `--uva-color-text-muted` |  | Dark-mode role token: text colour (else `--uva-grey-A`, #4f4f4f). |
 
+### `<uvalib-show-more>`
+
+Shows the first `limit` items of a long list or table on the page, and a “Show all 24 connections” button for the rest: activity logs, connection lists, holdings. The list is the page's own markup, styled by the page and `base.css`, and every item shows until the script runs, so the page works without JavaScript. Wrap one list: `<uvalib-show-more limit="5" noun="connections"><ul>…</ul></uvalib-show-more>`. The list is the first `<ul>`, `<ol>` or `<table>` child (else the first one inside, such as a table in a `.uvalib-table-scroll` wrapper). Its items are the `<li>` children, or for a table the rows of all its bodies (`<tbody>`), in order; header and footer rows always show. Items past the limit get the `hidden` attribute (kept hidden whatever `display` the page gives them; no inline style, so a strict CSP is fine). With `limit` + 1 items or fewer nothing is hidden and there is no button: a button to reveal one item would take as much room as the item. The button (44px, `aria-expanded`, `aria-controls` the list, which gets an id if it has none) reveals the rest in place and moves focus to the first newly shown item: its first link or control, else the item itself (for a table, the row's first cell) through a `tabindex="-1"` removed again when focus leaves it. The button then reads “Show fewer”; collapsing moves focus back to the button and keeps it in view. A polite status announces the change, “Showing all 24 connections” or “Showing 5 of 24 connections”. Items added or removed later (in script, by a server push) are counted again; nothing is announced then. Link mode: with `href` (for example `?activity=all`) the control is a plain link styled as the button, for a page whose server renders only the short list: nothing is hidden, and the link reads “Show all 24 connections” with `total="24"` (else “Show all connections”). It is not shown when `total` is set and the list already has that many items. A direct child with `data-show-more-fallback` (the server's own plain link, for visitors without JavaScript) is hidden once the element runs, in either mode. Items hide when the script runs, so the content below moves up once: load the script early (a module script in the `<head>`), or render the short list on the server and use `href`.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `limit` | `number` | `5` | How many items show before Show all. 0 (or not a whole number of at least 1): no limit. |
+| `noun` | `string` | `'items'` | What the items are, plural, for “Show all 24 connections”. Never sent to analytics. |
+| `expanded` | `boolean` | `false` | Whether the whole list shows. Set it to start open; reflected. |
+| `href` | `string \| undefined` |  | Link mode: the control is a plain link to this URL (http(s), relative, mailto or tel) and nothing is hidden. |
+| `total` | `number \| undefined` |  | Link mode: how many items there are in all, for “Show all 24 connections”. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `controls` | The box around the button (hidden when no button is needed). |
+| `button` | The Show all / Show fewer button, or the link in link mode. |
+
+#### Events
+
+| Event | Description |
+|---|---|
+| `uvalib-show-more-toggle` | `expanded` changed after start: the button, or `expanded` set in script (as `<details>` fires `toggle`). `detail` is `{ expanded }`. Not fired at load, nor in link mode. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`, on the visitor's clicks only: `['uvalib-show-more', 'show-all'\|'show-fewer', '', <item count>]` (the link counts `total`, else the items shown). Never the noun or the items' text. Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-link` |  | Dark-mode role token: the button's border and text (else `--uva-brand-blue`, #232d4b). |
+| `--uva-color-accent-bg` |  | Dark-mode role token: the button's fill on hover (else `--uva-brand-blue`). |
+| `--uva-color-on-accent` |  | Dark-mode role token: the button's text on hover (else #fff). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
 ### `<uvalib-slides>`
 
 A presentation in the UVA Library look: each child `<section>` is a slide on a 16:9 stage, letterboxed and scaled to the window (never reflowed). Load `slides.css` with it (the Library look, the layout classes and the rules before the script runs; it may sit beside base.css). The element and slides.css are their own imports: not in the package index, and not installed by `<site-page>`. Keys: → ↓ Space Page Down next; ← ↑ Shift+Space Page Up previous; Home and End; Esc all slides; F full screen; S presenter view; P the pacer; ? the shortcuts. Keys are left alone while focus is in a form field, a contenteditable, an iframe or anything inside `data-slides-keys="ignore"`. Swipe on touch screens; Previous, Next and All slides buttons appear on pointer movement and focus (always on touch screens). Each slide has an id (made from its heading if missing), written to the URL's hash (`history="push"` adds a history entry per slide), so links and Back work. A polite status says "Slide 3 of 22: Heading"; keyboard moves put focus on the slide. `<aside class="notes">` is speaker notes: hidden on the slide, shown in the presenter view (S: a second window kept in step with the deck, with the current and next slide, the notes, the time and the pacer; it is the same page opened with `?view=presenter`, which `openPresenter()` does for you), in the reader view (`?view=read` or `view="read"`: every slide as one page, with a "Show speaker notes" toggle and a Present link) and in print with `?print=notes` or `print="notes"` (one slide a page, landscape, the notes under it). `effects="stage"` moves between slides in 3D (the slides' `data-x`, `data-y`, `data-z`, `data-rotate`, `data-rotate-x`, `data-rotate-y`, `data-scale`), loaded only while presenting, without reduced motion, and only where WebGL 2 runs on a GPU (not in software); otherwise (and always without it) slides change with a View Transition, a crossfade under reduced motion.

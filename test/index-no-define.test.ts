@@ -99,6 +99,7 @@ describe('index', () => {
       'uvalib-confirm',
       'uvalib-time-slots',
       'uvalib-copy',
+      'uvalib-show-more',
       'uvalib-floorplan',
       'uvalib-slides',
     ]) {

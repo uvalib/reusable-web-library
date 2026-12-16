@@ -23,6 +23,7 @@ const MODULES = [
   'uvalib-confirm',
   'uvalib-tree',
   'uvalib-time-slots',
+  'uvalib-show-more',
   'uvalib-floorplan',
 ];
 
@@ -104,6 +105,12 @@ const CASES: Record<string, string> = {
         start: '2026-12-14T' + t, status: i === 2 ? 'taken' : 'free' }));
       ts.items = [{ id: 'r1', name: 'Room 314, seats six', slots }, { id: 'r2', name: 'Room 316', slots }];
     </script>`,
+  'show-more': `<uvalib-show-more limit="2" noun="sign-ins to the Library connector">
+      <ul>${Array.from({ length: 6 }, (_, i) => `<li>${LONG} ${i}</li>`).join('')}</ul>
+    </uvalib-show-more>
+    <uvalib-show-more href="?activity=all" total="1200" noun="sign-ins to the Library connector">
+      <ul><li>${LONG}</li></ul>
+    </uvalib-show-more>`,
   dialog: `<button type="button" class="uvalib-button" data-uvalib-dialog="d">Open</button>
     <uvalib-dialog id="d" label="${LONG}"><p>${LONG}</p></uvalib-dialog>`,
   badges: `<p><span class="uvalib-badge uvalib-badge--category">${LONG}</span>
