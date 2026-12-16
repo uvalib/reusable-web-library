@@ -47,6 +47,7 @@ import {
   Euler,
 } from 'three';
 import { createAmbient, type Ambient, type Bounds, type Palette } from './stage-scene.js';
+import { isSoftwareRenderer } from './webgl.js';
 
 export interface SlidePosition {
   x: number;
@@ -64,6 +65,7 @@ export interface StageOptions {
   positions: SlidePosition[]; // one per slide, from data-* or auto-layout
   theme: 'light' | 'navy';
   colors: { navy: string; orange: string; background: string; text: string }; // resolved from tokens by A
+  allowSoftware?: boolean; // accept a software WebGL renderer (tests only: it is far too slow to present with)
 }
 export interface Stage {
   goTo(index: number, opts: { direction: 1 | -1; instant?: boolean }): Promise<void>; // resolves when the move ends
@@ -232,11 +234,15 @@ export async function createStage(options: StageOptions): Promise<Stage> {
       antialias: true,
       premultipliedAlpha: true,
       powerPreference: 'low-power',
+      failIfMajorPerformanceCaveat: !options.allowSoftware,
     });
   } catch {
     gl = null;
   }
-  if (!gl) throw new Error('uvalib-slides stage: WebGL 2 is unavailable');
+  if (!gl || (!options.allowSoftware && isSoftwareRenderer(gl))) {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    throw new Error('uvalib-slides stage: WebGL 2 is unavailable (or runs in software)');
+  }
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true });

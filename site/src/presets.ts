@@ -5270,7 +5270,7 @@ events-section:not(:defined) {
     group: 'Slides',
     title: 'Slides in 3D (effects="stage")',
     description:
-      'The same deck with effects="stage" and impress-style positions on each slide (data-x, data-y, data-z, data-rotate, data-scale on a 1920×1080 design stage): the camera flies between slides in 3D, and Esc shows them all on the map. The 3D module (three.js) is loaded only for this, only while presenting and only without reduced motion, where WebGL works; otherwise the slides change with a View Transition, as in the plain example. Keys, the URL, the announcements, the presenter view and the reader view are the same.',
+      'The same deck with effects="stage" and impress-style positions on each slide (data-x, data-y, data-z, data-rotate, data-scale on a 1920×1080 design stage): the camera flies between slides in 3D, and Esc shows them all on the map. The 3D module (three.js) is loaded only for this, only while presenting and only without reduced motion, where WebGL 2 runs on a GPU (not in software); otherwise the slides change with a View Transition, as in the plain example. Keys, the URL, the announcements, the presenter view and the reader view are the same.',
     files: {
       'index.html': {
         content: page({

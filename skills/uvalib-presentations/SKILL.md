@@ -254,7 +254,7 @@ Enter returns. Keys, the URL, announcements, focus and the presenter view work a
   in a row.
 - It is a lazy chunk of `uvalib-slides.js` (three.js, about 143 kB gzipped), loaded only when all of
   these hold: `effects="stage"`, the deck is presenting (not `?view=read`, the presenter window or
-  print), `prefers-reduced-motion` is not `reduce`, and WebGL works. Otherwise slides change with a
+  print), `prefers-reduced-motion` is not `reduce`, and WebGL 2 runs on a GPU (not in software). Otherwise slides change with a
   View Transition (a slide by direction, a crossfade under reduced motion), with a console info
   message and no error shown. Turning on reduced motion during the talk drops the stage at once.
 - Text is sharpest at rest; the flight is motion across the whole screen. Prefer the plain

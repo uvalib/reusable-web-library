@@ -7,6 +7,7 @@ import {
   type Stage,
   type StageOptions,
 } from '../src/components/uvalib-slides/stage.js';
+import { isSoftwareRenderer } from '../src/components/uvalib-slides/webgl.js';
 
 /**
  * The 3D stage on its own: a harness stands in for `<uvalib-slides>` (a host, a 16:9 frame with
@@ -78,7 +79,16 @@ function harness(width = 960, height = 540): Harness {
     frame,
     container,
     slides,
-    options: { host, container, slides, positions: POSITIONS, theme: 'light', colors: COLORS },
+    options: {
+      host,
+      container,
+      slides,
+      positions: POSITIONS,
+      theme: 'light',
+      colors: COLORS,
+      // Headless browsers draw WebGL in software (SwiftShader), which the stage otherwise refuses.
+      allowSoftware: true,
+    },
   };
 }
 
@@ -120,6 +130,46 @@ describe('uvalib-slides 3D stage (createStage)', () => {
     stage = undefined;
     h.host.remove();
     await emulateMedia({ reducedMotion: 'no-preference' });
+  });
+
+  it('knows the software renderers by name (SwiftShader passes failIfMajorPerformanceCaveat)', () => {
+    const gl = (renderer: string) =>
+      ({
+        RENDERER: 0x1f01,
+        getExtension: (n: string) =>
+          n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null,
+        getParameter: (p: number) => (p === 0x9246 ? renderer : ''),
+      }) as unknown as WebGL2RenderingContext;
+    for (const soft of [
+      'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)',
+      'llvmpipe (LLVM 15.0.7, 256 bits)',
+      'Microsoft Basic Render Driver',
+    ])
+      expect(isSoftwareRenderer(gl(soft)), soft).to.equal(true);
+    for (const hard of [
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)',
+      'NVIDIA GeForce RTX 3060/PCIe/SSE2',
+      'Mali-G78',
+    ])
+      expect(isSoftwareRenderer(gl(hard)), hard).to.equal(false);
+  });
+
+  it('refuses a software WebGL renderer unless allowSoftware (too slow to present with)', async () => {
+    const asked: unknown[] = [];
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (_type: string, attrs?: unknown) {
+      asked.push(attrs);
+      return null;
+    } as typeof original;
+    try {
+      await createStage({ ...h.options, allowSoftware: undefined }).catch(() => {});
+      await createStage(h.options).catch(() => {});
+    } finally {
+      HTMLCanvasElement.prototype.getContext = original;
+    }
+    expect(
+      asked.map((a) => (a as WebGLContextAttributes).failIfMajorPerformanceCaveat),
+    ).to.deep.equal([true, false]);
   });
 
   it('rejects when WebGL is unavailable, leaving the DOM untouched', async () => {
@@ -456,6 +506,7 @@ function presetHarness(): Harness {
       positions: PRESET_POSITIONS,
       theme: 'light',
       colors: COLORS,
+      allowSoftware: true,
     },
   };
 }
