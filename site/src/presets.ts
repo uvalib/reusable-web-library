@@ -3708,7 +3708,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     group: 'Search',
     title: 'Search facets',
     description:
-      'uvalib-filter (checkbox facet with scope chips and a limit) and uvalib-date-range (year slider plus date inputs). Both are controlled: set their properties from your search state and listen for filter-change, scope-change and date-range-change. The Subject group (150 made-up subjects) shows the filter-group options: collapsible with the library caret (the selected count shows while closed), searchable (accent-insensitive; checked subjects stay at the top), sortable (Count | Name (A–Z)), clearable and match="any". The Format group uses apply-button: changes are staged until Apply, so one search runs per Apply.',
+      'uvalib-filter (checkbox facet with scope chips and a limit) and uvalib-date-range (year slider plus date inputs). Both are controlled: set their properties from your search state and listen for filter-change, scope-change and date-range-change. The Subject group (150 made-up subjects) shows the filter-group options: collapsible with the library caret (the selected count shows while closed), searchable (accent-insensitive; checked subjects stay at the top), sortable (Count | Name (A–Z)), clearable and match="any". The Format group uses apply-button: changes are staged until Apply, so one search runs per Apply. styles.css holds each facet’s height until its script loads, so the Events log below does not jump.',
     files: {
       'index.html': {
         content: page({
@@ -3824,6 +3824,24 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
   gap: 1.5rem;
   max-inline-size: 22rem;
   padding: 1rem 0;
+}
+
+/* Until their scripts load, the facets are empty elements: hold their usual height so the
+   Events log below does not jump when they draw (measured with this page's data). */
+.facets > :not(:defined) {
+  display: block;
+}
+#people:not(:defined) {
+  min-block-size: 13.625rem;
+}
+#subjects:not(:defined) {
+  min-block-size: 25.4375rem;
+}
+#formats:not(:defined) {
+  min-block-size: 21rem;
+}
+#dates:not(:defined) {
+  min-block-size: 13.1875rem;
 }
 
 pre {
