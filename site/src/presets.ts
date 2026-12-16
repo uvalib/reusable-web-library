@@ -625,6 +625,26 @@ export function slidesLayoutsDeck(attrs: string): string {
 }
 
 /** The show-more example's activity log: 24 sign-ins, newest first. */
+/** The server-rendered example's ten audit entries (of 12): the same markup with and without JavaScript. */
+const SHOW_MORE_AUDIT = `      <uvalib-show-more href="?activity=all" total="12" noun="entries">
+        <ul class="activity">
+          <li><time datetime="2026-12-16">16 December 2026</time> Sign-in from Claude approved</li>
+          <li><time datetime="2026-12-15">15 December 2026</time> Access token refreshed</li>
+          <li><time datetime="2026-12-14">14 December 2026</time> Sign-in from a desktop app approved</li>
+          <li><time datetime="2026-12-12">12 December 2026</time> Scope “catalog search” granted</li>
+          <li><time datetime="2026-12-11">11 December 2026</time> Access token refreshed</li>
+          <li><time datetime="2026-12-09">9 December 2026</time> Sign-in from Claude Code approved</li>
+          <li><time datetime="2026-12-08">8 December 2026</time> Connection “Research assistant” removed</li>
+          <li><time datetime="2026-12-05">5 December 2026</time> Access token refreshed</li>
+          <li><time datetime="2026-12-03">3 December 2026</time> Sign-in from Claude approved</li>
+          <li><time datetime="2026-12-01">1 December 2026</time> Scope “account loans” granted</li>
+        </ul>
+        <p data-show-more-fallback><a href="?activity=all">All 12 entries</a></p>
+      </uvalib-show-more>`;
+
+/** HTML for an attribute value (the no-JavaScript frame's srcdoc). */
+const attrValue = (html: string) => html.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
 const SHOW_MORE_ACTIVITY = Array.from({ length: 24 }, (_, i) => {
   const day = 30 - i;
   const from = ['Claude', 'a desktop app', 'Claude Code'][i % 3];
@@ -2153,6 +2173,56 @@ ${SHOW_MORE_CONNECTIONS}
 .activity time {
   font-weight: 600;
   margin-inline-end: 0.5rem;
+}
+`,
+      },
+    },
+  },
+  {
+    id: 'show-more-server',
+    group: 'Tables',
+    title: 'Show more from the server, with and without JavaScript',
+    description:
+      'The server renders only the latest ten audit entries of 12. uvalib-show-more in link mode (href="?activity=all" total="12") adds a “Show all 12 entries” link styled as its button; nothing is hidden. For visitors without JavaScript the custom element never runs, so the page carries its own plain link in a direct child marked data-show-more-fallback, which the element hides once it runs. The second copy is the same markup in a frame with scripts turned off: the element is undefined there, so the list and the fallback link show and nothing else. Copy the markup as it is: the server sends the short list and the fallback; the script only adds the button-styled link.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Audit log',
+          styles: true,
+          components: ['uvalib-show-more'],
+          body: `    <site-page>
+      <h1>Audit log</h1>
+      <h2>With JavaScript</h2>
+${SHOW_MORE_AUDIT}
+      <h2>Without JavaScript</h2>
+      <p>The same markup in a frame where scripts are off:</p>
+      <iframe
+        class="no-js"
+        sandbox
+        title="The audit log with JavaScript off"
+        srcdoc="${attrValue(`<!doctype html><html lang="en"><head><meta charset="utf-8" /><link rel="stylesheet" href="${CDN_TOKEN}base.css" /></head><body>
+${SHOW_MORE_AUDIT}
+</body></html>`)}"
+      ></iframe>
+    </site-page>`,
+        }),
+      },
+      'styles.css': {
+        content: `.activity {
+  padding-inline-start: 1.25rem;
+}
+.activity li {
+  margin-block: 0.25rem;
+}
+.activity time {
+  font-weight: 600;
+  margin-inline-end: 0.5rem;
+}
+.no-js {
+  display: block;
+  inline-size: 100%;
+  block-size: 20rem;
+  border: 1px solid var(--uva-color-control-border, #808080);
 }
 `,
       },
