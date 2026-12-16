@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.23.1 — 2026-12-16
+
+### Other
+
+- the room answer is checked against the fit rule, not a flat 500px
+
 ## v1.23.0 — 2026-12-15
 
 ### Features
