@@ -579,7 +579,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         expect(plain.getBoundingClientRect().height).to.be.below(8 * rem);
       });
 
-      it('a space with free times, Book and the App’s button: still ≤ 500px at 320px', async () => {
+      it('a space with free times, Book and the App’s button: fits the 500px budget at 320px', async () => {
         await setViewport({ width: 320, height: 800 });
         const [a] = gsc();
         const day = '2026-12-20';
@@ -614,7 +614,9 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         ].map(text);
         expect(actions).to.include('Book this space');
         expect(el.querySelector('.app-btn')!.getClientRects().length).to.be.above(0);
-        expect(el.getBoundingClientRect().height, 'height').to.be.at.most(500);
+        // The fit rule, not a fixed 500px: with Linux CI's fonts the sentence, free times and
+        // actions can leave less than the smallest map, and then the view grows (never scrolls).
+        expectFits(el, 500);
         expect(scrollers(el)).to.deep.equal([]);
         for (const b of root(el).querySelectorAll<HTMLElement>(
           '.fp-answer-actions button, .fp-answer-actions a',
