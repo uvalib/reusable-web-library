@@ -503,7 +503,9 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         );
         await frame();
         const sentence = text(root(el).querySelector('.fp-answer-text'));
-        expect(sentence).to.include('is in Fourth Floor East Central North');
+        expect(sentence).to.equal(
+          'PR6029.R8 N63 1982 is on the fourth floor of Shannon Library, in Fourth Floor East Central North.',
+        );
         expect(sentence).to.include('Fourth Floor');
         expect(el.getBoundingClientRect().height, 'height').to.be.at.most(500);
         expect(el.scrollWidth).to.be.at.most(el.clientWidth + 1);
@@ -827,9 +829,23 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
           `<uvalib-floorplan ${attr(mode)} answer call-number="ZZ9999 .Q1"></uvalib-floorplan>`,
           { data: shannon },
         );
-        expect(text(root(el).querySelector('.fp-answer-text'))).to.include('No shelf range');
+        expect(text(root(el).querySelector('.fp-answer-text'))).to.include(
+          "The floor plans don't show where ZZ9999 .Q1 is shelved. Ask at the service",
+        );
         expect(root(el).querySelector('.fp-viewport')).to.equal(null);
         expect(root(el).querySelector('.fp-answer.is-empty')).to.not.equal(null);
+        // A shelf the map does not mark: the sentence names the floor, no map (#98).
+        el.callNumber = 'PS3545 .I345';
+        await el.updateComplete;
+        expect(text(root(el).querySelector('.fp-answer-text'))).to.equal(
+          "PS3545 .I345 is on the fifth floor of Shannon Library, in Fifth Floor West Central South. The floor plan doesn't mark that shelf.",
+        );
+        expect(root(el).querySelector('.fp-stage')).to.equal(null);
+        expect(root(el).querySelector('.fp-answer.is-empty')).to.not.equal(null);
+        const buttons = [...root(el).querySelectorAll('.fp-answer-actions button')].map(text);
+        expect(buttons).to.deep.equal(['Show the floor plans']);
+        await expectNoAxeViolations(el);
+        await inDarkMode(() => expectNoAxeViolations(el));
         const plain = await make(`<uvalib-floorplan ${attr(mode)} answer></uvalib-floorplan>`, {
           data: clemons,
         });
@@ -863,7 +879,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
           );
           await frame();
           expect(text(root(el).querySelector('.fp-answer-text'))).to.include(
-            'is in Fourth Floor East Central North',
+            'is on the fourth floor of Shannon Library, in Fourth Floor East Central North.',
           );
           expect(el.floor).to.equal('fourth-floor');
           // No drawing, nothing imported: the floor's places, the stack selected and in view.

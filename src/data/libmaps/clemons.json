@@ -1,6 +1,7 @@
 {
   "slug": "clemons",
   "building": "Clemons Library",
+  "askAt": "hotspot-58511",
   "libcal": {
     "mapId": 338,
     "mapUrl": "https://cal.lib.virginia.edu/map/cd2c457042b2"

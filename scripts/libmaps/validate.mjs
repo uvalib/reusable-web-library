@@ -126,6 +126,13 @@ export function validateLibrary(lib) {
         out.push(`${lw}: shape ${c.shape} not in the drawing`);
     }
   }
+  if (
+    lib.askAt !== undefined &&
+    !lib.floors.some((f) => f.locations?.some((l) => l.id === lib.askAt && l.kind === 'service'))
+  )
+    out.push(
+      `askAt "${lib.askAt}" is no service desk of ${lib.slug} (its LibCal hotspot was removed or redrawn, or is not a desk): set $libraries.${lib.slug}.askAt in scripts/libmaps/labels.json to a desk's location id`,
+    );
   for (const u of lib.unmatched ?? []) {
     if (
       !UNMATCHED.has(u?.kind) ||

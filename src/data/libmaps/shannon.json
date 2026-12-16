@@ -1,6 +1,7 @@
 {
   "slug": "shannon",
   "building": "Shannon Library",
+  "askAt": "hotspot-62974",
   "libcal": {
     "mapId": 462,
     "mapUrl": "https://cal.lib.virginia.edu/map/c443404cd2be"

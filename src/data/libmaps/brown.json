@@ -1,6 +1,7 @@
 {
   "slug": "brown",
   "building": "Brown Science & Engineering Library (Clark Hall)",
+  "askAt": "hotspot-74997",
   "libcal": {
     "mapId": 339,
     "mapUrl": "https://cal.lib.virginia.edu/map/01b18a48c715"

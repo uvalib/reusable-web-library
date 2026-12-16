@@ -1,6 +1,7 @@
 {
   "slug": "music",
   "building": "Music Library",
+  "askAt": "hotspot-57854",
   "libcal": {
     "mapId": 444,
     "mapUrl": "https://cal.lib.virginia.edu/map/048ed11e5c50"

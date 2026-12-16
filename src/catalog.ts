@@ -7,6 +7,12 @@
  * Contributed by the UVA Library MCP server team (uvalib/mcp-server, the item-details App), with
  * their tests.
  */
+import type {
+  FloorplanCallNumberDetail,
+  FloorplanData,
+  FloorplanFloor,
+  FloorplanLocation,
+} from './components/uvalib-floorplan/types.js';
 
 const text = (v: unknown): string =>
   typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
@@ -408,4 +414,124 @@ export function floorplanFor(holding: CatalogHolding): FloorplanPlace | null {
     callNumber: shelf ? text(holding.callNumber) : '',
     floor: nth ? `${['first', 'second', 'third', 'fourth', 'fifth'][+nth[1] - 1]}-floor` : '',
   };
+}
+
+/** Floor names that read as a common phrase: "the fourth floor", "the mezzanine". */
+const FLOOR_WORDS =
+  /^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|ground|lower|street|upper|main|intermediate|mezzanine|basement)\b/i;
+
+/**
+ * A floor in a sentence (issue #99): its short name as a common phrase ("the fourth floor", "the
+ * second floor (Georges Student Center)"), else its name as it is ("Georges Student Center",
+ * "First Floor"). `<uvalib-floorplan>`'s own sentences use it.
+ */
+export function floorPhrase(floor: Pick<FloorplanFloor, 'label' | 'shortName'>): string {
+  const name = text(floor?.shortName);
+  if (name && FLOOR_WORDS.test(name)) return `the ${name[0]!.toLowerCase()}${name.slice(1)}`;
+  return name || text(floor?.label);
+}
+
+/**
+ * A desk's name after "the": a common noun phrase is lower-cased ("Service and information desk" →
+ * "service and information desk"); a name ("Clemons Service Desk", "Special Collections") is kept.
+ */
+const commonName = (name: string): string =>
+  /^(service|information|info|circulation|reference|help|front|main)\b(\s+\p{Ll}|$)/iu.test(name) &&
+  !/\s\p{Lu}/u.test(name)
+    ? `${name[0]!.toLowerCase()}${name.slice(1)}`
+    : name;
+
+/**
+ * Where to send people when the plans can't place a call number: the library's `askAt`, else the
+ * `service` location on the entrance floor (the floor of `defaultStartId`, or of an entrance),
+ * else any `service` location.
+ */
+function askAtDesk(
+  data: FloorplanData,
+): { floor: FloorplanFloor; location: FloorplanLocation } | null {
+  const all = (data?.floors ?? []).flatMap((floor) =>
+    (floor.locations ?? []).map((location) => ({ floor, location })),
+  );
+  const set = data?.askAt ? all.find((x) => x.location.id === data.askAt) : undefined;
+  if (set) return set;
+  const desks = all.filter((x) => x.location.kind === 'service');
+  const entrance =
+    all.find((x) => x.location.id === data?.defaultStartId) ??
+    all.find((x) => x.location.isEntrance) ??
+    all.find((x) => x.location.kind === 'entrance');
+  return desks.find((x) => x.floor === entrance?.floor) ?? desks[0] ?? null;
+}
+
+/**
+ * The answer in a sentence, in the Library's own words: where a call number is, for every
+ * `uvalib-floorplan-call-number` status, from the event's `detail` (or `{ callNumber, status,
+ * floorId, stack }` from `locateCallNumber()`), or where a place is (`{ locationId }`). Give it
+ * the library the detail came from (its directory, `floorplans/<slug>/directory.js`, is enough).
+ * It is the sentence `<uvalib-floorplan>` shows, so an App without the component says the same:
+ *
+ * - found: "PR6029.R8 N63 1982 is on the fourth floor of Shannon Library, in Fourth Floor East
+ *   Central North."
+ * - not-mapped: "PS3545 .I345 is on the fifth floor of Shannon Library, in Fifth Floor West
+ *   Central South. The floor plan doesn't mark that shelf."
+ * - not-found: "The floor plans don't show where B105 .A1 is shelved. Ask at the service and
+ *   information desk on the fourth floor of Shannon Library."
+ * - invalid: "“Ask at desk” isn't a call number the floor plans can look up. Ask at the …"
+ * - a place: "Clemons 202 is on the second floor (Georges Student Center) of Clemons Library."
+ *
+ * The desk is the library's `askAt` (synced data: its main service desk), else the service desk
+ * on the entrance floor, else any; with none, "Ask library staff for help."
+ *
+ * ```js
+ * import shannon from '@uvalib/web-components/floorplans/shannon/directory.js';
+ * plan.addEventListener('uvalib-floorplan-call-number', (e) => (p.textContent = e.detail.sentence));
+ * answerSentence(shannon, { callNumber: 'B105 .A1', status: 'not-found' });
+ * ```
+ */
+export function answerSentence(
+  directory: FloorplanData,
+  detail: Partial<
+    Pick<FloorplanCallNumberDetail, 'callNumber' | 'status' | 'floorId' | 'stack' | 'locationId'>
+  >,
+): string {
+  const floors = directory?.floors ?? [];
+  const of = text(directory?.building) ? ` of ${text(directory.building)}` : '';
+  const where = (floor: FloorplanFloor | undefined) =>
+    floor && floorPhrase(floor)
+      ? ` on ${floorPhrase(floor)}${of}`
+      : of
+        ? ` in ${text(directory.building)}`
+        : '';
+  const cn = text(detail?.callNumber);
+  const floor = floors.find((f) => f.id === detail?.floorId);
+  const stack = text(detail?.stack);
+  const ask = () => {
+    const desk = askAtDesk(directory);
+    return desk
+      ? `Ask at the ${commonName(text(desk.location.name))}${where(desk.floor)}.`
+      : 'Ask library staff for help.';
+  };
+  switch (detail?.status) {
+    case 'found':
+    case 'not-mapped': {
+      const w = where(floor);
+      const at = w
+        ? `${cn} is${w}${stack ? `, in ${stack}` : ''}.`
+        : stack
+          ? `${cn} is in ${stack}.`
+          : `${cn} is on these floor plans.`;
+      return detail.status === 'found' ? at : `${at} The floor plan doesn't mark that shelf.`;
+    }
+    case 'not-found':
+      return `The floor plans don't show where ${cn} is shelved. ${ask()}`;
+    case 'invalid':
+      return cn
+        ? `“${cn}” isn't a call number the floor plans can look up. ${ask()}`
+        : 'There is no call number to look up.';
+  }
+  const found = floors
+    .flatMap((f) => (f.locations ?? []).map((location) => ({ f, location })))
+    .find((x) => x.location.id === detail?.locationId);
+  if (!found) return '';
+  const room = text(found.location.roomNumber);
+  return `${text(found.location.name)}${room ? ` (room ${room})` : ''} is${where(found.f)}.`;
 }

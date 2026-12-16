@@ -7,6 +7,7 @@ import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { isEmbedded } from '../../base/navigate.js';
 import { normalize, safeHref, SourceChildren } from '../../base/source-children.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
+import { answerSentence, floorPhrase } from '../../catalog.js';
 import { accessible } from '../../styles/accessible.js';
 import {
   findCallNumberLocations,
@@ -24,6 +25,7 @@ import type {
   FloorplanAvailability,
   FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
+  FloorplanCallNumberDetail,
   FloorplanFreeTime,
   LibmapsDrawing,
   LibmapsIndexEntry,
@@ -41,10 +43,12 @@ import type {
 export type {
   CallNumberMatch,
   CallNumberRange,
+  CallNumberStatus,
   FloorplanAvailability,
   FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
   FloorplanAvailabilityValue,
+  FloorplanCallNumberDetail,
   FloorplanComputedRoute,
   FloorplanConnection,
   FloorplanFreeTime,
@@ -337,18 +341,13 @@ export function checkData(raw: unknown): string {
   return '';
 }
 
-/** Floor names that read as a common phrase: "on the fourth floor", "on the mezzanine". */
-const FLOOR_WORDS =
-  /^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|ground|lower|street|upper|main|intermediate|mezzanine|basement)\b/i;
-
 /**
  * "On" a floor in a sentence (issue #99): its short name ("on the fourth floor", "on the second
  * floor (Georges Student Center)"), else its label as it is ("on First Floor").
  */
 const onFloor = (floor: FloorplanFloor): string => {
-  const name = floor.shortName?.trim();
-  if (name && FLOOR_WORDS.test(name)) return `on the ${name[0]!.toLowerCase()}${name.slice(1)}`;
-  return `on ${name || floor.label}`;
+  const phrase = floorPhrase(floor);
+  return phrase ? `on ${phrase}` : 'on its floor';
 };
 
 function parseCallNumberAttr(raw: string): CallNumberRange[] {
@@ -1083,7 +1082,7 @@ function footprintShape(
  * @fires uvalib-floorplan-floor-change - Active floor changed by the component or its methods (floor buttons, the overview, a chosen place, a call number, directions, a tour or its steps; not by setting `floor`): `detail` is `{ floorId, floor }`. Bubbles and is composed.
  * @fires uvalib-floorplan-view-change - View mode changed (`overview` or `floor`): `detail` is `{ view }`. Bubbles and is composed.
  * @fires uvalib-floorplan-select - A location was chosen (map, directory, search, `locate()`, `findCallNumber()`, a tour's stop; not by setting `selected`): `detail` is `{ location, floor, matchedRange, kind, libcalId, libcalType, availability }` (the LibCal fields for synced data). Bubbles and is composed.
- * @fires uvalib-floorplan-call-number - A call number was looked up (`call-number`, `findCallNumber()`, the search box): `detail` is `{ callNumber, status, floorId, locationId, libcalId, stack, range }`, `status` being `found`, `not-mapped` (its floor is known, its stack is not marked on the map), `not-found` or `invalid`. Bubbles and is composed.
+ * @fires uvalib-floorplan-call-number - A call number was looked up (`call-number`, `findCallNumber()`, the search box): `detail` is `{ callNumber, status, floorId, locationId, libcalId, stack, range, sentence }` (`FloorplanCallNumberDetail`), `status` being `found`, `not-mapped` (its floor is known, its stack is not marked on the map), `not-found` or `invalid`, and `sentence` where it is in words for the visitor, the one the component shows (`answerSentence()` in catalog.js says the same without the component). Bubbles and is composed.
  * @fires uvalib-floorplan-library-change - The visitor chose a library in the picker or the map's library list: `detail` is `{ slug }`. Bubbles and is composed.
  * @fires uvalib-floorplan-route - Active route changed or cleared: `detail` is `{ route }`. Bubbles and is composed.
  * @slot actions - The App's own buttons in a place's details, after the built-in ones (shown while a place's details are; in light DOM the `slot="actions"` children are moved there). Read the place from `uvalib-floorplan-select`.
@@ -2825,46 +2824,33 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private dispatchCallNumber(r: CallNumberResult): void {
-    const loc = r.match?.location;
     this.dispatchEvent(
-      new CustomEvent('uvalib-floorplan-call-number', {
-        detail: {
-          callNumber: r.callNumber,
-          status: r.status,
-          floorId: r.floor?.id,
-          locationId: loc?.id,
-          libcalId: loc?.libcal?.id,
-          stack: r.stack?.name ?? loc?.name,
-          range: r.match?.range ?? r.stack?.range,
-        },
+      new CustomEvent<FloorplanCallNumberDetail>('uvalib-floorplan-call-number', {
+        detail: this.callDetail(r),
         bubbles: true,
         composed: true,
       }),
     );
   }
 
-  /** A call-number result in words (the banner and the announcement). */
+  /** A call-number result as `uvalib-floorplan-call-number`'s detail, with its sentence. */
+  private callDetail(r: CallNumberResult): FloorplanCallNumberDetail {
+    const loc = r.match?.location;
+    const detail = {
+      callNumber: r.callNumber,
+      status: r.status,
+      floorId: r.floor?.id,
+      locationId: loc?.id,
+      libcalId: loc?.libcal?.id,
+      stack: r.stack?.name ?? loc?.name,
+      range: r.match?.range ?? r.stack?.range,
+    };
+    return { ...detail, sentence: answerSentence(this.effectiveData!, detail) };
+  }
+
+  /** A call-number result in words (the banner, the announcement, the answer view; #98). */
   private callMessage(r: CallNumberResult): string {
-    const span = (range: CallNumberRange) =>
-      range.to ? `${range.from} to ${range.to}` : range.from;
-    switch (r.status) {
-      case 'found':
-        return `Call number ${r.normalized} is in ${r.match!.location.name} ${onFloor(r.floor!)}.`;
-      case 'not-mapped':
-        return `Call number ${r.normalized} is ${onFloor(r.floor!)}, in ${r.stack!.name} (${span(
-          r.stack!.range,
-        )}). That stack is not marked on this floor's map.`;
-      case 'invalid':
-        return `“${r.callNumber}” is not a call number these floor plans can look up.`;
-      default: {
-        const desk = this.effectiveData?.floors
-          .flatMap((f) => f.locations.map((l) => ({ f, l })))
-          .find(({ l }) => l.kind === 'service');
-        return `No shelf range on these floor plans holds call number ${r.normalized}.${
-          desk ? ` Ask at ${desk.l.name} (${onFloor(desk.f)}).` : ''
-        }`;
-      }
-    }
+    return this.callDetail(r).sentence;
   }
 
   /** Computes and displays directions between two locations. */
@@ -3387,7 +3373,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (located) this.dispatchCallNumber(located);
     if (top) {
       this.onLocationSelect(top.location.id, 'search');
-      this.announcement = `Call number ${top.normalized} is in ${top.location.name} ${onFloor(top.floor)}.`;
+      this.announcement = located ? this.callMessage(located) : '';
       return;
     }
     if (located?.status === 'not-mapped') {
@@ -4908,22 +4894,17 @@ export class UvalibFloorplan extends UvalibElement {
     const located = cn && this.query === this.callNumber ? this.matchState.located : null;
     const found = this.selected ? this.findLocationById(this.selected) : null;
     if (located && located.status !== 'found') {
-      // Not on these plans: no map that answers nothing.
-      return {
-        text: this.callMessage(located),
-        tone: 'is-empty',
-        map: located.status === 'not-mapped',
-      };
+      // Not on these plans, or on a shelf the map does not mark: the sentence alone (#98), no
+      // map that answers nothing.
+      return { text: this.callMessage(located), tone: 'is-empty', map: false };
     }
     if (located?.status === 'found' && found?.location === located.match?.location) {
       return { text: this.callMessage(located), tone: '', map: true };
     }
     if (!found) return { text: 'Choose a place on the map for its details.', tone: '', map: true };
-    const { location: loc, floor } = found;
-    const building = data.building ? ` of ${data.building}` : '';
     // Its availability is the badge beside the sentence, said once.
     return {
-      text: `${loc.name}${loc.roomNumber ? ` (room ${loc.roomNumber})` : ''} is ${onFloor(floor)}${building}.`,
+      text: answerSentence(data, { locationId: found.location.id }),
       tone: '',
       map: true,
     };

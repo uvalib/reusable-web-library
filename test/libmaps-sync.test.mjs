@@ -31,7 +31,7 @@ import {
 } from '../scripts/libmaps/svg.mjs';
 import { createFetcher, loadCredentials, parseEnvFile } from '../scripts/libmaps/fetch.mjs';
 import { validateIndex, validateLibrary } from '../scripts/libmaps/validate.mjs';
-import { joinLibrary, main, stringify } from '../scripts/libmaps-sync.mjs';
+import { joinLibrary, main, splitLibrary, stringify } from '../scripts/libmaps-sync.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = join(root, 'test/fixtures/libmaps');
@@ -405,6 +405,10 @@ test('short floor names for sentences: generated, overridden in labels.json, che
     labels: { $libraries: { shannon: { shortNames: { 'sixth-floor': 'Sixth floor' } } } },
   });
   assert.match(stale.problems.join('\n'), /shannon.+"sixth-floor".+labels\.json/);
+  const empty = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { shortNames: { 'fourth-floor': ' ' } } } },
+  });
+  assert.match(empty.problems.join('\n'), /"fourth-floor"\] is empty/);
   // The index and the directory never disagree; a short name is text.
   const lib = structuredClone(shannon);
   lib.floors[0].shortName = '';
@@ -420,6 +424,45 @@ test('short floor names for sentences: generated, overridden in labels.json, che
   for (const e of committedIndex.libraries)
     for (const f of e.floors)
       assert.ok(f.shortName && !/ - /.test(f.shortName), `${e.slug} ${f.id}`);
+});
+
+test('askAt: the desk named per library in labels.json, checked by the sync (issue #98)', () => {
+  const plain = convert(fixtureRaw(), { labels: {} });
+  const shannon = plain.libraries.find((l) => l.slug === 'shannon');
+  assert.equal(shannon.askAt, undefined);
+  const desk = shannon.floors.flatMap((f) => f.locations).find((l) => l.kind === 'service');
+  const set = convert(fixtureRaw(), { labels: { $libraries: { shannon: { askAt: desk.id } } } });
+  const lib = set.libraries.find((l) => l.slug === 'shannon');
+  assert.equal(lib.askAt, desk.id);
+  assert.deepEqual(validateLibrary(lib), []);
+  // Shipped in the directory, after the building's name.
+  assert.deepEqual(Object.keys(splitLibrary(lib).directory).slice(0, 3), [
+    'slug',
+    'building',
+    'askAt',
+  ]);
+  // A desk that is gone fails the sync (and --check), saying what to fix.
+  const gone = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { askAt: 'hotspot-1' } } },
+  });
+  const problems = validateLibrary(gone.libraries.find((l) => l.slug === 'shannon'));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /askAt "hotspot-1" is no service desk of shannon.+labels\.json/);
+  // A location that is not a desk is refused too.
+  const room = shannon.floors.flatMap((f) => f.locations).find((l) => l.kind !== 'service');
+  const notDesk = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { askAt: room.id } } },
+  });
+  assert.equal(validateLibrary(notDesk.libraries.find((l) => l.slug === 'shannon')).length, 1);
+  // The committed data: every library with a service desk names one, and it is a desk.
+  for (const lib of committed) {
+    const desks = lib.floors.flatMap((f) => f.locations).filter((l) => l.kind === 'service');
+    if (!desks.length) continue;
+    assert.ok(
+      desks.some((d) => d.id === lib.askAt),
+      `${lib.slug}: askAt ${lib.askAt}`,
+    );
+  }
 });
 
 test('the data report: checklist, sample call numbers, known and new gaps (issue #94)', async () => {

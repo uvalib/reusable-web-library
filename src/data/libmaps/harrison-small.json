@@ -1,6 +1,7 @@
 {
   "slug": "harrison-small",
   "building": "Harrison/Small",
+  "askAt": "hotspot-58186",
   "libcal": {
     "mapId": 340,
     "mapUrl": "https://cal.lib.virginia.edu/map/9dc0c7fe44f4"

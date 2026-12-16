@@ -1,12 +1,18 @@
 {
-  "$comment": "Readable names for LibCal LibMaps hotspots that LibCal names only by their drawing's shape id (issue #94), by library slug, floor id and shape id. `$libraries` holds what is set per library: `shortNames`, a floor's name in a sentence where the one the sync makes from its label (the label without the library's name, in sentence case) is wrong (issue #99). Written from each hotspot's own LibCal description and its place on the floor (north is up on these maps); used by scripts/libmaps-sync.mjs instead of the name it would make from the shape id. Review a change here like any copy on the website. docs/floorplans-data.md lists hotspots still named from their shape id, and labels that match no hotspot. When LibCal gives a hotspot a real name, delete its line here.",
+  "$comment": "Readable names for LibCal LibMaps hotspots that LibCal names only by their drawing's shape id (issue #94), by library slug, floor id and shape id. `$libraries` holds what is set per library: `askAt`, the location id of the desk a sentence sends people to when the floor plans can't place a call number (issue #98; the sync fails when no location has that id); and `shortNames`, a floor's name in a sentence where the one the sync makes from its label (the label without the library's name, in sentence case) is wrong (issue #99). Written from each hotspot's own LibCal description and its place on the floor (north is up on these maps); used by scripts/libmaps-sync.mjs instead of the name it would make from the shape id. Review a change here like any copy on the website. docs/floorplans-data.md lists hotspots still named from their shape id, and labels that match no hotspot. When LibCal gives a hotspot a real name, delete its line here.",
   "$libraries": {
+    "brown": { "askAt": "hotspot-74997" },
     "clemons": {
+      "askAt": "hotspot-58511",
       "shortNames": {
         "georges-student-center": "Second floor (Georges Student Center)",
         "third-floor-rmc": "Third floor (Robertson Media Center)"
       }
-    }
+    },
+    "fine-arts": { "askAt": "hotspot-57841" },
+    "harrison-small": { "askAt": "hotspot-58186" },
+    "music": { "askAt": "hotspot-57854" },
+    "shannon": { "askAt": "hotspot-62974" }
   },
   "brown": {
     "ground-floor": {

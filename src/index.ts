@@ -160,6 +160,8 @@ export type {
   CallNumberMatch,
   CallNumberRange,
   CallNumberScheme,
+  CallNumberStatus,
+  FloorplanCallNumberDetail,
   FloorplanComputedRoute,
   FloorplanConnection,
   FloorplanData,

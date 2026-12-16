@@ -781,7 +781,10 @@ for (const engine of await launchers()) {
       };
     });
     assert.equal(state.floor, 'fifth-floor');
-    assert.match(state.callout, /Fifth Floor West Central South.*not marked on this floor's map/);
+    assert.match(
+      state.callout,
+      /Fifth Floor West Central South\. The floor plan doesn't mark that shelf\./,
+    );
     assert.deepEqual(state.libraries, ['Shannon Library', 'Music Library']);
     // (The sync joins shapes that cannot touch into one path, issue #96: 54 on this floor.)
     assert.ok(state.shapes > 40, `the drawing has ${state.shapes} shapes`);

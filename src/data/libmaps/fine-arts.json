@@ -1,6 +1,7 @@
 {
   "slug": "fine-arts",
   "building": "Fine Arts Library",
+  "askAt": "hotspot-57841",
   "libcal": {
     "mapId": 445,
     "mapUrl": "https://cal.lib.virginia.edu/map/3a8cf435a1fb"

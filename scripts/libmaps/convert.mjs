@@ -14,8 +14,9 @@ import { hotspotGeometry, parseXml, sanitizeSvg } from './svg.mjs';
 /**
  * The reviewed names for hotspots LibCal names only by shape id (scripts/libmaps/labels.json):
  * `{ [slug]: { [floorId]: { [shape]: name } } }`. Its `$libraries` section holds what is set per
- * library: `{ [slug]: { shortNames: { [floorId]: name } } }`, the floors' short names where the
- * one made from the label is wrong (issue #99).
+ * library: `{ [slug]: { askAt, shortNames: { [floorId]: name } } }`: the location id of the desk
+ * to send people to when the plans can't place a call number (issue #98), and the floors' short
+ * names where the one made from the label is wrong (issue #99).
  */
 export const LABELS = JSON.parse(readFileSync(new URL('./labels.json', import.meta.url), 'utf8'));
 
@@ -575,15 +576,21 @@ export function convert(raw, { labels = LABELS } = {}) {
     const order = floors.map((f, i) => ({ f, i }));
     order.sort((a, b) => (a.f.level ?? a.i) - (b.f.level ?? b.i) || a.i - b.i);
     const sorted = order.map((o) => o.f);
-    for (const floorId of Object.keys(perLibrary[slug]?.shortNames ?? {}))
-      if (!floorIds.has(floorId))
+    for (const [floorId, name] of Object.entries(perLibrary[slug]?.shortNames ?? {}))
+      if (typeof name !== 'string' || !name.trim())
+        problems.push(
+          `${slug}: labels.json $libraries.${slug}.shortNames["${floorId}"] is empty: give a name or delete the line`,
+        );
+      else if (!floorIds.has(floorId))
         problems.push(
           `${slug}: labels.json $libraries.${slug}.shortNames names floor "${floorId}", which ${card.name} no longer has: fix scripts/libmaps/labels.json`,
         );
 
+    const askAt = perLibrary[slug]?.askAt;
     libraries.push({
       slug,
       building: card.name,
+      ...(askAt ? { askAt } : {}),
       libcal: {
         mapId: card.mapId,
         mapUrl: `${LIBCAL_ORIGIN}/map/${card.hash}`,
