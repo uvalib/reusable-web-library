@@ -67,6 +67,7 @@ export function validateLibrary(lib) {
       out.push(`${fw}: id is not a module name (a-z0-9-, up to 41, not "directory")`);
     floorIds.add(f?.id);
     if (!isStr(f.label)) out.push(`${fw}: label missing`);
+    if (f.shortName !== undefined && !isStr(f.shortName)) out.push(`${fw}: shortName is not text`);
     if (!(f.width > 0) || !(f.height > 0)) out.push(`${fw}: width/height missing`);
     if (f.level !== undefined && !isNum(f.level)) out.push(`${fw}: level is not a number`);
     if (!f.libcal || !isNum(f.libcal.mapId)) out.push(`${fw}: libcal.mapId missing`);
@@ -125,6 +126,13 @@ export function validateLibrary(lib) {
         out.push(`${lw}: shape ${c.shape} not in the drawing`);
     }
   }
+  if (
+    lib.askAt !== undefined &&
+    !lib.floors.some((f) => f.locations?.some((l) => l.id === lib.askAt && l.kind === 'service'))
+  )
+    out.push(
+      `askAt "${lib.askAt}" is no service desk of ${lib.slug} (its LibCal hotspot was removed or redrawn, or is not a desk): set $libraries.${lib.slug}.askAt in scripts/libmaps/labels.json to a desk's location id`,
+    );
   for (const u of lib.unmatched ?? []) {
     if (
       !UNMATCHED.has(u?.kind) ||
@@ -153,6 +161,9 @@ export function validateIndex(index, libraries) {
     if (e.name !== lib.building) out.push(`${e.slug}: index name ≠ building`);
     if (e.floors.map((f) => f.id).join() !== lib.floors.map((f) => f.id).join())
       out.push(`${e.slug}: index floors differ`);
+    for (const f of e.floors)
+      if (f.shortName !== lib.floors.find((x) => x.id === f.id)?.shortName)
+        out.push(`${e.slug}: index floor ${f.id} shortName ≠ the directory's`);
   }
   if (!Array.isArray(index.unmatched)) out.push('index has no unmatched list');
   return out;

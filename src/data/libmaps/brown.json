@@ -1,6 +1,7 @@
 {
   "slug": "brown",
   "building": "Brown Science & Engineering Library (Clark Hall)",
+  "askAt": "hotspot-74997",
   "libcal": {
     "mapId": 339,
     "mapUrl": "https://cal.lib.virginia.edu/map/01b18a48c715"
@@ -9,6 +10,7 @@
     {
       "id": "ground-floor",
       "label": "Ground Floor - Brown",
+      "shortName": "Ground floor",
       "shortLabel": "L",
       "level": 0,
       "width": 2000,
@@ -118,6 +120,7 @@
     {
       "id": "intermediate-floor",
       "label": "Intermediate Floor - Brown",
+      "shortName": "Intermediate floor",
       "shortLabel": "I",
       "level": 0.5,
       "width": 2000,
@@ -230,6 +233,7 @@
     {
       "id": "main-floor",
       "label": "Main Floor - Brown",
+      "shortName": "Main floor",
       "shortLabel": "M",
       "level": 1,
       "width": 2000,

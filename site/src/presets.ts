@@ -3656,7 +3656,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     group: 'Maps',
     title: 'Floorplan: an App-sized answer (where is it, book it)',
     description:
-      'The answer view for an MCP App (answer): one place, its floor zoomed to it, the answer in a sentence, and Directions and Show the whole floor buttons; under 500px tall at 320px, with no picker, filters or directory in the way. The first answers a call number; the second a room, with availability for a chosen time (availability-label, free times) and book-action, whose Book this space button fires uvalib-floorplan-book for the App to book with its own tools.',
+      'The answer view for an MCP App (answer): one place, its floor zoomed to it, the answer in a sentence, and Directions and Show the whole floor buttons; under 500px tall at 320px, with no picker, filters or directory in the way. The first answers a call number; the second a room, with availability for a chosen time (availability-label, free times) and book-action, whose Book this space button fires uvalib-floorplan-book for the App to book with its own tools. The third is the small answer (answer-size="small") under an item\'s details: the sentence and a short strip of the map, about 230px at 320px, whose Show the map button opens the full answer. The last is a call number the plans can\'t place: the sentence alone, naming the desk to ask at.',
     files: {
       'index.html': {
         content: page({
@@ -3674,6 +3674,17 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
           selected="space-15080"
           availability-label="Free 2–3 pm today"
         ></uvalib-floorplan>
+        <section aria-labelledby="item-title" style="display: grid; gap: 0.5rem">
+          <h2 id="item-title" style="margin: 0">Nineteen eighty-four</h2>
+          <p style="margin: 0">George Orwell, 1949. Shannon Library, 4th Floor Stacks, PR6029.R8 N63 1982.</p>
+          <uvalib-floorplan
+            library="shannon"
+            answer
+            answer-size="small"
+            call-number="PR6029.R8 N63 1982"
+          ></uvalib-floorplan>
+        </section>
+        <uvalib-floorplan library="shannon" answer answer-size="small" call-number="B105 .A1"></uvalib-floorplan>
       </div>
       <p id="result" role="status"></p>
     </site-page>

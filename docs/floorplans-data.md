@@ -20,6 +20,8 @@ in `scripts/libmaps/known-gaps.json`.
 | Ranges complete | No call-number ranges |
 | Every hotspot matched | No: 1 not |
 | Real names | Yes: of the 26 “other” hotspots, 0 named in LibCal, 12 from labels.json, 14 by their kind (“Printers and copiers”, “Classroom 223”), 0 only generically from their shape id |
+| Ask at (`askAt`) | Service and information desk, Fourth Floor - Main Level - Clemons (`hotspot-58511`) |
+| Floors in sentences | First Floor - Clemons → First floor; Georges Student Center → Second floor (Georges Student Center); Third Floor - RMC → Third floor (Robertson Media Center); Fourth Floor - Main Level - Clemons → Fourth floor (main level) |
 
 Not joined (in the data’s `unmatched`):
 
@@ -52,6 +54,8 @@ Not joined (in the data’s `unmatched`):
 | Ranges complete | No: general stacks from `H` to `ZA5055 .U6 M67 1999` (nothing before H); some on stacks the map does not mark |
 | Every hotspot matched | No: 1 not |
 | Real names | Yes: of the 53 “other” hotspots, 0 named in LibCal, 25 from labels.json, 28 by their kind (“Printers and copiers”, “Classroom 223”), 0 only generically from their shape id |
+| Ask at (`askAt`) | Service and information desk, Fourth floor - Shannon (`hotspot-62974`) |
+| Floors in sentences | First floor - Shannon → First floor; Second floor - Shannon → Second floor; Third floor - Shannon → Third floor; Fourth floor - Shannon → Fourth floor; Fifth floor - Shannon → Fifth floor |
 
 General stacks, in call-number order (a range on a stack the map does not mark is in italics):
 
@@ -155,6 +159,8 @@ Not joined (in the data’s `unmatched`):
 | Ranges complete | No call-number ranges |
 | Every hotspot matched | Yes |
 | Real names | Yes: of the 22 “other” hotspots, 0 named in LibCal, 14 from labels.json, 8 by their kind (“Printers and copiers”, “Classroom 223”), 0 only generically from their shape id |
+| Ask at (`askAt`) | Service and information desk, Main Floor - Brown (`hotspot-74997`) |
+| Floors in sentences | Ground Floor - Brown → Ground floor; Intermediate Floor - Brown → Intermediate floor; Main Floor - Brown → Main floor |
 
 ## Fine Arts Library (`fine-arts`)
 
@@ -165,6 +171,8 @@ Not joined (in the data’s `unmatched`):
 | Ranges complete | No call-number ranges |
 | Every hotspot matched | Yes |
 | Real names | Yes: of the 14 “other” hotspots, 0 named in LibCal, 8 from labels.json, 6 by their kind (“Printers and copiers”, “Classroom 223”), 0 only generically from their shape id |
+| Ask at (`askAt`) | Service and information desk, First Floor - Fine Arts (`hotspot-57841`) |
+| Floors in sentences | First Floor - Fine Arts → First floor; Mezzanine → Mezzanine; Second Floor - Fine Arts → Second floor |
 
 ## Music Library (`music`)
 
@@ -175,6 +183,8 @@ Not joined (in the data’s `unmatched`):
 | Ranges complete | No call-number ranges |
 | Every hotspot matched | Yes |
 | Real names | Yes: of the 10 “other” hotspots, 0 named in LibCal, 6 from labels.json, 4 by their kind (“Printers and copiers”, “Classroom 223”), 0 only generically from their shape id |
+| Ask at (`askAt`) | Service and information desk, First Floor - Music (`hotspot-57854`) |
+| Floors in sentences | Lower Level - Music → Lower level; First Floor - Music → First floor |
 
 Not joined (in the data’s `unmatched`):
 
@@ -191,6 +201,8 @@ Not joined (in the data’s `unmatched`):
 | Ranges complete | No call-number ranges |
 | Every hotspot matched | No: 1 not |
 | Real names | Yes: of the 5 “other” hotspots, 0 named in LibCal, 4 from labels.json, 1 by their kind (“Printers and copiers”, “Classroom 223”), 0 only generically from their shape id |
+| Ask at (`askAt`) | Service and information desk, Harrison/Small lower level (`hotspot-58186`) |
+| Floors in sentences | Harrison/Small lower level → Lower level; Harrison/Small street level → Street level; Harrison/Small upper level → Upper level |
 
 Not joined (in the data’s `unmatched`):
 
@@ -289,11 +301,11 @@ is at least one byte, so the last column, in bytes, bounds it: each is under 100
 
 | Library | All in one | Directory | Floor drawings | Directory + largest drawing (bytes) |
 | --- | ---: | ---: | --- | ---: |
-| Clemons Library (`clemons`) | 171.4 KB | 20.8 KB | `first-floor` 12.6 KB<br>`georges-student-center` 49.7 KB<br>`third-floor-rmc` 52.2 KB<br>`fourth-floor-main-level` 36.2 KB | 74,785 |
-| Shannon Library (`shannon`) | 286.7 KB | 36.4 KB | `first-floor` 42.3 KB<br>`second-floor` 59.0 KB<br>`third-floor` 59.8 KB<br>`fourth-floor` 48.6 KB<br>`fifth-floor` 40.8 KB | 98,520 |
-| Brown Science & Engineering Library (Clark Hall) (`brown`) | 111.6 KB | 11.3 KB | `ground-floor` 27.0 KB<br>`intermediate-floor` 30.0 KB<br>`main-floor` 43.4 KB | 56,061 |
-| Fine Arts Library (`fine-arts`) | 90.1 KB | 7.7 KB | `first-floor` 41.6 KB<br>`mezzanine` 10.9 KB<br>`second-floor` 30.0 KB | 50,569 |
-| Music Library (`music`) | 57.2 KB | 6.5 KB | `lower-level` 25.4 KB<br>`first-floor` 25.5 KB | 32,739 |
-| Harrison/Small (`harrison-small`) | 71.4 KB | 3.6 KB | `lower-level` 42.8 KB<br>`street-level` 13.3 KB<br>`upper-level` 11.9 KB | 47,477 |
+| Clemons Library (`clemons`) | 171.5 KB | 21.0 KB | `first-floor` 12.6 KB<br>`georges-student-center` 49.7 KB<br>`third-floor-rmc` 52.2 KB<br>`fourth-floor-main-level` 36.2 KB | 74,978 |
+| Shannon Library (`shannon`) | 286.9 KB | 36.5 KB | `first-floor` 42.3 KB<br>`second-floor` 59.0 KB<br>`third-floor` 59.8 KB<br>`fourth-floor` 48.6 KB<br>`fifth-floor` 40.8 KB | 98,676 |
+| Brown Science & Engineering Library (Clark Hall) (`brown`) | 111.7 KB | 11.4 KB | `ground-floor` 27.0 KB<br>`intermediate-floor` 30.0 KB<br>`main-floor` 43.4 KB | 56,170 |
+| Fine Arts Library (`fine-arts`) | 90.2 KB | 7.8 KB | `first-floor` 41.6 KB<br>`mezzanine` 10.9 KB<br>`second-floor` 30.0 KB | 50,670 |
+| Music Library (`music`) | 57.3 KB | 6.6 KB | `lower-level` 25.4 KB<br>`first-floor` 25.5 KB | 32,815 |
+| Harrison/Small (`harrison-small`) | 71.5 KB | 3.7 KB | `lower-level` 42.8 KB<br>`street-level` 13.3 KB<br>`upper-level` 11.9 KB | 47,580 |
 
-All 6 directories: 86.3 KB; all floor drawings: 702.9 KB; everything: 789.2 KB. The largest directory and floor together: 98,520 bytes (`shannon/third-floor`).
+All 6 directories: 87.0 KB; all floor drawings: 702.9 KB; everything: 790.0 KB. The largest directory and floor together: 98,676 bytes (`shannon/third-floor`).

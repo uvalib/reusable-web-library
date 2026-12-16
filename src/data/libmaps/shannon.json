@@ -1,6 +1,7 @@
 {
   "slug": "shannon",
   "building": "Shannon Library",
+  "askAt": "hotspot-62974",
   "libcal": {
     "mapId": 462,
     "mapUrl": "https://cal.lib.virginia.edu/map/c443404cd2be"
@@ -9,6 +10,7 @@
     {
       "id": "first-floor",
       "label": "First floor - Shannon",
+      "shortName": "First floor",
       "shortLabel": "1",
       "level": 1,
       "width": 1507.29,
@@ -204,6 +206,7 @@
     {
       "id": "second-floor",
       "label": "Second floor - Shannon",
+      "shortName": "Second floor",
       "shortLabel": "2",
       "level": 2,
       "width": 2000,
@@ -383,6 +386,7 @@
     {
       "id": "third-floor",
       "label": "Third floor - Shannon",
+      "shortName": "Third floor",
       "shortLabel": "3",
       "level": 3,
       "width": 2000,
@@ -875,6 +879,7 @@
     {
       "id": "fourth-floor",
       "label": "Fourth floor - Shannon",
+      "shortName": "Fourth floor",
       "shortLabel": "4",
       "level": 4,
       "width": 2000,
@@ -1474,6 +1479,7 @@
     {
       "id": "fifth-floor",
       "label": "Fifth floor - Shannon",
+      "shortName": "Fifth floor",
       "shortLabel": "5",
       "level": 5,
       "width": 2000,

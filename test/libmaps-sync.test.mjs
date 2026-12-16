@@ -17,6 +17,7 @@ import {
   convert,
   describeOther,
   floorLevel,
+  floorShortName,
   LABELS,
   summarize,
 } from '../scripts/libmaps/convert.mjs';
@@ -30,7 +31,7 @@ import {
 } from '../scripts/libmaps/svg.mjs';
 import { createFetcher, loadCredentials, parseEnvFile } from '../scripts/libmaps/fetch.mjs';
 import { validateIndex, validateLibrary } from '../scripts/libmaps/validate.mjs';
-import { joinLibrary, main, stringify } from '../scripts/libmaps-sync.mjs';
+import { joinLibrary, main, splitLibrary, stringify } from '../scripts/libmaps-sync.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = join(root, 'test/fixtures/libmaps');
@@ -358,6 +359,111 @@ const NASTY = `<?xml version="1.0"?>
   <rect id="room" x="200" y="100" width="40" height="20" fill="none"/>
   <circle id="spot" cx="0" cy="0" r="10" transform="rotate(-45) translate(300 200)"/>
 </svg>`;
+
+test('short floor names for sentences: generated, overridden in labels.json, checked (issue #99)', () => {
+  const words = (name) => new Set([...name.toLowerCase().split(/[^a-z]+/), 'library', 'and']);
+  const cases = [
+    ['Fourth floor - Shannon', 'Shannon Library', 'Fourth floor'],
+    ['First Floor - Fine Arts', 'Fine Arts Library', 'First floor'],
+    ['Fourth Floor - Main Level - Clemons', 'Clemons Library', 'Fourth floor (main level)'],
+    ['Third Floor - RMC', 'Clemons Library', 'Third floor (RMC)'],
+    ['Harrison/Small lower level', 'Harrison/Small', 'Lower level'],
+    ['Ground Floor - Brown', 'Brown Science & Engineering Library (Clark Hall)', 'Ground floor'],
+    ['Mezzanine', 'Fine Arts Library', 'Mezzanine'],
+    ['Shannon', 'Shannon Library', 'Shannon'],
+  ];
+  for (const [label, library, want] of cases)
+    assert.equal(floorShortName(label, words(library)), want, label);
+
+  // Every floor has one, in the directory and in the index; an override wins.
+  const plain = convert(fixtureRaw(), { labels: {} });
+  const shannon = plain.libraries.find((l) => l.slug === 'shannon');
+  assert.deepEqual(
+    shannon.floors.map((f) => f.shortName),
+    shannon.floors.map((f) => f.label.replace(/ - Shannon$/, '')),
+  );
+  const entry = plain.index.find((l) => l.slug === 'shannon');
+  assert.deepEqual(
+    entry.floors.map((f) => f.shortName),
+    shannon.floors.map((f) => f.shortName),
+  );
+  assert.deepEqual(plain.problems, []);
+  const fourth = shannon.floors.find((f) => f.id === 'fourth-floor');
+  const over = convert(fixtureRaw(), {
+    labels: {
+      $libraries: { shannon: { shortNames: { 'fourth-floor': 'Fourth floor (stacks)' } } },
+    },
+  });
+  const fourthOver = over.libraries
+    .find((l) => l.slug === 'shannon')
+    .floors.find((f) => f.id === fourth.id);
+  assert.equal(fourthOver.shortName, 'Fourth floor (stacks)');
+  assert.deepEqual(over.problems, []);
+  assert.deepEqual(over.names.unusedLabels, []);
+  // An override for a floor LibCal no longer has fails the sync.
+  const stale = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { shortNames: { 'sixth-floor': 'Sixth floor' } } } },
+  });
+  assert.match(stale.problems.join('\n'), /shannon.+"sixth-floor".+labels\.json/);
+  const empty = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { shortNames: { 'fourth-floor': ' ' } } } },
+  });
+  assert.match(empty.problems.join('\n'), /"fourth-floor"\] is empty/);
+  // The index and the directory never disagree; a short name is text.
+  const lib = structuredClone(shannon);
+  lib.floors[0].shortName = '';
+  assert.ok(validateLibrary(lib).some((p) => /shortName/.test(p)));
+  const index = structuredClone({ libraries: plain.index, unmatched: plain.unmatched });
+  index.libraries.find((l) => l.slug === 'shannon').floors[0].shortName = 'Elsewhere';
+  assert.ok(
+    validateIndex(index, plain.libraries).some((p) => /shortName/.test(p)),
+    'index shortName checked',
+  );
+  // The committed data: every floor of every library has one, the same in the index.
+  const committedIndex = JSON.parse(readFileSync(join(DATA, 'index.json'), 'utf8'));
+  for (const e of committedIndex.libraries)
+    for (const f of e.floors)
+      assert.ok(f.shortName && !/ - /.test(f.shortName), `${e.slug} ${f.id}`);
+});
+
+test('askAt: the desk named per library in labels.json, checked by the sync (issue #98)', () => {
+  const plain = convert(fixtureRaw(), { labels: {} });
+  const shannon = plain.libraries.find((l) => l.slug === 'shannon');
+  assert.equal(shannon.askAt, undefined);
+  const desk = shannon.floors.flatMap((f) => f.locations).find((l) => l.kind === 'service');
+  const set = convert(fixtureRaw(), { labels: { $libraries: { shannon: { askAt: desk.id } } } });
+  const lib = set.libraries.find((l) => l.slug === 'shannon');
+  assert.equal(lib.askAt, desk.id);
+  assert.deepEqual(validateLibrary(lib), []);
+  // Shipped in the directory, after the building's name.
+  assert.deepEqual(Object.keys(splitLibrary(lib).directory).slice(0, 3), [
+    'slug',
+    'building',
+    'askAt',
+  ]);
+  // A desk that is gone fails the sync (and --check), saying what to fix.
+  const gone = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { askAt: 'hotspot-1' } } },
+  });
+  const problems = validateLibrary(gone.libraries.find((l) => l.slug === 'shannon'));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /askAt "hotspot-1" is no service desk of shannon.+labels\.json/);
+  // A location that is not a desk is refused too.
+  const room = shannon.floors.flatMap((f) => f.locations).find((l) => l.kind !== 'service');
+  const notDesk = convert(fixtureRaw(), {
+    labels: { $libraries: { shannon: { askAt: room.id } } },
+  });
+  assert.equal(validateLibrary(notDesk.libraries.find((l) => l.slug === 'shannon')).length, 1);
+  // The committed data: every library with a service desk names one, and it is a desk.
+  for (const lib of committed) {
+    const desks = lib.floors.flatMap((f) => f.locations).filter((l) => l.kind === 'service');
+    if (!desks.length) continue;
+    assert.ok(
+      desks.some((d) => d.id === lib.askAt),
+      `${lib.slug}: askAt ${lib.askAt}`,
+    );
+  }
+});
 
 test('the data report: checklist, sample call numbers, known and new gaps (issue #94)', async () => {
   const result = convert(fixtureRaw(), {

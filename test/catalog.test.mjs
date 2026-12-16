@@ -18,8 +18,10 @@ test('catalog.js is its own entry: exported with types, on the CDN, and not in t
     default: './dist/catalog.js',
   });
   assert.deepEqual(Object.keys(catalog).sort(), [
+    'answerSentence',
     'availabilityStatus',
     'extraCredits',
+    'floorPhrase',
     'floorplanFor',
     'tidyTitle',
     'uniqueAuthors',

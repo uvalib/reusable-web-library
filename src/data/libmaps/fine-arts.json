@@ -1,6 +1,7 @@
 {
   "slug": "fine-arts",
   "building": "Fine Arts Library",
+  "askAt": "hotspot-57841",
   "libcal": {
     "mapId": 445,
     "mapUrl": "https://cal.lib.virginia.edu/map/3a8cf435a1fb"
@@ -9,6 +10,7 @@
     {
       "id": "first-floor",
       "label": "First Floor - Fine Arts",
+      "shortName": "First floor",
       "shortLabel": "1",
       "level": 1,
       "width": 2000,
@@ -214,6 +216,7 @@
     {
       "id": "mezzanine",
       "label": "Mezzanine",
+      "shortName": "Mezzanine",
       "shortLabel": "M",
       "level": 1.5,
       "width": 2000,
@@ -229,6 +232,7 @@
     {
       "id": "second-floor",
       "label": "Second Floor - Fine Arts",
+      "shortName": "Second floor",
       "shortLabel": "2",
       "level": 2,
       "width": 2000,

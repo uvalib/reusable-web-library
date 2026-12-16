@@ -1,6 +1,7 @@
 {
   "slug": "music",
   "building": "Music Library",
+  "askAt": "hotspot-57854",
   "libcal": {
     "mapId": 444,
     "mapUrl": "https://cal.lib.virginia.edu/map/048ed11e5c50"
@@ -9,6 +10,7 @@
     {
       "id": "lower-level",
       "label": "Lower Level - Music",
+      "shortName": "Lower level",
       "shortLabel": "L",
       "level": 0,
       "width": 2000,
@@ -102,6 +104,7 @@
     {
       "id": "first-floor",
       "label": "First Floor - Music",
+      "shortName": "First floor",
       "shortLabel": "1",
       "level": 1,
       "width": 2000,

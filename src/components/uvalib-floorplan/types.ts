@@ -195,7 +195,15 @@ export interface FloorplanWall {
 /** One floor level in a building floorplan. */
 export interface FloorplanFloor {
   id: string;
+  /** The floor's name (synced data: LibCal's, with the library's, "Fourth floor - Shannon"). */
   label: string;
+  /**
+   * The floor's name in a sentence that already names the library, in sentence case ("Fourth
+   * floor", "Lower level", "Second floor (Georges Student Center)"). Synced data has it; the
+   * component's own sentences use it, else `label`.
+   */
+  shortName?: string;
+  /** The floor button's short text ("4", "L"); else `label`. */
   shortLabel?: string;
   level?: number;
   /** SVG viewBox width (default 1000). */
@@ -268,6 +276,12 @@ export interface FloorplanData {
   routes?: FloorplanRoutePreset[];
   /** For synced LibCal data: the library's ids in LibCal (see `LibmapsLibrary`). */
   libcal?: LibmapsLibraryRef;
+  /**
+   * The location (`id`) to send people to when the plans can't place a call number: the
+   * library's main service desk (synced data: set per library in the sync's labels.json).
+   * Without it, the service desk on the entrance floor, then any `service` location.
+   */
+  askAt?: string;
 }
 
 /** A library's ids in LibCal. */
@@ -332,8 +346,32 @@ export interface LibmapsIndexEntry {
   slug: string;
   name: string;
   /** Floor ids and labels, bottom to top. */
-  floors: { id: string; label: string; shortLabel?: string; level?: number }[];
+  floors: { id: string; label: string; shortName?: string; shortLabel?: string; level?: number }[];
   mapId: number;
+}
+
+/**
+ * A call number looked up: `found` (on a mapped stack), `not-mapped` (its floor is known, its
+ * stack is not marked on the map), `not-found` (no range holds it) or `invalid`.
+ */
+export type CallNumberStatus = 'found' | 'not-mapped' | 'not-found' | 'invalid';
+
+/** `uvalib-floorplan-call-number`'s `detail`. */
+export interface FloorplanCallNumberDetail {
+  /** The call number as given, trimmed. */
+  callNumber: string;
+  status: CallNumberStatus;
+  /** `found` and `not-mapped`: the floor's id. */
+  floorId?: string;
+  /** `found`: the stack's location id, and its LibCal id. */
+  locationId?: string;
+  libcalId?: number;
+  /** `found` and `not-mapped`: the stack's name. */
+  stack?: string;
+  /** `found` and `not-mapped`: the range that holds it. */
+  range?: CallNumberRange;
+  /** Where it is, in words for the visitor (`answerSentence()` in catalog.js gives the same). */
+  sentence: string;
 }
 
 /** Result from indexing and matching a Library of Congress call number query. */

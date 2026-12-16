@@ -152,6 +152,21 @@ function libraryLines(lib, result, cn) {
       named.filter((h) => h.from === 'kind').length
     } by their kind (“Printers and copiers”, “Classroom 223”), ${fromShape.length} only generically from their shape id |`,
   );
+  const desk = lib.askAt
+    ? lib.floors
+        .flatMap((f) => f.locations.map((l) => ({ f, l })))
+        .find((x) => x.l.id === lib.askAt)
+    : null;
+  lines.push(
+    `| Ask at (\`askAt\`) | ${
+      desk
+        ? `${cell(desk.l.name)}, ${cell(desk.f.label)} (\`${lib.askAt}\`)`
+        : 'Not set: the service desk on the entrance floor, else any (`$libraries` in labels.json)'
+    } |`,
+  );
+  lines.push(
+    `| Floors in sentences | ${lib.floors.map((f) => `${cell(f.label)} → ${cell(f.shortName ?? f.label)}`).join('; ')} |`,
+  );
   lines.push('');
 
   if (general.length) {

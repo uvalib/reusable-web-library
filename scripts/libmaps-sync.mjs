@@ -242,6 +242,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   const result = convert(raw);
   const problems = [
+    ...(result.problems ?? []),
     ...result.libraries.flatMap((l) => validateLibrary(l).map((p) => `${l.slug}: ${p}`)),
     ...validateIndex({ libraries: result.index, unmatched: result.unmatched }, result.libraries),
   ];

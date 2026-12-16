@@ -2,6 +2,7 @@ import type {
   CallNumberMatch,
   CallNumberRange,
   CallNumberScheme,
+  CallNumberStatus,
   FloorplanData,
   FloorplanFloor,
   LibmapsUnmatched,
@@ -346,7 +347,7 @@ export interface CallNumberResult {
    * `found`: on a mapped stack (`match`); `not-mapped`: on a floor whose stack is not marked on
    * its map (`floor`, `stack`); `not-found`: no range holds it; `invalid`: not a call number.
    */
-  status: 'found' | 'not-mapped' | 'not-found' | 'invalid';
+  status: CallNumberStatus;
   /** The call number as given, trimmed. */
   callNumber: string;
   /** The call number normalised (LC: `PS3545 .I345` → `PS 3545 .I345`). */

@@ -245,28 +245,48 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         await el.updateComplete;
         expect(el.floor).to.equal('fourth-floor');
         expect(el.selected).to.equal('stack-15816');
-        expect(live()).to.include('is in Fourth Floor East Center on Fourth floor - Shannon');
+        // One sentence for the visitor, the same in the event (#98).
+        const found =
+          'PR6071 .N8 Q40 2015 is on the fourth floor of Shannon Library, in Fourth Floor East Center.';
+        expect(live()).to.equal(found);
         expect(root(el).querySelector('.fp-footprint.is-selected')).to.not.equal(null);
         expect(results.at(-1)).to.include({
           status: 'found',
           libcalId: 15816,
           floorId: 'fourth-floor',
+          sentence: found,
         });
 
         el.findCallNumber('PS3545 .I345');
         await el.updateComplete;
         expect(el.floor).to.equal('fifth-floor');
         expect(el.selected).to.equal('');
-        expect(live()).to.include('in Fifth Floor West Central South');
-        expect(live()).to.include('not marked on this floor');
-        expect(text(root(el).querySelector('.fp-callout'))).to.include('not marked');
-        expect(results.at(-1)).to.include({ status: 'not-mapped', floorId: 'fifth-floor' });
+        const notMapped =
+          "PS3545 .I345 is on the fifth floor of Shannon Library, in Fifth Floor West Central South. The floor plan doesn't mark that shelf.";
+        expect(live()).to.equal(notMapped);
+        expect(text(root(el).querySelector('.fp-callout'))).to.include("doesn't mark that shelf");
+        expect(results.at(-1)).to.include({
+          status: 'not-mapped',
+          floorId: 'fifth-floor',
+          sentence: notMapped,
+        });
 
         el.findCallNumber('B 105');
         await el.updateComplete;
-        expect(live()).to.match(/^No shelf range on these floor plans holds call number B 105\./);
-        expect(text(root(el).querySelector('.fp-callout'))).to.include('No shelf range');
-        expect(results.at(-1)).to.include({ status: 'not-found' });
+        // Not found: the desk the data names (Shannon's main desk, on the fourth floor).
+        const notFound =
+          "The floor plans don't show where B 105 is shelved. Ask at the service and information desk on the fourth floor of Shannon Library.";
+        expect(live()).to.equal(notFound);
+        expect(text(root(el).querySelector('.fp-callout'))).to.include(notFound);
+        expect(results.at(-1)).to.include({ status: 'not-found', sentence: notFound });
+
+        el.findCallNumber('Ask at desk');
+        await el.updateComplete;
+        expect(results.at(-1)).to.include({
+          status: 'invalid',
+          sentence:
+            "“Ask at desk” isn't a call number the floor plans can look up. Ask at the service and information desk on the fourth floor of Shannon Library.",
+        });
         await expectNoAxeViolations(el);
       });
 
@@ -291,7 +311,7 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         await el.updateComplete;
         const panel = text(root(el).querySelector('.fp-panel'));
         expect(panel).to.include(
-          'Fourth Floor East Center is on Fourth floor - Shannon of Shannon Library: 4 of 5 floors, counting from the lowest.',
+          'Fourth Floor East Center is on the fourth floor of Shannon Library: 4 of 5 floors, counting from the lowest.',
         );
         expect(panel).to.include("step-free routes can't be shown here");
         expect(root(el).querySelector('.fp-panel select')).to.equal(null);
