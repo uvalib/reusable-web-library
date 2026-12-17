@@ -5261,7 +5261,7 @@ uvalib-list-filter {
           body: `    <site-page>
       <h1>Clemons Library</h1>
       <uvalib-popular-times id="busy" label="Popular times at Clemons Library"></uvalib-popular-times>
-      <p id="chosen" role="status"></p>
+      <p id="chosen"></p>
     </site-page>
     <script type="module">
       // Made-up typical busyness, 0–100 of the busiest hour: a peak in the afternoon and a

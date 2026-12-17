@@ -393,6 +393,53 @@ describe('uvalib-popular-times (#105)', function () {
         await settle(el);
         expect(pressed(el)).to.equal(2);
         expect(qa(el, '.pt-slot.pt-now').length).to.equal(0);
+        // Still today: the chart's name says the live reading, the table's caption “today”.
+        expect(q(el, '.pt-chart')!.getAttribute('aria-label')).to.equal(
+          'Usually busiest around 2pm on Wednesday. Live: as busy as usual.',
+        );
+        el.view = 'table';
+        await settle(el);
+        expect(text(q(el, 'caption'))).to.equal('Popular times on Wednesday (today)');
+      });
+
+      it('a closed or unknown hour inside the day is never marked as now', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: {
+            tue: {
+              hours: [
+                { hour: 13, value: 40 },
+                { hour: 14, closed: true },
+                { hour: 15, value: 60 },
+              ],
+            },
+          },
+          now: { comparison: 'busier', value: 90 },
+        });
+        expect(qa(el, '.pt-now, .pt-live-bar, .pt-now-word').length).to.equal(0);
+        el.view = 'table';
+        await settle(el);
+        expect(rows(el)).to.deep.equal([
+          ['1pm', 'A little busy'],
+          ['2pm', 'Closed'],
+          ['3pm', 'Busy'],
+        ]);
+      });
+
+      it('days changed in place are read again on the next update', async () => {
+        const days: PopularTimesDays = { tue: { hours: [{ hour: 9, value: 10 }] } };
+        const el = await make(
+          `<uvalib-popular-times ${attr(mode)} view="table"></uvalib-popular-times>`,
+          {
+            days,
+          },
+        );
+        days.tue!.hours!.push({ hour: 10, value: 90 });
+        el.requestUpdate();
+        await settle(el);
+        expect(rows(el)).to.deep.equal([
+          ['9am', 'Not busy'],
+          ['10am', 'Very busy'],
+        ]);
       });
 
       it('the table: the toggle keeps focus, aria-expanded and aria-controls; the live reading on the current row', async () => {

@@ -274,7 +274,8 @@ const structuralRules = (host: string) => `
     box-sizing: border-box;
     min-block-size: 44px;
     min-inline-size: 44px;
-    margin: 0 0 0 auto;
+    margin: 0;
+    margin-inline-start: auto;
     padding: 0 0.75rem;
     font: inherit;
     cursor: pointer;
@@ -321,8 +322,9 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * alone is put in words by fixed thresholds: under 25 Not busy, 25–49 A little busy, 50–74
  * Busy, 75 and up Very busy. Hours 24–29 are after midnight, part of the day's opening (a
  * library open to 2am lists Monday's last hour as 25). Closed hours at either end are left out;
- * a gap inside reads "Closed" (or "No data"). A day with `closed: true`, or no open hour, says
- * "Closed on Sunday".
+ * a gap inside reads "Closed" (or "No data"). A day with `closed: true`, or only closed hours,
+ * says "Closed on Saturday"; a day with no data, "No popular times for Sunday". Replace `days`
+ * (or call `requestUpdate()`) after changing it.
  *
  * The day buttons (one tab stop: Left and Right arrows, Home and End move between them, Enter
  * or Space chooses; `aria-pressed`) show `day`, else today in New York (after midnight, the
@@ -441,6 +443,18 @@ export class UvalibPopularTimes extends UvalibElement {
       .pt-live-word {
         color: ${TEXT};
         font-weight: bold;
+      }
+      /* Two rows of days: apart, each rounded, so no border is doubled or squared off. */
+      @container (width < ${unsafeCSS(NARROW)}) {
+        .pt-days {
+          gap: 4px;
+        }
+        .pt-day + .pt-day {
+          margin-inline-start: 0;
+        }
+        .pt-day {
+          border-radius: 0.3rem;
+        }
       }
       .pt-toggle {
         border: 1px solid ${LINK};
@@ -618,6 +632,8 @@ export class UvalibPopularTimes extends UvalibElement {
     // The app moved the day: the tab stop follows it.
     if (changed.has('day') && !this.choosing) this.focusDay = '';
     this.choosing = false;
+    // Read the days again on every update: an app may have changed them in place.
+    this.memo = undefined;
   }
 
   // ---- data
@@ -804,7 +820,7 @@ export class UvalibPopularTimes extends UvalibElement {
     </div>`;
   }
 
-  private renderChart(view: DayView, nowHour: number | null) {
+  private renderChart(view: DayView, nowHour: number | null, isToday: boolean) {
     const slots = view.slots;
     const n = slots.length;
     const width = this.width;
@@ -817,7 +833,7 @@ export class UvalibPopularTimes extends UvalibElement {
       class="pt-chart"
       part="chart"
       role="img"
-      aria-label=${this.summary(view, nowHour !== null)}
+      aria-label=${this.summary(view, isToday)}
     >
       <div class="pt-plot" style=${columns}>
         ${slots.map((s, i) => {
@@ -850,12 +866,12 @@ export class UvalibPopularTimes extends UvalibElement {
     </div>`;
   }
 
-  private renderTable(view: DayView, nowHour: number | null) {
+  private renderTable(view: DayView, nowHour: number | null, isToday: boolean) {
     const live = this.liveReading;
     const name = DAY_NAMES[view.index]!;
     return html`<table class="pt-table" part="table">
       <caption class="visually-hidden">
-        Popular times on ${name}${nowHour !== null ? ' (today)' : ''}
+        Popular times on ${name}${isToday ? ' (today)' : ''}
       </caption>
       <thead>
         <tr>
@@ -933,13 +949,19 @@ export class UvalibPopularTimes extends UvalibElement {
     const shown = this.shownIndex;
     const view = this.views[shown]!;
     const name = DAY_NAMES[shown]!;
+    const isToday = shown === today.index;
+    // The current hour is marked only when it is an open hour of today's chart.
     const nowHour =
-      shown === today.index && view.slots.some((s) => s.hour === today.hour) ? today.hour : null;
+      isToday && view.slots.some((s) => s.hour === today.hour && s.state === 'open')
+        ? today.hour
+        : null;
     const table = this.view === 'table';
     const viewId = `${this.uid}-view`;
     let body;
     if (view.status === 'open')
-      body = table ? this.renderTable(view, nowHour) : this.renderChart(view, nowHour);
+      body = table
+        ? this.renderTable(view, nowHour, isToday)
+        : this.renderChart(view, nowHour, isToday);
     else
       body = html`<p class="pt-empty">
         ${view.status === 'closed' ? `Closed on ${name}.` : `No popular times for ${name}.`}
