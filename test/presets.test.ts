@@ -889,6 +889,15 @@ describe('playground presets', function () {
       expect(r.querySelector('.fp-card a')!.getAttribute('href')).to.equal(
         'https://cal.lib.virginia.edu/space/15080',
       );
+      // Its own busyness, apart from its availability; the toggles to find a quieter seat.
+      expect(
+        r.querySelector('.fp-card .fp-busy-line')!.textContent!.replace(/\s+/g, ' '),
+      ).to.include('How busy: Very busy, busier than usual, updated 3 minutes ago.');
+      expect(r.querySelector('.fp-card .fp-meta-row .fp-avail')!.textContent).to.include(
+        'Available',
+      );
+      const chips = [...r.querySelectorAll('.fp-chip')].map((c) => c.textContent!.trim());
+      expect(chips).to.include.members(['Not busy only', 'Quieter first']);
       await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
@@ -896,7 +905,7 @@ describe('playground presets', function () {
     }
   }).timeout(20000);
 
-  it('floorplan-app-answer: the answers, each under 500px (the small ones 230px); Book this space goes to the App; axe passes', async () => {
+  it('floorplan-app-answer: the answers, each within 500px by the fit rule (the small ones 230px); Book this space goes to the App; axe passes', async () => {
     const p = presets.find((x) => x.id === 'floorplan-app-answer')!;
     const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
     iframe.style.width = '400px';
@@ -932,9 +941,23 @@ describe('playground presets', function () {
       }
       const room = doc.querySelector('#room') as HTMLElement;
       await waitUntil(() => room.shadowRoot!.querySelector('.fp-answer-meta'), 'availability');
-      for (const el of plans) expect(el.getBoundingClientRect().height).to.be.at.most(500);
+      // 500px at most; the room (its availability, free times and how busy it and the library
+      // are under its sentence) by the fit rule: the map gives the text its room, down to 6rem.
+      for (const el of plans) {
+        const stage = el.shadowRoot!.querySelector('.fp-stage');
+        const rest =
+          el.getBoundingClientRect().height - (stage?.getBoundingClientRect().height ?? 0);
+        expect(el.getBoundingClientRect().height).to.be.at.most(
+          el.id === 'room' ? Math.max(500, rest + sixRem) + 1 : 500,
+        );
+      }
       expect(room.shadowRoot!.querySelector('.fp-answer-meta')!.textContent).to.include(
         'Free 2–4 pm',
+      );
+      expect(
+        room.shadowRoot!.querySelector('.fp-busy-line')!.textContent!.replace(/\s+/g, ' '),
+      ).to.include(
+        'This space: Busy, busier than usual. Whole library: A little busy, about 35% full. Updated 6 minutes ago.',
       );
       [...room.shadowRoot!.querySelectorAll<HTMLButtonElement>('.fp-answer-actions button')]
         .find((b) => b.textContent!.trim() === 'Book this space')!

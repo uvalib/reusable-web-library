@@ -3770,7 +3770,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     group: 'Maps',
     title: 'Floorplan: Clemons from LibCal, with availability and how busy',
     description:
-      'Clemons Library’s floor plans from LibCal with sample availability for its bookable rooms (by LibCal space id, as a page or App gets it from LibCal’s Spaces API): words, a glyph and a pattern for each state, an Available now only filter, and a Book this space link from book-href. A sample busyness estimate (busyness): the whole library’s in a labelled box under the title, with its age kept current each minute, and each floor’s as a pill on its map and a badge in the 3D stack (All floors).',
+      'Clemons Library’s floor plans from LibCal with sample availability for its bookable rooms (by LibCal space id, as a page or App gets it from LibCal’s Spaces API): words, a glyph and a pattern for each state, an Available now only filter, and a Book this space link from book-href. A sample busyness estimate (busyness): the whole library’s in a labelled box under the title, with its age kept current each minute, and each floor’s as a pill on its map and a badge in the 3D stack (All floors). Some rooms have their own reading (busyness.spaces, with a comparison): a How busy line in their details apart from their availability, a badge in the Spaces list, and the Not busy only and Quieter first toggles.',
     files: {
       'index.html': {
         content: page({
@@ -3809,6 +3809,14 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
           'georges-student-center': { level: 'very-busy', percent: 90, updated: ago(4) },
           'third-floor-rmc': { level: 'not-busy', updated: ago(4) },
         },
+        // Each room's, by LibCal space id (or location id), when the source counts rooms.
+        spaces: {
+          15080: { level: 'very-busy', updated: ago(3), comparison: 'busier' },
+          15082: { level: 'not-busy', updated: ago(3), comparison: 'quieter' },
+          15084: { level: 'a-little-busy', updated: ago(3) },
+          19357: { level: 'busy', updated: ago(3), comparison: 'usual' },
+          15065: { level: 'not-busy', updated: ago(3) },
+        },
       };
     </script>`,
         }),
@@ -3820,7 +3828,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     group: 'Maps',
     title: 'Floorplan: an App-sized answer (where is it, book it)',
     description:
-      "The answer view for an MCP App (answer): one place, its floor zoomed to it, the answer in a sentence, and Directions and Show the whole floor buttons; under 500px tall at 320px, with no picker, filters or directory in the way. The first answers a call number; the second a room, with availability for a chosen time (availability-label, free times) and book-action, whose Book this space button fires uvalib-floorplan-book for the App to book with its own tools. The third is the small answer (answer-size=\"small\") under an item's details: the sentence and a short strip of the map, about 230px at 320px, whose Show the map button opens the full answer. The last is a call number the plans can't place: the sentence alone, naming the desk to ask at. The room shows the library's busyness (busyness) as one line under the sentence, within the same height budget (the map gives it the room; a small answer shows it the same way, a line more in its 230px).",
+      "The answer view for an MCP App (answer): one place, its floor zoomed to it, the answer in a sentence, and Directions and Show the whole floor buttons; within a 500px budget at 320px (the map gives the text its room, down to 6rem), with no picker, filters or directory in the way. The first answers a call number; the second a room, with availability for a chosen time (availability-label, free times) and book-action, whose Book this space button fires uvalib-floorplan-book for the App to book with its own tools. The third is the small answer (answer-size=\"small\") under an item's details: the sentence and a short strip of the map, about 230px at 320px, whose Show the map button opens the full answer. The last is a call number the plans can't place: the sentence alone, naming the desk to ask at. The room shows its own busyness and the library's (busyness.spaces and busyness.library) as one line under the sentence, within the same height budget (the map gives it the room; a small answer shows it the same way, a line more in its 230px).",
     files: {
       'index.html': {
         content: page({
@@ -3869,7 +3877,11 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
       };
       // How busy the library is, from the App's occupancy tool, mapped to a level.
       const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
-      room.busyness = { library: { level: 'a-little-busy', percent: 35, updated: minutesAgo(6) } };
+      room.busyness = {
+        library: { level: 'a-little-busy', percent: 35, updated: minutesAgo(6) },
+        // The room's, from the same reading (by LibCal space id or location id).
+        spaces: { 15080: { level: 'busy', updated: minutesAgo(6), comparison: 'busier' } },
+      };
       // The App books with its own tools: cancel the event to say it took it.
       room.addEventListener('uvalib-floorplan-book', (e) => {
         e.preventDefault();
