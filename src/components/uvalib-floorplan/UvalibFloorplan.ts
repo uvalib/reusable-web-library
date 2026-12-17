@@ -955,7 +955,7 @@ const structuralRules = (host: string) => {
     }
     @container (width < 30rem) {
       ${host} .fp-shell.has-compact-busyness :is(.fp-stage:not(.is-overview, .has-bar), .fp-stage.has-bar .fp-viewport) {
-        block-size: var(--uvalib-floorplan-height, 13.5rem);
+        block-size: var(--uvalib-floorplan-height, max(204px, 12rem));
       }
     }
     @container (width >= 30rem) {
@@ -1238,7 +1238,7 @@ function footprintShape(
  * @fires uvalib-floorplan-book - "Book this space" was activated (the `book-action` button, or the `book-href` link): `detail` is `{ libcalId, id, location, floor, availability, availabilityLabel, freeTimes }`. Cancelable: cancel it to say the App books it (a link is then not followed). Bubbles and is composed.
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors`, from the floor buttons or the map's floor list, or `overview`, a floor's title or slab; the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, the picker or the map's library list; its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` or `quiet` (the count), `sort` `quieter` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions`, `whole-floor` or `show-map`, 1). Bubbles and is composed.
- * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). Below 30rem, with a small library busyness summary and `compact hide-directory hide-search`, the floor viewport defaults to 13.5rem.
+ * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). Below 30rem, with a small library busyness summary and `compact hide-directory hide-search`, the floor viewport defaults to 204px (12rem if larger).
  * @cssprop [--uvalib-floorplan-answer-height] - The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`.
  * @cssprop [--uvalib-floorplan-answer-max-height=500px] - The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels. Its least height, with the 6rem map, is about 330px at 320px wide for a call number (more with free times, Book and the App's buttons): for less, use `answer-size="small"`.
  * @cssprop [--uvalib-floorplan-answer-small-height=9rem] - The small answer's map strip: its preferred (and largest) height (`answer-size="small"`). It shrinks, to 6rem at least, when the small answer would pass `--uvalib-floorplan-answer-small-max-height`.
@@ -2083,7 +2083,7 @@ export class UvalibFloorplan extends UvalibElement {
    * `compact hide-directory hide-search`, the Details and Directions panel waits in a "Details
    * and directions" disclosure (it opens when a place is chosen or a route shown, and never
    * closes by itself; the routing code loads once it is open), and below 30rem the floor's map
-   * defaults to 13.5rem. Places' readings are unchanged. Any other value is the normal box.
+   * defaults to 204px (12rem if larger). Places' readings are unchanged. Any other value is the normal box.
    */
   @property({ type: String, attribute: 'busyness-size' })
   busynessSize: 'normal' | 'small' = 'normal';

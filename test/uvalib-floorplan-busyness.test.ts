@@ -9,6 +9,7 @@ import {
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import shannon from '../src/floorplans/shannon.js';
+import { base } from '../src/styles/base.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 import { forcedHighlightIsContrastTheme } from './helpers/platform.js';
@@ -74,8 +75,8 @@ const LONG_NOTE =
 
 /**
  * Issue #107's fit, as a rule rather than flat pixels (fonts differ by engine and platform): the
- * small summary is its one line and the one-line "Estimate details"; the map keeps its 13.5rem
- * (at least 200px); and the App fits 500px, with the measured heights in the message.
+ * small summary is its one line and the one-line "Estimate details"; the map keeps its 204px (at
+ * least 200px); and the App fits 500px, with the measured heights in the message.
  */
 function expectSmallFits(app: HTMLElement, el: HTMLElement, mode: string, label = 'fresh'): void {
   const r = root(el);
@@ -87,7 +88,9 @@ function expectSmallFits(app: HTMLElement, el: HTMLElement, mode: string, label 
   const lh = (n: HTMLElement) => parseFloat(getComputedStyle(n).lineHeight);
   const heights = `summary ${h(summary)}px (line ${h(line)}px, toggle ${h(toggle)}px), map ${h(map)}px, plan ${h(el)}px, App ${h(app)}px`;
   console.log(`Small busyness (${mode}, ${label}): ${heights}`);
-  expect(h(line), `lines: ${heights}`).to.be.below(lh(line) * 1.5);
+  // The longest level and age may take a second line with a 17px root.
+  const lines = label === 'longest' ? 2.5 : 1.5;
+  expect(h(line), `lines: ${heights}`).to.be.below(lh(line) * lines);
   expect(h(toggle), `one line: ${heights}`).to.be.below(lh(toggle) * 1.5);
   expect(h(map), heights).to.be.at.least(200);
   expect(h(app), heights).to.be.at.most(500);
@@ -431,128 +434,140 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         await axeForced(el);
       });
 
-      it('small busyness fits a 320px App with room for its controls and map', async () => {
-        await setViewport({ width: 320, height: 800 });
-        const app = await fixture<HTMLElement>(`
-          <main style="width: 320px">
-            <nav aria-label="App" style="display: flex; gap: 6px">
-              <button style="min-height: 44px">Back</button>
-              <button style="min-height: 44px">Overview</button>
-            </nav>
-            <uvalib-floorplan
-              ${attr(mode)} compact hide-directory hide-search view="floor" floor="first-floor"
-              busyness-size="small"
-            ></uvalib-floorplan>
-          </main>
-        `);
-        const el = app.querySelector<UvalibFloorplan>('uvalib-floorplan')!;
-        el.data = shannon;
-        el.busyness = {
-          library: {
-            level: 'busy',
-            percent: 70,
-            comparison: 'busier',
-            updated: ago(5),
-            note: LONG_NOTE,
-            source: 'the door counters',
-          },
-          floors: {
-            'first-floor': {
-              level: 'very-busy',
-              percent: 91,
-              comparison: 'usual',
-              updated: ago(130),
-              note: LONG_NOTE,
-            },
-          },
-        };
-        await settle(el);
+      for (const page of ['bare', 'base.css'] as const) {
+        it(`small busyness fits a 320px App with room for its controls and map (${page})`, async () => {
+          // An App links base.css: its 17px root makes rem-sized parts taller than a bare page's.
+          const sheets = [...document.adoptedStyleSheets];
+          if (page === 'base.css') document.adoptedStyleSheets = [...sheets, base.styleSheet!];
+          try {
+            await setViewport({ width: 320, height: 800 });
+            const app = await fixture<HTMLElement>(`
+              <main style="width: 320px">
+                <nav aria-label="App" style="display: flex; gap: 6px">
+                  <button style="min-height: 44px">Back</button>
+                  <button style="min-height: 44px">Overview</button>
+                </nav>
+                <uvalib-floorplan
+                  ${attr(mode)} compact hide-directory hide-search view="floor" floor="first-floor"
+                  busyness-size="small"
+                ></uvalib-floorplan>
+              </main>
+            `);
+            const el = app.querySelector<UvalibFloorplan>('uvalib-floorplan')!;
+            el.data = shannon;
+            el.busyness = {
+              library: {
+                level: 'busy',
+                percent: 70,
+                comparison: 'busier',
+                updated: ago(5),
+                note: LONG_NOTE,
+                source: 'the door counters',
+              },
+              floors: {
+                'first-floor': {
+                  level: 'very-busy',
+                  percent: 91,
+                  comparison: 'usual',
+                  updated: ago(130),
+                  note: LONG_NOTE,
+                },
+              },
+            };
+            await settle(el);
 
-        const r = root(el);
-        const summary = r.querySelector<HTMLElement>('.fp-busy-small')!;
-        const line = summary.querySelector<HTMLElement>('.fp-busy-line')!;
-        const time = line.querySelector('time')!;
-        const details = summary.querySelector('details')!;
-        const toggle = details.querySelector('summary')!;
-        const panel = r.querySelector<HTMLDetailsElement>('.fp-compact-panel')!;
-        const buttons = r.querySelectorAll('.fp-floors button');
-        expect(buttons).to.have.length(6);
-        expect(el.getBoundingClientRect().width).to.equal(320);
-        expect(el.scrollWidth).to.be.at.most(el.clientWidth);
-        expectSmallFits(app, el, mode);
+            const r = root(el);
+            const summary = r.querySelector<HTMLElement>('.fp-busy-small')!;
+            const line = summary.querySelector<HTMLElement>('.fp-busy-line')!;
+            const time = line.querySelector('time')!;
+            const details = summary.querySelector('details')!;
+            const toggle = details.querySelector('summary')!;
+            const panel = r.querySelector<HTMLDetailsElement>('.fp-compact-panel')!;
+            const buttons = r.querySelectorAll('.fp-floors button');
+            expect(buttons).to.have.length(6);
+            expect(el.getBoundingClientRect().width).to.equal(320);
+            expect(el.scrollWidth).to.be.at.most(el.clientWidth);
+            expectSmallFits(app, el, `${mode}, ${page}`);
 
-        expect(summary.getAttribute('role')).to.equal('group');
-        expect(text(r.querySelector(`#${summary.getAttribute('aria-labelledby')}`))).to.equal(
-          'Shannon Library: how busy',
-        );
-        expect(text(line)).to.equal('Whole library: Busy. Updated 5 minutes ago.');
-        expect(line.querySelector('svg[aria-hidden="true"] path')).to.not.equal(null);
-        expect(time.getAttribute('datetime')).to.equal(ago(5));
-        expectNotLive(el);
-        expect(details.open).to.equal(false);
-        expect(panel.open).to.equal(false);
-        // The summary is named "Estimate details"; the note's preview is for the eye only.
-        const preview = toggle.querySelector('.fp-busy-preview')!;
-        expect(preview.getAttribute('aria-hidden')).to.equal('true');
-        expect(text(toggle).replace(text(preview), '')).to.equal('Estimate details');
-        expect(getComputedStyle(toggle).textOverflow).to.equal('ellipsis');
-        expect(toggle.scrollWidth).to.be.above(toggle.clientWidth);
-        // A floor's pill shows its level; its percent and comparison are still said.
-        const pill = r.querySelector('.fp-stage-top .fp-busy')!;
-        expect(text(pill)).to.equal('How busy: Very busy, about 91% full, may be out of date');
-        expect(pill.querySelector('.visually-hidden:last-of-type')?.textContent).to.equal(
-          ', about 91% full',
-        );
+            expect(summary.getAttribute('role')).to.equal('group');
+            expect(text(r.querySelector(`#${summary.getAttribute('aria-labelledby')}`))).to.equal(
+              'Shannon Library: how busy',
+            );
+            expect(text(line)).to.equal('Whole library: Busy. Updated 5 minutes ago.');
+            expect(line.querySelector('svg[aria-hidden="true"] path')).to.not.equal(null);
+            expect(time.getAttribute('datetime')).to.equal(ago(5));
+            expectNotLive(el);
+            expect(details.open).to.equal(false);
+            expect(panel.open).to.equal(false);
+            // The summary is named "Estimate details"; the note's preview is for the eye only.
+            const preview = toggle.querySelector('.fp-busy-preview')!;
+            expect(preview.getAttribute('aria-hidden')).to.equal('true');
+            expect(text(toggle).replace(text(preview), '')).to.equal('Estimate details');
+            expect(getComputedStyle(toggle).textOverflow).to.equal('ellipsis');
+            expect(toggle.scrollWidth).to.be.above(toggle.clientWidth);
+            // A floor's pill shows its level; its percent and comparison are still said.
+            const pill = r.querySelector('.fp-stage-top .fp-busy')!;
+            expect(text(pill)).to.equal('How busy: Very busy, about 91% full, may be out of date');
+            expect(pill.querySelector('.visually-hidden:last-of-type')?.textContent).to.equal(
+              ', about 91% full',
+            );
 
-        toggle.focus();
-        await sendKeys({ press: 'Enter' });
-        expect(details.open).to.equal(true);
-        expect([...details.querySelectorAll('p')].map(text)).to.deep.equal([
-          'About 70% full, busier than usual.',
-          LONG_NOTE.slice(0, 159).trimEnd() + '…',
-          'Estimate from the door counters.',
-        ]);
-        await sendKeys({ press: 'Enter' });
-        expect(details.open).to.equal(false);
+            toggle.focus();
+            await sendKeys({ press: 'Enter' });
+            expect(details.open).to.equal(true);
+            expect([...details.querySelectorAll('p')].map(text)).to.deep.equal([
+              'About 70% full, busier than usual.',
+              LONG_NOTE.slice(0, 159).trimEnd() + '…',
+              'Estimate from the door counters.',
+            ]);
+            await sendKeys({ press: 'Enter' });
+            expect(details.open).to.equal(false);
 
-        // Stale: the warning is in the details' name, so the two rows (and the height) hold.
-        el.busyness = { ...el.busyness, library: { ...el.busyness.library!, updated: ago(130) } };
-        await settle(el);
-        expect(text(line)).to.equal('Whole library: Busy. Updated 2 hours ago.');
-        expect(text(toggle).replace(text(preview), '')).to.equal(
-          'Estimate details (may be out of date)',
-        );
-        expect(time.getAttribute('datetime')).to.equal(ago(130));
-        expectSmallFits(app, el, mode, 'stale');
-        // The longest line: the longest level and age.
-        el.busyness = {
-          ...el.busyness,
-          library: { ...el.busyness.library!, level: 'a-little-busy', updated: ago(59) },
-        };
-        await settle(el);
-        expect(text(line)).to.equal('Whole library: A little busy. Updated 59 minutes ago.');
-        expectSmallFits(app, el, mode, 'longest');
-        await expectNoAxeViolations(el);
-        await inDarkMode(() => expectNoAxeViolations(el));
+            // Stale: the warning is in the details' name, so the two rows (and the height) hold.
+            el.busyness = {
+              ...el.busyness,
+              library: { ...el.busyness.library!, updated: ago(130) },
+            };
+            await settle(el);
+            expect(text(line)).to.equal('Whole library: Busy. Updated 2 hours ago.');
+            expect(text(toggle).replace(text(preview), '')).to.equal(
+              'Estimate details (may be out of date)',
+            );
+            expect(time.getAttribute('datetime')).to.equal(ago(130));
+            expectSmallFits(app, el, `${mode}, ${page}`, 'stale');
+            // The longest line: the longest level and age.
+            el.busyness = {
+              ...el.busyness,
+              library: { ...el.busyness.library!, level: 'a-little-busy', updated: ago(59) },
+            };
+            await settle(el);
+            expect(text(line)).to.equal('Whole library: A little busy. Updated 59 minutes ago.');
+            expectSmallFits(app, el, `${mode}, ${page}`, 'longest');
+            await expectNoAxeViolations(el);
+            await inDarkMode(() => expectNoAxeViolations(el));
 
-        el.selected = shannon.floors[0]!.locations[0]!.id;
-        await settle(el);
-        expect(panel.open).to.equal(true);
+            el.selected = shannon.floors[0]!.locations[0]!.id;
+            await settle(el);
+            expect(panel.open).to.equal(true);
 
-        el.view = 'overview';
-        await settle(el);
-        const badge = r.querySelector('.fp-slab-badges .fp-busy')!;
-        expect(text(badge)).to.equal(
-          'How busy: Very busy, about 91% full, as busy as usual, may be out of date',
-        );
-        expect(badge.nextElementSibling?.classList.contains('visually-hidden')).to.equal(true);
+            el.view = 'overview';
+            await settle(el);
+            const badge = r.querySelector('.fp-slab-badges .fp-busy')!;
+            expect(text(badge)).to.equal(
+              'How busy: Very busy, about 91% full, as busy as usual, may be out of date',
+            );
+            expect(badge.nextElementSibling?.classList.contains('visually-hidden')).to.equal(true);
 
-        el.removeAttribute('busyness-size');
-        await settle(el);
-        expect(box(el)).to.not.equal(null);
-        expect(r.querySelector('.fp-busy-small, .fp-compact-panel')).to.equal(null);
-        expect(r.querySelector('.has-compact-busyness')).to.equal(null);
-      });
+            el.removeAttribute('busyness-size');
+            await settle(el);
+            expect(box(el)).to.not.equal(null);
+            expect(r.querySelector('.fp-busy-small, .fp-compact-panel')).to.equal(null);
+            expect(r.querySelector('.has-compact-busyness')).to.equal(null);
+          } finally {
+            document.adoptedStyleSheets = sheets;
+          }
+        });
+      }
 
       it('small busyness: the companion disclosure opens for a place or route and never closes by itself', async () => {
         await setViewport({ width: 320, height: 800 });
