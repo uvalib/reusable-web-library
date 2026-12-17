@@ -51,6 +51,35 @@ export type FloorplanAvailabilityMap =
       location: FloorplanLocation,
     ) => FloorplanAvailabilityValue | undefined);
 
+/**
+ * How busy a library or a floor is, on a fixed scale (`busyness`): `not-busy` "Not busy",
+ * `a-little-busy` "A little busy", `busy` "Busy", `very-busy` "Very busy", `unknown` "Unknown".
+ * The App maps its source to a level; the component never derives it from `percent`.
+ */
+export type FloorplanBusynessLevel =
+  'not-busy' | 'a-little-busy' | 'busy' | 'very-busy' | 'unknown';
+
+/**
+ * An occupancy estimate: its level, an optional percent full (0–100), when it was taken (ISO
+ * 8601), an optional note in words, and where it is from ("Estimate from …").
+ */
+export interface FloorplanBusynessSummary {
+  level: FloorplanBusynessLevel;
+  percent?: number;
+  updated: string;
+  note?: string;
+  source?: string;
+}
+
+/**
+ * The `busyness` property: the whole library's estimate, and each floor's (by floor id) when a
+ * source has them.
+ */
+export interface FloorplanBusyness {
+  library?: FloorplanBusynessSummary;
+  floors?: Record<string, FloorplanBusynessSummary>;
+}
+
 /** Live or static availability status for a room or space. */
 export type FloorplanStatus = 'available' | 'occupied' | 'unavailable' | 'restricted';
 
