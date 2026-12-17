@@ -1,7 +1,7 @@
 // <uvalib-floorplan> busyness (issue #103): a library's occupancy estimate, and each floor's when
 // a source has them, in words with a glyph, its age kept current each minute, never announced.
 import { expect, fixture } from '@open-wc/testing';
-import { emulateMedia, setViewport } from '@web/test-runner-commands';
+import { emulateMedia, sendKeys, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import {
   floorplanTiming,
@@ -403,6 +403,107 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         expectFits(el, 230, 144, 96);
         await emulateMedia({ forcedColors: 'active' });
         await axeForced(el);
+      });
+
+      it('small busyness fits a 320px App with room for its controls and map', async () => {
+        await setViewport({ width: 320, height: 800 });
+        const app = await fixture<HTMLElement>(`
+          <main style="width: 320px">
+            <nav aria-label="App" style="display: flex; gap: 6px">
+              <button style="min-height: 44px">Back</button>
+              <button style="min-height: 44px">Overview</button>
+            </nav>
+            <uvalib-floorplan
+              ${attr(mode)} compact hide-directory hide-search view="floor" floor="first-floor"
+              busyness-size="small"
+            ></uvalib-floorplan>
+          </main>
+        `);
+        const el = app.querySelector<UvalibFloorplan>('uvalib-floorplan')!;
+        const note =
+          'The entrance counters include everyone entering the library. ' +
+          'Some readers use the side entrance, so the estimate may miss them. ' +
+          'Staff check the calibration of these counters each morning.';
+        el.data = shannon;
+        el.busyness = {
+          library: {
+            level: 'busy',
+            percent: 70,
+            updated: ago(5),
+            note,
+            source: 'the door counters',
+          },
+          floors: {
+            'first-floor': { level: 'very-busy', percent: 91, updated: ago(130), note },
+          },
+        };
+        await settle(el);
+
+        const r = root(el);
+        const summary = r.querySelector<HTMLElement>('.fp-busy-small')!;
+        const line = summary.querySelector('.fp-busy-line')!;
+        const time = line.querySelector('time')!;
+        const details = summary.querySelector('details')!;
+        const toggle = details.querySelector('summary')!;
+        const panel = r.querySelector<HTMLDetailsElement>('.fp-compact-panel')!;
+        const height = (node: Element) => node.getBoundingClientRect().height;
+        const floors = r.querySelector('.fp-floors')!;
+        const buttons = floors.querySelectorAll('button');
+        expect(buttons).to.have.length(6);
+        expect(buttons[5]!.offsetTop).to.be.above(buttons[0]!.offsetTop);
+        expect(el.getBoundingClientRect().width).to.equal(320);
+        expect(el.scrollWidth).to.be.at.most(el.clientWidth);
+        const map = r.querySelector('.fp-viewport')!;
+        const heights = () =>
+          `summary ${height(summary)}px, map ${height(map)}px, plan ${height(el)}px, App ${height(app)}px`;
+        console.log(`Small busyness (${mode}): ${heights()}`);
+        expect(height(app), heights()).to.be.at.most(500);
+        expect(height(map), heights()).to.be.at.least(200);
+        expect(height(summary)).to.be.within(30, 50);
+        expect(el.busynessSize).to.equal('small');
+        expect(summary.getAttribute('role')).to.equal('group');
+        expect(text(r.querySelector(`#${summary.getAttribute('aria-labelledby')}`))).to.equal(
+          'Shannon Library: how busy',
+        );
+        expect(text(line)).to.equal('Whole library: Busy. Updated 5 minutes ago.');
+        expect(line.querySelector('svg[aria-hidden="true"] path')).to.not.equal(null);
+        expect(time.getAttribute('datetime')).to.equal(ago(5));
+        expectNotLive(el);
+        expect(details.open).to.equal(false);
+        expect(panel.open).to.equal(false);
+        expect(getComputedStyle(toggle).textOverflow).to.equal('ellipsis');
+        expect(toggle.scrollWidth).to.be.above(toggle.clientWidth);
+        const pill = r.querySelector('.fp-stage-top .fp-busy')!;
+        expect(text(pill)).to.equal('How busy: Very busy, may be out of date');
+
+        toggle.focus();
+        await sendKeys({ press: 'Enter' });
+        expect(details.open).to.equal(true);
+        expect(text(details.querySelector('p'))).to.equal(note);
+        expect(text(details)).to.include('Estimate from the door counters.');
+        await sendKeys({ press: 'Enter' });
+        expect(details.open).to.equal(false);
+
+        el.busyness = { ...el.busyness, library: { ...el.busyness.library!, updated: ago(130) } };
+        await settle(el);
+        expect(text(line)).to.include('may be out of date');
+        expect(time.getAttribute('datetime')).to.equal(ago(130));
+        await expectNoAxeViolations(el);
+        await inDarkMode(() => expectNoAxeViolations(el));
+
+        el.selected = shannon.floors[0]!.locations[0]!.id;
+        await settle(el);
+        expect(panel.open).to.equal(true);
+
+        el.view = 'overview';
+        await settle(el);
+        const badge = r.querySelector('.fp-slab-badges .fp-busy')!;
+        expect(text(badge)).to.equal('How busy: Very busy, may be out of date');
+        expect(badge.nextElementSibling?.classList.contains('visually-hidden')).to.equal(true);
+
+        el.removeAttribute('busyness-size');
+        await settle(el);
+        expect(box(el)).to.not.equal(null);
       });
     });
   }
