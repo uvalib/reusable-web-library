@@ -399,7 +399,7 @@ describe('uvalib-popular-times (#105)', function () {
         );
         el.view = 'table';
         await settle(el);
-        expect(text(q(el, 'caption'))).to.equal('Popular times on Wednesday (today)');
+        expect(text(q(el, 'caption'))).to.equal('Popular times on Wednesday (today), Eastern Time');
       });
 
       it('a closed or unknown hour inside the day is never marked as now', async () => {
@@ -461,7 +461,9 @@ describe('uvalib-popular-times (#105)', function () {
         expect(toggle.getAttribute('aria-expanded')).to.equal('true');
         expect(q(el, '.pt-chart')).to.equal(null);
         const table = view.querySelector('table')!;
-        expect(text(table.querySelector('caption'))).to.equal('Popular times on Tuesday (today)');
+        expect(text(table.querySelector('caption'))).to.equal(
+          'Popular times on Tuesday (today), Eastern Time',
+        );
         expect([...table.querySelectorAll('thead th')].map((th) => text(th))).to.deep.equal([
           'Hour',
           'Usually',
@@ -495,7 +497,9 @@ describe('uvalib-popular-times (#105)', function () {
         clock.now += 2 * 3600000;
         await wait(120);
         await settle(el);
-        expect(text(line())).to.equal('Live: quieter than usual, updated 2 hours ago');
+        expect(text(line())).to.equal(
+          'Live: quieter than usual, updated 2 hours ago, may be out of date',
+        );
         expect(
           line().closest('[aria-live], [role="status"], [role="alert"], [role="log"]'),
         ).to.equal(null);
@@ -512,6 +516,65 @@ describe('uvalib-popular-times (#105)', function () {
         el.now = { updated: ago(1) };
         await settle(el);
         expect(q(el, '.pt-live')).to.equal(null);
+      });
+
+      it('stale-after: past it the live reading may be out of date, the live bar outlined only', async () => {
+        popularTimesTiming.tick = 40;
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          now: { comparison: 'busier', value: 95, updated: ago(119) },
+        });
+        expect(el.staleAfter).to.equal(120);
+        const line = () => text(q(el, '.pt-live'));
+        const name = () => q(el, '.pt-chart')!.getAttribute('aria-label');
+        const bar = () => q(el, '.pt-live-bar')!;
+        // Just under the default 120 minutes.
+        expect(line()).to.equal('Live: busier than usual, updated 1 hour ago');
+        expect(name()).to.equal('Usually busiest around 2pm on Tuesday. Live: busier than usual.');
+        expect(bar().classList.contains('pt-stale')).to.equal(false);
+        const filled = getComputedStyle(bar()).backgroundColor;
+        // Just over it, on the minute tick.
+        clock.now += 2 * 60000;
+        await wait(120);
+        await settle(el);
+        expect(line()).to.equal('Live: busier than usual, updated 2 hours ago, may be out of date');
+        expect(name()).to.equal(
+          'Usually busiest around 2pm on Tuesday. Live: busier than usual, may be out of date.',
+        );
+        expect(bar().classList.contains('pt-stale')).to.equal(true);
+        const cs = getComputedStyle(bar());
+        expect(cs.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+        expect(cs.backgroundColor).to.not.equal(filled);
+        expect(cs.borderTopStyle).to.equal('dashed');
+        // Forced colours: still outlined, apart from the filled live bar.
+        await emulateMedia({ forcedColors: 'active' });
+        await settle(el);
+        const forced = getComputedStyle(bar());
+        expect(forced.borderTopStyle).to.equal('dashed');
+        expect(forced.borderTopWidth).to.equal('2px');
+        await emulateMedia({ forcedColors: 'none' });
+        // The attribute.
+        el.setAttribute('stale-after', '180');
+        await settle(el);
+        expect(el.staleAfter).to.equal(180);
+        expect(line()).to.equal('Live: busier than usual, updated 2 hours ago');
+        expect(bar().classList.contains('pt-stale')).to.equal(false);
+        el.setAttribute('stale-after', '30');
+        await settle(el);
+        expect(line()).to.match(/, may be out of date$/);
+        // 0, negative or not a number: 120.
+        for (const v of ['0', '-5', 'soon']) {
+          el.setAttribute('stale-after', v);
+          await settle(el);
+          expect(line(), v).to.match(/, may be out of date$/);
+        }
+        el.now = { comparison: 'busier', value: 95, updated: ago(119) };
+        await settle(el);
+        expect(line()).to.equal('Live: busier than usual, updated 1 hour ago');
+        // No time: never stale.
+        el.now = { comparison: 'busier' };
+        await settle(el);
+        expect(line()).to.equal('Live: busier than usual');
       });
 
       it('hour labels thinned to fit: every 3 hours at 320px, every hour at 1280px', async () => {

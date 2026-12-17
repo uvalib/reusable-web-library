@@ -332,7 +332,10 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * its name. The chart is one image named by a sentence ("Usually busiest around 2pm on
  * Tuesday. Live: busier than usual."); "Show as a table" swaps in the same hours as a table,
  * for everyone. The live line ("Live: busier than usual, updated 5 minutes ago") is always
- * text; its age is kept current each minute and never announced.
+ * text; its age is kept current each minute and never announced. Past `stale-after` minutes
+ * (120) it adds “may be out of date” (“Live: busier than usual, updated 3 hours ago, may be out of
+ * date”) and the live bar is drawn outlined only. The table's caption says the times are Eastern
+ * Time.
  *
  * @tagname uvalib-popular-times
  * @fires uvalib-popular-times-day-change - The visitor chose another day. `detail` is `{ day }` (`mon` … `sun`). Not fired when the app sets `day`. Bubbles and is composed.
@@ -414,6 +417,11 @@ export class UvalibPopularTimes extends UvalibElement {
       .pt-chart .pt-live-bar {
         border-color: ${TEXT};
         background: ${CURRENT};
+      }
+      /* An out-of-date reading: outlined only, dashed. */
+      .pt-chart .pt-live-bar.pt-stale {
+        border: 2px dashed ${TEXT};
+        background: transparent;
       }
       .pt-now-word {
         color: ${TEXT};
@@ -501,6 +509,10 @@ export class UvalibPopularTimes extends UvalibElement {
           border-color: CanvasText;
           background: Highlight;
         }
+        .pt-chart .pt-live-bar.pt-stale {
+          border-color: Highlight;
+          background: Canvas;
+        }
         .pt-now-word,
         .pt-live,
         .pt-live-word,
@@ -528,6 +540,13 @@ export class UvalibPopularTimes extends UvalibElement {
 
   /** The comparison wording: `{ live, busier, usual, quieter }` (see `PopularTimesLabels`). Property only. */
   @property({ attribute: false }) labels: Partial<PopularTimesLabels> | null = null;
+
+  /**
+   * After how many minutes since `now.updated` the live reading is said to be possibly out of
+   * date (120; 0, negative or not a number: 120). Past it the live line and the chart's name add
+   * “may be out of date”, and the live bar is drawn outlined only.
+   */
+  @property({ type: Number, attribute: 'stale-after' }) staleAfter = 120;
 
   /** `chart` (default) or `table`: the hours as a table. Reflected. */
   @property({ type: String, reflect: true }) view: 'chart' | 'table' = 'chart';
@@ -699,7 +718,13 @@ export class UvalibPopularTimes extends UvalibElement {
     const c = raw.comparison;
     const comparison = c === 'busier' || c === 'usual' || c === 'quieter' ? c : null;
     if (!level && !comparison) return undefined;
-    return { level, height, comparison, at: parseInstant(raw.updated) };
+    const at = parseInstant(raw.updated);
+    const now = this.clock;
+    // A time over five minutes ahead is no reading of this clock: no age, never stale.
+    const timed = Number.isFinite(at) && at - now < 300000;
+    const n = Number(this.staleAfter);
+    const limit = Number.isFinite(n) && n > 0 ? n : 120;
+    return { level, height, comparison, at, timed, stale: timed && now - at > limit * 60000 };
   }
 
   /** The live reading in words: the comparison, else the level ("busier than usual", "very busy"). */
@@ -719,7 +744,8 @@ export class UvalibPopularTimes extends UvalibElement {
     for (const s of view.slots) if (s.state === 'open' && s.height > peak.height) peak = s;
     let text = `Usually busiest around ${hourText(peak.hour)} on ${name}.`;
     const live = this.liveReading;
-    if (isToday && live) text += ` ${this.words.live}: ${this.livePhrase(live)}.`;
+    if (isToday && live)
+      text += ` ${this.words.live}: ${this.livePhrase(live)}${live.stale ? ', may be out of date' : ''}.`;
     return text;
   }
 
@@ -847,7 +873,7 @@ export class UvalibPopularTimes extends UvalibElement {
             ${
               now && live?.height !== null && live?.height !== undefined
                 ? html`<div
-                    class="pt-live-bar"
+                    class="pt-live-bar ${live.stale ? 'pt-stale' : ''}"
                     style=${styleMap({ '--pt-h': String(live.height) })}
                   ></div>`
                 : nothing
@@ -871,7 +897,7 @@ export class UvalibPopularTimes extends UvalibElement {
     const name = DAY_NAMES[view.index]!;
     return html`<table class="pt-table" part="table">
       <caption class="visually-hidden">
-        Popular times on ${name}${isToday ? ' (today)' : ''}
+        Popular times on ${name}${isToday ? ' (today)' : ''}, Eastern Time
       </caption>
       <thead>
         <tr>
@@ -916,15 +942,14 @@ export class UvalibPopularTimes extends UvalibElement {
     const live = this.liveReading;
     if (!live) return nothing;
     const now = this.clock;
-    // A time over five minutes ahead is no reading of this clock: no age.
-    const timed = Number.isFinite(live.at) && live.at - now < 300000;
+    const timed = live.timed;
     return html`<p class="pt-live" part="live">
       <span class="pt-live-word">${this.words.live}:</span> ${this.livePhrase(live)}${
         timed
           ? html`, updated
               <time datetime=${new Date(live.at).toISOString()}>${ageText(now - live.at)}</time>`
           : nothing
-      }
+      }${live.stale ? ', may be out of date' : ''}
     </p>`;
   }
 
