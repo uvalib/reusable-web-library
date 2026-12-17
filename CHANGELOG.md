@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.25.0 — 2026-12-16
+
+### Features
+
+- library and floor busyness summaries (#103)
+
+### Fixes
+
+- an unknown floor badge or pill reads "Busyness unknown" (#103)
+- busyness review fixes (#103)
+
+### Other
+
+- Merge branch 'feat/floorplan-busyness': library and floor busyness summaries in uvalib-floorplan (#103)
+- busyness in forced colours on Firefox, the small answer's 6rem in the page's rem (#103)
+- Merge branch 'feat/show-more-server-example': a server-rendered show-more example, with and without JavaScript (#102)
+- Merge branch 'fix/webkit-hang': a page that hangs is named and rerun once on CI
+- a page that hangs is named and rerun once on CI (the WebKit presets.test.ts hang)
+
 ## v1.24.0 — 2026-12-16
 
 ### Features
