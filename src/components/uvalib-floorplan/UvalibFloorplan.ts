@@ -2803,7 +2803,9 @@ export class UvalibFloorplan extends UvalibElement {
       this.applyCallNumber(this.callNumber, false);
     }
 
-    if (!this.fromId || !this.findLocationById(this.fromId)) {
+    // (Not while a route request waits for the routing code: it is computed from the start it
+    // was given, as it would have been at once.)
+    if (!this.routeWaiting && (!this.fromId || !this.findLocationById(this.fromId))) {
       const entrance =
         (data.defaultStartId && this.findLocationById(data.defaultStartId)?.location.id) ||
         data.floors.flatMap((f) => f.locations).find((l) => l.isEntrance || l.kind === 'entrance')
@@ -3897,7 +3899,7 @@ export class UvalibFloorplan extends UvalibElement {
   private onEndpointChange(which: 'from' | 'to', id: string): void {
     if (which === 'from') this.fromId = id;
     else this.toId = id;
-    if (this.activeRoute && !this.presetId) {
+    if ((this.activeRoute || this.routeWaiting) && !this.presetId) {
       if (this.fromId && this.toId) this.recomputeDirections(false);
       else this.clearRoute();
     }

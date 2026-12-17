@@ -147,6 +147,32 @@ describe('uvalib-floorplan lazy routing', () => {
     expect(routes[0]!.route).to.include({ fromId: 'desk', toId: 'room' });
   });
 
+  it('an unknown start asked for before the code: no route, as when it is here', async () => {
+    const el = await mount(() => {});
+    const routes = record<{ route: unknown }>(el, 'uvalib-floorplan-route');
+    el.data = data();
+    expect(el.showDirections('nope', 'printer')).to.equal(null);
+    release();
+    await el.updateComplete;
+    expect(routes).to.deep.equal([{ route: null }]);
+    expect(root(el).querySelector('.fp-route-line')).to.equal(null);
+  });
+
+  it('the destination cleared while a route waits: one empty route event, no route', async () => {
+    const el = await mount((e) => (e.data = data()));
+    const routes = record<{ route: unknown }>(el, 'uvalib-floorplan-route');
+    el.showDirections('entry', 'printer');
+    await nextFrame();
+    await nextFrame();
+    const to = root(el).querySelector<HTMLSelectElement>('select[id$="-to"]')!;
+    to.value = '';
+    to.dispatchEvent(new Event('change'));
+    release();
+    await el.updateComplete;
+    expect(routes).to.deep.equal([{ route: null }]);
+    expect(root(el).querySelector('.fp-route-line')).to.equal(null);
+  });
+
   it('a tour asked for before the code, then cleared, never starts', async () => {
     const el = await mount((e) => (e.data = data()));
     const routes = record<{ route: unknown }>(el, 'uvalib-floorplan-route');
