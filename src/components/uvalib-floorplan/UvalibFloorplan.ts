@@ -2035,7 +2035,7 @@ export class UvalibFloorplan extends UvalibElement {
    * from its availability; its directory row a badge with the level ("Very busy"); its place
    * button's name says "How busy: Very busy" after its availability; and the answer view's line
    * starts "This room: …".
-   * With a reading, the toolbar has "Not busy only" (`quiet-only`) and "Quieter first"
+   * With a reading of a known level, the toolbar has "Not busy only" (`quiet-only`) and "Quieter first"
    * (`quieter-first`). Assign a new object to update it (or call `requestUpdate('busyness')`).
    */
   @property({ attribute: false }) busyness: FloorplanBusyness | null = null;
@@ -2049,7 +2049,8 @@ export class UvalibFloorplan extends UvalibElement {
   /**
    * Shows only the places `busyness.spaces` says are `not-busy` or `a-little-busy` (its "Not busy
    * only" toggle): busier places, `unknown` and places without a reading are left out. Only while
-   * some place has a reading; with `available-only`, both apply. A stale reading still counts.
+   * some place has a reading of a known level (else it filters nothing); with `available-only`,
+   * both apply. A stale reading still counts.
    */
   @property({ type: Boolean, attribute: 'quiet-only', reflect: true }) quietOnly = false;
 
@@ -3010,11 +3011,14 @@ export class UvalibFloorplan extends UvalibElement {
     return i < 0 ? 4 : i;
   }
 
-  /** Whether any place has a `busyness.spaces` reading (the "Not busy only" and sort toggles). */
+  /**
+   * Whether any place has a `busyness.spaces` reading with a known level (the "Not busy only"
+   * and sort toggles): with only `unknown` ones, neither would find a quieter seat.
+   */
   private get hasSpaceBusy(): boolean {
     return Boolean(
       this.busyness?.spaces &&
-      this.effectiveData?.floors.some((f) => f.locations.some((l) => this.spaceBusy(l))),
+      this.effectiveData?.floors.some((f) => f.locations.some((l) => this.quietRank(l) < 4)),
     );
   }
 

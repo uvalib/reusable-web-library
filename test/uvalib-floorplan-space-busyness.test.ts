@@ -404,7 +404,7 @@ describe('uvalib-floorplan: busyness for places (#106)', function () {
         await axeForced(el);
       });
 
-      it('quiet-only and quieter-first start on; no toggles and no filtering without a reading', async () => {
+      it('quiet-only and quieter-first start on; no toggles and no filtering without a known reading', async () => {
         const el = await make(
           `<uvalib-floorplan ${attr(mode)} quiet-only quieter-first></uvalib-floorplan>`,
           { busyness: five() },
@@ -418,6 +418,8 @@ describe('uvalib-floorplan: busyness for places (#106)', function () {
           { library: reading('busy') },
           { spaces: {} },
           { spaces: { 'no-such-place': reading('not-busy') } },
+          // Readings, but none of a known level: no quieter seat to find.
+          { spaces: { 15080: reading('unknown'), 15082: reading('packed' as 'unknown') } },
           { spaces: { 15080: 'busy' } } as unknown as FloorplanBusyness,
         ]) {
           el.busyness = busyness;
