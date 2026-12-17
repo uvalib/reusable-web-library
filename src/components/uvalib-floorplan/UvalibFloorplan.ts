@@ -2149,6 +2149,8 @@ export class UvalibFloorplan extends UvalibElement {
   private availabilityVersion = 0;
   /** Bumped whenever `busyness` is set or requested: part of the matches' and pins' keys. */
   private busynessVersion = 0;
+  /** `selected` was set from outside and its floor not yet shown (the data may still be loading). */
+  private selectPending = false;
   /** The last render showed a busyness time: the earliest shown, which the minute tick follows. */
   private busyAt = NaN;
   private busyTimerAt = NaN;
@@ -2298,7 +2300,10 @@ export class UvalibFloorplan extends UvalibElement {
       changed.has('callNumber') ||
       changed.has('callNumberCollection')
     ) {
-      this.syncDefaults(changed);
+      // A place chosen from outside: its floor is shown once the data that has it is here, even
+      // when that arrives later (a library still loading, data set after the attribute).
+      if (changed.has('selected') && !this.selectingInternally) this.selectPending = true;
+      this.syncDefaults();
     }
     this.selectingInternally = false;
     const data = this.effectiveData;
@@ -2671,7 +2676,7 @@ export class UvalibFloorplan extends UvalibElement {
     return normalize(this.label || this.effectiveData?.building) || DEFAULT_LABEL;
   }
 
-  private syncDefaults(changed?: PropertyValues): void {
+  private syncDefaults(): void {
     const data = this.effectiveData;
     if (!data?.floors.length) return;
 
@@ -2680,10 +2685,11 @@ export class UvalibFloorplan extends UvalibElement {
       this.resetViewState();
     }
 
+    const external = this.selectPending;
+    this.selectPending = false;
     if (this.selected) {
       const found = this.findLocationById(this.selected);
       if (found) {
-        const external = changed?.has('selected') && !this.selectingInternally;
         if (external && found.floor.id !== this.floor) {
           this.floor = found.floor.id;
           this.resetViewState();
