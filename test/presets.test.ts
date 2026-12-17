@@ -914,12 +914,13 @@ describe('playground presets', function () {
       const doc = iframe.contentDocument!;
       await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-floorplan']);
       const plans = [...doc.querySelectorAll('uvalib-floorplan')] as HTMLElement[];
-      expect(plans.length).to.equal(4);
-      const [, , smallMap, sentenceOnly] = plans;
+      expect(plans.length).to.equal(5);
+      const [, , smallMap, sentenceOnly, busy] = plans;
       await waitUntil(
         () =>
-          plans.slice(0, 3).every((el) => el.shadowRoot?.querySelector('.fp-viewport')) &&
-          sentenceOnly!.shadowRoot?.querySelector('.fp-answer.is-empty'),
+          [...plans.slice(0, 3), busy!].every((el) =>
+            el.shadowRoot?.querySelector('.fp-viewport'),
+          ) && sentenceOnly!.shadowRoot?.querySelector('.fp-answer.is-empty'),
         'the answers drawn',
         { timeout: 8000 },
       );
@@ -953,6 +954,24 @@ describe('playground presets', function () {
       }
       expect(room.shadowRoot!.querySelector('.fp-answer-meta')!.textContent).to.include(
         'Free 2–4 pm',
+      );
+      // The busy-now plan: the library's level on one line, its details and the companion panel
+      // in disclosures, the map at least 200px.
+      await waitUntil(() => busy!.shadowRoot!.querySelector('.fp-busy-small'), 'how busy');
+      const small = busy!.shadowRoot!;
+      expect(
+        small.querySelector('.fp-busy-line')!.textContent!.replace(/\s+/g, ' ').trim(),
+      ).to.equal('Whole library: Busy. Updated 5 minutes ago.');
+      expect(
+        [...small.querySelectorAll('summary')].map((n) =>
+          n
+            .textContent!.replace(n.querySelector('.fp-busy-preview')?.textContent ?? '', '')
+            .replace(/\s+/g, ' ')
+            .trim(),
+        ),
+      ).to.deep.equal(['Estimate details', 'Details and directions']);
+      expect(small.querySelector('.fp-viewport')!.getBoundingClientRect().height).to.be.at.least(
+        200,
       );
       expect(
         room.shadowRoot!.querySelector('.fp-busy-line')!.textContent!.replace(/\s+/g, ' '),

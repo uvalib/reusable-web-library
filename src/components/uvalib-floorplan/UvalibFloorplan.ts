@@ -268,7 +268,7 @@ const COMPARED: Record<FloorplanBusynessComparison, string> = {
 const QUIET: FloorplanBusynessLevel[] = ['not-busy', 'a-little-busy', 'busy', 'very-busy'];
 
 /** A `busyness` summary, checked: an unknown level is `unknown`; an unreadable time, NaN. */
-function readBusy(v: unknown, fullNote = false) {
+function readBusy(v: unknown) {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Partial<FloorplanBusynessSummary>;
   const level: FloorplanBusynessLevel =
@@ -281,7 +281,6 @@ function readBusy(v: unknown, fullNote = false) {
   const c = o.comparison;
   return {
     level,
-    percent,
     words: `${BUSY_LABEL[level]}${percent === undefined ? '' : `, about ${percent}% full`}`,
     // The same words as <uvalib-popular-times>'s comparison, after the level and percent.
     compared:
@@ -289,7 +288,7 @@ function readBusy(v: unknown, fullNote = false) {
         ? `, ${COMPARED[c as FloorplanBusynessComparison]}`
         : '',
     at: parseInstant(o.updated),
-    note: shortLabel(o.note, fullNote ? Infinity : 160),
+    note: shortLabel(o.note, 160),
     source: shortLabel(o.source),
   };
 }
@@ -2056,8 +2055,8 @@ export class UvalibFloorplan extends UvalibElement {
    * `not-busy`, `a-little-busy`, `busy`, `very-busy` or `unknown` (any other value is `unknown`),
    * shown in words with a glyph; `percent` (0–100) adds "about 70% full"; `updated` (ISO 8601) is
    * its age, "Updated 5 minutes ago", kept current each minute (none if it is not a date). The
-   * library's is a labelled box under the title (`busyness-size="small"` makes it compact;
-   * the answer view has a line under the sentence);
+   * library's is a labelled box under the title (one line with `busyness-size="small"`; in the
+   * answer view, a line under the sentence);
    * a floor's is a badge in the 3D stack and a pill on its map. Set it with the data, or before
    * the plan is drawn, so the box does not move what follows. Without it nothing changes.
    *
@@ -2075,11 +2074,16 @@ export class UvalibFloorplan extends UvalibElement {
   @property({ attribute: false }) busyness: FloorplanBusyness | null = null;
 
   /**
-   * `normal` shows the full library box. `small` shows the level and age under the title, with a
-   * one-line note preview and a disclosure for the full note, percent and source. Floor badges
-   * show the level and stale wording, and the stack's floor button description keeps the note.
-   * With `compact hide-directory hide-search`, a library summary also puts the companion panel
-   * in a disclosure until a place is selected or a route is shown.
+   * `small` (for a narrow App frame) puts the library's `busyness` on one line under the title,
+   * "Whole library: Busy. Updated 5 minutes ago." (the level's glyph and words; the age in a
+   * `<time datetime>`), in the same named group, with an "Estimate details" disclosure for the
+   * percent and comparison, the note and the source (its summary previews the note on one line,
+   * for the eye only, and adds "(may be out of date)" when stale). A floor's badge and pill show
+   * the level (and stale wording); its percent, comparison and note are still said. With
+   * `compact hide-directory hide-search`, the Details and Directions panel waits in a "Details
+   * and directions" disclosure (it opens when a place is chosen or a route shown, and never
+   * closes by itself; the routing code loads once it is open), and below 30rem the floor's map
+   * defaults to 13.5rem. Places' readings are unchanged. Any other value is the normal box.
    */
   @property({ type: String, attribute: 'busyness-size' })
   busynessSize: 'normal' | 'small' = 'normal';
@@ -2125,6 +2129,8 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private presetId = '';
   @state() private activeRoute: FloorplanComputedRoute | null = null;
   @state() private routeError = '';
+  /** The companion panel's disclosure is open (`busyness-size="small"` in a compact App frame). */
+  @state() private companionOpen = false;
   @state() private activeStepIndex = -1;
   @state() private tilt = DEFAULT_TILT;
   @state() private yaw = DEFAULT_YAW;
@@ -2407,8 +2413,20 @@ export class UvalibFloorplan extends UvalibElement {
     if (changed.has('callNumber') && this.callNumber) {
       this.query = this.callNumber;
     }
-    // Directions about to be used: the routing code starts loading (lazy.ts).
-    if ((this.activeTab === 'directions' || this.answerDirections) && !this.routingFailed)
+    // A place chosen or a route shown opens the companion disclosure (it never closes by itself,
+    // so focus in it is never lost).
+    if (
+      (changed.has('selected') || changed.has('activeRoute') || changed.has('routeError')) &&
+      (this.selected || this.activeRoute || this.routeError)
+    )
+      this.companionOpen = true;
+    // Directions about to be used: the routing code starts loading (lazy.ts); in a closed
+    // companion disclosure, once it is opened.
+    if (
+      ((this.activeTab === 'directions' && (this.companionOpen || !this.companionTucked)) ||
+        this.answerDirections) &&
+      !this.routingFailed
+    )
       void this.prefetchRouting();
     if (
       changed.has('data') ||
@@ -3160,6 +3178,21 @@ export class UvalibFloorplan extends UvalibElement {
    * Can directions be drawn? Not on LibCal's maps, which have no corridors: a line from pin to
    * pin there would be a guess, so the place and its floor are described instead.
    */
+  /**
+   * The companion panel waits in a disclosure: a small library summary with `compact`,
+   * `hide-directory` and `hide-search` (a narrow App frame), not in the answer view.
+   */
+  private get companionTucked(): boolean {
+    return (
+      this.busynessSize === 'small' &&
+      this.compact &&
+      this.hideDirectory &&
+      this.hideSearch &&
+      !this.answer &&
+      readBusy(this.busyness?.library) !== undefined
+    );
+  }
+
   private get routable(): boolean {
     const data = this.effectiveData;
     if (!data) return false;
@@ -4773,7 +4806,7 @@ export class UvalibFloorplan extends UvalibElement {
     pre = '',
     shared = '',
   ) {
-    const b = readBusy(raw, mode === 'small');
+    const b = readBusy(raw);
     if (!b) return null;
     const now = this.now;
     // A time over five minutes ahead is no reading of this clock: no age.
@@ -4790,15 +4823,19 @@ export class UvalibFloorplan extends UvalibElement {
     if (mode === 'badge' || mode === 'pill' || mode === 'tag') {
       // On a floor, a bare "Unknown" doesn't say what is unknown: the other levels do.
       const unknown = b.level === 'unknown';
-      const small = this.busynessSize === 'small';
+      // With a small summary a floor's badge and pill show the level; the rest is still said.
+      const small = this.busynessSize === 'small' && mode !== 'tag';
+      const rest = `${b.words.slice(BUSY_LABEL[b.level].length)}${mode === 'badge' ? b.compared : ''}`;
       const out = badge(
         unknown ? nothing : html`<span class="visually-hidden">How busy: </span>`,
         stale ? ', may be out of date' : '',
         unknown
           ? 'Busyness unknown'
-          : mode === 'tag' || small
+          : mode === 'tag'
             ? BUSY_LABEL[b.level]
-            : `${b.words}${mode === 'badge' ? b.compared : ''}`,
+            : small
+              ? html`${BUSY_LABEL[b.level]}<span class="visually-hidden">${rest}</span>`
+              : `${BUSY_LABEL[b.level]}${rest}`,
       );
       return mode !== 'badge'
         ? out
@@ -4832,27 +4869,36 @@ export class UvalibFloorplan extends UvalibElement {
     const id = `${this.uid}-busy`;
     const name = normalize(this.effectiveData?.building) || 'The library';
     if (mode === 'small') {
+      // Two short rows at most, stale or not: the level and age, then the details' summary
+      // (which says when the estimate may be out of date) or, without details, that warning.
+      // The percent and comparison, as a sentence: "About 70% full, busier than usual."
+      const more = `${b.words.slice(BUSY_LABEL[b.level].length)}${b.compared}`.slice(2);
+      const old = stale ? ' (may be out of date)' : '';
       return html`<div class="fp-busy-small" role="group" aria-labelledby=${id}>
         <span class="visually-hidden" id=${id}>${name}: how busy</span>
         <p class="fp-busy-line">
           Whole library: ${busyIcon(b.level)} <strong>${BUSY_LABEL[b.level]}</strong>.${
             timed ? html` Updated ${age}.` : nothing
-          }${staleText}
+          }
         </p>
         ${
-          b.note || b.percent !== undefined || b.source
+          b.note || more || b.source
             ? html`<details class="fp-busy-details">
                 <summary>
                   Estimate
-                  details${
-                    b.note ? html`<span class="fp-busy-preview">: ${b.note}</span>` : nothing
+                  details${old}${
+                    b.note
+                      ? html`<span class="fp-busy-preview" aria-hidden="true">: ${b.note}</span>`
+                      : nothing
                   }
                 </summary>
+                ${more ? html`<p>${more[0]!.toUpperCase()}${more.slice(1)}.</p>` : nothing}
                 ${b.note ? html`<p>${b.note}</p>` : nothing}
-                ${b.percent !== undefined ? html`<p>About ${b.percent}% full.</p>` : nothing}
                 ${b.source ? html`<p>Estimate from ${b.source}.</p>` : nothing}
               </details>`
-            : nothing
+            : stale
+              ? html`<p>This estimate may be out of date.</p>`
+              : nothing
         }
       </div>`;
     }
@@ -5825,9 +5871,7 @@ export class UvalibFloorplan extends UvalibElement {
     const count = this.matchState.filtered.length;
     const smallBusyness =
       this.busynessSize === 'small' ? this.renderBusy(this.busyness?.library, 'small') : null;
-    const compactBusyness = Boolean(
-      smallBusyness && this.compact && this.hideDirectory && this.hideSearch,
-    );
+    const compactBusyness = Boolean(smallBusyness) && this.companionTucked;
 
     const panel = html`
       <div class="fp-panel" part="panel" id=${panelId} tabindex="-1">
@@ -6048,7 +6092,10 @@ export class UvalibFloorplan extends UvalibElement {
             compactBusyness
               ? html`<details
                   class="fp-compact-panel"
-                  ?open=${Boolean(this.selected || this.activeRoute || this.routeError)}
+                  .open=${this.companionOpen}
+                  @toggle=${(e: Event) => {
+                    this.companionOpen = (e.currentTarget as HTMLDetailsElement).open;
+                  }}
                 >
                   <summary>Details and directions</summary>
                   ${panel}
