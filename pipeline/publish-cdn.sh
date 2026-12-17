@@ -54,6 +54,9 @@ content_type() {
     *.css) echo "text/css" ;;
     *.json | *.map) echo "application/json" ;;
     *.md) echo "text/markdown; charset=utf-8" ;;
+    # The Library favicon (icons/favicon.ico). The v<major>/ alias's `s3 sync` guesses the
+    # same type from the extension.
+    *.ico) echo "image/vnd.microsoft.icon" ;;
     *) echo "application/octet-stream" ;;
   esac
 }

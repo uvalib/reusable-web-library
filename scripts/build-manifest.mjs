@@ -86,6 +86,8 @@ const manifest = {
       .map((f) => `floorplans/${f.slice(0, -3)}.js`)
       .sort(),
   ],
+  // Static files a page links to itself: the Library favicon (issue #110), unaltered.
+  icons: ['icons/favicon.ico'],
 };
 
 const cdn = join(root, 'dist-cdn');
