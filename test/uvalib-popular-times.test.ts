@@ -612,8 +612,9 @@ describe('uvalib-popular-times (#105)', function () {
         el.now = { comparison: 'busier', value: 95, updated: ago(5) };
         await settle(el);
         const h = el.getBoundingClientRect().height;
-        // About 205px here; other platforms' fonts wrap more, so the rule leaves a margin.
-        expect(h, `height ${h}px`).to.be.at.most(230);
+        // About 210px with macOS fonts; GitHub's Linux runners measured 237px in Firefox and
+        // WebKit (their fonts wrap the live line), so the limit leaves room for that.
+        expect(h, `height ${h}px`).to.be.at.most(250);
         expect(h).to.be.at.least(150);
         // One row of days at 320px.
         const tops = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
@@ -624,8 +625,8 @@ describe('uvalib-popular-times (#105)', function () {
         await settle(el);
         const tops2 = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
         expect(tops2.size).to.equal(2);
-        // About 270px there: the live line still beside the toggle.
-        expect(el.getBoundingClientRect().height).to.be.at.most(300);
+        // About 270px there with macOS fonts: the live line still beside the toggle.
+        expect(el.getBoundingClientRect().height).to.be.at.most(320);
         expect(wrap.scrollWidth).to.be.at.most(288);
       });
 
