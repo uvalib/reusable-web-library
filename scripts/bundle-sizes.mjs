@@ -34,9 +34,10 @@ export function moduleGraph(entry, { staticOnly = false } = {}) {
 /**
  * Entries measured in two parts: the entry with its static imports, and what only `import()`
  * reaches, as `<entry> lazy`. <uvalib-slides>' lazy part is its opt-in 3D stage (three.js),
- * loaded only with effects="stage".
+ * loaded only with effects="stage"; <uvalib-floorplan>'s is its routing, call-number lookups and
+ * answer sentences (catalog.js), loaded on first use (src/components/uvalib-floorplan/lazy.ts).
  */
-export const SPLIT = ['uvalib-slides.js'];
+export const SPLIT = ['uvalib-slides.js', 'uvalib-floorplan.js'];
 
 const gz = (file) => gzipSync(readFileSync(join(CDN, file)), { level: 9 }).length;
 

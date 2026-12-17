@@ -2,14 +2,18 @@
 // call-number ranges. Each case failed before its fix.
 import { expect } from '@open-wc/testing';
 import {
-  computeFloorplanRoute,
-  findCallNumberLocations,
-  isCallNumberQuery,
-  matchCallNumberRange,
-  resolvePresetRoute,
   type FloorplanData,
   type FloorplanComputedRoute,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
+import {
+  findCallNumberLocations,
+  isCallNumberQuery,
+  matchCallNumberRange,
+} from '../src/components/uvalib-floorplan/call-number.js';
+import {
+  computeFloorplanRoute,
+  resolvePresetRoute,
+} from '../src/components/uvalib-floorplan/routing.js';
 
 /** Two floors with a corridor graph: elevator (step-free) and stairs (faster). */
 const graphData = (): FloorplanData => ({

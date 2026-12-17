@@ -2,18 +2,26 @@ import { expect, fixture, waitUntil } from '@open-wc/testing';
 import { setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import {
+  type FloorplanData,
+  type UvalibFloorplan,
+} from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
+import {
   compareCallNumbers,
-  computeFloorplanRoute,
   findCallNumberLocations,
   isCallNumberQuery,
   matchCallNumberRange,
   parseCallNumber,
+} from '../src/components/uvalib-floorplan/call-number.js';
+import {
+  computeFloorplanRoute,
   resolvePresetRoute,
-  type FloorplanData,
-  type UvalibFloorplan,
-} from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
+} from '../src/components/uvalib-floorplan/routing.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
+import { loadFloorplanCode } from './helpers/floorplan-code.js';
+
+// The element with its lazy code here, as findCallNumber()'s matches are read at once.
+before(loadFloorplanCode);
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const MODES = ['shadow', 'light'] as const;
