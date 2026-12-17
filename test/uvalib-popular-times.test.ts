@@ -1,0 +1,643 @@
+// <uvalib-popular-times> (issue #105): typical busyness by hour for each weekday, the current
+// hour marked, the live reading drawn over it and said in words, a day picker and a table view.
+import { expect, fixture } from '@open-wc/testing';
+import { emulateMedia, sendKeys } from '@web/test-runner-commands';
+import '../src/components/uvalib-popular-times/uvalib-popular-times.js';
+import {
+  hourText,
+  popularTimesLevel,
+  popularTimesTiming,
+  type PopularTimesDays,
+  type UvalibPopularTimes,
+} from '../src/components/uvalib-popular-times/UvalibPopularTimes.js';
+import { expectNoAxeViolations } from './helpers/axe.js';
+import { inDarkMode } from './helpers/dark.js';
+import { forcedHighlightIsContrastTheme } from './helpers/platform.js';
+
+const MODES = ['shadow', 'light'] as const;
+const attr = (mode: (typeof MODES)[number]) => (mode === 'light' ? 'no-shadow-dom' : '');
+const root = (el: Element): ParentNode => el.shadowRoot ?? el;
+const text = (n: ParentNode | Element | null | undefined) =>
+  (n?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const frame = () => new Promise((r) => requestAnimationFrame(r));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// A controllable clock: Tuesday 15 December 2026, 2:30pm in New York (EST).
+const NOW = Date.parse('2026-12-15T19:30:00Z');
+const clock = { now: NOW };
+const realNow = Date.now;
+const ago = (minutes: number) => new Date(clock.now - minutes * 60000).toISOString();
+
+/** 7am to 2am (hour 25 is 1am), peaking at 2pm (100). */
+const clemons = (scale = 1) =>
+  Array.from({ length: 19 }, (_, i) => {
+    const hour = 7 + i;
+    return { hour, value: Math.round(scale * Math.max(5, 100 - Math.abs(hour - 14) * 12)) };
+  });
+const DAYS: PopularTimesDays = {
+  mon: { hours: clemons(0.9) },
+  tue: { hours: clemons() },
+  wed: { hours: clemons() },
+  thu: { hours: clemons() },
+  fri: { hours: clemons(0.7).filter((h) => h.hour < 21) },
+  sat: { closed: true },
+  sun: { hours: [] },
+};
+
+async function settle(el: UvalibPopularTimes) {
+  for (let i = 0; i < 3; i++) {
+    await el.updateComplete;
+    await frame();
+  }
+}
+
+async function make(markup: string, set: Partial<UvalibPopularTimes> = {}) {
+  const el = await fixture<UvalibPopularTimes>(markup);
+  Object.assign(el, set);
+  await settle(el);
+  return el;
+}
+
+const q = <T extends Element = HTMLElement>(el: Element, sel: string) =>
+  root(el).querySelector<T>(sel);
+const qa = <T extends Element = HTMLElement>(el: Element, sel: string) => [
+  ...root(el).querySelectorAll<T>(sel),
+];
+const dayButtons = (el: Element) => qa<HTMLButtonElement>(el, '.pt-day');
+const pressed = (el: Element) =>
+  dayButtons(el).findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+const rows = (el: Element) =>
+  qa(el, '.pt-table tbody tr').map((tr) => [...tr.children].map((c) => text(c)));
+const heights = (el: Element) =>
+  qa(el, '.pt-slot').map(
+    (s) => s.querySelector<HTMLElement>('.pt-bar')?.style.getPropertyValue('--pt-h') ?? null,
+  );
+const active = (el: Element) =>
+  el.shadowRoot ? el.shadowRoot.activeElement : document.activeElement;
+
+const axeForced = (el: Element) =>
+  expectNoAxeViolations(el, undefined, {
+    disable: forcedHighlightIsContrastTheme() ? [] : ['color-contrast'],
+  });
+
+describe('uvalib-popular-times (#105)', function () {
+  this.timeout(30000);
+  const timing = { ...popularTimesTiming };
+  beforeEach(() => {
+    clock.now = NOW;
+    Date.now = () => clock.now;
+  });
+  afterEach(async () => {
+    Date.now = realNow;
+    Object.assign(popularTimesTiming, timing);
+    await emulateMedia({ forcedColors: 'none' });
+  });
+
+  it('the thresholds, at their edges, and the hour labels', () => {
+    expect([0, 24, 25, 49, 50, 74, 75, 100].map(popularTimesLevel)).to.deep.equal([
+      'not-busy',
+      'not-busy',
+      'a-little-busy',
+      'a-little-busy',
+      'busy',
+      'busy',
+      'very-busy',
+      'very-busy',
+    ]);
+    expect([0, 7, 12, 13, 23, 24, 25].map(hourText)).to.deep.equal([
+      '12am',
+      '7am',
+      '12pm',
+      '1pm',
+      '11pm',
+      '12am',
+      '1am',
+    ]);
+  });
+
+  for (const mode of MODES) {
+    describe(mode, () => {
+      it('today by default, its button pressed and named “today”, a dot on it only', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          label: 'Popular times at Clemons Library',
+        });
+        const heading = q(el, '[role="heading"]')!;
+        expect(text(heading)).to.equal('Popular times at Clemons Library');
+        expect(heading.getAttribute('aria-level')).to.equal('2');
+        const group = q(el, '.pt-days')!;
+        expect(group.getAttribute('role')).to.equal('group');
+        expect(group.getAttribute('aria-label')).to.equal('Day of the week');
+        const buttons = dayButtons(el);
+        expect(buttons.map((b) => text(b))).to.deep.equal([
+          'Monday',
+          'Tuesday, today',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+          'Sunday',
+        ]);
+        // What shows: the first three letters (the name starts with them).
+        expect(
+          buttons.map((b) => {
+            const c = b.cloneNode(true) as Element;
+            c.querySelectorAll('.visually-hidden').forEach((n) => n.remove());
+            return text(c);
+          }),
+        ).to.deep.equal(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+        expect(pressed(el)).to.equal(1);
+        expect(buttons.map((b) => b.querySelector('.pt-mark') !== null)).to.deep.equal([
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+        ]);
+        for (const b of buttons) {
+          const r = b.getBoundingClientRect();
+          expect(r.width).to.be.at.least(44);
+          expect(r.height).to.be.at.least(44);
+        }
+        expect(el.hasAttribute('day')).to.equal(false);
+      });
+
+      it('values, levels and both: words from the level, height from the value', async () => {
+        const el = await make(
+          `<uvalib-popular-times ${attr(mode)} day="mon" view="table"></uvalib-popular-times>`,
+          {
+            days: {
+              mon: {
+                hours: [24, 25, 49, 50, 74, 75].map((value, i) => ({ hour: 9 + i, value })),
+              },
+              tue: {
+                hours: [
+                  { hour: 9, level: 'not-busy' },
+                  { hour: 10, level: 'a-little-busy' },
+                  { hour: 11, level: 'busy' },
+                  { hour: 12, level: 'very-busy' },
+                ],
+              },
+              wed: { hours: [{ hour: 9, value: 90, level: 'not-busy' }] },
+            },
+          },
+        );
+        expect(rows(el)).to.deep.equal([
+          ['9am', 'Not busy'],
+          ['10am', 'A little busy'],
+          ['11am', 'A little busy'],
+          ['12pm', 'Busy'],
+          ['1pm', 'Busy'],
+          ['2pm', 'Very busy'],
+        ]);
+        el.view = 'chart';
+        await settle(el);
+        expect(heights(el)).to.deep.equal(['24', '25', '49', '50', '74', '75']);
+        // Levels alone: 25, 50, 75 and 100%.
+        el.day = 'tue';
+        await settle(el);
+        expect(heights(el)).to.deep.equal(['25', '50', '75', '100']);
+        // Both: the level's words, the value's height.
+        el.day = 'wed';
+        await settle(el);
+        expect(heights(el)).to.deep.equal(['90']);
+        el.view = 'table';
+        await settle(el);
+        expect(rows(el)).to.deep.equal([['9am', 'Not busy']]);
+      });
+
+      it('closed hours at the ends are dropped, a gap inside says so; closed and empty days in words', async () => {
+        const el = await make(
+          `<uvalib-popular-times ${attr(mode)} day="mon" view="table"></uvalib-popular-times>`,
+          {
+            days: {
+              mon: {
+                hours: [
+                  { hour: 6, closed: true },
+                  { hour: 7, value: 10 },
+                  { hour: 8, closed: true },
+                  { hour: 10, value: 60 },
+                  { hour: 11 },
+                  { hour: 12, closed: true },
+                ],
+              },
+              tue: { hours: [{ hour: 9, closed: true }] },
+              wed: { closed: true, hours: [{ hour: 9, value: 50 }] },
+              thu: { hours: [{ hour: 9 }] },
+            },
+          },
+        );
+        expect(rows(el)).to.deep.equal([
+          ['7am', 'Not busy'],
+          ['8am', 'Closed'],
+          ['9am', 'No data'],
+          ['10am', 'Busy'],
+        ]);
+        const says = async (day: string) => {
+          el.day = day;
+          await settle(el);
+          expect(q(el, '.pt-view [role="img"], .pt-view table')).to.equal(null);
+          expect(q(el, '.pt-toggle')).to.equal(null);
+          return text(q(el, '.pt-view .pt-empty'));
+        };
+        expect(await says('tue')).to.equal('Closed on Tuesday.');
+        expect(await says('wed')).to.equal('Closed on Wednesday.');
+        expect(await says('thu')).to.equal('No popular times for Thursday.');
+        expect(await says('fri')).to.equal('No popular times for Friday.');
+      });
+
+      it('invalid input is left out', async () => {
+        const el = await make(
+          `<uvalib-popular-times ${attr(mode)} day="nope"></uvalib-popular-times>`,
+          {
+            days: 'nonsense' as unknown as PopularTimesDays,
+          },
+        );
+        expect(text(q(el, '.pt-empty'))).to.equal('No popular times to show.');
+        expect(dayButtons(el).length).to.equal(0);
+        el.days = {
+          tue: {
+            hours: [
+              { hour: 9.5, value: 50 },
+              { hour: -1, value: 50 },
+              { hour: 30, value: 50 },
+              { hour: '10' as unknown as number, value: 50 },
+              null as unknown as { hour: number },
+              { hour: 11, value: Number.NaN, level: 'bogus' as never },
+              { hour: 12, value: 150 },
+              { hour: 12, value: 10 },
+              { hour: 13, value: -5 },
+            ],
+          },
+        };
+        el.view = 'table';
+        await settle(el);
+        // An invalid day is today (Tuesday).
+        expect(pressed(el)).to.equal(1);
+        expect(rows(el)).to.deep.equal([
+          ['12pm', 'Very busy'],
+          ['1pm', 'Not busy'],
+        ]);
+        el.view = 'chart';
+        await settle(el);
+        expect(heights(el)).to.deep.equal(['100', '0']);
+      });
+
+      it('the day picker: one tab stop, arrows, Home and End, Enter; the event and a polite status', async () => {
+        popularTimesTiming.announce = 0;
+        popularTimesTiming.clear = 300;
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+        });
+        const changes: string[] = [];
+        el.addEventListener('uvalib-popular-times-day-change', (e) => {
+          expect(e.bubbles && e.composed).to.equal(true);
+          changes.push((e as CustomEvent).detail.day);
+        });
+        const tabStops = () => dayButtons(el).filter((b) => b.tabIndex === 0);
+        expect(tabStops()).to.deep.equal([dayButtons(el)[1]]);
+        dayButtons(el)[1]!.focus();
+        await sendKeys({ press: 'ArrowRight' });
+        await settle(el);
+        // Arrows move focus and the tab stop, not the pressed day.
+        expect(active(el)).to.equal(dayButtons(el)[2]);
+        expect(tabStops()).to.deep.equal([dayButtons(el)[2]]);
+        expect(pressed(el)).to.equal(1);
+        expect(changes).to.deep.equal([]);
+        await sendKeys({ press: 'End' });
+        await settle(el);
+        expect(active(el)).to.equal(dayButtons(el)[6]);
+        await sendKeys({ press: 'ArrowRight' }); // wraps
+        await settle(el);
+        expect(active(el)).to.equal(dayButtons(el)[0]);
+        await sendKeys({ press: 'ArrowLeft' });
+        await settle(el);
+        expect(active(el)).to.equal(dayButtons(el)[6]);
+        await sendKeys({ press: 'Home' });
+        await settle(el);
+        expect(active(el)).to.equal(dayButtons(el)[0]);
+        await sendKeys({ press: 'Enter' });
+        await settle(el);
+        expect(pressed(el)).to.equal(0);
+        expect(el.day).to.equal('mon');
+        expect(changes).to.deep.equal(['mon']);
+        expect(active(el)).to.equal(dayButtons(el)[0]);
+        expect(tabStops()).to.deep.equal([dayButtons(el)[0]]);
+        await wait(20);
+        const status = q(el, '[role="status"]')!;
+        expect(text(status)).to.equal('Showing Monday');
+        // Pressing the shown day again does nothing.
+        await sendKeys({ press: ' ' });
+        await settle(el);
+        expect(changes).to.deep.equal(['mon']);
+        // The app sets the day: no event, no status, and the tab stop follows it.
+        await wait(350);
+        expect(text(status)).to.equal('');
+        el.day = 'thu';
+        await settle(el);
+        await wait(30);
+        expect(text(status)).to.equal('');
+        expect(changes).to.deep.equal(['mon']);
+        expect(pressed(el)).to.equal(3);
+        expect(tabStops()).to.deep.equal([dayButtons(el)[3]]);
+        // The chart changed in place: still one chart, no other live region.
+        expect(qa(el, '[role="img"]').length).to.equal(1);
+        expect(qa(el, '[aria-live], [role="status"], [role="alert"]').length).to.equal(1);
+      });
+
+      it('the summary names the chart; the current hour is marked only on today', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          now: { comparison: 'busier', value: 95, updated: ago(5) },
+        });
+        const img = () => q(el, '.pt-chart')!;
+        expect(img().getAttribute('role')).to.equal('img');
+        expect(img().getAttribute('aria-label')).to.equal(
+          'Usually busiest around 2pm on Tuesday. Live: busier than usual.',
+        );
+        const now = qa(el, '.pt-slot.pt-now');
+        expect(now.length).to.equal(1);
+        expect(now[0]!.dataset.hour).to.equal('14');
+        expect(text(now[0]!.querySelector('.pt-now-word'))).to.equal('Now');
+        expect(
+          now[0]!.querySelector<HTMLElement>('.pt-live-bar')!.style.getPropertyValue('--pt-h'),
+        ).to.equal('95');
+        // The live bar is narrower than the usual one.
+        const usual = now[0]!.querySelector('.pt-bar')!.getBoundingClientRect();
+        const live = now[0]!.querySelector('.pt-live-bar')!.getBoundingClientRect();
+        expect(live.width).to.be.below(usual.width);
+        // 95 of the busiest hour, over a usual 100.
+        expect(live.height).to.be.below(usual.height);
+        expect(live.height).to.be.above(usual.height * 0.9);
+        el.day = 'mon';
+        await settle(el);
+        expect(img().getAttribute('aria-label')).to.equal('Usually busiest around 2pm on Monday.');
+        expect(qa(el, '.pt-now, .pt-live-bar, .pt-now-word').length).to.equal(0);
+        // The live line stays: it is about now.
+        expect(text(q(el, '.pt-live'))).to.equal('Live: busier than usual, updated 5 minutes ago');
+      });
+
+      it('after midnight, the evening’s day is today while its late hours run', async () => {
+        clock.now = Date.parse('2026-12-16T06:30:00Z'); // 1:30am Wednesday in New York
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+        });
+        expect(pressed(el)).to.equal(1); // Tuesday
+        expect(text(dayButtons(el)[1])).to.equal('Tuesday, today');
+        expect(qa(el, '.pt-slot.pt-now')[0]!.dataset.hour).to.equal('25');
+        // At 3:30am nothing is open: today is Wednesday, with no current hour.
+        clock.now = Date.parse('2026-12-16T08:30:00Z');
+        el.now = { comparison: 'usual' };
+        await settle(el);
+        expect(pressed(el)).to.equal(2);
+        expect(qa(el, '.pt-slot.pt-now').length).to.equal(0);
+      });
+
+      it('the table: the toggle keeps focus, aria-expanded and aria-controls; the live reading on the current row', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          now: { comparison: 'busier', level: 'very-busy', updated: ago(5) },
+        });
+        const toggle = q<HTMLButtonElement>(el, '.pt-toggle')!;
+        expect(text(toggle)).to.equal('Show as a table');
+        expect(toggle.getAttribute('aria-expanded')).to.equal('false');
+        const view = root(el).querySelector(`#${toggle.getAttribute('aria-controls')}`)!;
+        expect(view.contains(q(el, '.pt-chart'))).to.equal(true);
+        toggle.focus();
+        await sendKeys({ press: 'Enter' });
+        await settle(el);
+        expect(el.view).to.equal('table');
+        expect(active(el)).to.equal(toggle);
+        expect(text(toggle)).to.equal('Show as a chart');
+        expect(toggle.getAttribute('aria-expanded')).to.equal('true');
+        expect(q(el, '.pt-chart')).to.equal(null);
+        const table = view.querySelector('table')!;
+        expect(text(table.querySelector('caption'))).to.equal('Popular times on Tuesday (today)');
+        expect([...table.querySelectorAll('thead th')].map((th) => text(th))).to.deep.equal([
+          'Hour',
+          'Usually',
+        ]);
+        const r = rows(el);
+        expect(r.length).to.equal(19);
+        expect(r[0]).to.deep.equal(['7am', 'Not busy']);
+        expect(r[7]).to.deep.equal(['2pm (now)', 'Very busy. Live: very busy, busier than usual']);
+        expect(r[18]).to.deep.equal(['1am', 'Not busy']);
+        expect(qa(el, 'tbody th[scope="row"]').length).to.equal(19);
+        await sendKeys({ press: 'Enter' });
+        await settle(el);
+        expect(el.view).to.equal('chart');
+        expect(active(el)).to.equal(toggle);
+        expect(q(el, '.pt-chart')).to.not.equal(null);
+      });
+
+      it('the live line: its age kept current each minute, never in a live region; custom labels', async () => {
+        popularTimesTiming.tick = 40;
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          now: { comparison: 'quieter', updated: ago(0.5) },
+        });
+        const line = () => q(el, '.pt-live')!;
+        expect(text(line())).to.equal('Live: quieter than usual, updated just now');
+        expect(line().querySelector('time')!.getAttribute('datetime')).to.equal(ago(0.5));
+        clock.now += 5 * 60000;
+        await wait(120);
+        await settle(el);
+        expect(text(line())).to.equal('Live: quieter than usual, updated 5 minutes ago');
+        clock.now += 2 * 3600000;
+        await wait(120);
+        await settle(el);
+        expect(text(line())).to.equal('Live: quieter than usual, updated 2 hours ago');
+        expect(
+          line().closest('[aria-live], [role="status"], [role="alert"], [role="log"]'),
+        ).to.equal(null);
+        expect(line().querySelector('[aria-live], [role="status"]')).to.equal(null);
+        // A time well ahead of this clock: no age. A level alone: its words.
+        el.now = { level: 'a-little-busy', updated: new Date(clock.now + 3600000).toISOString() };
+        el.labels = { live: 'Right now' };
+        await settle(el);
+        expect(text(line())).to.equal('Right now: a little busy');
+        el.now = { comparison: 'usual' };
+        el.labels = { usual: 'about as busy as usual', live: '  ' };
+        await settle(el);
+        expect(text(line())).to.equal('Live: about as busy as usual');
+        el.now = { updated: ago(1) };
+        await settle(el);
+        expect(q(el, '.pt-live')).to.equal(null);
+      });
+
+      it('hour labels thinned to fit: every 3 hours at 320px, every hour at 1280px', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div style="width: 320px"><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
+        );
+        const el = wrap.firstElementChild as UvalibPopularTimes;
+        el.days = DAYS;
+        await settle(el);
+        const ticks = () => qa(el, '.pt-tick').map((t) => text(t));
+        expect(ticks()).to.deep.equal(['9am', '12pm', '3pm', '6pm', '9pm', '12am']);
+        for (const t of qa(el, '.pt-tick, .pt-now-word')) {
+          const r = t.getBoundingClientRect();
+          const w = wrap.getBoundingClientRect();
+          expect(r.left).to.be.at.least(w.left - 0.5);
+          expect(r.right).to.be.at.most(w.right + 0.5);
+        }
+        wrap.style.width = '1280px';
+        await wait(50);
+        await settle(el);
+        expect(ticks().length).to.equal(19);
+        expect(ticks()[0]).to.equal('7am');
+        // Ticks don't overlap.
+        const boxes = qa(el, '.pt-tick').map((t) => t.getBoundingClientRect());
+        for (let i = 1; i < boxes.length; i++)
+          expect(boxes[i]!.left).to.be.at.least(boxes[i - 1]!.right);
+      });
+
+      it('fits about 200px at 320px wide (chart, days, title and live line)', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div style="width: 320px"><uvalib-popular-times ${attr(mode)} label="Popular times at Clemons Library"></uvalib-popular-times></div>`,
+        );
+        const el = wrap.firstElementChild as UvalibPopularTimes;
+        el.days = DAYS;
+        el.now = { comparison: 'busier', value: 95, updated: ago(5) };
+        await settle(el);
+        const h = el.getBoundingClientRect().height;
+        // About 205px here; other platforms' fonts wrap more, so the rule leaves a margin.
+        expect(h, `height ${h}px`).to.be.at.most(230);
+        expect(h).to.be.at.least(150);
+        // One row of days at 320px.
+        const tops = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
+        expect(tops.size).to.equal(1);
+        expect(wrap.scrollWidth).to.be.at.most(320);
+        // Narrower (an App's padded 288px): two rows of days.
+        wrap.style.width = '288px';
+        await settle(el);
+        const tops2 = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
+        expect(tops2.size).to.equal(2);
+        expect(wrap.scrollWidth).to.be.at.most(288);
+      });
+
+      it('heading-level, and the level below the heading before it', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div><h3>Clemons</h3><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
+        );
+        const el = wrap.querySelector('uvalib-popular-times') as UvalibPopularTimes;
+        el.days = DAYS;
+        await settle(el);
+        expect(q(el, '[role="heading"]')!.getAttribute('aria-level')).to.equal('4');
+        el.headingLevel = 2;
+        await settle(el);
+        expect(q(el, '[role="heading"]')!.getAttribute('aria-level')).to.equal('2');
+        expect(text(q(el, '[role="heading"]'))).to.equal('Popular times');
+      });
+
+      it('two on a page: their own ids', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div><uvalib-popular-times ${attr(mode)}></uvalib-popular-times><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
+        );
+        const [a, b] = [...wrap.children] as UvalibPopularTimes[];
+        a!.days = DAYS;
+        b!.days = DAYS;
+        await settle(a!);
+        await settle(b!);
+        const ids = [a!, b!].map((e) => q(e, '.pt-toggle')!.getAttribute('aria-controls'));
+        expect(ids[0]).to.not.equal(ids[1]);
+      });
+
+      it('no-style keeps the layout: 44px controls, bars and hidden text', async () => {
+        const el = await make(
+          `<uvalib-popular-times ${attr(mode)} no-style></uvalib-popular-times>`,
+          {
+            days: DAYS,
+          },
+        );
+        for (const b of [...dayButtons(el), q(el, '.pt-toggle')!])
+          expect(b.getBoundingClientRect().height).to.be.at.least(44);
+        const bar = q(el, '.pt-slot[data-hour="14"] .pt-bar')!;
+        expect(bar.getBoundingClientRect().height).to.be.above(20);
+        expect(q(el, '.visually-hidden')!.getBoundingClientRect().width).to.be.at.most(1);
+      });
+
+      it('axe: chart and table, light, dark and forced colours', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div style="width: 320px"><h2>Clemons Library</h2><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
+        );
+        const el = wrap.querySelector('uvalib-popular-times') as UvalibPopularTimes;
+        el.days = DAYS;
+        el.now = { comparison: 'busier', value: 95, updated: ago(5) };
+        await settle(el);
+        for (const view of ['chart', 'table'] as const) {
+          el.view = view;
+          await settle(el);
+          await expectNoAxeViolations(wrap);
+          await inDarkMode(async () => {
+            await settle(el);
+            await expectNoAxeViolations(wrap);
+          });
+          await emulateMedia({ forcedColors: 'active' });
+          await settle(el);
+          await axeForced(wrap);
+          await emulateMedia({ forcedColors: 'none' });
+        }
+        el.day = 'sat';
+        await settle(el);
+        await expectNoAxeViolations(wrap);
+      });
+
+      it('forced colours: the bars, the current hour and the live bar stay apart', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          now: { comparison: 'busier', value: 95 },
+        });
+        await emulateMedia({ forcedColors: 'active' });
+        await settle(el);
+        const bar = getComputedStyle(q(el, '.pt-slot[data-hour="10"] .pt-bar')!);
+        const nowBar = getComputedStyle(q(el, '.pt-now .pt-bar')!);
+        const live = getComputedStyle(q(el, '.pt-live-bar')!);
+        expect(bar.backgroundColor).to.not.equal('rgba(0, 0, 0, 0)');
+        expect(nowBar.backgroundImage).to.include('gradient');
+        expect(nowBar.outlineStyle).to.equal('solid');
+        expect(live.backgroundColor).to.not.equal(bar.backgroundColor);
+        const day = getComputedStyle(dayButtons(el)[1]!);
+        expect(day.backgroundColor).to.not.equal(
+          getComputedStyle(dayButtons(el)[0]!).backgroundColor,
+        );
+      });
+
+      it('stops its timer when removed', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          now: { comparison: 'busier', updated: ago(1) },
+        });
+        expect((el as unknown as { tickTimer?: unknown }).tickTimer).to.not.equal(undefined);
+        el.remove();
+        expect((el as unknown as { tickTimer?: unknown }).tickTimer).to.equal(undefined);
+      });
+    });
+  }
+
+  it('without JavaScript: nothing shows (and base.css can hold its room)', async () => {
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'width: 320px; height: 300px; border: 0';
+    iframe.srcdoc = `<!doctype html><html lang="en"><head>
+      <link rel="stylesheet" href="${location.origin}/dist-cdn/base.css" /></head>
+      <body><uvalib-popular-times id="a" label="Popular times"></uvalib-popular-times>
+      <uvalib-popular-times id="b" style="--uvalib-popular-times-min-height: 13rem"></uvalib-popular-times>
+      <uvalib-popular-times id="c" hidden style="--uvalib-popular-times-min-height: 13rem"></uvalib-popular-times>
+      </body></html>`;
+    const loaded = new Promise((r) => iframe.addEventListener('load', r, { once: true }));
+    document.body.append(iframe);
+    await loaded;
+    try {
+      const doc = iframe.contentDocument!;
+      const [a, b, c] = ['a', 'b', 'c'].map((id) => doc.getElementById(id)!);
+      expect(a!.getBoundingClientRect().height).to.equal(0);
+      expect(doc.body.innerText.trim()).to.equal('');
+      const rem = parseFloat(getComputedStyle(doc.documentElement).fontSize);
+      expect(b!.getBoundingClientRect().height).to.be.closeTo(13 * rem, 0.5);
+      expect(c!.getBoundingClientRect().height).to.equal(0);
+    } finally {
+      iframe.remove();
+    }
+  });
+});

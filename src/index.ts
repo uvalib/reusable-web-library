@@ -105,6 +105,21 @@ export { UvalibListFilter } from './components/uvalib-list-filter/UvalibListFilt
 export type { ListFilterChangeDetail } from './components/uvalib-list-filter/UvalibListFilter.js';
 export { UvalibShowMore } from './components/uvalib-show-more/UvalibShowMore.js';
 export type { ShowMoreToggleDetail } from './components/uvalib-show-more/UvalibShowMore.js';
+export {
+  UvalibPopularTimes,
+  popularTimesLevel,
+} from './components/uvalib-popular-times/UvalibPopularTimes.js';
+export type {
+  PopularTimesComparison,
+  PopularTimesDay,
+  PopularTimesDayChangeDetail,
+  PopularTimesDayId,
+  PopularTimesDays,
+  PopularTimesHour,
+  PopularTimesLabels,
+  PopularTimesLevel,
+  PopularTimesNow,
+} from './components/uvalib-popular-times/UvalibPopularTimes.js';
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';
 export type { QrCode, QrErrorCorrection } from './components/uvalib-qr/UvalibQr.js';

@@ -279,6 +279,7 @@ export const base = css`
       uvalib-time-slots,
       uvalib-copy,
       uvalib-show-more,
+      uvalib-popular-times,
       uvalib-floorplan
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {
@@ -503,6 +504,12 @@ export const base = css`
   uvalib-time-slots:not(:defined) {
     display: block;
     min-block-size: var(--uvalib-time-slots-min-height, 0);
+  }
+  /* Popular times (<uvalib-popular-times>): data from script too; the page or app holds room
+     with --uvalib-popular-times-min-height, which the element keeps as its minimum height. */
+  uvalib-popular-times:not(:defined) {
+    display: block;
+    min-block-size: var(--uvalib-popular-times-min-height, 0);
   }
   /* Image regions: the image at its own width and the list beside it (or under it), the
      layout the element keeps once it upgrades, so the image does not move. */

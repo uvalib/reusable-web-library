@@ -46,6 +46,7 @@ const tags = [
   'uvalib-time-slots',
   'uvalib-copy',
   'uvalib-show-more',
+  'uvalib-popular-times',
   'uvalib-floorplan',
   // Its own import only (not in src/index.ts); its 3D stage is a lazy chunk (import()).
   'uvalib-slides',

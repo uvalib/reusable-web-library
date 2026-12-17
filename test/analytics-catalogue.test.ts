@@ -32,6 +32,7 @@ import '../src/components/uvalib-citation/uvalib-citation.js';
 import '../src/components/uvalib-copy/uvalib-copy.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-show-more/uvalib-show-more.js';
+import '../src/components/uvalib-popular-times/uvalib-popular-times.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
 import '../src/components/uvalib-time-slots/uvalib-time-slots.js';
@@ -78,6 +79,7 @@ import {
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import type { UvalibShowMore } from '../src/components/uvalib-show-more/UvalibShowMore.js';
+import type { UvalibPopularTimes } from '../src/components/uvalib-popular-times/UvalibPopularTimes.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -1011,6 +1013,35 @@ describe('analytics catalogue', () => {
           ['uvalib-show-more', 'show-all', '', 4],
           ['uvalib-show-more', 'show-fewer', '', 4],
           ['uvalib-show-more', 'show-all', '', 24],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
+      });
+    });
+
+    describe(`uvalib-popular-times (${mode})`, () => {
+      it('day-change with the day number and the table toggle; never the label', async () => {
+        const el = await fixture<UvalibPopularTimes>(
+          `<uvalib-popular-times ${attr(mode)} day="mon" label="Secret Library"></uvalib-popular-times>`,
+        );
+        const hours = [
+          { hour: 9, value: 40 },
+          { hour: 10, value: 80 },
+        ];
+        el.days = { mon: { hours }, wed: { hours } };
+        await quietRender(el);
+        const days = [...root(el).querySelectorAll<HTMLButtonElement>('.pt-day')];
+        days[0]!.click(); // already shown: nothing
+        days[2]!.click();
+        await el.updateComplete;
+        const toggle = root(el).querySelector<HTMLButtonElement>('.pt-toggle')!;
+        toggle.click();
+        await el.updateComplete;
+        toggle.click();
+        await el.updateComplete;
+        expect(events()).to.deep.equal([
+          ['uvalib-popular-times', 'day-change', '', 3],
+          ['uvalib-popular-times', 'show-table'],
+          ['uvalib-popular-times', 'show-chart'],
         ]);
         expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
       });
