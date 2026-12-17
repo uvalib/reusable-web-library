@@ -3822,7 +3822,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     group: 'Maps',
     title: 'Floorplan: an App-sized answer (where is it, book it)',
     description:
-      "The answer view for an MCP App (answer): one place, its floor zoomed to it, the answer in a sentence, and Directions and Show the whole floor buttons; under 500px tall at 320px, with no picker, filters or directory in the way. The first answers a call number; the second a room, with availability for a chosen time (availability-label, free times) and book-action, whose Book this space button fires uvalib-floorplan-book for the App to book with its own tools. The third is the small answer (answer-size=\"small\") under an item's details: the sentence and a short strip of the map, about 230px at 320px, whose Show the map button opens the full answer. The last is a call number the plans can't place: the sentence alone, naming the desk to ask at. The room and the small answer show the library's busyness (busyness) as one line under the sentence, within the same height budget.",
+      "The answer view for an MCP App (answer): one place, its floor zoomed to it, the answer in a sentence, and Directions and Show the whole floor buttons; under 500px tall at 320px, with no picker, filters or directory in the way. The first answers a call number; the second a room, with availability for a chosen time (availability-label, free times) and book-action, whose Book this space button fires uvalib-floorplan-book for the App to book with its own tools. The third is the small answer (answer-size=\"small\") under an item's details: the sentence and a short strip of the map, about 230px at 320px, whose Show the map button opens the full answer. The last is a call number the plans can't place: the sentence alone, naming the desk to ask at. The room shows the library's busyness (busyness) as one line under the sentence, within the same height budget (the map gives it the room; a small answer shows it the same way, a line more in its 230px).",
     files: {
       'index.html': {
         content: page({
@@ -3844,7 +3844,6 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
           <h2 id="item-title" style="margin: 0">Nineteen eighty-four</h2>
           <p style="margin: 0">George Orwell, 1949. Shannon Library, 4th Floor Stacks, PR6029.R8 N63 1982.</p>
           <uvalib-floorplan
-            id="item"
             library="shannon"
             answer
             answer-size="small"
@@ -3873,9 +3872,6 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
       // How busy the library is, from the App's occupancy tool, mapped to a level.
       const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
       room.busyness = { library: { level: 'a-little-busy', percent: 35, updated: minutesAgo(6) } };
-      document.querySelector('#item').busyness = {
-        library: { level: 'busy', percent: 70, updated: minutesAgo(12) },
-      };
       // The App books with its own tools: cancel the event to say it took it.
       room.addEventListener('uvalib-floorplan-book', (e) => {
         e.preventDefault();

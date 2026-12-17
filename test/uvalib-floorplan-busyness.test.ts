@@ -11,6 +11,7 @@ import {
 import shannon from '../src/floorplans/shannon.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
+import { forcedHighlightIsContrastTheme } from './helpers/platform.js';
 
 const MODES = ['shadow', 'light'] as const;
 const attr = (mode: (typeof MODES)[number]) => (mode === 'light' ? 'no-shadow-dom' : '');
@@ -55,6 +56,16 @@ function expectFits(el: HTMLElement, budget: number, preferred = 176, min = 96):
   );
   expect(height, 'height').to.be.at.most(Math.max(budget, rest + min) + 1);
 }
+
+/**
+ * axe in forced colours: the pressed controls are drawn in Highlight and HighlightText, so where
+ * the emulated palette is no contrast theme (Firefox's), its contrast check is left out (see
+ * forcedHighlightIsContrastTheme).
+ */
+const axeForced = (el: Element) =>
+  expectNoAxeViolations(el, undefined, {
+    disable: forcedHighlightIsContrastTheme() ? [] : ['color-contrast'],
+  });
 
 /** No live region holds any busyness text (the ticking age is never announced). */
 function expectNotLive(el: Element): void {
@@ -122,7 +133,7 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         await expectNoAxeViolations(el);
         await inDarkMode(() => expectNoAxeViolations(el));
         await emulateMedia({ forcedColors: 'active' });
-        await expectNoAxeViolations(el);
+        await axeForced(el);
       });
 
       it('each level in words with its own glyph; percent only with a known level', async () => {
@@ -342,7 +353,7 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         await expectNoAxeViolations(el);
         await inDarkMode(() => expectNoAxeViolations(el));
         await emulateMedia({ forcedColors: 'active' });
-        await expectNoAxeViolations(el);
+        await axeForced(el);
         await emulateMedia({ forcedColors: 'none' });
         // The floor's map: a pill in its top area.
         el.view = 'floor';
@@ -388,7 +399,7 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         expect(text(root(el).querySelector('.fp-busy-line'))).to.include('Whole library');
         expectFits(el, 230, 144, 96);
         await emulateMedia({ forcedColors: 'active' });
-        await expectNoAxeViolations(el);
+        await axeForced(el);
       });
     });
   }

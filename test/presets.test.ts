@@ -875,13 +875,14 @@ describe('playground presets', function () {
       expect(sentenceOnly!.shadowRoot!.querySelector('.fp-answer-text')!.textContent).to.include(
         'Ask at the service and information desk on the fourth floor of Shannon Library.',
       );
-      // Fonts differ by platform: the rule is the fit (the strip at 6rem at least), so allow a
-      // little over 230px only when the text itself is taller.
+      // Fonts differ by platform: the rule is the fit (the strip at 6rem at least, in the page's
+      // rem), so allow a little over 230px only when the text itself is taller.
+      const sixRem = parseFloat(getComputedStyle(doc.documentElement).fontSize) * 6;
       for (const el of [smallMap!, sentenceOnly!]) {
         const strip = el.shadowRoot!.querySelector('.fp-stage');
         const rest =
           el.getBoundingClientRect().height - (strip?.getBoundingClientRect().height ?? 0);
-        expect(el.getBoundingClientRect().height).to.be.at.most(Math.max(230, rest + 96) + 1);
+        expect(el.getBoundingClientRect().height).to.be.at.most(Math.max(230, rest + sixRem) + 1);
       }
       const room = doc.querySelector('#room') as HTMLElement;
       await waitUntil(() => room.shadowRoot!.querySelector('.fp-answer-meta'), 'availability');
