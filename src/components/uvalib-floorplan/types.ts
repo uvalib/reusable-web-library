@@ -60,8 +60,15 @@ export type FloorplanBusynessLevel =
   'not-busy' | 'a-little-busy' | 'busy' | 'very-busy' | 'unknown';
 
 /**
+ * How busy it is compared with a usual day at this hour (as `<uvalib-popular-times>`):
+ * `busier` "busier than usual", `usual` "as busy as usual", `quieter` "quieter than usual".
+ */
+export type FloorplanBusynessComparison = 'busier' | 'usual' | 'quieter';
+
+/**
  * An occupancy estimate: its level, an optional percent full (0–100), when it was taken (ISO
- * 8601), an optional note in words, and where it is from ("Estimate from …").
+ * 8601), an optional note in words, where it is from ("Estimate from …"), and an optional
+ * comparison with a usual day at this hour.
  */
 export interface FloorplanBusynessSummary {
   level: FloorplanBusynessLevel;
@@ -69,15 +76,19 @@ export interface FloorplanBusynessSummary {
   updated: string;
   note?: string;
   source?: string;
+  comparison?: FloorplanBusynessComparison;
 }
 
 /**
- * The `busyness` property: the whole library's estimate, and each floor's (by floor id) when a
- * source has them.
+ * The `busyness` property: the whole library's estimate, each floor's (by floor id), and each
+ * place's (`spaces`) when a source has them. A place's key is its location `id` or, for a
+ * LibCal `space` hotspot, its LibCal space id (the one `availability` uses); when both are
+ * given, the location `id` wins (it names one place on one plan).
  */
 export interface FloorplanBusyness {
   library?: FloorplanBusynessSummary;
   floors?: Record<string, FloorplanBusynessSummary>;
+  spaces?: Record<string, FloorplanBusynessSummary>;
 }
 
 /** Live or static availability status for a room or space. */

@@ -174,6 +174,7 @@ export type {
   FloorplanAvailabilityMap,
   FloorplanAvailabilityValue,
   FloorplanBusyness,
+  FloorplanBusynessComparison,
   FloorplanBusynessLevel,
   FloorplanBusynessSummary,
   FloorplanFreeTime,
