@@ -676,13 +676,13 @@ export const presets: Preset[] = [
     group: 'Page',
     title: 'Full page',
     description:
-      'The default for any library page: one site-page wraps the content and renders the skip link, header, single main and footer.',
+      'The default for any library page: one site-page wraps the content and renders the skip link, header, single main and footer; favicon adds the Library favicon.',
     files: {
       'index.html': {
         content: page({
           title: 'Page with sidebar',
           styles: true,
-          body: `    <site-page>
+          body: `    <site-page favicon>
       <div class="layout">
         <nav aria-label="Section">
           <ul>
