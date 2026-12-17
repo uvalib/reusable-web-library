@@ -17,6 +17,7 @@ import fineArts from '../src/floorplans/fine-arts/directory.js';
 import harrisonSmall from '../src/floorplans/harrison-small/directory.js';
 import music from '../src/floorplans/music/directory.js';
 import shannon from '../src/floorplans/shannon/directory.js';
+import { floorplanTiming } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import type {
   FloorplanCallNumberDetail,
   FloorplanData,
@@ -278,6 +279,71 @@ describe('uvalib-floorplan lazy parts', () => {
         console.error = error;
       }
     });
+
+  it('a cold findCallNumber() then a cleared search: the clear stays, no lookup fires', async () => {
+    const el = await mount((e) => (e.data = data()));
+    const events = record<FloorplanCallNumberDetail>(el, 'uvalib-floorplan-call-number');
+    el.findCallNumber('HQ 796');
+    await nextFrame();
+    el.callNumber = '';
+    el.query = '';
+    await nextFrame();
+    release();
+    await el.updateComplete;
+    expect(events).to.have.length(0);
+    expect(el.callNumber).to.equal('');
+    expect(el.selected).to.equal('');
+  });
+
+  it('after a failed chunk, a new call number tries it again', async () => {
+    const error = console.error;
+    console.error = () => {};
+    try {
+      let fail = true;
+      const load = original.callNumber! as typeof floorplanModules.import.callNumber;
+      floorplanModules.import.callNumber = () => {
+        calls.push('callNumber');
+        return fail ? Promise.reject(new Error('offline')) : load();
+      };
+      const el = await mount((e) => {
+        e.data = data();
+        e.answer = true;
+        e.setAttribute('call-number', 'ZZ 1');
+      });
+      release();
+      await el.updateComplete;
+      fail = false;
+      const events = record<FloorplanCallNumberDetail>(el, 'uvalib-floorplan-call-number');
+      el.setAttribute('call-number', 'HQ 796');
+      await el.updateComplete;
+      expect(calls.filter((c) => c === 'callNumber')).to.have.length(2);
+      expect(events.map((d) => d.status)).to.deep.equal(['found']);
+      expect(root(el).querySelector('.fp-answer-text')!.textContent).to.contain('HQ 796');
+    } finally {
+      console.error = error;
+    }
+  });
+
+  it('a call number typed before its code is said once the code arrives', async () => {
+    floorplanTiming.analytics = 20;
+    try {
+      const el = await mount((e) => (e.data = data()));
+      const input = root(el).querySelector<HTMLInputElement>('.fp-search-input')!;
+      input.value = 'hq 796';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 60));
+      const live = () => root(el).querySelector('[aria-live="polite"]')!.textContent!.trim();
+      expect(live()).to.equal('');
+      release();
+      await el.updateComplete;
+      // (The sentence says the call number as it was typed.)
+      expect(live()).to.equal(
+        'hq 796 is on the first floor of Test Library, in Social Sciences Stacks.',
+      );
+    } finally {
+      floorplanTiming.analytics = 1000;
+    }
+  });
 
   for (const size of ['normal', 'small'] as const) {
     it(`the answer view (${size}) holds its room while its sentence loads, then draws once`, async () => {

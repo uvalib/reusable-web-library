@@ -2143,6 +2143,10 @@ export class UvalibFloorplan extends UvalibElement {
   private planShown = false;
   /** The route request waiting for the routing module (0: none); a newer request or clearRoute() replaces it. */
   private routeWaiting = 0;
+  /** Cold findCallNumber() calls wait under this generation; another change of the call number or query ends it. */
+  private callGen = 0;
+  /** The call number the latest cold findCallNumber() set. */
+  private callExpected: string | null = null;
   private routeToken = 0;
 
   /** Starts loading the modules (each once), and updates when each arrives. */
@@ -2177,14 +2181,18 @@ export class UvalibFloorplan extends UvalibElement {
    * Runs `fn` once the modules have loaded: at once if they have, else when they arrive (not if
    * one fails). `updateComplete` waits for it.
    */
-  private whenLoaded(names: FloorplanModuleName[], fn: () => void = () => {}): void {
+  private whenLoaded(
+    names: FloorplanModuleName[],
+    fn: () => void = () => {},
+    { evenIfFailed = false } = {},
+  ): void {
     if (names.every((n) => loadedModule(n))) {
       fn();
       return;
     }
     const p = this.prefetch(...names)
       .then(() => {
-        if (names.every((n) => loadedModule(n))) fn();
+        if (evenIfFailed || names.every((n) => loadedModule(n))) fn();
       })
       .catch((err: unknown) => console.error(err))
       .finally(() => this.lazyWork.delete(p));
@@ -2409,6 +2417,20 @@ export class UvalibFloorplan extends UvalibElement {
     }
     // The lazy code the attributes say will be needed starts loading now (lazy.ts): what the
     // view waits on with `updateComplete` waiting too, what the visitor may use next as a prefetch.
+    if (
+      this.callExpected !== null &&
+      ((changed.has('callNumber') && this.callNumber !== this.callExpected) ||
+        (changed.has('query') && this.query !== this.callExpected))
+    ) {
+      this.callGen += 1;
+      this.callExpected = null;
+    }
+    // A new call number (or answer) tries a failed chunk again, once per change.
+    if (changed.has('callNumber') || changed.has('callNumberCollection')) {
+      this.lazyFailed.delete('callNumber');
+      this.lazyFailed.delete('sentences');
+    }
+    if (changed.has('answer')) this.lazyFailed.delete('sentences');
     const retry = (n: FloorplanModuleName) => !this.lazyFailed.has(n);
     if (this.callNumber.trim() && retry('callNumber') && retry('sentences'))
       this.whenLoaded(['callNumber', 'sentences']);
@@ -3251,7 +3273,13 @@ export class UvalibFloorplan extends UvalibElement {
     if (!lookups) {
       // Its code is on its way (lazy.ts): the call is made again when it arrives, in order with
       // any others, with the same result and event; until then there are no matches to return.
-      this.whenLoaded(['callNumber', 'sentences'], () => this.findCallNumber(callNumber, options));
+      // A later change of the call number or the search from elsewhere (a clear, the attribute)
+      // cancels the calls still waiting.
+      const gen = this.callGen;
+      this.callExpected = callNumber;
+      this.whenLoaded(['callNumber', 'sentences'], () => {
+        if (gen === this.callGen) this.findCallNumber(callNumber, options);
+      });
       return [];
     }
     this.applyCallNumber(callNumber, true, options?.scheme);
@@ -3839,7 +3867,10 @@ export class UvalibFloorplan extends UvalibElement {
     if (!found) return;
     if (this.query.trim() && this.lazyPending('callNumber')) {
       // A call-number query's match names its range: chosen once the lookup code is here.
-      this.whenLoaded(['callNumber'], () => this.onLocationSelect(id, source));
+      // (If it fails to load, the choice is made without the range.)
+      this.whenLoaded(['callNumber'], () => this.onLocationSelect(id, source), {
+        evenIfFailed: true,
+      });
       return;
     }
     const matchedRange = this.matchState.cn.find((m) => m.location.id === id)?.range;
@@ -3867,14 +3898,30 @@ export class UvalibFloorplan extends UvalibElement {
     clearTimeout(this.filterTimer);
     this.filterTimer = setTimeout(() => {
       if (!this.isConnected) return;
-      const n = this.matchState.filtered.length;
-      // A call number is said once typing pauses (the banner itself is not a live region).
-      const located = loadedModule('sentences') ? this.matchState.located : null;
-      if (located && located.status !== 'invalid' && !/^[a-z]{1,2}$/.test(this.query.trim()))
-        this.announcement = this.callMessage(located);
-      else if (this.query.trim()) this.announcement = matchesText(n);
-      trackEvent(this, [TAG, 'filter', 'search', n]);
+      // A query typed before the lookup code arrived is said once it has (or has failed).
+      if (
+        this.query.trim() &&
+        !this.lookups() &&
+        !this.lazyFailed.has('callNumber') &&
+        !this.lazyFailed.has('sentences')
+      )
+        this.whenLoaded(['callNumber', 'sentences'], () => this.announceQuery(), {
+          evenIfFailed: true,
+        });
+      else this.announceQuery();
     }, floorplanTiming.analytics);
+  }
+
+  /** The search's result, said once typing pauses, and its count reported. */
+  private announceQuery(): void {
+    if (!this.isConnected) return;
+    const n = this.matchState.filtered.length;
+    // A call number is said once typing pauses (the banner itself is not a live region).
+    const located = loadedModule('sentences') ? this.matchState.located : null;
+    if (located && located.status !== 'invalid' && !/^[a-z]{1,2}$/.test(this.query.trim()))
+      this.announcement = this.callMessage(located);
+    else if (this.query.trim()) this.announcement = matchesText(n);
+    trackEvent(this, [TAG, 'filter', 'search', n]);
   }
 
   /** Enter in the search box: a call number goes to its shelf; other text shows its matches. */
@@ -3887,7 +3934,10 @@ export class UvalibFloorplan extends UvalibElement {
       !this.lazyFailed.has('sentences')
     ) {
       // A call number goes to its shelf: once the lookup code is here.
-      this.whenLoaded(['callNumber', 'sentences'], () => this.onSearchSubmit(e));
+      // (If it fails to load, Enter shows the text matches.)
+      this.whenLoaded(['callNumber', 'sentences'], () => this.onSearchSubmit(e), {
+        evenIfFailed: true,
+      });
       return;
     }
     const { cn, filtered, located } = this.matchState;
