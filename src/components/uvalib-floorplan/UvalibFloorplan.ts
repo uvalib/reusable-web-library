@@ -2074,16 +2074,19 @@ export class UvalibFloorplan extends UvalibElement {
   @property({ attribute: false }) busyness: FloorplanBusyness | null = null;
 
   /**
-   * `small` (for a narrow App frame) puts the library's `busyness` on one line under the title,
+   * `small` (for a narrow App frame) puts the library's `busyness` in a line under the title,
    * "Whole library: Busy. Updated 5 minutes ago." (the level's glyph and words; the age in a
-   * `<time datetime>`), in the same named group, with an "Estimate details" disclosure for the
-   * percent and comparison, the note and the source (its summary previews the note on one line,
-   * for the eye only, and adds "(may be out of date)" when stale). A floor's badge and pill show
-   * the level (and stale wording); its percent, comparison and note are still said. With
-   * `compact hide-directory hide-search`, the Details and Directions panel waits in a "Details
-   * and directions" disclosure (it opens when a place is chosen or a route shown, and never
-   * closes by itself; the routing code loads once it is open), and below 30rem the floor's map
-   * defaults to 204px (12rem if larger). Places' readings are unchanged. Any other value is the normal box.
+   * `<time datetime>`; one line at 320px, two for the longest level and age with a 17px root), in
+   * the same named group, with an "Estimate details" disclosure for the percent and comparison,
+   * the note and the source (its summary previews the note on one line, for the eye only, and
+   * adds "(may be out of date)" when stale). A floor's badge (3D stack) and pill (map) show the
+   * level and stale wording; the badge's percent, comparison and note and the pill's percent are
+   * said to screen readers only. With `compact hide-directory hide-search`, the Details and
+   * Directions panel waits in a "Details and directions" disclosure (it opens when a place is
+   * chosen or a route shown, never closes by itself, and the routing code loads once it is open
+   * or a place is chosen), and below 30rem a floor's map defaults to 204px (12rem if larger); the
+   * 3D stack keeps its height, so give `view="floor"` in the markup. Places' readings are
+   * unchanged. Any other value is the normal box.
    */
   @property({ type: String, attribute: 'busyness-size' })
   busynessSize: 'normal' | 'small' = 'normal';

@@ -75,7 +75,8 @@ const LONG_NOTE =
 
 /**
  * Issue #107's fit, as a rule rather than flat pixels (fonts differ by engine and platform): the
- * small summary is its one line and the one-line "Estimate details"; the map keeps its 204px (at
+ * small summary is its line (two for the longest level and age with a 17px root) and the
+ * one-line "Estimate details"; the map keeps its 204px (at
  * least 200px); and the App fits 500px, with the measured heights in the message.
  */
 function expectSmallFits(app: HTMLElement, el: HTMLElement, mode: string, label = 'fresh'): void {
@@ -93,6 +94,9 @@ function expectSmallFits(app: HTMLElement, el: HTMLElement, mode: string, label 
   expect(h(line), `lines: ${heights}`).to.be.below(lh(line) * lines);
   expect(h(toggle), `one line: ${heights}`).to.be.below(lh(toggle) * 1.5);
   expect(h(map), heights).to.be.at.least(200);
+  // The default, max(204px, 12rem), less the viewport's border: not the 16rem of the normal mode.
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  expect(h(map), heights).to.be.closeTo(Math.max(204, 12 * rem) - 2, 1.5);
   expect(h(app), heights).to.be.at.most(500);
 }
 
@@ -505,7 +509,7 @@ describe('uvalib-floorplan: busyness (#103)', function () {
             expect(text(toggle).replace(text(preview), '')).to.equal('Estimate details');
             expect(getComputedStyle(toggle).textOverflow).to.equal('ellipsis');
             expect(toggle.scrollWidth).to.be.above(toggle.clientWidth);
-            // A floor's pill shows its level; its percent and comparison are still said.
+            // A floor's pill shows its level; its percent is still said (a pill has no comparison).
             const pill = r.querySelector('.fp-stage-top .fp-busy')!;
             expect(text(pill)).to.equal('How busy: Very busy, about 91% full, may be out of date');
             expect(pill.querySelector('.visually-hidden:last-of-type')?.textContent).to.equal(
@@ -610,6 +614,8 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         r.querySelector<HTMLElement>('.fp-skip')!.click();
         await settle(el);
         expect(panel.open).to.equal(true);
+        const focused = (r as Document | ShadowRoot).activeElement ?? document.activeElement;
+        expect(focused?.classList.contains('fp-panel')).to.equal(true);
         expect(text(r.querySelector('.fp-skip'))).to.equal(
           'Skip floorplan map, go to details and directions',
         );
