@@ -4,7 +4,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 ## Checklist
 
-1. **Bundle into one file.** Copy `examples/mcp-app/vite.config.mjs` from the repository (Vite, a ~40-line inline plugin, no new dependency): it inlines the module script and the CSS and fails the build when a lazy chunk is left over. Import the stylesheets in the entry script:
+1. **Bundle into one file.** Copy `examples/mcp-app/vite.config.mjs` from the repository (Vite, a ~40-line inline plugin, no new dependency): it inlines the module script and the CSS and fails the build when a lazy chunk is left over (with `codeSplitting: false` the `import()`s inside the package, such as `<uvalib-floorplan>`'s routing, call-number and sentence code, are inlined too, and resolve at once). Import the stylesheets in the entry script:
 
    ```js
    import '@uvalib/web-components/mcp-app/jitless.js'; // FIRST: before the MCP Apps SDK (below)
