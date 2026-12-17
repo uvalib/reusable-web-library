@@ -18,6 +18,7 @@ Reusable web components for UVA Library sites, built with Lit and TypeScript:
 - **Audio:** `<uvalib-audio>` (a long recording played by chapter: an audiobook, an oral history).
 - **QR codes:** `<uvalib-qr>` (a QR code in the library's colours, for an event's page on a slide or a poster).
 - **Trees:** `<uvalib-tree>` (a finding aid's collection, series, boxes and folders as an ARIA tree, with children loaded on demand and checkboxes for a request list).
+- **Popular times:** `<uvalib-popular-times>` (how busy a place usually is, hour by hour, for each day of the week, with now marked and a live “busier than usual”).
 - **Booking:** `<uvalib-time-slots>` (a time-slot availability grid for rooms, equipment and appointments, with a compact list view for narrow frames).
 - **Slides:** `<uvalib-slides>` with `slides.css` (a talk in the Library look, with a presenter view and a reader view; its own import, not in the package index).
 - **Library hours:** `<site-hours-section>`, `<library-weekly-hours>` and `<library-hours-setup>`.
@@ -2722,6 +2723,53 @@ Three elements show opening hours from the library's own data, for library.virgi
 - **Before it upgrades**, `base.css` holds `--uvalib-time-slots-min-height` (default 0); the element keeps it while it has `loading` and nothing to show, so an app that knows the size of its data can reserve it. A hidden element stays hidden.
 - **Analytics.** `select` with the view (`grid` or `list`) and the booking's minutes, a second after the visitor's last change; `clear`; `day-change` (`next` or `previous`). Never an item's name or id, a reason or a time: items can be people (consultations).
 
+## Popular times
+
+`<uvalib-popular-times>` shows how busy a place usually is, hour by hour, for each day of the week, the way map apps show popular times: the current hour marked, the live reading drawn over it as a second, narrower bar, and the comparison in words (“Live: busier than usual, updated 5 minutes ago”). It answers “when should I go?” and “is today unusual?” for a library (and later a floor or a space), in a page or an MCP App. The app gives the data; the element fetches nothing. Times are New York time. Entry: `uvalib-popular-times.js` on the CDN, `@uvalib/web-components/uvalib-popular-times.js` from npm. See the [Popular times](https://uvalib.github.io/reusable-web-library/#popular-times) example.
+
+```html
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/v1/uvalib-popular-times.js"
+></script>
+
+<uvalib-popular-times id="busy" label="Popular times at Clemons Library"></uvalib-popular-times>
+<script type="module">
+  const busy = document.querySelector('#busy');
+  busy.days = {
+    // 7am to 2am: hours 24 and 25 are 12am and 1am after midnight, part of Monday's opening.
+    mon: {
+      hours: [
+        { hour: 7, value: 8 },
+        { hour: 8, value: 15 } /* … */,
+        { hour: 25, value: 10 },
+      ],
+    },
+    // Levels instead of values (or both: the level gives the words, the value the height).
+    fri: {
+      hours: [
+        { hour: 9, level: 'a-little-busy' },
+        { hour: 10, level: 'busy' },
+      ],
+    },
+    sat: { closed: true },
+  };
+  busy.now = { comparison: 'busier', value: 92, updated: '2026-12-15T14:25:00-05:00' };
+  busy.addEventListener('uvalib-popular-times-day-change', (e) => console.log(e.detail.day));
+</script>
+```
+
+- **Data.** `days`: for each weekday (`mon` … `sun`), `{ hours: [{ hour, value?, level?, closed? }] }` or `{ closed: true }` (types `PopularTimesDays`, `PopularTimesHour`). `hour` is the clock hour, 0–23; 24–29 are the hours after midnight that belong to that day's opening, so a library open until 2am lists Monday's last hour as 25 (1am). `value` is 0–100, relative to the place's own busiest hour (100); it is clamped, not rescaled. `level` uses the floorplan busyness ids, `not-busy`, `a-little-busy`, `busy`, `very-busy`. A level wins for the words and a value for the bar's height; with levels only, the bars are 25, 50, 75 or 100% tall. Closed hours (and hours with neither) at either end of a day are left out; a gap inside reads “Closed” (or “No data”). A day with `closed: true`, or with only closed hours, says “Closed on Saturday”; a day with no data, “No popular times for Sunday”. Invalid entries (a fractional or out-of-range hour, a repeated hour: the first wins, an unknown level) are left out.
+- **Words for values,** fixed thresholds: under 25 “Not busy”, 25–49 “A little busy”, 50–74 “Busy”, 75 and up “Very busy” (`popularTimesLevel(value)` is exported). Send levels to choose the words yourself.
+- **Now.** `now`: `{ value?, level?, comparison?, updated? }` with `comparison` `busier`, `usual` or `quieter` and `updated` ISO 8601 (no offset: New York time). The live line always shows when `now` has a comparison or a level: “Live: busier than usual, updated 5 minutes ago” (the comparison, else the level, “Live: very busy”). Its age reads “just now”, “N minutes ago”, “N hours ago”, “N days ago” (as the floorplan's busyness), is brought up to date each minute while the page is visible, and is never announced (not a live region). A time more than five minutes ahead shows no age. On today's chart the current hour is striped and outlined with “Now” above it, and the live value is a narrower orange bar over it. `labels` changes the wording: `{ live: 'Live', busier: 'busier than usual', usual: 'as busy as usual', quieter: 'quieter than usual' }`.
+- **Days.** Seven 44px toggle buttons (`aria-pressed`) in a labelled group, “Mon” … “Sun” on screen and the full day name for screen readers. They are one tab stop: Left and Right arrows (wrapping), Home and End move between them, and Enter or Space (or a click) chooses one, so holding an arrow key never fires a run of changes. Today is marked with a dot and “today” in its name. `day` (`mon` … `sun`, reflected once given or chosen) sets the day; otherwise it is today in New York, where after midnight the evening's day stays today while its late hours run (1:30am on Tuesday is Monday's hour 25 if Monday has it open). The chart changes in place, and a polite status says “Showing Wednesday” after the visitor's choice only.
+- **The chart and the table.** The bars are one image (`role="img"`) named by a sentence: “Usually busiest around 2pm on Tuesday. Live: busier than usual.” (the live part on today's chart). “Show as a table” (`aria-expanded`, `aria-controls`; `view="table"` starts there) swaps in an hour-by-hour table for everyone: the hour and the usual level in words, with “(now)” and the live reading on the current hour's row; “Show as a chart” switches back and focus stays on the button. Hour labels are thinned to fit the width (every three hours at 320px: 9am, 12pm, 3pm…; every hour when there is room), in the library's hours style.
+- **Size.** About 210px tall at 320px wide in the chart view (title, days, bars, hour labels and the live line beside the toggle). Under 308px of its own width (an App's `<main>` padded to 288px in a 320px frame) the days take two rows, about 260px. The table view grows the frame (about 30px a row). `--uvalib-popular-times-chart-height` (4rem) sets the bars' box.
+- **Look.** Bars in `--uva-color-accent-bg`, the live bar in `--uva-color-current` with a `--uva-color-text` edge; dark mode through the role tokens; forced colours keep the bars, the current hour's outline (Highlight) and the live bar (Highlight) apart. No animation. `no-shadow-dom` and `no-style` work as elsewhere (`no-style` keeps the layout, the 44px controls and the bars' paint).
+- **Before it upgrades**, `base.css` holds `--uvalib-popular-times-min-height` (default 0) and the element keeps it as its minimum height, so a page can reserve the room (about 13rem). Without JavaScript the empty element shows nothing.
+- **Events.** `uvalib-popular-times-day-change` (`detail: { day }`, bubbling and composed) when the visitor chooses a day; not when `day` is set in script.
+- **Analytics.** `['uvalib-popular-times', 'day-change', '', <1–7, Monday 1>]` and `show-table` / `show-chart`. Never the place's name or the label.
+
 ## Library events
 
 `<events-section>` shows upcoming library events from LibCal as a grid of cards, as on the library.virginia.edu home page. Each card is one link to the event's LibCal page: its title, a date column (month, day, weekday) and its time. Entry: `events-section.js` on the CDN, `@uvalib/web-components/events-section.js` on npm.
@@ -2996,7 +3044,7 @@ applyHostStyles(ctx?.styles);
 
 `<bento-box>` is not for Apps: it reads and pushes the page URL and its "See all" buttons submit forms to Virgo. Show search results as a list of `<uvalib-card>`s instead.
 
-**4. Narrow frames whose height follows the content.** Create the SDK's `App` with `{ autoResize: true }` so the host's frame height follows the content, pad your `<main>` by `hostContext.safeAreaInsets` (`{ top, right, bottom, left }` in px: notches, the composer overlay; `connectMcpApp` gives them as `--uva-safe-area-*`), and put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>`, `<uvalib-filter-drawer>`'s panel or `<uvalib-lightbox>`'s viewer in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put these elements in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). While a `<uvalib-combobox>`'s suggestions are open, the body gets `padding-block-end: var(--uvalib-embedded-popup-room, 19rem)` and the list is capped at 18rem rather than 60% of the (short) frame (`--uvalib-combobox-popup-max-block-size`), so the list fits under the field even at the end of the content; the frame shrinks back when it closes. All four are tested in a 320px frame that starts 120px tall. Cards (selectable too), the pager, filters, chips, metadata, citations, dialogs, `<uvalib-confirm>`, `<uvalib-tree>`, `<uvalib-time-slots>`, badges, the results toolbar, `base.css` result rows and tables reflow at 320px edge to edge with no sideways scroll, and their height does not follow the frame's (tested). Two things to do yourself:
+**4. Narrow frames whose height follows the content.** Create the SDK's `App` with `{ autoResize: true }` so the host's frame height follows the content, pad your `<main>` by `hostContext.safeAreaInsets` (`{ top, right, bottom, left }` in px: notches, the composer overlay; `connectMcpApp` gives them as `--uva-safe-area-*`), and put `data-uva-embedded` on `<html>`. `base.css` then drops `body { min-height: 100vh }`, which would keep a content-sized frame from ever shrinking (and can grow it in a loop), and while a `<uvalib-dialog>`, `<uvalib-filter-drawer>`'s panel or `<uvalib-lightbox>`'s viewer in the document is open it holds `min-height: var(--uvalib-embedded-dialog-min-height, 32rem)` on the body, so the host grows the frame enough to show the modal (it sits in the top layer, out of the page's flow; put these elements in the document, not inside another shadow root, and treat the height as a hint: a host may cap it). While a `<uvalib-combobox>`'s suggestions are open, the body gets `padding-block-end: var(--uvalib-embedded-popup-room, 19rem)` and the list is capped at 18rem rather than 60% of the (short) frame (`--uvalib-combobox-popup-max-block-size`), so the list fits under the field even at the end of the content; the frame shrinks back when it closes. All four are tested in a 320px frame that starts 120px tall. Cards (selectable too), the pager, filters, chips, metadata, citations, dialogs, `<uvalib-confirm>`, `<uvalib-tree>`, `<uvalib-time-slots>`, `<uvalib-popular-times>`, badges, the results toolbar, `base.css` result rows and tables reflow at 320px edge to edge with no sideways scroll, and their height does not follow the frame's (tested). Two things to do yourself:
 
 - `<library-weekly-hours>`' week table is wider than 320px: wrap it in `<div class="uvalib-table-scroll" role="region" tabindex="0" aria-labelledby="…">` so it scrolls sideways in its own region, as for any wide table.
 - Links stay ordinary links, but a sandboxed frame may not be allowed to navigate. `connectMcpApp` sends them to the host; by hand, listen for `uvalib-navigate` and ask the host to open the URL (below).
@@ -3256,6 +3304,8 @@ A plain yes or no is not a widget: ask it with MCP elicitation, which needs no U
   | `uvalib-time-slots`                          | `select` (1 s after the visitor's last change to a booking)                                                                       | `grid` or `list`, the view (never an item, reason or time)                                                                                                                      | the booking's minutes                                         |
   | `uvalib-time-slots`                          | `clear` (Escape or Clear selection)                                                                                               |                                                                                                                                                                                 |                                                               |
   | `uvalib-time-slots`                          | `day-change` (the day buttons, Page Up or Page Down)                                                                              | `next` or `previous`                                                                                                                                                            |                                                               |
+  | `uvalib-popular-times`                       | `day-change` (a day button)                                                                                                       | (empty); never the place's name or the label                                                                                                                                    | the day, 1–7 (Monday 1)                                       |
+  | `uvalib-popular-times`                       | `show-table`, `show-chart` (the toggle)                                                                                           |                                                                                                                                                                                 |                                                               |
   | `uvalib-filter-drawer`                       | `open`, `close` (by the visitor: the button, Close, Escape or the backdrop; not a resize or a script)                             | the drawer's `label`                                                                                                                                                            |                                                               |
   | `uvalib-back-to-top`                         | `click`                                                                                                                           |                                                                                                                                                                                 |                                                               |
   | `uvalib-dialog`                              | `open` (a visitor's button), `close` (by the visitor: Close, a close button, Escape, the backdrop or a dialog form; not a script) | the dialog's `label` (never its content)                                                                                                                                        |
@@ -5196,6 +5246,58 @@ Justified rows of thumbnails. Each direct child that is a link or a button is on
 | `--uva-color-surface` |  | Dark-mode role token: the box behind an image that has not loaded (else #fff). |
 | `--uva-grey-darkest` | `#2b2b2b` | Caption colour when `--uva-color-text` is unset. |
 | `--uva-brand-orange` | `#e57200` | Focus ring when `--uva-color-focus` is unset. |
+
+### `<uvalib-popular-times>`
+
+A place's popular times: how busy it usually is, hour by hour, for each day of the week, with the current hour marked and the live reading drawn over it ("Live: busier than usual"), as map apps show. The app gives the data (`days`, `now`); the element fetches nothing. Times are New York time. Data: `days` has each weekday's hours (`mon` … `sun`), each with a `value` (0–100, relative to the place's own busiest hour) and/or a `level` (`not-busy`, `a-little-busy`, `busy`, `very-busy`, the floorplan's busyness words), or `closed: true`. A level wins for the words, a value for the bar's height; with a level alone the bar is 25, 50, 75 or 100% tall. A value alone is put in words by fixed thresholds: under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75 and up Very busy. Hours 24–29 are after midnight, part of the day's opening (a library open to 2am lists Monday's last hour as 25). Closed hours at either end are left out; a gap inside reads "Closed" (or "No data"). A day with `closed: true`, or no open hour, says "Closed on Sunday". The day buttons (one tab stop: Left and Right arrows, Home and End move between them, Enter or Space chooses; `aria-pressed`) show `day`, else today in New York (after midnight, the evening's day while its late hours run). Today's button is marked with a dot and "today" in its name. The chart is one image named by a sentence ("Usually busiest around 2pm on Tuesday. Live: busier than usual."); "Show as a table" swaps in the same hours as a table, for everyone. The live line ("Live: busier than usual, updated 5 minutes ago") is always text; its age is kept current each minute and never announced.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `day` | `string \| undefined` |  | The day shown, `mon` … `sun`; reflected once given or chosen. Unset (default), empty or invalid: today in New York. |
+| `label` | `string` | `'Popular times'` | The heading, e.g. `Popular times at Clemons Library` (default `Popular times`). |
+| `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the heading. Default: one below the heading before the element, or 2. |
+| `view` | `'chart' \| 'table'` | `'chart'` | `chart` (default) or `table`: the hours as a table. Reflected. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `heading` | The heading (`label`). |
+| `days` | The group of day buttons. |
+| `day` | Each day button. |
+| `chart` | The chart (`role="img"`). |
+| `table` | The table view. |
+| `live` | The live line. |
+| `toggle` | The Show as a table / Show as a chart button. |
+
+#### Events
+
+| Event | Description |
+|---|---|
+|  |  |
+| `uvalib-popular-times-day-change` | The visitor chose another day. `detail` is `{ day }` (`mon` … `sun`). Not fired when the app sets `day`. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`, on the visitor's actions only: `['uvalib-popular-times', 'day-change', '', <1–7, Monday 1>]` and `['uvalib-popular-times', 'show-table' \| 'show-chart']`. Never the place's name or the label. Bubbles and is composed. |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-popular-times-chart-height` | `4rem` | The bars' box, with the "Now" word above them. |
+| `--uvalib-popular-times-min-height` | `0` | Height held, before the element upgrades (base.css) and after. |
+| `--uva-color-accent-bg` |  | Dark-mode role token: the bars and the chosen day (else `--uva-brand-blue`). |
+| `--uva-color-on-accent` |  | Dark-mode role token: the chosen day's text (else #fff). |
+| `--uva-color-current` |  | Dark-mode role token: the live bar (else `--uva-brand-orange`). |
+| `--uva-color-link` |  | Dark-mode role token: the heading and the buttons (else `--uva-brand-blue`). |
+| `--uva-color-text` |  | Dark-mode role token: the "Now" word and the live bar's edge (else #2b2b2b). |
+| `--uva-color-text-muted` |  | Dark-mode role token: hour labels and the live line (else #4b5563). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: the buttons (else #fff). |
+| `--uva-color-control-border` |  | Dark-mode role token: button borders and the baseline (else #808080). |
+| `--uva-color-table-border` |  | Dark-mode role token: table rules (else `--uva-color-border`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
 ### `<uvalib-qr>`
 

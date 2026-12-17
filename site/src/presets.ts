@@ -840,7 +840,6 @@ site-footer footer {
       'styles.css': {
         content: `/* Your content follows the scheme through the --uva-color-* role tokens. */
 .card {
-  max-inline-size: 40rem;
   padding: 1rem 1.5rem;
   border: 1px solid var(--uva-color-control-border, #808080);
   border-radius: 0.3rem;
@@ -1867,7 +1866,6 @@ ${Array.from({ length: 10 }, (_, i) => {
       },
       'styles.css': {
         content: `uvalib-tree {
-  max-inline-size: 40rem;
   margin-block: 1rem 2rem;
 }
 `,
@@ -5245,6 +5243,56 @@ uvalib-list-filter {
       });
     </script>`,
         }),
+      },
+    },
+  },
+  {
+    id: 'popular-times',
+    group: 'Hours',
+    title: 'Popular times: how busy Clemons usually is',
+    description:
+      'uvalib-popular-times shows how busy a place usually is, hour by hour, for each day of the week, as map apps do: the current hour striped and outlined with “Now” above it, and the live reading drawn over it as a narrower bar, with “Live: busier than usual, updated 5 minutes ago” in words (kept current each minute, never announced). The day buttons are one tab stop (arrow keys, Home and End; Enter or Space chooses), today marked with a dot and in its name. The chart is one image named by a sentence; “Show as a table” swaps in the same hours as a table. Values are 0–100, relative to the place’s busiest hour, put in words by fixed thresholds (under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75 and up Very busy). The data is made up: Clemons open 7am to 2am Monday to Thursday, to 9pm on Friday, closed on Saturday, and 10am to 2am on Sunday. The element fetches nothing; the app sets days and now.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Popular times at Clemons Library',
+          styles: true,
+          components: ['uvalib-popular-times'],
+          body: `    <site-page>
+      <h1>Clemons Library</h1>
+      <uvalib-popular-times id="busy" label="Popular times at Clemons Library"></uvalib-popular-times>
+      <p id="chosen" role="status"></p>
+    </site-page>
+    <script type="module">
+      // Made-up typical busyness, 0–100 of the busiest hour: a peak in the afternoon and a
+      // second, smaller one in the evening. Hours 24 and 25 are 12am and 1am after midnight.
+      const curve = (h, scale) =>
+        Math.round(scale * (85 * Math.exp(-(((h - 14) / 3) ** 2)) + 55 * Math.exp(-(((h - 21) / 2.5) ** 2)) + 8));
+      const hours = (from, to, scale) =>
+        Array.from({ length: to - from }, (_, i) => ({ hour: from + i, value: Math.min(100, curve(from + i, scale)) }));
+      const el = document.querySelector('#busy');
+      el.days = {
+        mon: { hours: hours(7, 26, 1) },
+        tue: { hours: hours(7, 26, 1.08) },
+        wed: { hours: hours(7, 26, 1.05) },
+        thu: { hours: hours(7, 26, 0.95) },
+        fri: { hours: hours(7, 21, 0.7) },
+        sat: { closed: true },
+        sun: { hours: hours(10, 26, 0.85) },
+      };
+      el.now = { comparison: 'busier', level: 'very-busy', value: 92, updated: new Date(Date.now() - 5 * 60000).toISOString() };
+      el.addEventListener('uvalib-popular-times-day-change', (e) => {
+        document.querySelector('#chosen').textContent = 'uvalib-popular-times-day-change: ' + e.detail.day;
+      });
+    </script>`,
+        }),
+      },
+      'styles.css': {
+        content: `/* Room held before the element upgrades (base.css), so nothing below moves. */
+uvalib-popular-times {
+  --uvalib-popular-times-min-height: 13rem;
+}
+`,
       },
     },
   },
