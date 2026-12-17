@@ -70,6 +70,7 @@ test('manifest lists every element and style, and each file exists', () => {
     'edition-epub.css',
     'edition-print.css',
     'slides.css',
+    'cms-decap.css',
   ]);
   for (const [tag, file] of Object.entries(m.elements)) {
     assert.equal(file, `${tag}.js`);

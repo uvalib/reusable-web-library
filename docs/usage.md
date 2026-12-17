@@ -97,6 +97,10 @@ It goes side by side at 913px of its own width (library.virginia.edu's 993px bre
 
 Where the components cannot run (a CMS editor's preview pane, server-rendered markup before scripts load), `base.css`'s `.uvalib-tag-list` and `.uvalib-tag` draw `<uvalib-tag-list>`'s tags: `<ul class="uvalib-tag-list" role="list" aria-labelledby="…">` of `<li><a class="uvalib-tag" href>` (outlined pill) or `<li><span class="uvalib-tag">` (filled chip). Wrap the same list in `<uvalib-tag-list label="…">` and the element upgrades it where its script loads. See the README's [Tag lists](../README.md#tag-lists).
 
+### Git-based CMS editors (Decap CMS)
+
+For a site edited in Decap CMS, link `cms-decap.css` (npm `@uvalib/web-components/cms-decap.css`) in `admin/index.html` for the Library's font, focus ring and accessible colours in the editor, set `logo.src` to the Library logo on static.lib.virginia.edu, and register `tokens.css` and `base.css` as preview styles, writing base.css's no-JavaScript forms (such as the CSS-only tags) in preview templates. The README's [Git-based CMS editors](../README.md#git-based-cms-editors-decap-cms) has a working `admin/index.html` and `config.yml`, and says which parts of Decap can be themed robustly.
+
 ### Inside an MCP App (sandboxed frames)
 
 An MCP App (a view an AI assistant shows in the conversation, in a sandboxed iframe with a strict CSP) bundles the components it uses, with `tokens.css` and `base.css`, into one HTML file that loads nothing at run time: copy `examples/mcp-app/vite.config.mjs` (Vite, no plugin to install). Leave out the page chrome (`<site-page>` loads Adobe Fonts and the alerts script; `<site-header>` the dark-mode logo); text is set in the `local()` font fallback. Then:

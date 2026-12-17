@@ -101,6 +101,7 @@ test('npm pack lists the css and the manifest', () => {
   assert.ok(paths.includes('dist/edition-epub.css'));
   assert.ok(paths.includes('dist/edition-print.css'));
   assert.ok(paths.includes('dist/slides.css'));
+  assert.ok(paths.includes('dist/cms-decap.css'));
   assert.ok(paths.includes('dist/custom-elements.json'));
   assert.ok(paths.includes('dist-cdn/manifest.json'));
 });

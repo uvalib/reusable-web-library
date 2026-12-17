@@ -271,7 +271,7 @@ npm i @uvalib/web-components
 import '@uvalib/web-components/site-page.js'; // registers site-page, site-header, site-main-nav and site-footer
 ```
 
-The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css` and `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too), and `@uvalib/web-components/catalog.js` the catalog display helpers (only there; see [Catalog records](#catalog-records-catalogjs)). `@uvalib/web-components/floorplans/<library>.js` is one library's floor plans from LibCal, and `floorplans/index.js` the list of libraries (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)). Do not load the same component from both the CDN and npm on one page.
+The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css`, `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)) and `cms-decap.css` (Decap CMS's editor, see [Git-based CMS editors](#git-based-cms-editors-decap-cms)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too), and `@uvalib/web-components/catalog.js` the catalog display helpers (only there; see [Catalog records](#catalog-records-catalogjs)). `@uvalib/web-components/floorplans/<library>.js` is one library's floor plans from LibCal, and `floorplans/index.js` the list of libraries (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)). Do not load the same component from both the CDN and npm on one page.
 
 ## Quick start
 
@@ -2887,6 +2887,137 @@ Static sites that search with [Pagefind](https://pagefind.app) (such as Electron
 
 - **Still open** (in Pagefind's markup, not fixable from outside without rewriting it): filter checkbox ids are built from the filter and value (`author-Jefferson, Thomas`), so they can contain spaces and repeat if a page has two search UIs.
 - The element loads `<bundle-path>pagefind-ui.js` unless `window.PagefindUI` already exists; Pagefind itself stays the site's. `el.ready` resolves with the `PagefindUI` instance, for `triggerFilters` (filters from your own script; for filters from the URL use `filter-params`). Attributes are read when it connects; removing the element destroys the Pagefind UI, and inserting it again starts a new one (`bundle-path` and each `merge-index` path get their trailing `/` if missing, and `options` cannot move the UI out of the element). Without the element, the theme still styles `new PagefindUI({ element })`, but then the field needs a label and the results a live region from your own script. See the [Pagefind example](https://uvalib.github.io/reusable-web-library/#pagefind-search) in the playground and the reference below.
+
+## Git-based CMS editors (Decap CMS)
+
+A static site whose staff edit Markdown in [Decap CMS](https://decapcms.org/) (or a similar Git-based editor) can give the editor the Library's look, logo and focus styles, and show its preview pane in the site's own styles. Three parts: `cms-decap.css` for the editor, the Library logo on the sign-in page, and the Library stylesheets in the preview frame.
+
+`admin/index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Content manager | UVA Library</title>
+    <link rel="stylesheet" href="https://use.typekit.net/oym8nvz.css" />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.internal.lib.virginia.edu/web-components/v1/cms-decap.css"
+    />
+  </head>
+  <body>
+    <!-- Decap appends its app to <body>: load it here, not in <head>. -->
+    <script src="https://unpkg.com/decap-cms@3.20.0/dist/decap-cms.js"></script>
+    <script>
+      const CDN = 'https://unpkg.internal.lib.virginia.edu/web-components/v1/';
+      // The preview frame: the Library's font, tokens and base.css (then your site's own CSS).
+      CMS.registerPreviewStyle('https://use.typekit.net/oym8nvz.css');
+      CMS.registerPreviewStyle(`${CDN}tokens.css`);
+      CMS.registerPreviewStyle(`${CDN}base.css`);
+      // A prompt's preview: its tools as base.css's CSS-only tags (no script needed).
+      const PromptPreview = createClass({
+        render() {
+          const { entry, widgetFor } = this.props;
+          const tools = entry.getIn(['data', 'tools'])?.toArray() ?? [];
+          return h(
+            'article',
+            {},
+            h('h1', {}, entry.getIn(['data', 'title'])),
+            h('h2', { id: 'tools' }, 'Tools'),
+            h(
+              'ul',
+              { className: 'uvalib-tag-list', role: 'list', 'aria-labelledby': 'tools' },
+              tools.map((t) => h('li', { key: t }, h('span', { className: 'uvalib-tag' }, t))),
+            ),
+            widgetFor('body'),
+          );
+        },
+      });
+      CMS.registerPreviewTemplate('prompts', PromptPreview);
+    </script>
+  </body>
+</html>
+```
+
+`admin/config.yml` (only the parts this section is about; the rest is Decap's usual configuration):
+
+```yaml
+backend:
+  name: github
+  repo: uvalib/example-site
+  branch: main
+publish_mode: editorial_workflow
+site_url: https://example.lib.virginia.edu
+logo:
+  src: https://static.lib.virginia.edu/files/downloads/LibraryLogos/UVALIB_primary_color_web.png
+media_folder: src/images/uploads
+public_folder: /images/uploads
+collections:
+  - name: prompts
+    label: Prompts
+    folder: src/prompts
+    create: true
+    fields:
+      - { label: Title, name: title, widget: string }
+      - { label: Tools, name: tools, widget: list, required: false }
+      - { label: Body, name: body, widget: markdown }
+```
+
+Checked against Decap CMS 3.20 (loaded from a CDN in a test page with its test backend): the config loads, the sign-in page shows the Library logo, axe finds no contrast problems on the sign-in page, collection list, workflow board, editor or notifications, and the preview shows the tags. Decap's own ARIA issues in its editor toolbar (an unnamed toggle, nested buttons) and its unnamed preview frame are Decap's, not a stylesheet's to fix.
+
+### The editor: `cms-decap.css`
+
+Link `cms-decap.css` (CDN `…/web-components/v1/cms-decap.css`, npm `@uvalib/web-components/cms-decap.css`) in `admin/index.html`, with the Library's Adobe Fonts kit (`https://use.typekit.net/oym8nvz.css`) for Franklin Gothic. The kit only serves the domains it lists; elsewhere the editor shows the metric-matched fallback the stylesheet includes. It is its own import, for the editor's page only: not in `base.css`, not for site pages.
+
+Decap draws its UI with Emotion, whose class names are hashed and undocumented, and it has no theme API or CSS custom properties of its own, so the stylesheet keeps to two kinds of hook:
+
+- **Robust** (structure and documented APIs, safe across Decap releases): the Library font; the focus ring, Library orange around a navy ring, on every focusable element (`#nc-root :focus-visible`), so it shows on Decap's grey page, white cards and dark buttons; the current header link (`aria-current="page"`) in navy with an orange underline, so the current page is not told by colour alone, and the current collection with an orange edge; the other header links darkened to AA; and Decap's notifications (react-toastify's documented `--toastify-*` properties) in the Library's dark alert colours under white text (Decap's are white on bright green, red and blue, below AA).
+- **Best effort** (Decap 3.20's component names, the end of its class names, `[class*='-LoginButton']`): the main buttons (sign in, new entry, Quick add, Publish) in Library navy, and Decap's grey and teal text, below AA, darkened. When a Decap release renames a component, its rule stops matching and that part keeps Decap's own look; nothing breaks, but look at the editor after upgrading Decap. The example pins Decap's version (`decap-cms@3.20.0`), so it changes when you choose.
+
+The rest (Decap's layout, cards, icons, the editor's widgets and its blue accents) stays Decap's: restyling it would need more of those undocumented names.
+
+### The sign-in logo
+
+Set `logo.src` (Decap 3; the older `logo_url` still works) to the Library's primary logo from the Library's static server, the files the site header uses, never a copy:
+
+- `https://static.lib.virginia.edu/files/downloads/LibraryLogos/UVALIB_primary_color_web.png`: the primary (horizontal) logo in colour, for Decap's light sign-in page.
+- `https://static.lib.virginia.edu/files/downloads/LibraryLogos/UVALIB_primary_color_white_web.png`: white with an orange Rotunda, only for blue (dark) backgrounds.
+
+Use the primary (horizontal) logo, not the centred (stacked) one, and do not recolour, crop or alter it. For another size or format, ask Library Communications through its ACE request form. Decap shows the logo at its natural size with the alt text "Logo"; `show_in_header: true` (Decap 3.8 and later) also puts it in the editor's header.
+
+### The preview pane
+
+Decap draws the preview in its own frame, which loads only the stylesheets registered with `CMS.registerPreviewStyle` (a URL, or CSS text with `{ raw: true }`). Register the font kit, `tokens.css` and `base.css`, then your site's own CSS. The components are not defined in that frame, so a preview template writes the no-JavaScript forms: base.css's classes (the CSS-only tags, `.uvalib-message`, `.uvalib-table`, `.uvalib-button`, `.uvalib-sidebar-layout`…) and plain HTML for the rest, as the `PromptPreview` above does with `.uvalib-tag-list`.
+
+To run a component in the preview anyway, the template can add its module to the frame's own document (Decap passes it as `this.props.document`), and render the element around the same CSS-only markup, which shows until the element upgrades it. Keep the element in its default shadow mode there: Decap's React renders the children, and `no-shadow-dom` would move them.
+
+```js
+const PromptPreview = createClass({
+  componentDidMount() {
+    const doc = this.props.document;
+    if (doc.querySelector('script[data-uvalib]')) return;
+    const script = doc.createElement('script');
+    script.type = 'module';
+    script.src = `${CDN}uvalib-tag-list.js`;
+    script.dataset.uvalib = '';
+    doc.head.append(script);
+  },
+  render() {
+    const tools = this.props.entry.getIn(['data', 'tools'])?.toArray() ?? [];
+    return h(
+      'uvalib-tag-list',
+      { label: 'Tools' },
+      h(
+        'ul',
+        { className: 'uvalib-tag-list', role: 'list' },
+        tools.map((t) => h('li', { key: t }, h('span', { className: 'uvalib-tag' }, t))),
+      ),
+    );
+  },
+});
+```
 
 ## Inside an MCP App (sandboxed frames)
 

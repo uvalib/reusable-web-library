@@ -637,6 +637,14 @@ A static site (11ty, Jekyll, a generated collection) that searches with [Pagefin
 </html>
 ```
 
+### Git-based CMS editors (Decap CMS)
+
+For a static site edited in Decap CMS (or a similar Git-based editor), follow the README's "Git-based CMS editors" section; do not hand-style Decap or copy a logo.
+
+- `admin/index.html`: the Typekit kit and `cms-decap.css` (CDN `…/web-components/v1/cms-decap.css`, npm `@uvalib/web-components/cms-decap.css`) in `<head>`; Decap's script (a pinned version) in `<body>`. The stylesheet gives the editor the Library font, the orange-and-navy focus ring, an underlined current link, AA text, navy main buttons and the Library's dark alert colours for notifications. Its button and grey-text rules use Decap's undocumented component names: after a Decap upgrade, check the editor.
+- Sign-in logo: `logo: { src: https://static.lib.virginia.edu/files/downloads/LibraryLogos/UVALIB_primary_color_web.png }` in `config.yml` (the primary horizontal logo, unaltered; `UVALIB_primary_color_white_web.png` only on a blue background).
+- Preview pane: `CMS.registerPreviewStyle` the Typekit kit, `tokens.css` and `base.css`, then the site's CSS. The components are not defined in the preview frame: a preview template writes base.css's no-JavaScript forms (`ul.uvalib-tag-list` of `.uvalib-tag`, `.uvalib-message`, `.uvalib-table`…). To run one there, add its module to the template's `this.props.document` and wrap the same markup in the element (default shadow mode).
+
 ### Reading texts (edition.css)
 
 For a TEI text converted to class-annotated HTML (the class is the TEI element name, as in ETC, TEI Boilerplate and most converters), link `edition.css` (npm `@uvalib/web-components/edition.css`) and put the text in `<div class="uvalib-edition" lang="…">`. Do not copy a facsimile's serif or write your own reading CSS: the rules are zero-specificity (`:where()`), so override only what the site needs.
