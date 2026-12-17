@@ -4485,14 +4485,17 @@ export class UvalibFloorplan extends UvalibElement {
       this.busyAt = b.at;
     const limit = this.busynessStaleAfter > 0 ? this.busynessStaleAfter : 120;
     const stale = timed && now - b.at > limit * 60000;
-    const badge = (pre: unknown, post: unknown = '') =>
+    const badge = (pre: unknown, post: unknown = '', words = b.words) =>
       html`<span class="fp-badge fp-busy lvl-${b.level}"
-        >${busyIcon(b.level)}${pre}${b.words}${post}</span
+        >${busyIcon(b.level)}${pre}${words}${post}</span
       >`;
     if (mode === 'badge' || mode === 'pill') {
+      // On a floor, a bare "Unknown" doesn't say what is unknown: the other levels do.
+      const unknown = b.level === 'unknown';
       const out = badge(
-        html`<span class="visually-hidden">How busy: </span>`,
+        unknown ? nothing : html`<span class="visually-hidden">How busy: </span>`,
         stale ? ', may be out of date' : '',
+        unknown ? 'Busyness unknown' : b.words,
       );
       return mode === 'pill'
         ? out

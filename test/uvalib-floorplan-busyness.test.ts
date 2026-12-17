@@ -322,6 +322,7 @@ describe('uvalib-floorplan: busyness (#103)', function () {
                   note: 'Quiet floor',
                 },
                 'second-floor': { level: 'not-busy', updated: ago(200) },
+                'third-floor': { level: 'unknown', updated: ago(4) },
               },
             },
           },
@@ -345,6 +346,8 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         expect(text(row('second-floor')!.querySelector('.fp-busy'))).to.equal(
           'How busy: Not busy, may be out of date',
         );
+        // Unknown says what is unknown, on its own.
+        expect(text(row('third-floor')!.querySelector('.fp-busy'))).to.equal('Busyness unknown');
         // A floor without a summary: no badge.
         expect(row('first-floor')!.querySelector('.fp-busy')).to.equal(null);
         // Reflows at 320px.
