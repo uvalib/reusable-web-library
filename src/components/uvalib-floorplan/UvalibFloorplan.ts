@@ -24,7 +24,7 @@ import {
   parseInstant,
 } from '../uvalib-time-slots/slot-time.js';
 import { drawingFor } from './drawing.js';
-import { computeFloorplanRoute, resolvePresetRoute } from './routing.js';
+import { floorplanRouting, loadFloorplanRouting } from './lazy.js';
 import type {
   CallNumberMatch,
   CallNumberRange,
@@ -92,7 +92,8 @@ export {
 } from './call-number.js';
 export type { CallNumberOptions, CallNumberResult } from './call-number.js';
 export { buildDrawing } from './drawing.js';
-export { computeFloorplanRoute, resolvePresetRoute } from './routing.js';
+// The routing functions are exported from routing.js (and the package root), not from here:
+// this module loads them only when a route is asked for (lazy.ts).
 
 const TAG = 'uvalib-floorplan';
 const DEFAULT_LABEL = 'Library floorplan';
@@ -2137,6 +2138,71 @@ export class UvalibFloorplan extends UvalibElement {
   private dataMemo: { raw: FloorplanData | null; error: string } | null = null;
   private matchMemo: MatchState | null = null;
   private matchVersion = 0;
+
+  // ---------------------------------------------------------------- lazy routing (lazy.ts)
+
+  /** This element's load of the routing code in flight. */
+  private routingLoad: Promise<void> | null = null;
+  /** The routing code failed to load: nothing prefetches it again (a route request retries). */
+  private routingFailed = false;
+  /** Route requests waiting for the routing code: `updateComplete` waits for these (never for a prefetch alone). */
+  private lazyWork = new Set<Promise<void>>();
+  /** The route request waiting for the routing code (0: none); a newer request or clearRoute() replaces it. */
+  private routeWaiting = 0;
+  private routeToken = 0;
+
+  /** Starts loading the routing code (once); an update follows when it arrives or fails. */
+  private prefetchRouting(): Promise<void> {
+    if (floorplanRouting.loaded) return Promise.resolve();
+    this.routingLoad ??= loadFloorplanRouting()
+      .then(
+        () => {
+          this.routingFailed = false;
+        },
+        (err: unknown) => {
+          this.routingFailed = true;
+          console.error('<uvalib-floorplan>: could not load its routing code.', err);
+        },
+      )
+      .finally(() => {
+        this.routingLoad = null;
+        this.requestUpdate();
+      });
+    return this.routingLoad;
+  }
+
+  /** `updateComplete` also waits for route requests waiting on the routing code (not prefetches). */
+  protected override async getUpdateComplete(): Promise<boolean> {
+    let done = await super.getUpdateComplete();
+    while (this.lazyWork.size) {
+      await Promise.allSettled([...this.lazyWork]);
+      done = await super.getUpdateComplete();
+    }
+    return done;
+  }
+
+  /**
+   * A route request: now if the routing code is here, else when it arrives (dropped if another
+   * request or clearRoute() comes first, or if the code fails to load).
+   */
+  private routeWhenLoaded(job: () => FloorplanComputedRoute | null): FloorplanComputedRoute | null {
+    if (floorplanRouting.loaded) {
+      this.routeWaiting = 0;
+      this.routeToken += 1;
+      return job();
+    }
+    const token = (this.routeWaiting = ++this.routeToken);
+    const p = this.prefetchRouting()
+      .then(() => {
+        if (this.routeWaiting !== token) return;
+        this.routeWaiting = 0;
+        if (floorplanRouting.loaded) job();
+      })
+      .catch((err: unknown) => console.error(err))
+      .finally(() => this.lazyWork.delete(p));
+    this.lazyWork.add(p);
+    return null;
+  }
   private lastData: FloorplanData | null = null;
   /** The component set `selected` itself (it has already picked the floor and the tab). */
   private selectingInternally = false;
@@ -2298,6 +2364,9 @@ export class UvalibFloorplan extends UvalibElement {
     if (changed.has('callNumber') && this.callNumber) {
       this.query = this.callNumber;
     }
+    // Directions about to be used: the routing code starts loading (lazy.ts).
+    if ((this.activeTab === 'directions' || this.answerDirections) && !this.routingFailed)
+      void this.prefetchRouting();
     if (
       changed.has('data') ||
       changed.has('libraryData') ||
@@ -2734,7 +2803,9 @@ export class UvalibFloorplan extends UvalibElement {
       this.applyCallNumber(this.callNumber, false);
     }
 
-    if (!this.fromId || !this.findLocationById(this.fromId)) {
+    // (Not while a route request waits for the routing code: it is computed from the start it
+    // was given, as it would have been at once.)
+    if (!this.routeWaiting && (!this.fromId || !this.findLocationById(this.fromId))) {
       const entrance =
         (data.defaultStartId && this.findLocationById(data.defaultStartId)?.location.id) ||
         data.floors.flatMap((f) => f.locations).find((l) => l.isEntrance || l.kind === 'entrance')
@@ -3183,7 +3254,11 @@ export class UvalibFloorplan extends UvalibElement {
     return this.callDetail(r).sentence;
   }
 
-  /** Computes and displays directions between two locations. */
+  /**
+   * Computes and displays directions between two locations. The routing code loads on first
+   * use: called before it has arrived, it returns `null` and draws the route (with its event)
+   * when it lands; `await el.updateComplete` waits for it.
+   */
   showDirections(
     fromId: string,
     toId: string,
@@ -3203,7 +3278,8 @@ export class UvalibFloorplan extends UvalibElement {
 
   /**
    * Activates a curated tour or preset route by ID. Its legs are step-free when the tour is
-   * marked `accessible` or `accessible-route` is set.
+   * marked `accessible` or `accessible-route` is set. Like showDirections(), `null` until the
+   * routing code has arrived (the tour then starts).
    */
   showTour(presetId: string): FloorplanComputedRoute | null {
     return this.startTour(presetId, false);
@@ -3211,6 +3287,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   /** Clears any active directions or guided tour. */
   clearRoute(): void {
+    this.routeWaiting = 0;
     this.activeRoute = null;
     this.routeError = '';
     this.presetId = '';
@@ -3291,9 +3368,18 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private startTour(presetId: string, analytics: boolean): FloorplanComputedRoute | null {
+    if (!this.effectiveData) return null;
+    // Without the routing code yet, the tour starts when it arrives (lazy.ts).
+    return this.routeWhenLoaded(() => this.tourNow(presetId, analytics));
+  }
+
+  private tourNow(presetId: string, analytics: boolean): FloorplanComputedRoute | null {
     const data = this.effectiveData;
-    if (!data) return null;
-    const route = resolvePresetRoute(data, presetId, { accessibleOnly: this.accessibleRoute });
+    const routing = floorplanRouting.loaded;
+    if (!data || !routing) return null;
+    const route = routing.resolvePresetRoute(data, presetId, {
+      accessibleOnly: this.accessibleRoute,
+    });
     this.routeFresh = true;
     this.presetId = presetId;
     this.activeRoute = route;
@@ -3315,11 +3401,18 @@ export class UvalibFloorplan extends UvalibElement {
 
   /** The data or the step-free setting changed: recompute the route on screen. */
   private refreshRoute(): void {
+    // A route waiting for its code is computed from the state as it is then.
+    if (this.routeWaiting) return;
     const data = this.effectiveData;
+    // (A route on screen means the routing code is here.)
+    const routing = floorplanRouting.loaded;
     if (this.presetId) {
-      const route = data
-        ? resolvePresetRoute(data, this.presetId, { accessibleOnly: this.accessibleRoute })
-        : null;
+      const route =
+        data && routing
+          ? routing.resolvePresetRoute(data, this.presetId, {
+              accessibleOnly: this.accessibleRoute,
+            })
+          : null;
       this.activeRoute = route;
       this.routeError = route ? '' : 'Unable to load the selected tour.';
       this.activeStepIndex = route ? Math.min(this.activeStepIndex, route.steps.length - 1) : -1;
@@ -3332,9 +3425,17 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private recomputeDirections(analytics: boolean, jump = true): FloorplanComputedRoute | null {
+    if (!this.effectiveData || !this.fromId || !this.toId) return null;
+    // Without the routing code yet, the route is computed when it arrives, from the start and
+    // destination as they are then (lazy.ts).
+    return this.routeWhenLoaded(() => this.directionsNow(analytics, jump));
+  }
+
+  private directionsNow(analytics: boolean, jump: boolean): FloorplanComputedRoute | null {
     const data = this.effectiveData;
-    if (!data || !this.fromId || !this.toId) return null;
-    const route = computeFloorplanRoute(data, this.fromId, this.toId, {
+    const routing = floorplanRouting.loaded;
+    if (!data || !routing || !this.fromId || !this.toId) return null;
+    const route = routing.computeFloorplanRoute(data, this.fromId, this.toId, {
       accessibleOnly: this.accessibleRoute,
     });
     this.routeFresh = true;
@@ -3798,7 +3899,7 @@ export class UvalibFloorplan extends UvalibElement {
   private onEndpointChange(which: 'from' | 'to', id: string): void {
     if (which === 'from') this.fromId = id;
     else this.toId = id;
-    if (this.activeRoute && !this.presetId) {
+    if ((this.activeRoute || this.routeWaiting) && !this.presetId) {
       if (this.fromId && this.toId) this.recomputeDirections(false);
       else this.clearRoute();
     }

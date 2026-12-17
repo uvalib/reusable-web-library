@@ -4,7 +4,7 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 ## Checklist
 
-1. **Bundle into one file.** Copy `examples/mcp-app/vite.config.mjs` from the repository (Vite, a ~40-line inline plugin, no new dependency): it inlines the module script and the CSS and fails the build when a lazy chunk is left over. Import the stylesheets in the entry script:
+1. **Bundle into one file.** Copy `examples/mcp-app/vite.config.mjs` from the repository (Vite, a ~40-line inline plugin, no new dependency): it inlines the module script and the CSS and fails the build when a lazy chunk is left over (with `codeSplitting: false` the `import()`s inside the package, such as `<uvalib-floorplan>`'s routing, are inlined too, and resolve at once). **If your App has a copy of this config from 1.27.0 or earlier, update it.** The old copy inlined the script before Vite filled in its module-preload markers, so the package's lazy parts (`<uvalib-floorplan>`'s Directions and tours, the lightbox's regions and comparison, the slides' 3D stage) log `__VITE_PRELOAD__ is not defined` and are skipped: no route is drawn, the rest works. The current plugin runs last (`generateBundle` with `order: 'post'`) and fails the build if a marker is left. Import the stylesheets in the entry script:
 
    ```js
    import '@uvalib/web-components/mcp-app/jitless.js'; // FIRST: before the MCP Apps SDK (below)

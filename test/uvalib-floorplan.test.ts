@@ -3,15 +3,17 @@ import { setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import {
   compareCallNumbers,
-  computeFloorplanRoute,
   findCallNumberLocations,
   isCallNumberQuery,
   matchCallNumberRange,
   parseCallNumber,
-  resolvePresetRoute,
   type FloorplanData,
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
+import {
+  computeFloorplanRoute,
+  resolvePresetRoute,
+} from '../src/components/uvalib-floorplan/routing.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 

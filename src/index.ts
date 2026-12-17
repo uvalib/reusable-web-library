@@ -161,9 +161,12 @@ export {
   locateCallNumber,
   matchSudocRange,
   floorplanLoader,
+} from './components/uvalib-floorplan/UvalibFloorplan.js';
+// From routing.js itself: the element loads it only when a route is asked for.
+export {
   computeFloorplanRoute,
   resolvePresetRoute,
-} from './components/uvalib-floorplan/UvalibFloorplan.js';
+} from './components/uvalib-floorplan/routing.js';
 export type {
   CallNumberOptions,
   CallNumberResult,

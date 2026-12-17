@@ -17,32 +17,39 @@ function inlineEverything() {
   return {
     name: 'inline-everything',
     enforce: 'post',
-    generateBundle(_, bundle) {
-      const html = Object.values(bundle).find((f) => f.fileName.endsWith('.html'));
-      let source = String(html.source);
-      for (const file of Object.values(bundle)) {
-        if (file === html) continue;
-        const name = file.fileName;
-        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (file.type === 'chunk' && file.isEntry) {
-          // `</script` inside the code would end the element early: escape it.
-          const code = file.code.replace(/<\/(script)/gi, '<\\/$1');
-          source = source.replace(
-            new RegExp(`<script([^>]*) src="[^"]*${escaped}"[^>]*></script>`),
-            () => `<script type="module">${code}</script>`,
-          );
-        } else if (name.endsWith('.css')) {
-          const css = String(file.source).replace(/<\/(style)/gi, '<\\/$1');
-          source = source.replace(
-            new RegExp(`<link[^>]* href="[^"]*${escaped}"[^>]*>`),
-            () => `<style>${css}</style>`,
-          );
-        } else if (file.type === 'chunk') {
-          throw new Error(`inline-everything: ${name} is a separate chunk (a lazy import?)`);
-        } else continue;
-        delete bundle[name];
-      }
-      html.source = source;
+    // After Vite's own generateBundle, which fills in (or, for an inlined import(), removes) its
+    // module-preload placeholders: copied before that, the code keeps `__VITE_PRELOAD__`.
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const html = Object.values(bundle).find((f) => f.fileName.endsWith('.html'));
+        let source = String(html.source);
+        for (const file of Object.values(bundle)) {
+          if (file === html) continue;
+          const name = file.fileName;
+          const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (file.type === 'chunk' && file.isEntry) {
+            // `</script` inside the code would end the element early: escape it.
+            const code = file.code.replace(/<\/(script)/gi, '<\\/$1');
+            if (code.includes('__VITE_PRELOAD__'))
+              throw new Error('inline-everything: ran before Vite filled in its preload markers');
+            source = source.replace(
+              new RegExp(`<script([^>]*) src="[^"]*${escaped}"[^>]*></script>`),
+              () => `<script type="module">${code}</script>`,
+            );
+          } else if (name.endsWith('.css')) {
+            const css = String(file.source).replace(/<\/(style)/gi, '<\\/$1');
+            source = source.replace(
+              new RegExp(`<link[^>]* href="[^"]*${escaped}"[^>]*>`),
+              () => `<style>${css}</style>`,
+            );
+          } else if (file.type === 'chunk') {
+            throw new Error(`inline-everything: ${name} is a separate chunk (a lazy import?)`);
+          } else continue;
+          delete bundle[name];
+        }
+        html.source = source;
+      },
     },
   };
 }
