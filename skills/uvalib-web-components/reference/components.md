@@ -1911,6 +1911,59 @@ Justified rows of thumbnails. Each direct child that is a link or a button is on
 | `--uva-grey-darkest` | `#2b2b2b` | Caption colour when `--uva-color-text` is unset. |
 | `--uva-brand-orange` | `#e57200` | Focus ring when `--uva-color-focus` is unset. |
 
+## `<uvalib-popular-times>`
+
+A place's popular times: how busy it usually is, hour by hour, for each day of the week, with the current hour marked and the live reading drawn over it ("Live: busier than usual"), as map apps show. The app gives the data (`days`, `now`); the element fetches nothing. Times are New York time. Data: `days` has each weekday's hours (`mon` … `sun`), each with a `value` (0–100, relative to the place's own busiest hour) and/or a `level` (`not-busy`, `a-little-busy`, `busy`, `very-busy`, the floorplan's busyness words), or `closed: true`. A level wins for the words, a value for the bar's height; with a level alone the bar is 25, 50, 75 or 100% tall. A value alone is put in words by fixed thresholds: under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75 and up Very busy. Hours 24–29 are after midnight, part of the day's opening (a library open to 2am lists Monday's last hour as 25). Closed hours at either end are left out; a gap inside reads "Closed" (or "No data"). A day with `closed: true`, or only closed hours, says "Closed on Saturday"; a day with no data, "No popular times for Sunday". Replace `days` (or call `requestUpdate()`) after changing it. The day buttons (one tab stop: Left and Right arrows, Home and End move between them, Enter or Space chooses; `aria-pressed`) show `day`, else today in New York (after midnight, the evening's day while its late hours run). Today's button is marked with a dot and "today" in its name. The chart is one image named by a sentence ("Usually busiest around 2pm on Tuesday. Live: busier than usual."); "Show as a table" swaps in the same hours as a table, for everyone. The live line ("Live: busier than usual, updated 5 minutes ago") is always text; its age is kept current each minute and never announced. Past `stale-after` minutes (120) it adds “may be out of date” (“Live: busier than usual, updated 3 hours ago, may be out of date”) and the live bar is drawn outlined only. The table's caption says the times are Eastern Time.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `day` | `string \| undefined` |  | The day shown, `mon` … `sun`; reflected once given or chosen. Unset (default), empty or invalid: today in New York. |
+| `label` | `string` | `'Popular times'` | The heading, e.g. `Popular times at Clemons Library` (default `Popular times`). |
+| `heading-level` | `number \| undefined` |  | `aria-level` (1–6) of the heading. Default: one below the heading before the element, or 2. |
+| `stale-after` | `number` | `120` | After how many minutes since `now.updated` the live reading is said to be possibly out of date (120; 0, negative or not a number: 120). Past it the live line and the chart's name add “may be out of date”, and the live bar is drawn outlined only. |
+| `view` | `'chart' \| 'table'` | `'chart'` | `chart` (default) or `table`: the hours as a table. Reflected. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `heading` | The heading (`label`). |
+| `days` | The group of day buttons. |
+| `day` | Each day button. |
+| `chart` | The chart (`role="img"`). |
+| `table` | The table view. |
+| `live` | The live line. |
+| `toggle` | The Show as a table / Show as a chart button. |
+
+### Events
+
+| Event | Description |
+|---|---|
+|  |  |
+| `uvalib-popular-times-day-change` | The visitor chose another day. `detail` is `{ day }` (`mon` … `sun`). Not fired when the app sets `day`. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`, on the visitor's actions only: `['uvalib-popular-times', 'day-change', '', <1–7, Monday 1>]` and `['uvalib-popular-times', 'show-table' \| 'show-chart']`. Never the place's name or the label. Bubbles and is composed. |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uvalib-popular-times-chart-height` | `4rem` | The bars' box, with the "Now" word above them. |
+| `--uvalib-popular-times-min-height` | `0` | Height held, before the element upgrades (base.css) and after. |
+| `--uva-color-accent-bg` |  | Dark-mode role token: the bars and the chosen day (else `--uva-brand-blue`). |
+| `--uva-color-on-accent` |  | Dark-mode role token: the chosen day's text (else #fff). |
+| `--uva-color-current` |  | Dark-mode role token: the live bar (else `--uva-brand-orange`). |
+| `--uva-color-link` |  | Dark-mode role token: the heading and the buttons (else `--uva-brand-blue`). |
+| `--uva-color-text` |  | Dark-mode role token: the "Now" word and the live bar's edge (else #2b2b2b). |
+| `--uva-color-text-muted` |  | Dark-mode role token: hour labels and the live line (else #4b5563). |
+| `--uva-color-surface-raised` |  | Dark-mode role token: the buttons (else #fff). |
+| `--uva-color-control-border` |  | Dark-mode role token: button borders and the baseline (else #808080). |
+| `--uva-color-table-border` |  | Dark-mode role token: table rules (else `--uva-color-border`). |
+| `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
 ## `<uvalib-qr>`
 
 A QR code for a link (an event's page on a slide or a poster), styled for UVA Library: modules in UVA navy on a white tile, the three "eyes" with rounded corners, and a thin orange frame around the tile that carries no part of the code. `variant="plain"` is a square black code with no frame, for the oldest scanners. It is an inline `<svg role="img">` whose `<title>` names it (`label`, else "QR code for example.org/path"), crisp at any size and in print. The code stays dark on its white tile in dark mode and in forced colors (scanners need that), and the quiet zone (`quiet-zone`, 4 modules) is part of the tile. The image is not a link; `show-link` (or `link-label`) adds the address as a real link under it, for people who cannot scan. No logo is drawn by default (the University's marks may not be cut apart or boxed). A site with approved artwork gives `logo-src` (and `logo-alt`): the modules under the centre are cleared (`logo-size`, 20% of the side; at most 10% of the area), and level H is used. A value that cannot be encoded (empty, or too long) shows "QR code unavailable" in the tile, with a console warning.

@@ -118,6 +118,7 @@ describe('playground presets', function () {
       'todays-hours',
       'weekly-hours',
       'time-slots',
+      'popular-times',
       'events',
       'event-qr',
       'slides',
@@ -223,7 +224,7 @@ describe('playground presets', function () {
         'uvalib-date-histogram-shadow',
         'uvalib-date-histogram-light',
       ],
-      Hours: ['todays-hours', 'weekly-hours', 'time-slots'],
+      Hours: ['todays-hours', 'weekly-hours', 'time-slots', 'popular-times'],
       Events: ['events', 'event-qr'],
       Slides: ['slides', 'slides-stage', 'slides-layouts'],
       Analytics: ['analytics'],
@@ -561,6 +562,51 @@ describe('playground presets', function () {
         expect(doc.querySelector<HTMLButtonElement>('#book')!.disabled).to.equal(false);
         expect(doc.documentElement.scrollWidth).to.be.at.most(width);
         await auditPage(doc);
+        expect(errors).to.deep.equal([]);
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
+
+  for (const width of [1000, 320]) {
+    it(`popular-times: today's chart, the live line, a day change and the table, axe passes (${width}px)`, async () => {
+      const p = presets.find((x) => x.id === 'popular-times')!;
+      const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+      iframe.style.width = `${width}px`;
+      iframe.style.height = '900px';
+      try {
+        const doc = iframe.contentDocument!;
+        await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-popular-times']);
+        type Busy = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+        const el = doc.querySelector('#busy') as Busy;
+        await el.updateComplete;
+        const sr = el.shadowRoot;
+        const days = [...sr.querySelectorAll<HTMLButtonElement>('.pt-day')];
+        expect(days.length).to.equal(7);
+        expect(days.filter((d) => d.getAttribute('aria-pressed') === 'true').length).to.equal(1);
+        expect(sr.querySelector('.pt-live')!.textContent!.replace(/\s+/g, ' ').trim()).to.equal(
+          'Live: busier than usual, updated 5 minutes ago',
+        );
+        await auditPage(doc);
+        // Saturday: closed, in words.
+        days[5]!.click();
+        await el.updateComplete;
+        expect(doc.querySelector('#chosen')!.textContent).to.equal(
+          'uvalib-popular-times-day-change: sat',
+        );
+        expect(sr.querySelector('.pt-empty')!.textContent!.trim()).to.equal('Closed on Saturday.');
+        days[1]!.click();
+        await el.updateComplete;
+        expect(sr.querySelector('[role="img"]')!.getAttribute('aria-label')).to.match(
+          /^Usually busiest around \d+(am|pm) on Tuesday\./,
+        );
+        sr.querySelector<HTMLButtonElement>('.pt-toggle')!.click();
+        await el.updateComplete;
+        expect(sr.querySelectorAll('.pt-table tbody tr').length).to.equal(19);
+        await auditPage(doc);
+        expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+        expect(countMain(doc)).to.equal(1);
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();

@@ -24,6 +24,7 @@ const MODULES = [
   'uvalib-tree',
   'uvalib-time-slots',
   'uvalib-show-more',
+  'uvalib-popular-times',
   'uvalib-floorplan',
 ];
 
@@ -111,6 +112,17 @@ const CASES: Record<string, string> = {
     <uvalib-show-more href="?activity=all" total="1200" noun="sign-ins to the Library connector">
       <ul><li>${LONG}</li></ul>
     </uvalib-show-more>`,
+  'popular-times': `<uvalib-popular-times id="pt" day="mon" label="Popular times at ${LONG}"></uvalib-popular-times>
+    <script type="module">
+      const pt = document.querySelector('#pt');
+      const hours = Array.from({ length: 19 }, (_, i) => ({ hour: 7 + i, value: (i * 37) % 101 }));
+      pt.days = { mon: { hours }, tue: { hours }, wed: { hours }, thu: { hours }, fri: { hours }, sat: { closed: true }, sun: { hours } };
+      pt.now = { comparison: 'busier', value: 90, updated: new Date(Date.now() - 300000).toISOString() };
+    </script>
+    <uvalib-popular-times id="pt2" day="mon" view="table"></uvalib-popular-times>
+    <script type="module">
+      document.querySelector('#pt2').days = { mon: { hours: [{ hour: 9, level: 'busy' }, { hour: 10, level: 'very-busy' }] } };
+    </script>`,
   dialog: `<button type="button" class="uvalib-button" data-uvalib-dialog="d">Open</button>
     <uvalib-dialog id="d" label="${LONG}"><p>${LONG}</p></uvalib-dialog>`,
   badges: `<p><span class="uvalib-badge uvalib-badge--category">${LONG}</span>

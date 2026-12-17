@@ -1,4 +1,4 @@
-// Times for <uvalib-time-slots>, in the library's time zone (America/New_York) whatever the
+// Times for <uvalib-time-slots> (shared with <uvalib-floorplan> and <uvalib-popular-times>), in the library's time zone (America/New_York) whatever the
 // visitor's own zone. Internal: not exported from the package entry. No side effects on import.
 
 import { TIME_ZONE, formatter, todayInNewYork } from '../../data/new-york.js';
@@ -135,4 +135,17 @@ export function duration(minutes: number): string {
   const hours = h ? `${h} hour${h === 1 ? '' : 's'}` : '';
   const mins = m ? `${m} minute${m === 1 ? '' : 's'}` : '';
   return [hours, mins].filter(Boolean).join(' ') || '0 minutes';
+}
+
+let relative: Intl.RelativeTimeFormat | undefined;
+/** "just now", "5 minutes ago", "2 hours ago", "3 days ago". */
+export function ageText(ms: number): string {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return 'just now';
+  relative ??= new Intl.RelativeTimeFormat('en');
+  return m < 60
+    ? relative.format(-m, 'minute')
+    : m < 2880
+      ? relative.format(-Math.floor(m / 60), 'hour')
+      : relative.format(-Math.floor(m / 1440), 'day');
 }

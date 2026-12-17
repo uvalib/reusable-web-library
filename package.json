@@ -238,6 +238,10 @@
       "types": "./dist/components/uvalib-show-more/uvalib-show-more.d.ts",
       "default": "./dist/components/uvalib-show-more/uvalib-show-more.js"
     },
+    "./uvalib-popular-times.js": {
+      "types": "./dist/components/uvalib-popular-times/uvalib-popular-times.d.ts",
+      "default": "./dist/components/uvalib-popular-times/uvalib-popular-times.js"
+    },
     "./uvalib-floorplan.js": {
       "types": "./dist/components/uvalib-floorplan/uvalib-floorplan.d.ts",
       "default": "./dist/components/uvalib-floorplan/uvalib-floorplan.js"

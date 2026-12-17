@@ -16,7 +16,13 @@ import {
   type CallNumberOptions,
   type CallNumberResult,
 } from './call-number.js';
-import { clock, dateInNewYork, longDate, parseInstant } from '../uvalib-time-slots/slot-time.js';
+import {
+  ageText,
+  clock,
+  dateInNewYork,
+  longDate,
+  parseInstant,
+} from '../uvalib-time-slots/slot-time.js';
 import { drawingFor } from './drawing.js';
 import { computeFloorplanRoute, resolvePresetRoute } from './routing.js';
 import type {
@@ -266,19 +272,6 @@ function readBusy(v: unknown) {
     note: shortLabel(o.note, 160),
     source: shortLabel(o.source),
   };
-}
-
-let relative: Intl.RelativeTimeFormat | undefined;
-/** "just now", "5 minutes ago", "2 hours ago", "3 days ago". */
-function ageText(ms: number): string {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return 'just now';
-  relative ??= new Intl.RelativeTimeFormat('en');
-  return m < 60
-    ? relative.format(-m, 'minute')
-    : m < 2880
-      ? relative.format(-Math.floor(m / 60), 'hour')
-      : relative.format(-Math.floor(m / 1440), 'day');
 }
 
 /** A library slug: what may name a module of the package's own floor plans. */

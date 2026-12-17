@@ -55,6 +55,7 @@ const TAGS = [
   'uvalib-time-slots',
   'uvalib-copy',
   'uvalib-show-more',
+  'uvalib-popular-times',
   'uvalib-floorplan',
   'uvalib-slides',
 ];
