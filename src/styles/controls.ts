@@ -1,6 +1,7 @@
 import { css, unsafeCSS } from 'lit';
 import { results } from './results.js';
 import { message } from './message.js';
+import { tag } from './tag.js';
 import { resultList } from './result-list.js';
 import { selectionBar } from './selection-bar.js';
 import { table } from './table.js';
@@ -213,6 +214,7 @@ export const controls = css`
   }
   ${results}
   ${message}
+  ${tag}
   ${resultList}
   ${selectionBar}
   ${table}

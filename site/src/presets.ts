@@ -1420,6 +1420,40 @@ ${[
     },
   },
   {
+    id: 'css-only-tags',
+    group: 'Chips',
+    title: 'Tags without JavaScript',
+    description:
+      'base.css\'s CSS-only tags, the no-JavaScript form of <uvalib-tag-list>, for frames where the components cannot run (a CMS preview pane, server-rendered markup before scripts load): a <ul class="uvalib-tag-list" role="list"> of <a class="uvalib-tag" href> links (outlined pills) and <span class="uvalib-tag"> plain tags (filled chips), with the element\'s look, 2rem targets, focus ring, dark mode and forced colours. Name the list with aria-labelledby or aria-label. Below it, <uvalib-tag-list> wraps the same markup and upgrades it: it reads the list as its items, adds its label and Show all, and the list itself is no longer shown.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Prompt tools',
+          components: ['uvalib-tag-list'],
+          body: `    <site-page>
+      <h1>Prompt tools</h1>
+      <h2 id="tools-css">Without JavaScript (base.css only)</h2>
+      <ul class="uvalib-tag-list" role="list" aria-labelledby="tools-css">
+        <li><a class="uvalib-tag" href="#tool=search_catalog">search_catalog</a></li>
+        <li><a class="uvalib-tag" href="#tool=get_library_hours">get_library_hours</a></li>
+        <li><span class="uvalib-tag">find_databases</span></li>
+        <li><span class="uvalib-tag">get_citations</span></li>
+      </ul>
+      <h2>The same markup, upgraded by the element</h2>
+      <uvalib-tag-list label="Tools" hide-label limit="3">
+        <ul class="uvalib-tag-list" role="list">
+          <li><a class="uvalib-tag" href="#tool=search_catalog">search_catalog</a></li>
+          <li><a class="uvalib-tag" href="#tool=get_library_hours">get_library_hours</a></li>
+          <li><span class="uvalib-tag">find_databases</span></li>
+          <li><span class="uvalib-tag">get_citations</span></li>
+        </ul>
+      </uvalib-tag-list>
+    </site-page>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'tabs',
     group: 'Cards',
     title: 'Tabs',

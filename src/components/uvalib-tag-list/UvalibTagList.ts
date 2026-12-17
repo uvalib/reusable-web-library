@@ -75,6 +75,37 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
 let instances = 0;
 
 /**
+ * The source children, with base.css's CSS-only list (`<ul class="uvalib-tag-list">`, issue
+ * #109) read as its items: each `<li>` is its `a` or `.uvalib-tag` child when that is all it
+ * holds, else the `<li>` itself (a plain tag, its inline markup kept). Any other child is a tag.
+ */
+function flatten(nodes: Node[]): Node[] {
+  const out: Node[] = [];
+  for (const n of nodes) {
+    if (!(n instanceof Element && n.classList.contains('uvalib-tag-list'))) {
+      out.push(n);
+      continue;
+    }
+    for (const c of n.childNodes) {
+      if (!(c instanceof Element) || c.localName !== 'li') {
+        out.push(c);
+        continue;
+      }
+      const kids = [...c.childNodes].filter(
+        (k) =>
+          k.nodeType !== Node.COMMENT_NODE &&
+          !(k.nodeType === Node.TEXT_NODE && !normalize(k.textContent)),
+      );
+      const only = kids.length === 1 && kids[0] instanceof Element ? kids[0] : null;
+      out.push(
+        only && (only.localName === 'a' || only.classList.contains('uvalib-tag')) ? only : c,
+      );
+    }
+  }
+  return out;
+}
+
+/**
  * A labelled list of keywords or subjects that wraps: each tag a link (for example a search
  * for that term) or plain text. Link tags are outlined pills in the link colour; plain tags
  * are filled chips (the card chip's colours), so a link never looks like a label. Every tag
@@ -87,6 +118,12 @@ let instances = 0;
  * its own href a link; a blank href counts as none. Apps can set the `items` property
  * (`{ label, href?, lang?, dir? }`) instead; it wins over the children. Children with no text
  * are skipped with one warning.
+ *
+ * Or wrap base.css's CSS-only list, the no-JavaScript form that frames without the components
+ * show as is: a `<ul class="uvalib-tag-list" role="list">` child is read as its items, each
+ * `<li>` its `<a class="uvalib-tag" href>` or `<span class="uvalib-tag">` (or, holding anything
+ * else, the `<li>` itself as a plain tag). Once defined, the element draws its own copy and
+ * the list is not shown.
  *
  * `label` names the list (shown above it, or visually hidden with `hide-label`); without one
  * a console warning is logged. `limit` shows that many tags and a “Show all N” button
@@ -265,7 +302,7 @@ export class UvalibTagList extends UvalibElement {
   private read(nodes: Node[]): void {
     const tags: Tag[] = [];
     let invalid = false;
-    for (const n of nodes) {
+    for (const n of flatten(nodes)) {
       if (n.nodeType === Node.TEXT_NODE) {
         if (normalize(n.textContent)) invalid = true;
         continue;
@@ -276,7 +313,8 @@ export class UvalibTagList extends UvalibElement {
         invalid = true;
         continue;
       }
-      const tag: Tag = { label, ...langDir(n) };
+      const item = n.parentElement?.localName === 'li' ? n.parentElement : null;
+      const tag: Tag = { label, ...langDir(item), ...langDir(n) };
       const href = n instanceof HTMLAnchorElement ? hrefOf(n.getAttribute('href')) : undefined;
       if (href !== undefined) tag.href = href;
       const copy = inlineCopy(n.childNodes, this.ownerDocument);

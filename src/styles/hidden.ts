@@ -50,11 +50,16 @@ export const HIDDEN_CLASSES = [
   'uvalib-sidebar-layout',
   // Field help text (field-text.ts)
   'uvalib-help',
+  // CSS-only tags (tag.ts)
+  'uvalib-tag-list',
+  'uvalib-tag',
 ];
 
 /** Children that base.css itself gives a `display`, by their parent's class. */
 const HIDDEN_CHILDREN = [
   '.uvalib-media > :is(img, video, picture)',
+  // A CSS-only tag list's items (display: flex).
+  '.uvalib-tag-list > li',
   // A stacked table's sections, rows and cells (display: block on a narrow wrapper).
   '.uvalib-table--stack > :is(tbody, tfoot, caption)',
   '.uvalib-table--stack > :is(tbody, tfoot) > tr',

@@ -93,6 +93,10 @@ For a sidebar beside the content (a reading page's contents, sub-navigation, rel
 
 It goes side by side at 913px of its own width (library.virginia.edu's 993px breakpoint less `<site-page>`'s 40px gutters) and stacks below that, in source order: put the contents first so they come first on phones, or the sidebar after the main content for a right-hand sidebar. `--sticky` keeps the sidebar in view only when side by side; `--print-hide-sidebar` leaves it out of print. The sidebar is a `<nav>` (or `<uvalib-contents>`) or an `<aside>`; do not wrap a `<nav>` in `role="navigation"`. Details in the README's "Sidebar layout" section. For a very long contents (hundreds of sections, each its own page), write only the entries near the current one and set `full-href` and `total` on `<uvalib-contents>`: it draws a "Full contents (243 sections)" link after the list and tells screen readers the list is partial (README, "Contents and record metadata").
 
+### Tags without JavaScript
+
+Where the components cannot run (a CMS editor's preview pane, server-rendered markup before scripts load), `base.css`'s `.uvalib-tag-list` and `.uvalib-tag` draw `<uvalib-tag-list>`'s tags: `<ul class="uvalib-tag-list" role="list" aria-labelledby="…">` of `<li><a class="uvalib-tag" href>` (outlined pill) or `<li><span class="uvalib-tag">` (filled chip). Wrap the same list in `<uvalib-tag-list label="…">` and the element upgrades it where its script loads. See the README's [Tag lists](../README.md#tag-lists).
+
 ### Inside an MCP App (sandboxed frames)
 
 An MCP App (a view an AI assistant shows in the conversation, in a sandboxed iframe with a strict CSP) bundles the components it uses, with `tokens.css` and `base.css`, into one HTML file that loads nothing at run time: copy `examples/mcp-app/vite.config.mjs` (Vite, no plugin to install). Leave out the page chrome (`<site-page>` loads Adobe Fonts and the alerts script; `<site-header>` the dark-mode logo); text is set in the `local()` font fallback. Then:

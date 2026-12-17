@@ -8,7 +8,7 @@ import { inDarkMode } from './helpers/dark.js';
 import { SHIFT_TAB, TAB } from './helpers/keys.js';
 
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
-const list = (el: Element) => root(el).querySelector<HTMLUListElement>('ul')!;
+const list = (el: Element) => root(el).querySelector<HTMLUListElement>('.tag-list > ul')!;
 const tagsOf = (el: Element) => [...list(el).querySelectorAll<HTMLElement>(':scope > li > .tag')];
 /** Each visible tag as [tag name, text, href]. */
 const shown = (el: Element) =>
@@ -127,6 +127,36 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         (n) => !list(el).contains(n),
       );
       for (const s of sources) expect((s as HTMLElement).offsetParent).to.equal(null);
+    });
+
+    it('upgrades base.css’s CSS-only list: each li is its tag, and changes in it are followed', async () => {
+      const el = await make(
+        `<ul class="uvalib-tag-list" role="list">
+          <li><a class="uvalib-tag" href="#rotunda">Rotunda</a></li>
+          <li lang="fr"> <span class="uvalib-tag">Pelouse</span> </li>
+          <!-- a comment -->
+          <li><em>Snow</em> days</li>
+          <li><a class="uvalib-tag" href="">Blank</a></li>
+        </ul>`,
+      );
+      expect(shown(el)).to.deep.equal([
+        ['a', 'Rotunda', '#rotunda'],
+        ['span', 'Pelouse', null],
+        ['span', 'Snow days', null],
+        ['span', 'Blank', null],
+      ]);
+      expect(tagsOf(el)[1]!.getAttribute('lang')).to.equal('fr');
+      expect(tagsOf(el)[2]!.querySelector('em')!.textContent).to.equal('Snow');
+      const source = (
+        mode === 'shadow' ? el : el.querySelector('.uvalib-tag-list-source')!
+      ).querySelector('ul.uvalib-tag-list')!;
+      expect(source.getClientRects().length).to.equal(0);
+      const li = document.createElement('li');
+      li.innerHTML = '<a class="uvalib-tag" href="#lawn">Lawn</a>';
+      source.append(li);
+      await settle(el);
+      expect(shown(el).at(-1)).to.deep.equal(['a', 'Lawn', '#lawn']);
+      await expectNoAxeViolations(el);
     });
 
     it('with no tags, renders nothing visible and sets data-empty', async () => {
