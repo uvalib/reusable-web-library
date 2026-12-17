@@ -104,6 +104,11 @@ export default defineConfig(({ command, isPreview }) => ({
   // web-test-runner serves the repo root.
   base: command === 'build' || isPreview ? '/reusable-web-library/' : '/',
   plugins: [devCdn(), examplesPage(), siteFiles()],
+  // Dev only: <site-page favicon>, served from source, links the last build's icon
+  // (dist-cdn/icons/favicon.ico); the built site uses the CDN copy's own (cdn/icons/).
+  ...(command === 'serve' && !isPreview
+    ? { define: { __UVALIB_ICONS_BASE__: JSON.stringify('/dist-cdn/icons/') } }
+    : {}),
   // Pre-bundling would move playground-elements away from its worker file.
   optimizeDeps: { exclude: ['playground-elements'] },
   build: {
