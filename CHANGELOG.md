@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.27.1 — 2026-12-17
+
+### Fixes
+
+- a waiting route keeps its given start; clearing an endpoint cancels it
+- review fixes for the lazy parts
+- one-file App builds keep the lazy parts working; no retry loop on a failed chunk
+
+### Performance
+
+- lazy routing only; call-number lookups and sentences back in the first load
+- load routing, call-number lookups and answer sentences on first use
+
+### Other
+
+- Merge branch 'perf/floorplan-lazy': the floorplan loads its routing on first use; the example App config keeps lazy parts working
+
 ## v1.27.0 — 2026-12-17
 
 ### Features
