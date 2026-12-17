@@ -2150,6 +2150,10 @@ export class UvalibFloorplan extends UvalibElement {
   private availabilityVersion = 0;
   /** Bumped whenever `busyness` is set or requested: part of the matches' and pins' keys. */
   private busynessVersion = 0;
+  /** The last `busyness` change had places' readings. */
+  private hadSpaces = false;
+  /** A How busy toggle had focus before this update. */
+  private busyFocus = false;
   /** `selected` was set from outside and its floor not yet shown (the data may still be loading). */
   private selectPending = false;
   /** The last render showed a busyness time: the earliest shown, which the minute tick follows. */
@@ -2259,12 +2263,15 @@ export class UvalibFloorplan extends UvalibElement {
       }
     }
     if (changed.has('availability')) this.availabilityVersion += 1;
-    // Only for places' readings (now or before): a library or floor update redraws no map.
-    if (
-      changed.has('busyness') &&
-      (this.busyness?.spaces || (changed.get('busyness') as FloorplanBusyness | null)?.spaces)
-    )
-      this.busynessVersion += 1;
+    // Only for places' readings, now or at the last change (the object may have been changed in
+    // place): a library or floor update redraws no map.
+    if (changed.has('busyness')) {
+      const spaces = Boolean(this.busyness?.spaces);
+      if (spaces || this.hadSpaces) this.busynessVersion += 1;
+      this.hadSpaces = spaces;
+    }
+    // Focus on a How busy toggle that this update may take away (its last known reading gone).
+    this.busyFocus = Boolean(this.renderRoot?.querySelector('.fp-busy-chips :focus'));
     if (changed.has('busyness') || changed.has('busynessStaleAfter')) {
       this.now = Date.now();
       this.stopBusyTick();
@@ -2416,6 +2423,19 @@ export class UvalibFloorplan extends UvalibElement {
         this.renderRoot.querySelector<HTMLElement>('.fp-viewport')?.focus();
     }
     this.applyPendingFocus();
+    // The How busy toggles went (no known reading left): focus stays in the filters, not lost.
+    if (this.busyFocus && !this.renderRoot.querySelector('.fp-busy-chips')) {
+      // The first there of: Available now only, the search field, a category, the map.
+      const to = [
+        '[aria-label="Availability"] .fp-chip',
+        '.fp-search-input',
+        '.fp-chip',
+        '.fp-viewport',
+      ]
+        .map((q) => this.renderRoot.querySelector<HTMLElement>(q))
+        .find(Boolean);
+      to?.focus();
+    }
   }
 
   /**
@@ -5752,7 +5772,7 @@ export class UvalibFloorplan extends UvalibElement {
                 }
                 ${
                   this.hasSpaceBusy
-                    ? html`<div class="fp-chips" role="group" aria-label="How busy">
+                    ? html`<div class="fp-chips fp-busy-chips" role="group" aria-label="How busy">
                         <button
                           type="button"
                           class="fp-chip"

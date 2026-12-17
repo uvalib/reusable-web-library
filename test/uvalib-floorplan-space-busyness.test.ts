@@ -432,6 +432,67 @@ describe('uvalib-floorplan: busyness for places (#106)', function () {
         }
       });
 
+      it('spaces removed or added in place (requestUpdate): names, filter and toggles follow', async () => {
+        const el = await make(`<uvalib-floorplan ${attr(mode)} quiet-only></uvalib-floorplan>`, {
+          busyness: five(),
+        });
+        await spacesTab(el);
+        expect(rowIds(el).sort()).to.deep.equal(['space-15080', 'space-15082']);
+        expect(pin(el, 'space-15080').getAttribute('aria-label')).to.include('How busy: Not busy');
+        const all = el.busyness!;
+        const spaces = all.spaces;
+        delete all.spaces;
+        el.requestUpdate('busyness');
+        await settle(el);
+        expect(pin(el, 'space-15080').getAttribute('aria-label')).to.equal(
+          'Clemons 202, Study space',
+        );
+        expect(chip(el, 'Not busy only')).to.equal(undefined);
+        expect(rowIds(el).length).to.be.above(10);
+        expect(root(el).querySelectorAll('.fp-pin[disabled]').length).to.equal(0);
+        // And back, in place: quiet-only (still on) applies again.
+        all.spaces = spaces;
+        el.requestUpdate('busyness');
+        await settle(el);
+        expect(pin(el, 'space-15080').getAttribute('aria-label')).to.include('How busy: Not busy');
+        expect(chip(el, 'Not busy only')!.getAttribute('aria-pressed')).to.equal('true');
+        expect(rowIds(el).sort()).to.deep.equal(['space-15080', 'space-15082']);
+        // Nulled in place: the same as removed.
+        (all as { spaces: unknown }).spaces = null;
+        el.requestUpdate('busyness');
+        await settle(el);
+        expect(rowIds(el).length).to.be.above(10);
+      });
+
+      it('focus on a How busy toggle that goes stays in the filters', async () => {
+        const el = await make(`<uvalib-floorplan ${attr(mode)}></uvalib-floorplan>`, {
+          availability: { 15080: 'available' },
+          busyness: five(),
+        });
+        chip(el, 'Not busy only')!.focus();
+        expect(active(el) === chip(el, 'Not busy only'), 'focus').to.equal(true);
+        el.busyness = { library: reading('busy') };
+        await settle(el);
+        expect(chip(el, 'Not busy only')).to.equal(undefined);
+        expect(active(el) === chip(el, 'Available now only'), 'focus').to.equal(true);
+        // Without availability: the search field.
+        el.availability = null;
+        el.busyness = five();
+        await settle(el);
+        chip(el, 'Quieter first')!.focus();
+        el.busyness = { spaces: { 15080: reading('unknown') } };
+        await settle(el);
+        expect(active(el) === root(el).querySelector('.fp-search-input'), 'focus').to.equal(true);
+        // Focus elsewhere is left alone.
+        el.busyness = five();
+        await settle(el);
+        const search = root(el).querySelector<HTMLInputElement>('.fp-search-input')!;
+        search.focus();
+        el.busyness = null;
+        await settle(el);
+        expect(active(el) === search, 'focus').to.equal(true);
+      });
+
       it('analytics: the toggles report fixed names and counts only', async () => {
         const el = await make(`<uvalib-floorplan ${attr(mode)}></uvalib-floorplan>`, {
           busyness: five(),
