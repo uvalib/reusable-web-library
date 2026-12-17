@@ -153,10 +153,6 @@ export { UvalibCopy } from './components/uvalib-copy/UvalibCopy.js';
 export {
   UvalibFloorplan,
   floorplanTiming,
-  floorplanLoader,
-} from './components/uvalib-floorplan/UvalibFloorplan.js';
-// From their own modules: the element itself loads them only when it needs them.
-export {
   parseCallNumber,
   compareCallNumbers,
   isCallNumberQuery,
@@ -164,15 +160,17 @@ export {
   findCallNumberLocations,
   locateCallNumber,
   matchSudocRange,
-} from './components/uvalib-floorplan/call-number.js';
-export type {
-  CallNumberOptions,
-  CallNumberResult,
-} from './components/uvalib-floorplan/call-number.js';
+  floorplanLoader,
+} from './components/uvalib-floorplan/UvalibFloorplan.js';
+// From routing.js itself: the element loads it only when a route is asked for.
 export {
   computeFloorplanRoute,
   resolvePresetRoute,
 } from './components/uvalib-floorplan/routing.js';
+export type {
+  CallNumberOptions,
+  CallNumberResult,
+} from './components/uvalib-floorplan/UvalibFloorplan.js';
 export type {
   FloorplanAvailability,
   FloorplanAvailabilityInfo,

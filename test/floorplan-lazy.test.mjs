@@ -1,6 +1,7 @@
-// <uvalib-floorplan>'s lazy parts on the CDN build (src/components/uvalib-floorplan/lazy.ts):
-// routing, the call-number lookups and the answer sentences (catalog.js) are chunks of their own
-// that only import() reaches, and a page loads each only when it is used. Needs `pnpm build`.
+// <uvalib-floorplan>'s lazy routing on the CDN build (src/components/uvalib-floorplan/lazy.ts):
+// routing.ts is a chunk of its own that only import() reaches, loaded only when Directions or a
+// tour is used; the call-number lookups and the sentences (catalog.js) stay in the first load.
+// Needs `pnpm build`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,24 +11,18 @@ import { moduleGraph } from '../scripts/bundle-sizes.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cdn = join(root, 'dist-cdn');
-const LAZY = /chunks\/routing-|chunks\/call-number-|(^|\/)catalog\.js$/;
-const kind = (f) =>
-  /routing-/.test(f) ? 'routing' : /call-number-/.test(f) ? 'callNumber' : 'sentences';
 
-test('the floorplan entry reaches routing, call-number and catalog.js only through import()', () => {
+test('the floorplan entry reaches routing only through import(); catalog.js is in its first load', () => {
   const core = moduleGraph('uvalib-floorplan.js', { staticOnly: true });
   const lazy = moduleGraph('uvalib-floorplan.js').filter((f) => !core.includes(f));
-  assert.deepEqual(
-    core.filter((f) => LAZY.test(f)),
-    [],
-    `static: ${core.join()}`,
-  );
-  assert.deepEqual(lazy.map(kind).sort(), ['callNumber', 'routing', 'sentences'], lazy.join());
-  for (const f of lazy) assert.ok(LAZY.test(f), `${f} is lazy`);
-  // Each is a file of its own on the CDN, loaded relative to the entry.
+  assert.equal(lazy.length, 1, lazy.join());
+  assert.match(lazy[0], /^chunks\/routing-[\w-]+\.js$/);
+  assert.ok(!core.some((f) => /routing-/.test(f)), `static: ${core.join()}`);
+  assert.ok(core.includes('catalog.js'), `static: ${core.join()}`);
+  // The call-number lookups are in the entry itself, not a chunk of their own.
+  assert.ok(!moduleGraph('uvalib-floorplan.js').some((f) => /call-number/.test(f)));
   const entry = readFileSync(join(cdn, 'uvalib-floorplan.js'), 'utf8');
-  for (const f of lazy) assert.ok(entry.includes(`import("./${f}")`), `import("./${f}")`);
-  // catalog.js still imports nothing (not even lazily).
+  assert.ok(entry.includes(`import("./${lazy[0]}")`), `import("./${lazy[0]}")`);
   assert.doesNotMatch(readFileSync(join(cdn, 'catalog.js'), 'utf8'), /\bimport\b/);
 });
 
@@ -85,25 +80,16 @@ async function open(browser, body) {
   return page;
 }
 
-/** The lazy parts the page has loaded, by name, from its resource timing entries. */
-const loadedParts = (page) =>
+/** Has the page loaded the routing chunk (its resource timing entries)? */
+const routingLoaded = (page) =>
   page.evaluate(() =>
     performance
       .getEntriesByType('resource')
-      .map((e) => new URL(e.name).pathname)
-      .filter((p) => /\/chunks\/(routing|call-number)-|\/catalog\.js$/.test(p))
-      .map((p) =>
-        p.includes('/routing-')
-          ? 'routing'
-          : p.includes('/call-number-')
-            ? 'callNumber'
-            : 'sentences',
-      )
-      .sort(),
+      .some((e) => /\/chunks\/routing-/.test(new URL(e.name).pathname)),
   );
 
 for (const engine of await launchers()) {
-  test(`${engine.name}: a plan loads none of them up front, and each on first use`, async (t) => {
+  test(`${engine.name}: a plan and its call numbers load no routing; a tour loads it`, async (t) => {
     let browser;
     try {
       browser = await engine.launch();
@@ -113,27 +99,29 @@ for (const engine of await launchers()) {
     t.after(() => browser.close());
 
     const page = await open(browser, '<uvalib-floorplan library="shannon"></uvalib-floorplan>');
-    assert.deepEqual(await loadedParts(page), [], 'nothing lazy on the first load');
+    assert.equal(await routingLoaded(page), false, 'no routing on the first load');
 
-    // A call number by script: its lookup and its sentence, not routing.
-    const detail = await page.evaluate(async () => {
+    // A call number by script: synchronous, as in 1.27.0, with its sentence; no routing.
+    const r = await page.evaluate(() => {
       const el = document.querySelector('uvalib-floorplan');
-      const event = new Promise((r) =>
-        el.addEventListener('uvalib-floorplan-call-number', (e) => r(e.detail), { once: true }),
-      );
-      el.findCallNumber('PR6029.R8 N63 1982');
-      return event;
+      let detail = null;
+      el.addEventListener('uvalib-floorplan-call-number', (e) => (detail = e.detail), {
+        once: true,
+      });
+      const matches = el.findCallNumber('PR6029.R8 N63 1982');
+      return { n: matches.length, detail };
     });
-    assert.equal(detail.status, 'found');
-    assert.match(detail.sentence, /PR6029\.R8 N63 1982 is on the fourth floor of Shannon/);
-    assert.deepEqual(await loadedParts(page), ['callNumber', 'sentences']);
+    assert.ok(r.n > 0);
+    assert.equal(r.detail.status, 'found');
+    assert.match(r.detail.sentence, /PR6029\.R8 N63 1982 is on the fourth floor of Shannon/);
+    assert.equal(await routingLoaded(page), false);
 
     // A tour (an unknown one: no route, but the routing code decides that): the routing chunk,
     // then the route event.
     const routed = await page.evaluate(async () => {
       const el = document.querySelector('uvalib-floorplan');
-      const event = new Promise((r) =>
-        el.addEventListener('uvalib-floorplan-route', (e) => r('route' in e.detail), {
+      const event = new Promise((res) =>
+        el.addEventListener('uvalib-floorplan-route', (e) => res('route' in e.detail), {
           once: true,
         }),
       );
@@ -141,10 +129,10 @@ for (const engine of await launchers()) {
       return event;
     });
     assert.equal(routed, true);
-    assert.deepEqual(await loadedParts(page), ['callNumber', 'routing', 'sentences']);
+    assert.equal(await routingLoaded(page), true);
   });
 
-  test(`${engine.name}: the answer view loads its sentence and lookup, not routing`, async (t) => {
+  test(`${engine.name}: the answer view loads no routing`, async (t) => {
     let browser;
     try {
       browser = await engine.launch();
@@ -162,6 +150,6 @@ for (const engine of await launchers()) {
         .shadowRoot.querySelector('.fp-answer-text')
         ?.textContent.includes('fourth floor'),
     );
-    assert.deepEqual(await loadedParts(page), ['callNumber', 'sentences']);
+    assert.equal(await routingLoaded(page), false);
   });
 }

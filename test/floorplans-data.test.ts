@@ -2,9 +2,9 @@ import { expect, fixture, html } from '@open-wc/testing';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import {
   checkData,
+  findCallNumberLocations,
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
-import { findCallNumberLocations } from '../src/components/uvalib-floorplan/call-number.js';
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
 import { findLibrary, libraries } from '../src/floorplans/index.js';
 import brown from '../src/floorplans/brown.js';

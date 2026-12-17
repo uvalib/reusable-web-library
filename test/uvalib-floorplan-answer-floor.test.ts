@@ -6,9 +6,9 @@ import { setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import {
   floorplanLoader,
+  locateCallNumber,
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
-import { locateCallNumber } from '../src/components/uvalib-floorplan/call-number.js';
 import clemons from '../src/floorplans/clemons.js';
 import shannon from '../src/floorplans/shannon.js';
 

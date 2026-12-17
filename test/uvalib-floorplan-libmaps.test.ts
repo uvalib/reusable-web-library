@@ -7,9 +7,9 @@ import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import {
   buildDrawing,
   floorplanLoader,
+  locateCallNumber,
   type UvalibFloorplan,
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
-import { locateCallNumber } from '../src/components/uvalib-floorplan/call-number.js';
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
 import clemons from '../src/floorplans/clemons.js';
 import shannon from '../src/floorplans/shannon.js';
@@ -20,10 +20,6 @@ import { withDrawings } from '../src/floorplans/index.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { inDarkMode } from './helpers/dark.js';
 import { recordAnalytics } from './helpers/analytics.js';
-import { loadFloorplanCode } from './helpers/floorplan-code.js';
-
-// The element with its lazy code here, as findCallNumber()'s matches are read at once.
-before(loadFloorplanCode);
 
 /** A 44px target, allowing the float rounding of a transformed box. */
 const PIN_MIN = 44 - 0.01;

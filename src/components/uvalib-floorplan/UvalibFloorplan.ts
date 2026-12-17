@@ -7,8 +7,15 @@ import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { isEmbedded } from '../../base/navigate.js';
 import { normalize, safeHref, SourceChildren } from '../../base/source-children.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
+import { answerSentence, floorPhrase } from '../../catalog.js';
 import { accessible } from '../../styles/accessible.js';
-import type { CallNumberOptions, CallNumberResult } from './call-number.js';
+import {
+  findCallNumberLocations,
+  isCallNumberQuery,
+  locateCallNumber,
+  type CallNumberOptions,
+  type CallNumberResult,
+} from './call-number.js';
 import {
   ageText,
   clock,
@@ -17,13 +24,7 @@ import {
   parseInstant,
 } from '../uvalib-time-slots/slot-time.js';
 import { drawingFor } from './drawing.js';
-import { floorPhrase } from './floor-phrase.js';
-import {
-  loadedModule,
-  loadFloorplanModule,
-  type FloorplanModuleName,
-  type FloorplanModules,
-} from './lazy.js';
+import { floorplanRouting, loadFloorplanRouting } from './lazy.js';
 import type {
   CallNumberMatch,
   CallNumberRange,
@@ -80,10 +81,19 @@ export type {
   FloorplanWall,
 } from './types.js';
 
-// The call-number and routing functions are exported from their own modules (and the package
-// root), not from here: this module only loads them when they are needed (lazy.ts).
+export {
+  compareCallNumbers,
+  findCallNumberLocations,
+  isCallNumberQuery,
+  locateCallNumber,
+  matchCallNumberRange,
+  matchSudocRange,
+  parseCallNumber,
+} from './call-number.js';
 export type { CallNumberOptions, CallNumberResult } from './call-number.js';
 export { buildDrawing } from './drawing.js';
+// The routing functions are exported from routing.js (and the package root), not from here:
+// this module loads them only when a route is asked for (lazy.ts).
 
 const TAG = 'uvalib-floorplan';
 const DEFAULT_LABEL = 'Library floorplan';
@@ -2129,107 +2139,39 @@ export class UvalibFloorplan extends UvalibElement {
   private matchMemo: MatchState | null = null;
   private matchVersion = 0;
 
-  // ---------------------------------------------------------------- lazy parts (lazy.ts)
+  // ---------------------------------------------------------------- lazy routing (lazy.ts)
 
-  /** Bumped when a lazy module this element asked for arrives (or fails): an update uses it. */
-  @state() private lazyVersion = 0;
-  /** This element's loads in flight, by module. */
-  private lazyLoads = new Map<FloorplanModuleName, Promise<void>>();
-  /** Loads with work waiting on them, or holding the view back: `updateComplete` waits for these (never for a prefetch alone). */
+  /** This element's load of the routing code in flight. */
+  private routingLoad: Promise<void> | null = null;
+  /** The routing code failed to load: nothing prefetches it again (a route request retries). */
+  private routingFailed = false;
+  /** Route requests waiting for the routing code: `updateComplete` waits for these (never for a prefetch alone). */
   private lazyWork = new Set<Promise<void>>();
-  /** Modules whose load failed: no view waits for them (a later use tries again). */
-  private lazyFailed = new Set<FloorplanModuleName>();
-  /** The plan (not the loading card) has been drawn: later lookups never hide it again. */
-  private planShown = false;
-  /** The route request waiting for the routing module (0: none); a newer request or clearRoute() replaces it. */
+  /** The route request waiting for the routing code (0: none); a newer request or clearRoute() replaces it. */
   private routeWaiting = 0;
-  /** Cold findCallNumber() calls wait under this generation; another change of the call number or query ends it. */
-  private callGen = 0;
-  /** The call number the latest cold findCallNumber() set. */
-  private callExpected: string | null = null;
   private routeToken = 0;
 
-  /** Starts loading the modules (each once), and updates when each arrives. */
-  private prefetch(...names: FloorplanModuleName[]): Promise<void> {
-    return Promise.all(
-      names.map((name) => {
-        if (loadedModule(name)) return undefined;
-        let p = this.lazyLoads.get(name);
-        if (!p) {
-          p = loadFloorplanModule(name)
-            .then(
-              () => {
-                this.lazyFailed.delete(name);
-              },
-              (err: unknown) => {
-                this.lazyFailed.add(name);
-                console.error(`<uvalib-floorplan>: could not load its ${name} code.`, err);
-              },
-            )
-            .finally(() => {
-              this.lazyLoads.delete(name);
-              this.lazyVersion += 1;
-            });
-          this.lazyLoads.set(name, p);
-        }
-        return p;
-      }),
-    ).then(() => undefined);
+  /** Starts loading the routing code (once); an update follows when it arrives or fails. */
+  private prefetchRouting(): Promise<void> {
+    if (floorplanRouting.loaded) return Promise.resolve();
+    this.routingLoad ??= loadFloorplanRouting()
+      .then(
+        () => {
+          this.routingFailed = false;
+        },
+        (err: unknown) => {
+          this.routingFailed = true;
+          console.error('<uvalib-floorplan>: could not load its routing code.', err);
+        },
+      )
+      .finally(() => {
+        this.routingLoad = null;
+        this.requestUpdate();
+      });
+    return this.routingLoad;
   }
 
-  /**
-   * Runs `fn` once the modules have loaded: at once if they have, else when they arrive (not if
-   * one fails). `updateComplete` waits for it.
-   */
-  private whenLoaded(
-    names: FloorplanModuleName[],
-    fn: () => void = () => {},
-    { evenIfFailed = false } = {},
-  ): void {
-    if (names.every((n) => loadedModule(n))) {
-      fn();
-      return;
-    }
-    const p = this.prefetch(...names)
-      .then(() => {
-        if (evenIfFailed || names.every((n) => loadedModule(n))) fn();
-      })
-      .catch((err: unknown) => console.error(err))
-      .finally(() => this.lazyWork.delete(p));
-    this.lazyWork.add(p);
-  }
-
-  /** Is this module still to come (not loaded, not failed)? */
-  private lazyPending(name: FloorplanModuleName): boolean {
-    return !loadedModule(name) && !this.lazyFailed.has(name);
-  }
-
-  /** Both call-number modules, or `null` (and they start loading, unless one has failed: a use that asks again retries). */
-  private lookups(): {
-    cn: FloorplanModules['callNumber'];
-    sentences: FloorplanModules['sentences'];
-  } | null {
-    const cn = loadedModule('callNumber');
-    const sentences = loadedModule('sentences');
-    if (cn && sentences) return { cn, sentences };
-    if (!this.lazyFailed.has('callNumber') && !this.lazyFailed.has('sentences'))
-      void this.prefetch('callNumber', 'sentences');
-    return null;
-  }
-
-  /**
-   * The view waits, as it does for the library's data, for the code it is about to show: a
-   * `call-number`'s lookup (until the plan has first been drawn) and the answer view's sentence.
-   */
-  private get lazyWaiting(): boolean {
-    const lookup =
-      Boolean(this.callNumber.trim()) &&
-      (this.lazyPending('callNumber') || this.lazyPending('sentences'));
-    if (this.answer) return lookup || this.lazyPending('sentences');
-    return lookup && !this.planShown;
-  }
-
-  /** `updateComplete` also waits for the lazy code this element is waiting on (not prefetches). */
+  /** `updateComplete` also waits for route requests waiting on the routing code (not prefetches). */
   protected override async getUpdateComplete(): Promise<boolean> {
     let done = await super.getUpdateComplete();
     while (this.lazyWork.size) {
@@ -2239,19 +2181,26 @@ export class UvalibFloorplan extends UvalibElement {
     return done;
   }
 
-  /** A route request: now if the routing code is here, else when it arrives. */
+  /**
+   * A route request: now if the routing code is here, else when it arrives (dropped if another
+   * request or clearRoute() comes first, or if the code fails to load).
+   */
   private routeWhenLoaded(job: () => FloorplanComputedRoute | null): FloorplanComputedRoute | null {
-    if (loadedModule('routing')) {
+    if (floorplanRouting.loaded) {
       this.routeWaiting = 0;
       this.routeToken += 1;
       return job();
     }
     const token = (this.routeWaiting = ++this.routeToken);
-    this.whenLoaded(['routing'], () => {
-      if (this.routeWaiting !== token) return;
-      this.routeWaiting = 0;
-      job();
-    });
+    const p = this.prefetchRouting()
+      .then(() => {
+        if (this.routeWaiting !== token) return;
+        this.routeWaiting = 0;
+        if (floorplanRouting.loaded) job();
+      })
+      .catch((err: unknown) => console.error(err))
+      .finally(() => this.lazyWork.delete(p));
+    this.lazyWork.add(p);
     return null;
   }
   private lastData: FloorplanData | null = null;
@@ -2415,30 +2364,9 @@ export class UvalibFloorplan extends UvalibElement {
     if (changed.has('callNumber') && this.callNumber) {
       this.query = this.callNumber;
     }
-    // The lazy code the attributes say will be needed starts loading now (lazy.ts): what the
-    // view waits on with `updateComplete` waiting too, what the visitor may use next as a prefetch.
-    if (
-      this.callExpected !== null &&
-      ((changed.has('callNumber') && this.callNumber !== this.callExpected) ||
-        (changed.has('query') && this.query !== this.callExpected))
-    ) {
-      this.callGen += 1;
-      this.callExpected = null;
-    }
-    // A new call number (or answer) tries a failed chunk again, once per change.
-    if (changed.has('callNumber') || changed.has('callNumberCollection')) {
-      this.lazyFailed.delete('callNumber');
-      this.lazyFailed.delete('sentences');
-    }
-    if (changed.has('answer')) this.lazyFailed.delete('sentences');
-    const retry = (n: FloorplanModuleName) => !this.lazyFailed.has(n);
-    if (this.callNumber.trim() && retry('callNumber') && retry('sentences'))
-      this.whenLoaded(['callNumber', 'sentences']);
-    if (this.answer && retry('sentences')) this.whenLoaded(['sentences']);
-    if (this.query.trim() && retry('callNumber') && retry('sentences'))
-      void this.prefetch('callNumber', 'sentences');
-    if ((this.activeTab === 'directions' || this.answerDirections) && retry('routing'))
-      void this.prefetch('routing');
+    // Directions about to be used: the routing code starts loading (lazy.ts).
+    if ((this.activeTab === 'directions' || this.answerDirections) && !this.routingFailed)
+      void this.prefetchRouting();
     if (
       changed.has('data') ||
       changed.has('libraryData') ||
@@ -2453,10 +2381,6 @@ export class UvalibFloorplan extends UvalibElement {
       // when that arrives later (a library still loading, data set after the attribute).
       if (changed.has('selected') && !this.selectingInternally) this.selectPending = true;
       this.syncDefaults();
-    } else if (changed.has('lazyVersion')) {
-      // The lookup code arrived: a call number waiting for it is looked up now.
-      const data = this.effectiveData;
-      if (data?.floors.length) this.syncCallNumber(data);
     }
     this.selectingInternally = false;
     const data = this.effectiveData;
@@ -2842,23 +2766,6 @@ export class UvalibFloorplan extends UvalibElement {
     return normalize(this.label || this.effectiveData?.building) || DEFAULT_LABEL;
   }
 
-  /** `call-number` looked up once per library, call number and collection (once its code is here). */
-  private syncCallNumber(data: FloorplanData): void {
-    // A library re-assigned (a refresh) is the same library: the lookup is not repeated.
-    const key = [
-      (data as Partial<LibmapsLibrary>).slug ?? data,
-      this.callNumber.trim(),
-      this.callNumberCollection,
-    ];
-    if (!this.callNumber.trim()) {
-      this.callKey = key;
-    } else if (key.some((k, i) => k !== this.callKey[i]) && this.lookups()) {
-      // (Without its code yet, it waits: willUpdate comes back here when the code arrives.)
-      this.callKey = key;
-      this.applyCallNumber(this.callNumber, false);
-    }
-  }
-
   private syncDefaults(): void {
     const data = this.effectiveData;
     if (!data?.floors.length) return;
@@ -2883,7 +2790,18 @@ export class UvalibFloorplan extends UvalibElement {
       }
     }
 
-    this.syncCallNumber(data);
+    // A library re-assigned (a refresh) is the same library: the lookup is not repeated.
+    const key = [
+      (data as Partial<LibmapsLibrary>).slug ?? data,
+      this.callNumber.trim(),
+      this.callNumberCollection,
+    ];
+    if (!this.callNumber.trim()) {
+      this.callKey = key;
+    } else if (key.some((k, i) => k !== this.callKey[i])) {
+      this.callKey = key;
+      this.applyCallNumber(this.callNumber, false);
+    }
 
     if (!this.fromId || !this.findLocationById(this.fromId)) {
       const entrance =
@@ -3064,14 +2982,9 @@ export class UvalibFloorplan extends UvalibElement {
     const availability = this.availabilityVersion;
     const quiet = this.quietOnly && this.busynessVersion;
     const collection = this.callNumberCollection;
-    // Call-number matching once its code is here (a query typed before that filters by text,
-    // then gains its call-number matches); without a query it makes no difference.
-    const cnMod = query.trim() ? loadedModule('callNumber') : undefined;
-    const cnReady = Boolean(cnMod);
     const m = this.matchMemo;
     if (
       m &&
-      m.cnReady === cnReady &&
       m.data === data &&
       m.query === query &&
       m.kind === kind &&
@@ -3085,9 +2998,9 @@ export class UvalibFloorplan extends UvalibElement {
     }
     const q = query.trim().toLowerCase();
     const options = this.callOptions();
-    const isCn = Boolean(data && q && cnMod?.isCallNumberQuery(query));
-    const cn = isCn ? cnMod!.findCallNumberLocations(data!, query, options) : [];
-    const located = isCn ? cnMod!.locateCallNumber(data!, query, options) : null;
+    const isCn = Boolean(data && q && isCallNumberQuery(query));
+    const cn = isCn ? findCallNumberLocations(data!, query, options) : [];
+    const located = isCn ? locateCallNumber(data!, query, options) : null;
     // Without any availability, available-only would hide everything with no way back.
     const onlyAvailable = availableOnly && this.hasAvailability;
     const onlyQuiet = quiet !== false && this.hasSpaceBusy;
@@ -3119,7 +3032,6 @@ export class UvalibFloorplan extends UvalibElement {
       availability,
       quiet,
       collection,
-      cnReady,
       cn,
       located,
       filtered,
@@ -3253,9 +3165,7 @@ export class UvalibFloorplan extends UvalibElement {
    * Finds `callNumber` on the stacks' ranges: opens the floor and selects the stack, or, when
    * the floor's stack is not marked on its map (LibCal lists it, the map does not), opens that
    * floor and says so; otherwise says it is not on these plans. Announced politely, and fired as
-   * `uvalib-floorplan-call-number`. Returns every mapped match, best first. The lookup code
-   * loads on first use: called before it has arrived, it returns `[]` and makes the lookup (with
-   * its events, in call order) when it lands; `await el.updateComplete` waits for it.
+   * `uvalib-floorplan-call-number`. Returns every mapped match, best first.
    */
   findCallNumber(callNumber: string, options?: CallNumberOptions): CallNumberMatch[] {
     this.query = callNumber;
@@ -3269,21 +3179,8 @@ export class UvalibFloorplan extends UvalibElement {
       callNumber.trim(),
       this.callNumberCollection,
     ];
-    const lookups = this.lookups();
-    if (!lookups) {
-      // Its code is on its way (lazy.ts): the call is made again when it arrives, in order with
-      // any others, with the same result and event; until then there are no matches to return.
-      // A later change of the call number or the search from elsewhere (a clear, the attribute)
-      // cancels the calls still waiting.
-      const gen = this.callGen;
-      this.callExpected = callNumber;
-      this.whenLoaded(['callNumber', 'sentences'], () => {
-        if (gen === this.callGen) this.findCallNumber(callNumber, options);
-      });
-      return [];
-    }
     this.applyCallNumber(callNumber, true, options?.scheme);
-    return lookups.cn.findCallNumberLocations(data, callNumber, this.callOptions(options?.scheme));
+    return findCallNumberLocations(data, callNumber, this.callOptions(options?.scheme));
   }
 
   private callOptions(scheme?: CallNumberOptions['scheme']): CallNumberOptions {
@@ -3297,9 +3194,8 @@ export class UvalibFloorplan extends UvalibElement {
     scheme?: CallNumberOptions['scheme'],
   ): CallNumberResult | null {
     const data = this.effectiveData;
-    const lookups = this.lookups();
-    if (!data || !lookups) return null;
-    const r = lookups.cn.locateCallNumber(data, callNumber, this.callOptions(scheme));
+    if (!data) return null;
+    const r = locateCallNumber(data, callNumber, this.callOptions(scheme));
     if (r.status === 'found') {
       const m = r.match!;
       if (direct) {
@@ -3348,9 +3244,7 @@ export class UvalibFloorplan extends UvalibElement {
       stack: r.stack?.name ?? loc?.name,
       range: r.match?.range ?? r.stack?.range,
     };
-    // (Called only once the sentence code is here: see lookups().)
-    const sentences = loadedModule('sentences');
-    return { ...detail, sentence: sentences?.answerSentence(this.effectiveData!, detail) ?? '' };
+    return { ...detail, sentence: answerSentence(this.effectiveData!, detail) };
   }
 
   /** A call-number result in words (the banner, the announcement, the answer view; #98). */
@@ -3479,7 +3373,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   private tourNow(presetId: string, analytics: boolean): FloorplanComputedRoute | null {
     const data = this.effectiveData;
-    const routing = loadedModule('routing');
+    const routing = floorplanRouting.loaded;
     if (!data || !routing) return null;
     const route = routing.resolvePresetRoute(data, presetId, {
       accessibleOnly: this.accessibleRoute,
@@ -3508,9 +3402,9 @@ export class UvalibFloorplan extends UvalibElement {
     // A route waiting for its code is computed from the state as it is then.
     if (this.routeWaiting) return;
     const data = this.effectiveData;
-    const routing = loadedModule('routing');
+    // (A route on screen means the routing code is here.)
+    const routing = floorplanRouting.loaded;
     if (this.presetId) {
-      // (A route on screen means the routing code is here.)
       const route =
         data && routing
           ? routing.resolvePresetRoute(data, this.presetId, {
@@ -3537,7 +3431,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   private directionsNow(analytics: boolean, jump: boolean): FloorplanComputedRoute | null {
     const data = this.effectiveData;
-    const routing = loadedModule('routing');
+    const routing = floorplanRouting.loaded;
     if (!data || !routing || !this.fromId || !this.toId) return null;
     const route = routing.computeFloorplanRoute(data, this.fromId, this.toId, {
       accessibleOnly: this.accessibleRoute,
@@ -3865,14 +3759,6 @@ export class UvalibFloorplan extends UvalibElement {
     if (this.isInert) return;
     const found = this.findLocationById(id);
     if (!found) return;
-    if (this.query.trim() && this.lazyPending('callNumber')) {
-      // A call-number query's match names its range: chosen once the lookup code is here.
-      // (If it fails to load, the choice is made without the range.)
-      this.whenLoaded(['callNumber'], () => this.onLocationSelect(id, source), {
-        evenIfFailed: true,
-      });
-      return;
-    }
     const matchedRange = this.matchState.cn.find((m) => m.location.id === id)?.range;
     this.choose(found, matchedRange);
     this.announcement = `${found.location.name} selected ${onFloor(found.floor)}.`;
@@ -3885,11 +3771,6 @@ export class UvalibFloorplan extends UvalibElement {
     }
   }
 
-  /** The search may take a call number: its code starts loading as the field gets focus. */
-  private onQueryFocus(): void {
-    void this.prefetch('callNumber', 'sentences');
-  }
-
   private onQueryInput(e: Event): void {
     if (this.isInert) return;
     this.query = (e.target as HTMLInputElement).value;
@@ -3898,48 +3779,20 @@ export class UvalibFloorplan extends UvalibElement {
     clearTimeout(this.filterTimer);
     this.filterTimer = setTimeout(() => {
       if (!this.isConnected) return;
-      // A query typed before the lookup code arrived is said once it has (or has failed).
-      if (
-        this.query.trim() &&
-        !this.lookups() &&
-        !this.lazyFailed.has('callNumber') &&
-        !this.lazyFailed.has('sentences')
-      )
-        this.whenLoaded(['callNumber', 'sentences'], () => this.announceQuery(), {
-          evenIfFailed: true,
-        });
-      else this.announceQuery();
+      const n = this.matchState.filtered.length;
+      // A call number is said once typing pauses (the banner itself is not a live region).
+      const located = this.matchState.located;
+      if (located && located.status !== 'invalid' && !/^[a-z]{1,2}$/.test(this.query.trim()))
+        this.announcement = this.callMessage(located);
+      else if (this.query.trim()) this.announcement = matchesText(n);
+      trackEvent(this, [TAG, 'filter', 'search', n]);
     }, floorplanTiming.analytics);
-  }
-
-  /** The search's result, said once typing pauses, and its count reported. */
-  private announceQuery(): void {
-    if (!this.isConnected) return;
-    const n = this.matchState.filtered.length;
-    // A call number is said once typing pauses (the banner itself is not a live region).
-    const located = loadedModule('sentences') ? this.matchState.located : null;
-    if (located && located.status !== 'invalid' && !/^[a-z]{1,2}$/.test(this.query.trim()))
-      this.announcement = this.callMessage(located);
-    else if (this.query.trim()) this.announcement = matchesText(n);
-    trackEvent(this, [TAG, 'filter', 'search', n]);
   }
 
   /** Enter in the search box: a call number goes to its shelf; other text shows its matches. */
   private onSearchSubmit(e: Event): void {
     e.preventDefault();
     if (this.isInert || !this.query.trim()) return;
-    if (
-      !this.lookups() &&
-      !this.lazyFailed.has('callNumber') &&
-      !this.lazyFailed.has('sentences')
-    ) {
-      // A call number goes to its shelf: once the lookup code is here.
-      // (If it fails to load, Enter shows the text matches.)
-      this.whenLoaded(['callNumber', 'sentences'], () => this.onSearchSubmit(e), {
-        evenIfFailed: true,
-      });
-      return;
-    }
     const { cn, filtered, located } = this.matchState;
     const top = cn[0];
     if (located && located.status !== 'invalid') {
@@ -4766,9 +4619,7 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private renderCallNumberBanner() {
-    const cnMod = loadedModule('callNumber');
-    if (!this.query.trim() || !cnMod || !loadedModule('sentences')) return nothing;
-    if (!cnMod.isCallNumberQuery(this.query)) return nothing;
+    if (!this.query.trim() || !isCallNumberQuery(this.query)) return nothing;
     const r = this.matchState.located;
     if (!r || r.status === 'invalid') return nothing;
     if (r.status === 'not-found') {
@@ -5619,8 +5470,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (!found) return { text: 'Choose a place on the map for its details.', tone: '', map: true };
     // Its availability is the badge beside the sentence, said once.
     return {
-      text:
-        loadedModule('sentences')?.answerSentence(data, { locationId: found.location.id }) ?? '',
+      text: answerSentence(data, { locationId: found.location.id }),
       tone: '',
       map: true,
     };
@@ -5878,19 +5728,16 @@ export class UvalibFloorplan extends UvalibElement {
     if (error) {
       return html`<div class="fp-error" role="alert">Could not load floorplan: ${error}</div>`;
     }
-    // The code for a call number or the answer's sentence is part of loading the plan.
-    const waiting = Boolean(data?.floors.length) && this.lazyWaiting;
-    if (!data?.floors.length || waiting) {
-      const loading = Boolean(this.libraryLoading) || waiting;
+    if (!data?.floors.length) {
       return html`
         <div
           class="fp-card ${this.answer ? 'is-answer-loading' : ''} ${
             this.isSmallAnswer ? 'is-small' : ''
           }"
-          aria-busy=${loading ? 'true' : 'false'}
+          aria-busy=${this.libraryLoading ? 'true' : 'false'}
         >
           <p class="fp-muted" style="margin:0">
-            ${loading ? 'Loading the floor plans…' : 'No floorplan floors are available yet.'}
+            ${this.libraryLoading ? 'Loading the floor plans…' : 'No floorplan floors are available yet.'}
           </p>
           ${this.lightDom ? nothing : html`<slot hidden></slot>`}
         </div>
@@ -5898,7 +5745,6 @@ export class UvalibFloorplan extends UvalibElement {
     }
 
     if (this.answer) return this.renderAnswer(data);
-    this.planShown = true;
     const activeFloor = this.activeFloor!;
     const searchId = `${this.uid}-search`;
     const panelId = `${this.uid}-panel`;
@@ -5977,7 +5823,6 @@ export class UvalibFloorplan extends UvalibElement {
                         placeholder="e.g. Room 214, printer, or HQ 796"
                         .value=${this.query}
                         @input=${this.onQueryInput}
-                        @focus=${this.onQueryFocus}
                       />
                       ${
                         this.query
@@ -6137,8 +5982,6 @@ interface MatchState {
   /** `quiet-only` off (false), or on with this busyness version. */
   quiet: number | false;
   collection: string;
-  /** The call-number code was here (for a query). */
-  cnReady: boolean;
   cn: CallNumberMatch[];
   /** A call-number query's result, mapped or not. */
   located: CallNumberResult | null;

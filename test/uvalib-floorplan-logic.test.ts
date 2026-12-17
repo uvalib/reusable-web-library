@@ -2,14 +2,12 @@
 // call-number ranges. Each case failed before its fix.
 import { expect } from '@open-wc/testing';
 import {
-  type FloorplanData,
-  type FloorplanComputedRoute,
-} from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
-import {
   findCallNumberLocations,
   isCallNumberQuery,
   matchCallNumberRange,
-} from '../src/components/uvalib-floorplan/call-number.js';
+  type FloorplanData,
+  type FloorplanComputedRoute,
+} from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import {
   computeFloorplanRoute,
   resolvePresetRoute,
