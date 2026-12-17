@@ -3770,7 +3770,7 @@ ${[286686, 286687, 286688, 286689].map((id, i) => pageLink(String(id), i + 2)).j
     group: 'Maps',
     title: 'Floorplan: Clemons from LibCal, with availability and how busy',
     description:
-      'Clemons Library’s floor plans from LibCal with sample availability for its bookable rooms (by LibCal space id, as a page or App gets it from LibCal’s Spaces API): words, a glyph and a pattern for each state, an Available now only filter, and a Book this space link from book-href. A sample busyness estimate (busyness): the whole library’s in a labelled box under the title, with its age kept current each minute, and each floor’s as a pill on its map and a badge in the 3D stack (All floors).',
+      'Clemons Library’s floor plans from LibCal with sample availability for its bookable rooms (by LibCal space id, as a page or App gets it from LibCal’s Spaces API): words, a glyph and a pattern for each state, an Available now only filter, and a Book this space link from book-href. A sample busyness estimate (busyness): the whole library’s in a labelled box under the title, with its age kept current each minute, and each floor’s as a pill on its map and a badge in the 3D stack (All floors). Add busyness-size="small" for a narrow App frame: the glyph, level and age sit under the title, and Estimate details opens the full note, percent and source.',
     files: {
       'index.html': {
         content: page({
