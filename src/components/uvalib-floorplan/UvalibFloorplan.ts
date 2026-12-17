@@ -2196,7 +2196,7 @@ export class UvalibFloorplan extends UvalibElement {
     return !loadedModule(name) && !this.lazyFailed.has(name);
   }
 
-  /** Both call-number modules, or `null` (and they start loading). */
+  /** Both call-number modules, or `null` (and they start loading, unless one has failed: a use that asks again retries). */
   private lookups(): {
     cn: FloorplanModules['callNumber'];
     sentences: FloorplanModules['sentences'];
@@ -2204,7 +2204,8 @@ export class UvalibFloorplan extends UvalibElement {
     const cn = loadedModule('callNumber');
     const sentences = loadedModule('sentences');
     if (cn && sentences) return { cn, sentences };
-    void this.prefetch('callNumber', 'sentences');
+    if (!this.lazyFailed.has('callNumber') && !this.lazyFailed.has('sentences'))
+      void this.prefetch('callNumber', 'sentences');
     return null;
   }
 

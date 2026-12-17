@@ -252,6 +252,33 @@ describe('uvalib-floorplan lazy parts', () => {
     ]);
   });
 
+  for (const how of ['rejects', 'throws'] as const)
+    it(`a lookup chunk that fails to load (${how}): the plan stops waiting, and is not asked for in a loop`, async () => {
+      const errors: unknown[] = [];
+      const error = console.error;
+      console.error = (...args: unknown[]) => errors.push(args);
+      try {
+        floorplanModules.import.callNumber = () => {
+          calls.push('callNumber');
+          // (throws: as a one-file build that inlined the script too early, `__VITE_PRELOAD__`.)
+          if (how === 'throws') throw new ReferenceError('__VITE_PRELOAD__ is not defined');
+          return Promise.reject(new Error('offline'));
+        };
+        const el = await mount((e) => {
+          e.data = data();
+          e.setAttribute('call-number', 'HQ 796');
+        });
+        release();
+        await el.updateComplete;
+        for (let i = 0; i < 5; i++) await nextFrame();
+        expect(root(el).querySelector('.fp-shell')).to.not.equal(null);
+        expect(calls.filter((c) => c === 'callNumber')).to.have.length(1);
+        expect(errors.length).to.be.greaterThan(0);
+      } finally {
+        console.error = error;
+      }
+    });
+
   for (const size of ['normal', 'small'] as const) {
     it(`the answer view (${size}) holds its room while its sentence loads, then draws once`, async () => {
       const shifts: number[] = [];

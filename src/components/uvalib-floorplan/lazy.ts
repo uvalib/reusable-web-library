@@ -32,6 +32,8 @@ export const floorplanModules: {
 };
 
 const loading = new Map<FloorplanModuleName, Promise<unknown>>();
+/** Bumped by resetFloorplanModules(): a load from before a reset is not kept. */
+let generation = 0;
 
 /** The module if it has loaded, else `undefined`. */
 export function loadedModule<K extends FloorplanModuleName>(
@@ -48,14 +50,25 @@ export function loadFloorplanModule<K extends FloorplanModuleName>(
   if (done) return Promise.resolve(done);
   let p = loading.get(name) as Promise<FloorplanModules[K]> | undefined;
   if (!p) {
-    p = floorplanModules.import[name]().then(
+    const gen = generation;
+    let started: Promise<FloorplanModules[K]>;
+    try {
+      started = floorplanModules.import[name]();
+    } catch (err) {
+      // (A one-file build whose inlining ran before the bundler finished this import() throws
+      // here, `__VITE_PRELOAD__ is not defined`: the element goes on without this part.)
+      started = Promise.reject(err);
+    }
+    p = started.then(
       (m) => {
-        floorplanModules.loaded[name] = m;
-        loading.delete(name);
+        if (gen === generation) {
+          floorplanModules.loaded[name] = m;
+          loading.delete(name);
+        }
         return m;
       },
       (err: unknown) => {
-        loading.delete(name);
+        if (gen === generation) loading.delete(name);
         throw err;
       },
     );
@@ -66,6 +79,7 @@ export function loadFloorplanModule<K extends FloorplanModuleName>(
 
 /** @internal For tests: forget what has loaded, so the next use loads again. */
 export function resetFloorplanModules(): void {
+  generation += 1;
   floorplanModules.loaded = {};
   loading.clear();
 }
