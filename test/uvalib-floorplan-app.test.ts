@@ -594,6 +594,10 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
             availability: {
               [a!.libcal!.id]: { status: 'available', label: 'Free until 5pm', freeTimes },
             },
+            // The library's busyness line under the sentence (#103): the fit rule counts it.
+            busyness: {
+              library: { level: 'very-busy', percent: 95, updated: '2020-01-01T00:00:00Z' },
+            },
           },
         );
         el.locate(a!.id);
@@ -614,6 +618,9 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         ].map(text);
         expect(actions).to.include('Book this space');
         expect(el.querySelector('.app-btn')!.getClientRects().length).to.be.above(0);
+        expect(text(root(el).querySelector('.fp-callout .fp-busy-line'))).to.include(
+          'Whole library: Very busy, about 95% full. Updated',
+        );
         // The fit rule, not a fixed 500px: with Linux CI's fonts the sentence, free times and
         // actions can leave less than the smallest map, and then the view grows (never scrolls).
         expectFits(el, 500);
@@ -980,10 +987,15 @@ describe('uvalib-floorplan: the small answer (#100)', function () {
   });
   const SMALL = 230;
   const STRIP = 144;
-  const small = async (mode: (typeof MODES)[number], cn = 'PR6029.R8 N63 1982', extra = '') => {
+  const small = async (
+    mode: (typeof MODES)[number],
+    cn = 'PR6029.R8 N63 1982',
+    extra = '',
+    set: Partial<UvalibFloorplan> = {},
+  ) => {
     const el = await make(
       `<uvalib-floorplan ${attr(mode)} ${extra} answer answer-size="small" call-number="${cn}"></uvalib-floorplan>`,
-      { data: shannon },
+      { data: shannon, ...set },
     );
     await settle(el);
     return el;
@@ -1007,6 +1019,15 @@ describe('uvalib-floorplan: the small answer (#100)', function () {
         expect(h).to.be.within(95.5, STRIP + 0.5);
         expect(scrollers(el), 'no nested scrolling').to.deep.equal([]);
         expect(el.scrollWidth).to.be.at.most(el.clientWidth + 1);
+        // With the library's busyness line (#103) the strip takes what is left, by the same rule.
+        const busy = await small(mode, undefined, '', {
+          busyness: { library: { level: 'busy', percent: 70, updated: new Date().toISOString() } },
+        });
+        expect(text(root(busy).querySelector('.fp-busy-line'))).to.equal(
+          'Whole library: Busy, about 70% full. Updated just now.',
+        );
+        expectFits(busy, SMALL, STRIP, 96);
+        busy.remove();
         // Centred on the stack: its outline in the middle of the strip.
         const ring = root(el).querySelector('.fp-footprint.is-selected')!.getBoundingClientRect();
         const sr = strip(el)!.getBoundingClientRect();

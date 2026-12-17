@@ -25,6 +25,9 @@ import type {
   FloorplanAvailability,
   FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
+  FloorplanBusyness,
+  FloorplanBusynessLevel,
+  FloorplanBusynessSummary,
   FloorplanCallNumberDetail,
   FloorplanFreeTime,
   LibmapsDrawing,
@@ -48,6 +51,9 @@ export type {
   FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
   FloorplanAvailabilityValue,
+  FloorplanBusyness,
+  FloorplanBusynessLevel,
+  FloorplanBusynessSummary,
   FloorplanCallNumberDetail,
   FloorplanComputedRoute,
   FloorplanConnection,
@@ -94,7 +100,7 @@ const MIN_YAW = -42;
 const MAX_YAW = 42;
 
 /** The analytics debounce: one `zoom` event a second after the last zoom button press. */
-export const floorplanTiming = { analytics: 1000 };
+export const floorplanTiming = { analytics: 1000, busyTick: 60000 };
 
 let nextUid = 0;
 
@@ -213,10 +219,67 @@ function freeWindows(times: FloorplanFreeTime[]): { date: string; text: string }
 /** "today" or "Tuesday, December 15" for a New York date. */
 const dayName = (date: string) => (date === dateInNewYork(Date.now()) ? 'today' : longDate(date));
 
-const availabilityIcon = (state: FloorplanAvailability) =>
+const glyphIcon = (glyph: unknown) =>
   html`<svg class="fp-avail-glyph" viewBox="-7 -7 14 14" width="14" height="14" aria-hidden="true">
-    ${availabilityGlyph(state)}
+    ${glyph}
   </svg>`;
+const availabilityIcon = (state: FloorplanAvailability) => glyphIcon(availabilityGlyph(state));
+
+/** Busyness in words: always shown with its glyph, never as colour alone. */
+const BUSY_LABEL: Record<FloorplanBusynessLevel, string> = {
+  'not-busy': 'Not busy',
+  'a-little-busy': 'A little busy',
+  busy: 'Busy',
+  'very-busy': 'Very busy',
+  unknown: 'Unknown',
+};
+/** The filled part of each level's ring: none, a quarter, a half, all; "?" when unknown. */
+const BUSY_FILL: Partial<Record<FloorplanBusynessLevel, string>> = {
+  'a-little-busy': 'M0 0V-5.5A5.5 5.5 0 0 1 5.5 0Z',
+  busy: 'M0 -5.5A5.5 5.5 0 0 1 0 5.5Z',
+  'very-busy': 'M0 -5.5A5.5 5.5 0 1 1 0 5.5A5.5 5.5 0 1 1 0 -5.5Z',
+};
+const busyIcon = (level: FloorplanBusynessLevel) =>
+  glyphIcon(
+    level === 'unknown'
+      ? availabilityGlyph('unknown')
+      : svg`<circle r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>${
+          BUSY_FILL[level] ? svg`<path d=${BUSY_FILL[level]} fill="currentColor"/>` : nothing
+        }`,
+  );
+
+/** A `busyness` summary, checked: an unknown level is `unknown`; an unreadable time, NaN. */
+function readBusy(v: unknown) {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Partial<FloorplanBusynessSummary>;
+  const level: FloorplanBusynessLevel =
+    typeof o.level === 'string' && Object.hasOwn(BUSY_LABEL, o.level) ? o.level : 'unknown';
+  const p = o.percent;
+  const percent =
+    level !== 'unknown' && typeof p === 'number' && Number.isFinite(p)
+      ? Math.round(Math.min(100, Math.max(0, p)))
+      : undefined;
+  return {
+    level,
+    words: `${BUSY_LABEL[level]}${percent === undefined ? '' : `, about ${percent}% full`}`,
+    at: parseInstant(o.updated),
+    note: shortLabel(o.note, 160),
+    source: shortLabel(o.source),
+  };
+}
+
+let relative: Intl.RelativeTimeFormat | undefined;
+/** "just now", "5 minutes ago", "2 hours ago", "3 days ago". */
+function ageText(ms: number): string {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return 'just now';
+  relative ??= new Intl.RelativeTimeFormat('en');
+  return m < 60
+    ? relative.format(-m, 'minute')
+    : m < 2880
+      ? relative.format(-Math.floor(m / 60), 'hour')
+      : relative.format(-Math.floor(m / 1440), 'day');
+}
 
 /** A library slug: what may name a module of the package's own floor plans. */
 const SLUG = /^[a-z][a-z0-9-]{0,40}$/;
@@ -731,6 +794,8 @@ const structuralRules = (host: string) => {
     ${host} .fp-avail-glyph { display: block; flex: none; overflow: visible; }
     ${host} .fp-libraries { display: flex; flex-wrap: wrap; gap: 0.375rem; min-inline-size: 0; margin: 0 0 0.75rem; }
     ${host} .fp-stage-col { display: grid; gap: 0.5rem; min-inline-size: 0; align-content: start; }
+    ${host} .fp-busy-box { flex: 1 1 100%; display: grid; gap: 0.125rem; min-inline-size: 0; }
+    ${host} :is(.fp-busy-box p, .fp-busy-line) { margin: 0; overflow-wrap: anywhere; }
     ${host} .fp-legend { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
     ${host} .fp-app-actions { display: contents; }
     ${host} .fp-shell.is-answer { gap: 0.5rem; }
@@ -930,8 +995,9 @@ const structuralRules = (host: string) => {
       ${host} .fp-ring.is-selected, ${host} .fp-zone.is-hover .fp-ring { stroke: Canvas !important; }
       ${host} .on-drawing .fp-footprint.is-selected,
       ${host} .on-drawing .fp-zone.is-hover .fp-footprint { stroke: Highlight !important; }
-      ${host} .fp-avail { forced-color-adjust: none; background: Canvas !important; color: CanvasText !important; border-color: CanvasText !important; }
-      ${host} .fp-libraries .fp-library-btn { border: 1px solid ButtonText !important; }
+      ${host} :is(.fp-avail, .fp-busy) { forced-color-adjust: none; background: Canvas !important; color: CanvasText !important; border-color: CanvasText !important; }
+      ${host} .fp-libraries .fp-library-btn,
+      ${host} .fp-busy-box { border: 1px solid ButtonText !important; }
       ${host} :is(.fp-floor-btn, .fp-view-btn, .fp-tab-btn, .fp-chip)[aria-pressed='true'],
       ${host} :is(.fp-menu-item, .fp-slab-title)[aria-current='true'] {
         forced-color-adjust: none;
@@ -1097,7 +1163,9 @@ function footprintShape(
  * have no corridors, so no route is drawn: the Directions panel describes the place's floor.
  * `availability` (by LibCal space id, from the page or App) is shown in words with a glyph and a
  * pattern; `book-href` adds a booking link; `call-number` opens the stack's floor, or the floor of
- * a stack the map does not mark, and says which.
+ * a stack the map does not mark, and says which. `busyness` (an occupancy estimate, from the page
+ * or App) is shown in words with a glyph and its age: the library's in a labelled box under the
+ * title, a floor's as a badge in the 3D stack and a pill on its map.
  *
  * @tagname uvalib-floorplan
  * @slot - Optional fallback HTML markup (`<section data-floor>` or `<ul>`/`<ol>` of locations) used when `data` is not set.
@@ -1569,22 +1637,43 @@ export class UvalibFloorplan extends UvalibElement {
         color: var(--uva-color-alert-text, #2b2b2b);
       }
 
-      .fp-avail.avail-available {
+      .fp-avail.avail-available,
+      .fp-busy.lvl-not-busy {
         background: var(--uva-color-status-success-bg, #ddefdc);
         border-color: var(--uva-color-status-success-border, #4e9737);
         color: var(--uva-color-alert-text, #2b2b2b);
       }
 
-      .fp-avail.avail-busy {
+      .fp-avail.avail-busy,
+      .fp-busy.lvl-busy {
         background: var(--uva-color-alert-warning-bg, #fef6c8);
         border-color: var(--uva-color-alert-warning-border, #ecc602);
         color: var(--uva-color-alert-text, #2b2b2b);
       }
 
-      .fp-avail.avail-closed {
+      .fp-avail.avail-closed,
+      .fp-busy.lvl-very-busy {
         background: var(--uva-color-alert-critical-bg, #fbcfda);
         border-color: var(--uva-color-alert-critical-border, #b30000);
         color: var(--uva-color-alert-text, #2b2b2b);
+      }
+
+      .fp-busy-box {
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--uva-color-control-border, #808080);
+        border-inline-start: 4px solid var(--uva-color-link, var(--uva-brand-blue, #232d4b));
+        border-radius: 4px;
+        background: var(--uva-color-surface-raised, #ffffff);
+      }
+
+      .fp-busy-head {
+        font-weight: 700;
+      }
+
+      .fp-busy-meta,
+      .fp-busy-note,
+      .fp-busy-line {
+        font-size: 0.875rem;
       }
 
       .fp-muted {
@@ -1905,6 +1994,22 @@ export class UvalibFloorplan extends UvalibElement {
    */
   @property({ type: Boolean, attribute: 'book-action' }) bookAction = false;
 
+  /**
+   * How busy the library is, and each floor when a source has them, from the page or App (never
+   * fetched): `{ library?: summary, floors?: { [floorId]: summary } }`, each summary
+   * `{ level, percent?, updated, note?, source? }` (`FloorplanBusynessSummary`). `level` is
+   * `not-busy`, `a-little-busy`, `busy`, `very-busy` or `unknown` (any other value is `unknown`),
+   * shown in words with a glyph; `percent` (0–100) adds "about 70% full"; `updated` (ISO 8601) is
+   * its age, "Updated 5 minutes ago", kept current each minute (none if it is not a date). The
+   * library's is a labelled box under the title (in the answer view, a line under the sentence);
+   * a floor's is a badge in the 3D stack and a pill on its map. Set it with the data, or before
+   * the plan is drawn, so the box does not move what follows. Without it nothing changes.
+   */
+  @property({ attribute: false }) busyness: FloorplanBusyness | null = null;
+
+  /** After how many minutes a `busyness` estimate is said to be possibly out of date (120). */
+  @property({ type: Number, attribute: 'busyness-stale-after' }) busynessStaleAfter = 120;
+
   /** Shows only the spaces whose availability is `available` (with `availability`). */
   @property({ type: Boolean, attribute: 'available-only', reflect: true }) availableOnly = false;
 
@@ -1935,6 +2040,8 @@ export class UvalibFloorplan extends UvalibElement {
   @state() private inferredLevel = 2;
   /** The place whose "Book this space" nobody took (a note says so). */
   @state() private bookRefused = '';
+  /** The time busyness ages are counted to: set when shown, and each minute while shown. */
+  @state() private now = Date.now();
   /** The answer view's Directions disclosure is open. */
   @state() private answerDirections = false;
   /** The small answer's "Show the map" opened the full answer view. */
@@ -1993,6 +2100,10 @@ export class UvalibFloorplan extends UvalibElement {
   private callKey: unknown[] = [];
   /** Bumped whenever `availability` is set or requested: part of the map's render key. */
   private availabilityVersion = 0;
+  /** The last render showed a busyness time: the earliest shown, which the minute tick follows. */
+  private busyAt = NaN;
+  private busyTimerAt = NaN;
+  private busyTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     super();
@@ -2029,7 +2140,12 @@ export class UvalibFloorplan extends UvalibElement {
     if (this.callNumber && !this.query) this.query = this.callNumber;
     this.viewGiven ||= this.hasAttribute('view');
     this.ownerDocument.addEventListener('pointerdown', this.onDocumentPointerDown, true);
+    this.ownerDocument.addEventListener('visibilitychange', this.onVisibility);
     this.listenedDocument = this.ownerDocument;
+    if (!Number.isNaN(this.busyAt)) {
+      this.now = Date.now();
+      this.syncBusyTick();
+    }
     this.syncDefaults();
     // Reconnected: updated() observes the answer view (and the map) again.
     if (this.hasUpdated && this.answer) this.requestUpdate();
@@ -2042,7 +2158,9 @@ export class UvalibFloorplan extends UvalibElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.listenedDocument?.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
+    this.listenedDocument?.removeEventListener('visibilitychange', this.onVisibility);
     this.listenedDocument = undefined;
+    this.stopBusyTick();
     clearTimeout(this.zoomTimer);
     clearTimeout(this.filterTimer);
     cancelAnimationFrame(this.frame);
@@ -2089,6 +2207,10 @@ export class UvalibFloorplan extends UvalibElement {
       }
     }
     if (changed.has('availability')) this.availabilityVersion += 1;
+    if (changed.has('busyness') || changed.has('busynessStaleAfter')) {
+      this.now = Date.now();
+      this.stopBusyTick();
+    }
     if (changed.has('libraries') || changed.has('noFetch')) this.loadIndex();
     if (
       changed.has('library') ||
@@ -2175,7 +2297,46 @@ export class UvalibFloorplan extends UvalibElement {
     }
   }
 
+  /**
+   * One timer while a busyness age is shown, the element connected and the page visible: it
+   * fires when the oldest shown age reaches its next minute, and the render sets the next one.
+   */
+  private syncBusyTick(): void {
+    if (Number.isNaN(this.busyAt) || !this.isConnected || this.ownerDocument.hidden) {
+      this.stopBusyTick();
+      return;
+    }
+    if (this.busyTimer && this.busyTimerAt === this.busyAt) return;
+    this.stopBusyTick();
+    this.busyTimerAt = this.busyAt;
+    const tick = floorplanTiming.busyTick;
+    const into = (((Date.now() - this.busyAt) % tick) + tick) % tick;
+    this.busyTimer = setTimeout(
+      () => {
+        this.busyTimer = undefined;
+        this.now = Date.now();
+        this.requestUpdate();
+      },
+      tick - into + 20,
+    );
+  }
+
+  private stopBusyTick(): void {
+    clearTimeout(this.busyTimer);
+    this.busyTimer = undefined;
+  }
+
+  /** Hidden: the tick stops. Shown again: the ages are brought up to date (and it restarts). */
+  private onVisibility = (): void => {
+    if (this.ownerDocument.hidden) this.stopBusyTick();
+    else if (!Number.isNaN(this.busyAt)) {
+      this.now = Date.now();
+      this.syncBusyTick();
+    }
+  };
+
   protected override updated(): void {
+    this.syncBusyTick();
     this.placeAppActions();
     if (this.answer) this.centreAnswer();
     const vp = this.renderRoot.querySelector('.fp-viewport');
@@ -4106,6 +4267,7 @@ export class UvalibFloorplan extends UvalibElement {
                 ? html`<span class="fp-badge">${matchesText(matchCount, false)}</span>`
                 : null,
               hasRoute ? html`<span class="fp-badge">On the route</span>` : null,
+              this.renderBusy(this.floorBusy(f.id), 'badge'),
             ].filter(Boolean);
             const badgesId = `${this.uid}-floor-${index}-badges`;
             const summaryId = `${this.uid}-floor-${index}-summary`;
@@ -4297,6 +4459,76 @@ export class UvalibFloorplan extends UvalibElement {
           : AVAILABILITY_LABEL[state]
       }</span
     >`;
+  }
+
+  /** A floor's busyness summary, by its id (own keys only). */
+  private floorBusy(id: string): unknown {
+    const floors = this.busyness?.floors;
+    return floors && typeof floors === 'object' && Object.hasOwn(floors, id)
+      ? floors[id]
+      : undefined;
+  }
+
+  /**
+   * A busyness summary: its glyph and words, its age and whether it may be out of date: the
+   * library's `box` under the title, its `line` in the answer view, a floor's `badge` in the 3D
+   * stack and `pill` on its map. Nothing here is a live region: the ticking age is not announced.
+   */
+  private renderBusy(raw: unknown, mode: 'box' | 'line' | 'badge' | 'pill') {
+    const b = readBusy(raw);
+    if (!b) return null;
+    const now = this.now;
+    // A time over five minutes ahead is no reading of this clock: no age.
+    const timed = Number.isFinite(b.at) && b.at - now < 300000;
+    // The tick follows the library's age (the one shown), else the first floor's.
+    if (timed && (mode === 'box' || mode === 'line' || Number.isNaN(this.busyAt)))
+      this.busyAt = b.at;
+    const limit = this.busynessStaleAfter > 0 ? this.busynessStaleAfter : 120;
+    const stale = timed && now - b.at > limit * 60000;
+    const badge = (pre: unknown, post: unknown = '', words = b.words) =>
+      html`<span class="fp-badge fp-busy lvl-${b.level}"
+        >${busyIcon(b.level)}${pre}${words}${post}</span
+      >`;
+    if (mode === 'badge' || mode === 'pill') {
+      // On a floor, a bare "Unknown" doesn't say what is unknown: the other levels do.
+      const unknown = b.level === 'unknown';
+      const out = badge(
+        unknown ? nothing : html`<span class="visually-hidden">How busy: </span>`,
+        stale ? ', may be out of date' : '',
+        unknown ? 'Busyness unknown' : b.words,
+      );
+      return mode === 'pill'
+        ? out
+        : html`${out}${
+            b.note
+              ? html`<span class="fp-busy-note"
+                  ><span class="visually-hidden">. </span>${b.note}</span
+                >`
+              : nothing
+          }`;
+    }
+    const age = timed
+      ? html`<time datetime=${new Date(b.at).toISOString()}>${ageText(now - b.at)}</time>`
+      : nothing;
+    const staleText = stale ? ' This estimate may be out of date.' : '';
+    if (mode === 'line') {
+      return html`<p class="fp-busy-line">
+        ${badge('Whole library: ', html`<span class="visually-hidden">.</span>`)}${
+          timed ? html` Updated ${age}.` : nothing
+        }${staleText}
+      </p>`;
+    }
+    const id = `${this.uid}-busy`;
+    const name = normalize(this.effectiveData?.building) || 'The library';
+    return html`<div class="fp-busy-box" role="group" aria-labelledby=${id}>
+      <p class="fp-busy-head" id=${id}>${name}: how busy</p>
+      <p>${badge(nothing)}</p>
+      <p class="fp-busy-meta">
+        For the whole library${timed ? html`, updated ${age}` : nothing}.${staleText}
+      </p>
+      ${b.note ? html`<p class="fp-busy-meta">${b.note}</p>` : nothing}
+      ${b.source ? html`<p class="fp-busy-meta">Estimate from ${b.source}.</p>` : nothing}
+    </div>`;
   }
 
   /** The details' free times: "Free times today: 2pm–3pm, 4pm–5pm.", grouped by day. */
@@ -4805,6 +5037,7 @@ export class UvalibFloorplan extends UvalibElement {
               : html`<span class="fp-pill">${activeFloor.label}</span>`
         }
         ${activeFloor.note ? html`<span class="fp-pill">${activeFloor.note}</span>` : nothing}
+        ${this.answer ? nothing : this.renderBusy(this.floorBusy(activeFloor.id), 'pill')}
         ${
           northAngle !== null
             ? html`
@@ -5004,6 +5237,7 @@ export class UvalibFloorplan extends UvalibElement {
                   >`
                 : nothing
             }
+            ${this.renderBusy(this.busyness?.library, 'line')}
           </div>
           ${
             map
@@ -5047,6 +5281,7 @@ export class UvalibFloorplan extends UvalibElement {
                 >`
               : nothing
           }
+          ${this.renderBusy(this.busyness?.library, 'line')}
         </div>
         ${
           map
@@ -5175,6 +5410,7 @@ export class UvalibFloorplan extends UvalibElement {
     // announcements survive a library loading or failing.
     // With hide-floor-buttons the map's own controls choose, unless the plan cannot show.
     const planShows = !error && Boolean(data?.floors.length);
+    this.busyAt = NaN;
     return html`${
         this.answer || (this.hideFloorButtons && planShows) ? nothing : this.renderPicker()
       }${this.renderBody(data, error)}
@@ -5259,6 +5495,7 @@ export class UvalibFloorplan extends UvalibElement {
                 `
               : nothing
           }
+          ${this.renderBusy(this.busyness?.library, 'box')}
         </div>
 
         ${
