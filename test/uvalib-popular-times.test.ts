@@ -561,6 +561,8 @@ describe('uvalib-popular-times (#105)', function () {
         await settle(el);
         const tops2 = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
         expect(tops2.size).to.equal(2);
+        // About 270px there: the live line still beside the toggle.
+        expect(el.getBoundingClientRect().height).to.be.at.most(300);
         expect(wrap.scrollWidth).to.be.at.most(288);
       });
 

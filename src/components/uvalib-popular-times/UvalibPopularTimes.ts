@@ -269,7 +269,7 @@ const structuralRules = (host: string) => `
   ${host} .pt-table :is(th, td) { padding: 0.25rem 0.5rem; text-align: start; vertical-align: top; }
   ${host} .pt-live-cell { display: block; }
   ${host} .pt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-block-start: 0.25rem; }
-  ${host} .pt-live { flex: 1 1 9rem; margin: 0; }
+  ${host} .pt-live { flex: 1 1 7rem; margin: 0; }
   ${host} .pt-toggle {
     box-sizing: border-box;
     min-block-size: 44px;
