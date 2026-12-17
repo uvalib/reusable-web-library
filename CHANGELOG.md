@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.26.1 — 2026-12-17
+
+### Other
+
+- the height limits allow Linux fonts (1.26.0 release check)
+
 ## v1.26.0 — 2026-12-17
 
 ### Features
