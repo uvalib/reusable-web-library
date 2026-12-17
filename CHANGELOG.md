@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.27.0 — 2026-12-17
+
+### Features
+
+- the How busy toggles only with a reading of a known level (#106)
+- busyness for each place (busyness.spaces), Not busy only and Quieter first (#106)
+
+### Fixes
+
+- places' busyness removed in place, and focus on a How busy toggle that goes (#106)
+- a place given before its data opens on its own floor (#106)
+
+### Other
+
+- Merge branch 'feat/floorplan-space-busyness': busyness for each place, Not busy only and Quieter first, and the answered place's own floor (#106)
+
 ## v1.26.1 — 2026-12-17
 
 ### Other
