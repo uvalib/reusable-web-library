@@ -619,7 +619,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         expect(actions).to.include('Book this space');
         expect(el.querySelector('.app-btn')!.getClientRects().length).to.be.above(0);
         expect(text(root(el).querySelector('.fp-callout .fp-busy-line'))).to.include(
-          'Whole library: Very busy, about 95% full Updated',
+          'Whole library: Very busy, about 95% full. Updated',
         );
         // The fit rule, not a fixed 500px: with Linux CI's fonts the sentence, free times and
         // actions can leave less than the smallest map, and then the view grows (never scrolls).
@@ -1024,7 +1024,7 @@ describe('uvalib-floorplan: the small answer (#100)', function () {
           busyness: { library: { level: 'busy', percent: 70, updated: new Date().toISOString() } },
         });
         expect(text(root(busy).querySelector('.fp-busy-line'))).to.equal(
-          'Whole library: Busy, about 70% full Updated just now.',
+          'Whole library: Busy, about 70% full. Updated just now.',
         );
         expectFits(busy, SMALL, STRIP, 96);
         busy.remove();

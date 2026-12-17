@@ -236,6 +236,13 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         document.body.append(el);
         await settle(el);
         expect(timer()).to.not.equal(undefined);
+        // The tick follows the library's age (the one shown), not an older floor's.
+        el.busyness = {
+          library: { level: 'busy', updated: new Date(clock.now - 30000).toISOString() },
+          floors: { 'first-floor': { level: 'busy', updated: ago(400) } },
+        };
+        await settle(el);
+        expect((el as unknown as { busyAt: number }).busyAt).to.equal(clock.now - 30000);
         el.busyness = null;
         await settle(el);
         expect(timer()).to.equal(undefined);
@@ -363,7 +370,7 @@ describe('uvalib-floorplan: busyness (#103)', function () {
         );
         const line = root(el).querySelector('.fp-callout .fp-busy-line')!;
         expect(text(line)).to.equal(
-          'Whole library: Very busy, about 100% full Updated 2 hours ago. This estimate may be out of date.',
+          'Whole library: Very busy, about 100% full. Updated 2 hours ago. This estimate may be out of date.',
         );
         expect(line.getBoundingClientRect().top).to.be.at.least(
           root(el).querySelector('.fp-answer-text')!.getBoundingClientRect().bottom - 1,

@@ -2102,6 +2102,7 @@ export class UvalibFloorplan extends UvalibElement {
   private availabilityVersion = 0;
   /** The last render showed a busyness time: the earliest shown, which the minute tick follows. */
   private busyAt = NaN;
+  private busyTimerAt = NaN;
   private busyTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
@@ -2141,8 +2142,10 @@ export class UvalibFloorplan extends UvalibElement {
     this.ownerDocument.addEventListener('pointerdown', this.onDocumentPointerDown, true);
     this.ownerDocument.addEventListener('visibilitychange', this.onVisibility);
     this.listenedDocument = this.ownerDocument;
-    this.now = Date.now();
-    this.syncBusyTick();
+    if (!Number.isNaN(this.busyAt)) {
+      this.now = Date.now();
+      this.syncBusyTick();
+    }
     this.syncDefaults();
     // Reconnected: updated() observes the answer view (and the map) again.
     if (this.hasUpdated && this.answer) this.requestUpdate();
@@ -2303,7 +2306,9 @@ export class UvalibFloorplan extends UvalibElement {
       this.stopBusyTick();
       return;
     }
-    if (this.busyTimer) return;
+    if (this.busyTimer && this.busyTimerAt === this.busyAt) return;
+    this.stopBusyTick();
+    this.busyTimerAt = this.busyAt;
     const tick = floorplanTiming.busyTick;
     const into = (((Date.now() - this.busyAt) % tick) + tick) % tick;
     this.busyTimer = setTimeout(
@@ -2324,7 +2329,7 @@ export class UvalibFloorplan extends UvalibElement {
   /** Hidden: the tick stops. Shown again: the ages are brought up to date (and it restarts). */
   private onVisibility = (): void => {
     if (this.ownerDocument.hidden) this.stopBusyTick();
-    else {
+    else if (!Number.isNaN(this.busyAt)) {
       this.now = Date.now();
       this.syncBusyTick();
     }
@@ -4475,10 +4480,12 @@ export class UvalibFloorplan extends UvalibElement {
     const now = this.now;
     // A time over five minutes ahead is no reading of this clock: no age.
     const timed = Number.isFinite(b.at) && b.at - now < 300000;
-    if (timed && !(this.busyAt <= b.at)) this.busyAt = b.at;
+    // The tick follows the library's age (the one shown), else the first floor's.
+    if (timed && (mode === 'box' || mode === 'line' || Number.isNaN(this.busyAt)))
+      this.busyAt = b.at;
     const limit = this.busynessStaleAfter > 0 ? this.busynessStaleAfter : 120;
     const stale = timed && now - b.at > limit * 60000;
-    const badge = (pre: unknown, post = '') =>
+    const badge = (pre: unknown, post: unknown = '') =>
       html`<span class="fp-badge fp-busy lvl-${b.level}"
         >${busyIcon(b.level)}${pre}${b.words}${post}</span
       >`;
@@ -4503,7 +4510,9 @@ export class UvalibFloorplan extends UvalibElement {
     const staleText = stale ? ' This estimate may be out of date.' : '';
     if (mode === 'line') {
       return html`<p class="fp-busy-line">
-        ${badge('Whole library: ')}${timed ? html` Updated ${age}.` : nothing}${staleText}
+        ${badge('Whole library: ', html`<span class="visually-hidden">.</span>`)}${
+          timed ? html` Updated ${age}.` : nothing
+        }${staleText}
       </p>`;
     }
     const id = `${this.uid}-busy`;
