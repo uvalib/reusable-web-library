@@ -32,6 +32,7 @@ import type {
   FloorplanAvailabilityInfo,
   FloorplanAvailabilityMap,
   FloorplanBusyness,
+  FloorplanBusynessComparison,
   FloorplanBusynessLevel,
   FloorplanBusynessSummary,
   FloorplanCallNumberDetail,
@@ -58,6 +59,7 @@ export type {
   FloorplanAvailabilityMap,
   FloorplanAvailabilityValue,
   FloorplanBusyness,
+  FloorplanBusynessComparison,
   FloorplanBusynessLevel,
   FloorplanBusynessSummary,
   FloorplanCallNumberDetail,
@@ -254,6 +256,16 @@ const busyIcon = (level: FloorplanBusynessLevel) =>
         }`,
   );
 
+/** A place's details line starts so (with its note and source); the answer's parts don't. */
+const HOW_BUSY = 'How busy: ';
+const COMPARED: Record<FloorplanBusynessComparison, string> = {
+  busier: 'busier than usual',
+  usual: 'as busy as usual',
+  quieter: 'quieter than usual',
+};
+/** The levels "Not busy only" keeps, and each level's place in "Quieter first". */
+const QUIET: FloorplanBusynessLevel[] = ['not-busy', 'a-little-busy', 'busy', 'very-busy'];
+
 /** A `busyness` summary, checked: an unknown level is `unknown`; an unreadable time, NaN. */
 function readBusy(v: unknown) {
   if (!v || typeof v !== 'object') return undefined;
@@ -265,9 +277,15 @@ function readBusy(v: unknown) {
     level !== 'unknown' && typeof p === 'number' && Number.isFinite(p)
       ? Math.round(Math.min(100, Math.max(0, p)))
       : undefined;
+  const c = o.comparison;
   return {
     level,
     words: `${BUSY_LABEL[level]}${percent === undefined ? '' : `, about ${percent}% full`}`,
+    // The same words as <uvalib-popular-times>'s comparison, after the level and percent.
+    compared:
+      typeof c === 'string' && Object.hasOwn(COMPARED, c)
+        ? `, ${COMPARED[c as FloorplanBusynessComparison]}`
+        : '',
     at: parseInstant(o.updated),
     note: shortLabel(o.note, 160),
     source: shortLabel(o.source),
@@ -789,6 +807,7 @@ const structuralRules = (host: string) => {
     ${host} .fp-stage-col { display: grid; gap: 0.5rem; min-inline-size: 0; align-content: start; }
     ${host} .fp-busy-box { flex: 1 1 100%; display: grid; gap: 0.125rem; min-inline-size: 0; }
     ${host} :is(.fp-busy-box p, .fp-busy-line) { margin: 0; overflow-wrap: anywhere; }
+    ${host} .fp-dir-badges { display: flex; flex-wrap: wrap; gap: 0.25rem; }
     ${host} .fp-legend { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
     ${host} .fp-app-actions { display: contents; }
     ${host} .fp-shell.is-answer { gap: 0.5rem; }
@@ -1080,8 +1099,15 @@ function haystack(loc: FloorplanLocation): string {
     .toLowerCase();
 }
 
-/** A place button's name: "Group Study Room 214, Room 214, Room, Available". */
-function accessibleName(loc: FloorplanLocation, availability?: FloorplanAvailabilityInfo): string {
+/**
+ * A place button's name: "Group Study Room 214, Room 214, Room, Available", then how busy it is
+ * when `busyness.spaces` says ("How busy: Busy"; no age, so the pins need no minute redraw).
+ */
+function accessibleName(
+  loc: FloorplanLocation,
+  availability?: FloorplanAvailabilityInfo,
+  busy?: string,
+): string {
   const parts = [loc.name];
   if (loc.roomNumber) parts.push(`Room ${loc.roomNumber}`);
   parts.push(KIND_NAME[loc.kind]);
@@ -1089,6 +1115,7 @@ function accessibleName(loc: FloorplanLocation, availability?: FloorplanAvailabi
     parts.push(AVAILABILITY_LABEL[availability.status]);
     if (availability.label) parts.push(availability.label);
   } else if (loc.status) parts.push(STATUS_LABEL[loc.status]);
+  if (busy) parts.push(busy);
   if (loc.callNumbers?.length) {
     parts.push(
       `Call numbers ${loc.callNumbers.map((r) => (r.to ? `${r.from} to ${r.to}` : r.from)).join(', ')}`,
@@ -1158,7 +1185,9 @@ function footprintShape(
  * pattern; `book-href` adds a booking link; `call-number` opens the stack's floor, or the floor of
  * a stack the map does not mark, and says which. `busyness` (an occupancy estimate, from the page
  * or App) is shown in words with a glyph and its age: the library's in a labelled box under the
- * title, a floor's as a badge in the 3D stack and a pill on its map.
+ * title, a floor's as a badge in the 3D stack and a pill on its map, a place's (`spaces`) as a
+ * line in its details, a badge in its directory row and in its button's name, with "Not busy
+ * only" and "Quieter first" toggles.
  *
  * @tagname uvalib-floorplan
  * @slot - Optional fallback HTML markup (`<section data-floor>` or `<ul>`/`<ol>` of locations) used when `data` is not set.
@@ -1176,7 +1205,7 @@ function footprintShape(
  * @fires uvalib-floorplan-expand - The answer view's "Show the whole floor" (or "Show the floor plans") was pressed: `detail` is `{ reason: 'whole-floor' }`; or the small answer's "Show the map": `{ reason: 'show-map' }`. Cancelable: cancel it to ask the host for more room first, then set `answer` to `false` (or `answer-size` to `normal`) yourself; otherwise the component leaves the answer view (focus goes to the map), or the small answer opens the full answer view (focus on its map). Bubbles and is composed.
  * @fires uvalib-floorplan-book - "Book this space" was activated (the `book-action` button, or the `book-href` link): `detail` is `{ libcalId, id, location, floor, availability, availabilityLabel, freeTimes }`. Cancelable: cancel it to say the App books it (a link is then not followed). Bubbles and is composed.
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors`, from the floor buttons or the map's floor list, or `overview`, a floor's title or slab; the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, the picker or the map's library list; its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions`, `whole-floor` or `show-map`, 1). Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors`, from the floor buttons or the map's floor list, or `overview`, a floor's title or slab; the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, the picker or the map's library list; its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` or `quiet` (the count), `sort` `quieter` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions`, `whole-floor` or `show-map`, 1). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide).
  * @cssprop [--uvalib-floorplan-answer-height] - The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`.
  * @cssprop [--uvalib-floorplan-answer-max-height=500px] - The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels. Its least height, with the 6rem map, is about 330px at 320px wide for a call number (more with free times, Book and the App's buttons): for less, use `answer-size="small"`.
@@ -1997,6 +2026,17 @@ export class UvalibFloorplan extends UvalibElement {
    * library's is a labelled box under the title (in the answer view, a line under the sentence);
    * a floor's is a badge in the 3D stack and a pill on its map. Set it with the data, or before
    * the plan is drawn, so the box does not move what follows. Without it nothing changes.
+   *
+   * `spaces: { [key]: summary }` gives each room or space its own: the key is its LibCal space id
+   * (as `availability`) or its location `id`; when both match one place, the location `id` wins.
+   * Any summary may add `comparison`: `busier`, `usual` or `quieter` ("busier than usual", "as
+   * busy as usual", "quieter than usual"). A place's is never drawn on the map: its details have
+   * a line of their own, "How busy: Very busy, busier than usual, updated 5 minutes ago.", apart
+   * from its availability; its directory row a badge with the level ("Very busy"); its place
+   * button's name says "How busy: Very busy" after its availability; and the answer view's line
+   * starts "This room: …".
+   * With a reading, the toolbar has "Not busy only" (`quiet-only`) and "Quieter first"
+   * (`quieter-first`). Assign a new object to update it (or call `requestUpdate('busyness')`).
    */
   @property({ attribute: false }) busyness: FloorplanBusyness | null = null;
 
@@ -2005,6 +2045,20 @@ export class UvalibFloorplan extends UvalibElement {
 
   /** Shows only the spaces whose availability is `available` (with `availability`). */
   @property({ type: Boolean, attribute: 'available-only', reflect: true }) availableOnly = false;
+
+  /**
+   * Shows only the places `busyness.spaces` says are `not-busy` or `a-little-busy` (its "Not busy
+   * only" toggle): busier places, `unknown` and places without a reading are left out. Only while
+   * some place has a reading; with `available-only`, both apply. A stale reading still counts.
+   */
+  @property({ type: Boolean, attribute: 'quiet-only', reflect: true }) quietOnly = false;
+
+  /**
+   * Lists the directory quietest first by `busyness.spaces` (its "Quieter first" toggle):
+   * `not-busy`, `a-little-busy`, `busy`, `very-busy`, then `unknown` and places without a
+   * reading; otherwise in the usual order. The map is unchanged.
+   */
+  @property({ type: Boolean, attribute: 'quieter-first', reflect: true }) quieterFirst = false;
 
   /**
    * The item's collection for `call-number` (`"Graphic Novels"`, `"Current Periodicals"`): only
@@ -2093,6 +2147,8 @@ export class UvalibFloorplan extends UvalibElement {
   private callKey: unknown[] = [];
   /** Bumped whenever `availability` is set or requested: part of the map's render key. */
   private availabilityVersion = 0;
+  /** Bumped whenever `busyness` is set or requested: part of the matches' and pins' keys. */
+  private busynessVersion = 0;
   /** The last render showed a busyness time: the earliest shown, which the minute tick follows. */
   private busyAt = NaN;
   private busyTimerAt = NaN;
@@ -2200,6 +2256,12 @@ export class UvalibFloorplan extends UvalibElement {
       }
     }
     if (changed.has('availability')) this.availabilityVersion += 1;
+    // Only for places' readings (now or before): a library or floor update redraws no map.
+    if (
+      changed.has('busyness') &&
+      (this.busyness?.spaces || (changed.get('busyness') as FloorplanBusyness | null)?.spaces)
+    )
+      this.busynessVersion += 1;
     if (changed.has('busyness') || changed.has('busynessStaleAfter')) {
       this.now = Date.now();
       this.stopBusyTick();
@@ -2822,6 +2884,7 @@ export class UvalibFloorplan extends UvalibElement {
     const floor = this.floor;
     const availableOnly = this.availableOnly;
     const availability = this.availabilityVersion;
+    const quiet = this.quietOnly && this.busynessVersion;
     const collection = this.callNumberCollection;
     const m = this.matchMemo;
     if (
@@ -2832,6 +2895,7 @@ export class UvalibFloorplan extends UvalibElement {
       m.floor === floor &&
       m.availableOnly === availableOnly &&
       m.availability === availability &&
+      m.quiet === quiet &&
       m.collection === collection
     ) {
       return m;
@@ -2843,6 +2907,7 @@ export class UvalibFloorplan extends UvalibElement {
     const located = isCn ? locateCallNumber(data!, query, options) : null;
     // Without any availability, available-only would hide everything with no way back.
     const onlyAvailable = availableOnly && this.hasAvailability;
+    const onlyQuiet = quiet !== false && this.hasSpaceBusy;
     const cnMap = new Map<string, CallNumberMatch>();
     for (const match of cn) {
       if (!cnMap.has(match.location.id)) cnMap.set(match.location.id, match);
@@ -2852,6 +2917,7 @@ export class UvalibFloorplan extends UvalibElement {
       for (const loc of f.locations) {
         if (kind !== 'all' && KIND_TO_GROUP[loc.kind] !== kind) continue;
         if (onlyAvailable && this.availabilityOf(loc) !== 'available') continue;
+        if (onlyQuiet && !(this.quietRank(loc) < 2)) continue;
         const hit = cnMap.get(loc.id);
         if (q && !hit && !haystack(loc).includes(q)) continue;
         filtered.push({ floor: f, location: loc, matchedRange: hit?.range });
@@ -2868,12 +2934,13 @@ export class UvalibFloorplan extends UvalibElement {
       floor,
       availableOnly,
       availability,
+      quiet,
       collection,
       cn,
       located,
       filtered,
       ids: new Set(filtered.map((r) => r.location.id)),
-      filtering: Boolean(q) || kind !== 'all' || onlyAvailable,
+      filtering: Boolean(q) || kind !== 'all' || onlyAvailable || onlyQuiet,
       version: ++this.matchVersion,
     };
     return this.matchMemo;
@@ -2911,6 +2978,37 @@ export class UvalibFloorplan extends UvalibElement {
     return Boolean(
       this.availability &&
       data?.floors.some((f) => f.locations.some((l) => this.availabilityOf(l) !== undefined)),
+    );
+  }
+
+  /**
+   * A place's `busyness.spaces` summary (own keys only): by its location `id`, else by its
+   * LibCal space id (as `availability`); the location `id` wins when both are there.
+   */
+  private spaceBusy(loc: FloorplanLocation): object | undefined {
+    const spaces = this.busyness?.spaces;
+    if (!spaces || typeof spaces !== 'object') return undefined;
+    const lc = loc.libcal;
+    const key = Object.hasOwn(spaces, loc.id)
+      ? loc.id
+      : lc?.type === 'space' && Object.hasOwn(spaces, String(lc.id))
+        ? String(lc.id)
+        : '';
+    const v: unknown = key ? spaces[key] : undefined;
+    return v && typeof v === 'object' ? v : undefined;
+  }
+
+  /** A place's level as a number, quietest first: 0–3, or 4 for unknown or no reading. */
+  private quietRank(loc: FloorplanLocation): number {
+    const i = QUIET.indexOf(readBusy(this.spaceBusy(loc))?.level ?? 'unknown');
+    return i < 0 ? 4 : i;
+  }
+
+  /** Whether any place has a `busyness.spaces` reading (the "Not busy only" and sort toggles). */
+  private get hasSpaceBusy(): boolean {
+    return Boolean(
+      this.busyness?.spaces &&
+      this.effectiveData?.floors.some((f) => f.locations.some((l) => this.spaceBusy(l))),
     );
   }
 
@@ -3640,6 +3738,27 @@ export class UvalibFloorplan extends UvalibElement {
     trackEvent(this, [TAG, 'filter', 'available', n]);
   }
 
+  private onQuietOnlyClick(): void {
+    if (this.isInert) return;
+    this.quietOnly = !this.quietOnly;
+    const n = this.matchState.filtered.length;
+    this.announcement = this.quietOnly
+      ? `Showing ${n} not busy ${n === 1 ? 'place' : 'places'}.`
+      : this.matchState.filtering
+        ? `Showing ${n} ${n === 1 ? 'place' : 'places'}.`
+        : `Showing all places, ${n}.`;
+    trackEvent(this, [TAG, 'filter', 'quiet', n]);
+  }
+
+  private onQuieterFirstClick(): void {
+    if (this.isInert) return;
+    this.quieterFirst = !this.quieterFirst;
+    this.announcement = this.quieterFirst
+      ? 'Quieter places first.'
+      : 'Places in their usual order.';
+    trackEvent(this, [TAG, 'sort', 'quieter', this.matchState.filtered.length]);
+  }
+
   private onGetDirections(): void {
     if (this.isInert) return;
     this.recomputeDirections(true);
@@ -4172,6 +4291,7 @@ export class UvalibFloorplan extends UvalibElement {
       const caption = !zone && !loc.mapLabel && KIND_TO_GROUP[loc.kind] !== 'amenity';
       const info = this.availabilityInfoOf(loc);
       const avail = info?.status;
+      const busy = readBusy(this.spaceBusy(loc))?.level;
       return html`<button
         type="button"
         class="fp-pin kind-${loc.kind} ${zone ? 'is-zone' : ''} ${isSel ? 'is-selected' : ''} ${
@@ -4182,7 +4302,11 @@ export class UvalibFloorplan extends UvalibElement {
         data-loc=${loc.id}
         data-x=${loc.x}
         data-y=${loc.y}
-        aria-label=${accessibleName(loc, info)}
+        aria-label=${accessibleName(
+          loc,
+          info,
+          busy && (busy === 'unknown' ? 'Busyness unknown' : `How busy: ${BUSY_LABEL[busy]}`),
+        )}
         aria-pressed=${isSel ? 'true' : 'false'}
         @click=${() => this.onLocationSelect(loc.id, 'map')}
         @keydown=${this.onPinKeyDown}
@@ -4465,9 +4589,16 @@ export class UvalibFloorplan extends UvalibElement {
   /**
    * A busyness summary: its glyph and words, its age and whether it may be out of date: the
    * library's `box` under the title, its `line` in the answer view, a floor's `badge` in the 3D
-   * stack and `pill` on its map. Nothing here is a live region: the ticking age is not announced.
+   * stack and `pill` on its map, a place's `tag` in the directory (the level alone) and `part`
+   * of a line (its details, the answer view): `pre`, the words, the comparison and the age.
+   * Nothing here is a live region: the ticking age is not announced.
    */
-  private renderBusy(raw: unknown, mode: 'box' | 'line' | 'badge' | 'pill') {
+  private renderBusy(
+    raw: unknown,
+    mode: 'box' | 'line' | 'badge' | 'pill' | 'tag' | 'part',
+    pre = '',
+    shared = '',
+  ) {
     const b = readBusy(raw);
     if (!b) return null;
     const now = this.now;
@@ -4482,15 +4613,19 @@ export class UvalibFloorplan extends UvalibElement {
       html`<span class="fp-badge fp-busy lvl-${b.level}"
         >${busyIcon(b.level)}${pre}${words}${post}</span
       >`;
-    if (mode === 'badge' || mode === 'pill') {
+    if (mode === 'badge' || mode === 'pill' || mode === 'tag') {
       // On a floor, a bare "Unknown" doesn't say what is unknown: the other levels do.
       const unknown = b.level === 'unknown';
       const out = badge(
         unknown ? nothing : html`<span class="visually-hidden">How busy: </span>`,
         stale ? ', may be out of date' : '',
-        unknown ? 'Busyness unknown' : b.words,
+        unknown
+          ? 'Busyness unknown'
+          : mode === 'tag'
+            ? BUSY_LABEL[b.level]
+            : `${b.words}${mode === 'badge' ? b.compared : ''}`,
       );
-      return mode === 'pill'
+      return mode !== 'badge'
         ? out
         : html`${out}${
             b.note
@@ -4503,10 +4638,18 @@ export class UvalibFloorplan extends UvalibElement {
     const age = timed
       ? html`<time datetime=${new Date(b.at).toISOString()}>${ageText(now - b.at)}</time>`
       : nothing;
+    if (mode === 'part') {
+      const own = pre === HOW_BUSY;
+      return html`${badge(pre)}${b.compared}${
+        timed && shared !== ageText(now - b.at) ? html`, updated ${age}` : nothing
+      }${stale ? ', may be out of date' : ''}.${own && b.note ? ` ${b.note}` : ''}${
+        own && b.source ? ` Estimate from ${b.source}.` : ''
+      }`;
+    }
     const staleText = stale ? ' This estimate may be out of date.' : '';
     if (mode === 'line') {
       return html`<p class="fp-busy-line">
-        ${badge('Whole library: ', html`<span class="visually-hidden">.</span>`)}${
+        ${badge('Whole library: ', html`${b.compared}<span class="visually-hidden">.</span>`)}${
           timed ? html` Updated ${age}.` : nothing
         }${staleText}
       </p>`;
@@ -4515,7 +4658,7 @@ export class UvalibFloorplan extends UvalibElement {
     const name = normalize(this.effectiveData?.building) || 'The library';
     return html`<div class="fp-busy-box" role="group" aria-labelledby=${id}>
       <p class="fp-busy-head" id=${id}>${name}: how busy</p>
-      <p>${badge(nothing)}</p>
+      <p>${badge(nothing)}${b.compared}</p>
       <p class="fp-busy-meta">
         For the whole library${timed ? html`, updated ${age}` : nothing}.${staleText}
       </p>
@@ -4591,6 +4734,7 @@ export class UvalibFloorplan extends UvalibElement {
     const info = this.availabilityInfoOf(loc);
     const avail = info?.status;
     const routable = this.routable;
+    const busy = this.spaceBusy(loc);
 
     return html`
       <div class="fp-card">
@@ -4624,7 +4768,7 @@ export class UvalibFloorplan extends UvalibElement {
             routable ? ` • ${accessibleOk ? 'Step-free accessible' : 'Stairs only'}` : ''
           }
         </div>
-
+        ${busy ? html`<p class="fp-busy-line">${this.renderBusy(busy, 'part', HOW_BUSY)}</p>` : nothing}
         ${loc.description ? html`<p style="margin:0">${loc.description}</p>` : nothing}
         ${this.renderFreeTimes(info)}
         ${
@@ -4725,7 +4869,15 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   private renderDirectory() {
-    const items = this.matchState.filtered;
+    const filtered = this.matchState.filtered;
+    // Quieter first: a stable sort of the list only (the map is unchanged, so not redrawn).
+    const items =
+      this.quieterFirst && this.hasSpaceBusy
+        ? filtered
+            .map((r) => ({ r, k: this.quietRank(r.location) }))
+            .sort((a, b) => a.k - b.k)
+            .map((x) => x.r)
+        : filtered;
     const listId = `${this.uid}-dir`;
     if (!items.length) {
       return html`
@@ -4741,6 +4893,14 @@ export class UvalibFloorplan extends UvalibElement {
           ${items.map(({ floor, location: loc, matchedRange }) => {
             const active = loc.id === this.selected;
             const info = this.availabilityInfoOf(loc);
+            const busy = this.spaceBusy(loc);
+            const state = info
+              ? this.renderAvailability(info.status, info.label)
+              : loc.status
+                ? html`<span class="fp-badge status-${loc.status}"
+                    >${STATUS_LABEL[loc.status]}</span
+                  >`
+                : nothing;
             return html`
               <li>
                 <button
@@ -4757,13 +4917,15 @@ export class UvalibFloorplan extends UvalibElement {
                       ${loc.name}${loc.roomNumber ? ` (${loc.roomNumber})` : ''}
                     </span>
                     ${
-                      info
-                        ? this.renderAvailability(info.status, info.label)
-                        : loc.status
-                          ? html`<span class="fp-badge status-${loc.status}"
-                              >${STATUS_LABEL[loc.status]}</span
-                            >`
-                          : nothing
+                      busy
+                        ? html`<span class="fp-dir-badges"
+                            >${state}${
+                              state === nothing
+                                ? nothing
+                                : html`<span class="visually-hidden">. </span>`
+                            }${this.renderBusy(busy, 'tag')}</span
+                          >`
+                        : state
                     }
                   </span>
                   <span class="fp-muted">
@@ -5076,6 +5238,7 @@ export class UvalibFloorplan extends UvalibElement {
             this.activeRoute,
             imageKey,
             this.availabilityVersion,
+            this.busynessVersion,
             this.drawingsVersion,
           ],
           () => html`${this.renderSvg(activeFloor)}${this.renderPins(activeFloor)}`,
@@ -5184,6 +5347,28 @@ export class UvalibFloorplan extends UvalibElement {
     };
   }
 
+  /**
+   * The answer view's busyness line: the library's; with the place's reading, one paragraph,
+   * "This room: Busy, updated 2 minutes ago. Whole library: A little busy, updated 6 minutes ago."
+   */
+  private renderAnswerBusy(loc: FloorplanLocation | undefined) {
+    const busy = loc && this.spaceBusy(loc);
+    if (!busy) return this.renderBusy(this.busyness?.library, 'line');
+    const noun = loc.kind === 'room' || loc.kind === 'space' ? loc.kind : 'place';
+    const lib = this.busyness?.library;
+    // Read at the same time (to the minute, as said): one age for both, at the end. (The minute
+    // tick follows the place's: the library's may turn up to a minute late.)
+    const at = readBusy(busy)!.at;
+    const age = (t = NaN) => (t - this.now < 300000 ? ageText(this.now - t) : '');
+    const one = age(at) === age(readBusy(lib)?.at) ? age(at) : '';
+    return html`<p class="fp-busy-line">
+      ${this.renderBusy(busy, 'part', `This ${noun}: `, one)}
+      ${this.renderBusy(lib, 'part', 'Whole library: ', one)}${
+        one ? html` Updated <time datetime=${new Date(at).toISOString()}>${one}</time>.` : nothing
+      }
+    </p>`;
+  }
+
   /** The answer view's free times: one line, the first four ("and 3 more"). */
   private renderAnswerFreeTimes(info: FloorplanAvailabilityInfo | undefined) {
     if (!info?.freeTimes) return nothing;
@@ -5230,7 +5415,7 @@ export class UvalibFloorplan extends UvalibElement {
                   >`
                 : nothing
             }
-            ${this.renderBusy(this.busyness?.library, 'line')}
+            ${this.renderAnswerBusy(loc)}
           </div>
           ${
             map
@@ -5274,7 +5459,7 @@ export class UvalibFloorplan extends UvalibElement {
                 >`
               : nothing
           }
-          ${this.renderBusy(this.busyness?.library, 'line')}
+          ${this.renderAnswerBusy(loc)}
         </div>
         ${
           map
@@ -5555,6 +5740,28 @@ export class UvalibFloorplan extends UvalibElement {
                       </div>`
                     : nothing
                 }
+                ${
+                  this.hasSpaceBusy
+                    ? html`<div class="fp-chips" role="group" aria-label="How busy">
+                        <button
+                          type="button"
+                          class="fp-chip"
+                          aria-pressed=${this.quietOnly ? 'true' : 'false'}
+                          @click=${this.onQuietOnlyClick}
+                        >
+                          ${busyIcon('not-busy')} Not busy only
+                        </button>
+                        <button
+                          type="button"
+                          class="fp-chip"
+                          aria-pressed=${this.quieterFirst ? 'true' : 'false'}
+                          @click=${this.onQuieterFirstClick}
+                        >
+                          Quieter first
+                        </button>
+                      </div>`
+                    : nothing
+                }
                 ${this.renderCallNumberBanner()}
               `
         }
@@ -5643,6 +5850,8 @@ interface MatchState {
   floor: string;
   availableOnly: boolean;
   availability: number;
+  /** `quiet-only` off (false), or on with this busyness version. */
+  quiet: number | false;
   collection: string;
   cn: CallNumberMatch[];
   /** A call-number query's result, mapped or not. */
