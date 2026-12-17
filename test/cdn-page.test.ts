@@ -31,7 +31,9 @@ describe('CDN build in a page', () => {
     const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel~="icon" i]')];
     expect(links).to.have.length(1);
     expect(links[0].href).to.equal(new URL('/dist-cdn/icons/favicon.ico', location.href).href);
-    const res = await fetch(links[0].href);
+    // A query: Playwright treats any URL ending in /favicon.ico as the tab's icon request, which
+    // fails while the test contexts route requests (test/helpers/*-intercept.mjs).
+    const res = await fetch(`${links[0].href}?check`);
     expect(res.status).to.equal(200);
     expect((await res.arrayBuffer()).byteLength).to.equal(15086);
     page.remove();

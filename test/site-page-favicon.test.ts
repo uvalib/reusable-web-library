@@ -104,6 +104,12 @@ for (const mode of ['shadow', 'light'] as const) {
       el.favicon = true;
       await el.updateComplete;
       expect(icons()).to.have.length(1);
+      el.favicon = false;
+      await el.updateComplete;
+      expect(icons()).to.have.length(0);
+      el.setAttribute('favicon', '');
+      await el.updateComplete;
+      expect(icons()).to.have.length(1);
       el.removeAttribute('favicon');
       await el.updateComplete;
       expect(icons()).to.have.length(0);
