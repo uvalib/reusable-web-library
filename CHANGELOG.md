@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.26.0 — 2026-12-17
+
+### Features
+
+- stale-after for live readings, and Eastern Time in the table's caption (#105)
+- <uvalib-popular-times>, typical busyness by hour for each weekday with now and a live comparison (#105)
+
+### Fixes
+
+- the live line stays beside the toggle at 288px (#105)
+- review fixes: today without a current hour, gap hours never now, days read again, two rows of days, RTL toggle (#105)
+
+### Other
+
+- Merge branch 'feat/popular-times': <uvalib-popular-times>, typical busyness by hour with now and a live comparison (#105)
+
 ## v1.25.0 — 2026-12-16
 
 ### Features
