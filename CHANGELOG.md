@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.28.0 — 2026-12-17
+
+### Features
+
+- cms-decap.css and guidance for Git-based CMS editors (Decap CMS) (#108)
+- CSS-only tags, the no-JavaScript form of <uvalib-tag-list> (#109)
+- opt-in favicon attribute adds the Library favicon link (#110)
+- ship the Library favicon unaltered at icons/favicon.ico (#110)
+- busyness-size="small", a compact busyness summary for narrow App frames (#107)
+
+### Fixes
+
+- small busyness docs and tests after the second review (#107)
+- small busyness map at 204px; the fit tested with base.css (#107)
+- small busyness after review: comparison, stale and focus (#107)
+
+### Other
+
+- Merge branch 'feat/library-favicon' into integrate/round-107-110
+- Merge branch 'feat/css-tag-and-decap'
+- Merge branch 'feat/floorplan-busyness-small'
+- toggle the property without reflection; fetch past Playwright's favicon handling (#110)
+
 ## v1.27.1 — 2026-12-17
 
 ### Fixes
