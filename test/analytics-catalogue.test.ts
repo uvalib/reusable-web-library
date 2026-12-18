@@ -1045,6 +1045,27 @@ describe('analytics catalogue', () => {
         ]);
         expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
       });
+
+      it('the stepper (#111): day-change with the day number, as the buttons', async () => {
+        const el = await fixture<UvalibPopularTimes>(
+          `<uvalib-popular-times ${attr(mode)} day="mon" day-control="stepper" label="Secret Library"></uvalib-popular-times>`,
+        );
+        el.days = { mon: { hours: [{ hour: 9, value: 40 }] } };
+        await quietRender(el);
+        const [prev, next] = [...root(el).querySelectorAll<HTMLButtonElement>('.pt-step')];
+        next!.click();
+        await el.updateComplete;
+        prev!.click();
+        await el.updateComplete;
+        prev!.click(); // wraps to Sunday
+        await el.updateComplete;
+        expect(events()).to.deep.equal([
+          ['uvalib-popular-times', 'day-change', '', 2],
+          ['uvalib-popular-times', 'day-change', '', 1],
+          ['uvalib-popular-times', 'day-change', '', 7],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
+      });
     });
 
     describe(`uvalib-audio (${mode})`, () => {

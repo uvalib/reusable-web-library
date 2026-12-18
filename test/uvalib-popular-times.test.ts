@@ -19,6 +19,15 @@ const attr = (mode: (typeof MODES)[number]) => (mode === 'light' ? 'no-shadow-do
 const root = (el: Element): ParentNode => el.shadowRoot ?? el;
 const text = (n: ParentNode | Element | null | undefined) =>
   (n?.textContent ?? '').replace(/\s+/g, ' ').trim();
+/** The words a screen reader gets: the text, less what is `aria-hidden` (the short age). */
+const said = (n: Element | null | undefined) => {
+  if (!n) return '';
+  const copy = n.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((h) => h.remove());
+  return text(copy);
+};
+/** On screen: laid out and wider than the 1px of visually hidden text. */
+const visible = (n: Element | null | undefined) => !!n && n.getBoundingClientRect().width > 1;
 const frame = () => new Promise((r) => requestAnimationFrame(r));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -376,7 +385,7 @@ describe('uvalib-popular-times (#105)', function () {
         expect(img().getAttribute('aria-label')).to.equal('Usually busiest around 2pm on Monday.');
         expect(qa(el, '.pt-now, .pt-live-bar, .pt-now-word').length).to.equal(0);
         // The live line stays: it is about now.
-        expect(text(q(el, '.pt-live'))).to.equal('Live: busier than usual, updated 5 minutes ago');
+        expect(said(q(el, '.pt-live'))).to.equal('Live: busier than usual, updated 5 minutes ago');
       });
 
       it('after midnight, the evening’s day is today while its late hours run', async () => {
@@ -488,16 +497,16 @@ describe('uvalib-popular-times (#105)', function () {
           now: { comparison: 'quieter', updated: ago(0.5) },
         });
         const line = () => q(el, '.pt-live')!;
-        expect(text(line())).to.equal('Live: quieter than usual, updated just now');
+        expect(said(line())).to.equal('Live: quieter than usual, updated just now');
         expect(line().querySelector('time')!.getAttribute('datetime')).to.equal(ago(0.5));
         clock.now += 5 * 60000;
         await wait(120);
         await settle(el);
-        expect(text(line())).to.equal('Live: quieter than usual, updated 5 minutes ago');
+        expect(said(line())).to.equal('Live: quieter than usual, updated 5 minutes ago');
         clock.now += 2 * 3600000;
         await wait(120);
         await settle(el);
-        expect(text(line())).to.equal(
+        expect(said(line())).to.equal(
           'Live: quieter than usual, updated 2 hours ago, may be out of date',
         );
         expect(
@@ -508,11 +517,11 @@ describe('uvalib-popular-times (#105)', function () {
         el.now = { level: 'a-little-busy', updated: new Date(clock.now + 3600000).toISOString() };
         el.labels = { live: 'Right now' };
         await settle(el);
-        expect(text(line())).to.equal('Right now: a little busy');
+        expect(said(line())).to.equal('Right now: a little busy');
         el.now = { comparison: 'usual' };
         el.labels = { usual: 'about as busy as usual', live: '  ' };
         await settle(el);
-        expect(text(line())).to.equal('Live: about as busy as usual');
+        expect(said(line())).to.equal('Live: about as busy as usual');
         el.now = { updated: ago(1) };
         await settle(el);
         expect(q(el, '.pt-live')).to.equal(null);
@@ -525,7 +534,7 @@ describe('uvalib-popular-times (#105)', function () {
           now: { comparison: 'busier', value: 95, updated: ago(119) },
         });
         expect(el.staleAfter).to.equal(120);
-        const line = () => text(q(el, '.pt-live'));
+        const line = () => said(q(el, '.pt-live'));
         const name = () => q(el, '.pt-chart')!.getAttribute('aria-label');
         const bar = () => q(el, '.pt-live-bar')!;
         // Just under the default 120 minutes.
@@ -603,7 +612,7 @@ describe('uvalib-popular-times (#105)', function () {
           expect(boxes[i]!.left).to.be.at.least(boxes[i - 1]!.right);
       });
 
-      it('fits about 200px at 320px wide (chart, days, title and live line)', async () => {
+      it('fits about 200px at 320px wide, and at 288px with the stepper and the short age (#111)', async () => {
         const wrap = await fixture<HTMLDivElement>(
           `<div style="width: 320px"><uvalib-popular-times ${attr(mode)} label="Popular times at Clemons Library"></uvalib-popular-times></div>`,
         );
@@ -611,23 +620,276 @@ describe('uvalib-popular-times (#105)', function () {
         el.days = DAYS;
         el.now = { comparison: 'busier', value: 95, updated: ago(5) };
         await settle(el);
-        const h = el.getBoundingClientRect().height;
-        // About 210px with macOS fonts; GitHub's Linux runners measured 237px in Firefox and
+        const h320 = el.getBoundingClientRect().height;
+        // About 202px with macOS fonts; GitHub's Linux runners measured 237px in Firefox and
         // WebKit (their fonts wrap the live line), so the limit leaves room for that.
-        expect(h, `height ${h}px`).to.be.at.most(250);
-        expect(h).to.be.at.least(150);
-        // One row of days at 320px.
+        expect(h320, `height ${h320}px`).to.be.at.most(250);
+        expect(h320).to.be.at.least(150);
+        // One row of days at 320px, no stepper, the age in full.
         const tops = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
         expect(tops.size).to.equal(1);
+        expect(visible(q(el, '.pt-stepper'))).to.equal(false);
+        expect(visible(q(el, '.pt-age-short'))).to.equal(false);
         expect(wrap.scrollWidth).to.be.at.most(320);
-        // Narrower (an App's padded 288px): two rows of days.
+        // An App's padded 288px: the stepper, one 44px row, and the short age on screen.
         wrap.style.width = '288px';
         await settle(el);
+        expect(visible(q(el, '.pt-days'))).to.equal(false);
+        const stepper = q(el, '.pt-stepper')!;
+        expect(visible(stepper)).to.equal(true);
+        expect(stepper.getBoundingClientRect().height).to.be.closeTo(44, 1);
+        for (const b of [...qa(el, '.pt-step'), q(el, '.pt-toggle')!]) {
+          expect(b.getBoundingClientRect().height).to.be.at.least(44);
+          expect(b.getBoundingClientRect().width).to.be.at.least(44);
+        }
+        expect(text(q(el, '.pt-step-day'))).to.equal('Tuesday, today');
+        const time = q(el, '.pt-live time')!;
+        expect(time.getAttribute('title')).to.equal('5 minutes ago');
+        expect(visible(q(el, '.pt-age-short'))).to.equal(true);
+        expect(text(q(el, '.pt-age-short'))).to.equal('5 min ago');
+        expect(q(el, '.pt-age-full')!.getBoundingClientRect().width).to.be.at.most(1);
+        expect(said(q(el, '.pt-live'))).to.equal('Live: busier than usual, updated 5 minutes ago');
+        // The fit rule: no taller than at 320px with one row of buttons, give or take a line of
+        // the live line (fonts that wrap it differently), and about 200px with macOS fonts.
+        const fits = (what: string) => {
+          const h = el.getBoundingClientRect().height;
+          expect(h, `${what}: ${h}px at 288px, ${h320}px at 320px`).to.be.at.most(h320 + 20);
+          expect(h, `${what}: ${h}px`).to.be.at.most(250);
+          // The live line beside the toggle, no taller than it.
+          const line = q(el, '.pt-live')!.getBoundingClientRect();
+          const toggle = q(el, '.pt-toggle')!.getBoundingClientRect();
+          expect(Math.round(line.top), `${what}: the live line beside the toggle`).to.be.below(
+            toggle.bottom,
+          );
+          expect(wrap.scrollWidth).to.be.at.most(288);
+        };
+        fits('5 minutes ago');
+        // Stale: “may be out of date” keeps its words.
+        el.now = { comparison: 'busier', value: 95, updated: ago(185) };
+        await settle(el);
+        expect(said(q(el, '.pt-live'))).to.equal(
+          'Live: busier than usual, updated 3 hours ago, may be out of date',
+        );
+        expect(text(q(el, '.pt-age-short'))).to.equal('3 hr ago');
+        fits('stale');
+        // Forced buttons: two rows, as before #111 (the age stays short: it follows the width).
+        el.dayControl = 'buttons';
+        await settle(el);
+        expect(visible(q(el, '.pt-stepper'))).to.equal(false);
         const tops2 = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
         expect(tops2.size).to.equal(2);
-        // About 270px there with macOS fonts: the live line still beside the toggle.
         expect(el.getBoundingClientRect().height).to.be.at.most(320);
-        expect(wrap.scrollWidth).to.be.at.most(288);
+        expect(visible(q(el, '.pt-age-short'))).to.equal(true);
+        // Forced stepper, wide: the stepper, and the age in full words.
+        el.dayControl = 'stepper';
+        wrap.style.width = '1280px';
+        await settle(el);
+        expect(visible(q(el, '.pt-stepper'))).to.equal(true);
+        expect(visible(q(el, '.pt-days'))).to.equal(false);
+        expect(visible(q(el, '.pt-age-short'))).to.equal(false);
+        expect(q(el, '.pt-age-full')!.getBoundingClientRect().width).to.be.above(20);
+        // Compact on a wide page: at most about 20rem, at the inline start, the buttons beside
+        // the name.
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const row = q(el, '.pt-stepper')!.getBoundingClientRect();
+        expect(row.width).to.be.at.most(20 * rem + 1);
+        expect(row.left).to.be.closeTo(wrap.getBoundingClientRect().left, 1);
+        const [p, n] = qa(el, '.pt-step').map((b) => b.getBoundingClientRect());
+        const day = q(el, '.pt-step-day')!.getBoundingClientRect();
+        expect(day.left - p!.right).to.be.at.most(1);
+        expect(n!.left - day.right).to.be.at.most(1);
+        expect(day.width).to.be.at.least(100);
+        // Any other value: automatic.
+        el.setAttribute('day-control', 'tabs');
+        await settle(el);
+        expect(visible(q(el, '.pt-stepper'))).to.equal(false);
+        expect(visible(q(el, '.pt-days'))).to.equal(true);
+      });
+
+      it('the short ages, and the full words for screen readers (#111)', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div style="width: 288px"><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
+        );
+        const el = wrap.firstElementChild as UvalibPopularTimes;
+        el.days = DAYS;
+        const cases: [number, string, string][] = [
+          [0.5, 'just now', 'just now'],
+          [1, '1 min ago', '1 minute ago'],
+          [59, '59 min ago', '59 minutes ago'],
+          [60, '1 hr ago', '1 hour ago'],
+          [185, '3 hr ago', '3 hours ago'],
+          [2879, '47 hr ago', '47 hours ago'],
+          [2880, '2 days ago', '2 days ago'],
+        ];
+        for (const [minutes, short, full] of cases) {
+          el.now = { comparison: 'quieter', updated: ago(minutes) };
+          await settle(el);
+          const age = q(el, '.pt-live time')!;
+          expect(age.getAttribute('title'), String(minutes)).to.equal(full);
+          expect(said(age), String(minutes)).to.equal(full);
+          const onScreen = q(el, '.pt-age-short');
+          expect(text(onScreen), String(minutes)).to.equal(short);
+          expect(visible(onScreen), String(minutes)).to.equal(true);
+          expect(visible(q(el, '.pt-age-full')), String(minutes)).to.equal(false);
+        }
+      });
+
+      it('the stepper: Previous and Next, keys, wrapping; the event, the day and one status (#111)', async () => {
+        popularTimesTiming.announce = 0;
+        popularTimesTiming.clear = 300;
+        const el = await make(
+          `<uvalib-popular-times ${attr(mode)} day-control="stepper"></uvalib-popular-times>`,
+          { days: DAYS },
+        );
+        const changes: string[] = [];
+        el.addEventListener('uvalib-popular-times-day-change', (e) => {
+          expect(e.bubbles && e.composed).to.equal(true);
+          changes.push((e as CustomEvent).detail.day);
+        });
+        const group = q(el, '.pt-stepper')!;
+        expect(group.getAttribute('role')).to.equal('group');
+        expect(group.getAttribute('aria-label')).to.equal('Day of the week');
+        const [prev, next] = qa<HTMLButtonElement>(el, '.pt-step');
+        expect(prev!.getAttribute('aria-label')).to.equal('Previous day');
+        expect(next!.getAttribute('aria-label')).to.equal('Next day');
+        expect(prev!.tabIndex).to.equal(0);
+        expect(next!.tabIndex).to.equal(0);
+        const name = () => text(q(el, '.pt-step-day'));
+        expect(name()).to.equal('Tuesday, today');
+        // The name is not a live region; the one polite status says each step once.
+        expect(qa(el, '[aria-live], [role="status"], [role="alert"]').length).to.equal(1);
+        expect(q(el, '.pt-step-day')!.closest('[aria-live], [role="status"]')).to.equal(null);
+        const status = q(el, '[role="status"]')!;
+        next!.focus();
+        await sendKeys({ press: 'Enter' });
+        await settle(el);
+        expect(name()).to.equal('Wednesday');
+        expect(el.day).to.equal('wed');
+        expect(el.getAttribute('day')).to.equal('wed');
+        expect(changes).to.deep.equal(['wed']);
+        expect(active(el)).to.equal(qa(el, '.pt-step')[1]);
+        await wait(20);
+        expect(text(status)).to.equal('Showing Wednesday');
+        await sendKeys({ press: ' ' });
+        await settle(el);
+        expect(name()).to.equal('Thursday');
+        // Arrows step too (Right is next, Left previous); Home is Monday, End Sunday.
+        await sendKeys({ press: 'ArrowLeft' });
+        await settle(el);
+        expect(name()).to.equal('Wednesday');
+        await sendKeys({ press: 'Home' });
+        await settle(el);
+        expect(name()).to.equal('Monday');
+        // Days wrap around: Monday back to Sunday, Sunday on to Monday.
+        await sendKeys({ press: 'ArrowLeft' });
+        await settle(el);
+        expect(name()).to.equal('Sunday');
+        expect(q(el, '.pt-empty')!.textContent!.trim()).to.equal('No popular times for Sunday.');
+        await sendKeys({ press: 'End' }); // already Sunday: nothing
+        await settle(el);
+        await sendKeys({ press: 'ArrowRight' });
+        await settle(el);
+        expect(name()).to.equal('Monday');
+        prev!.focus();
+        await sendKeys({ press: 'Enter' });
+        await settle(el);
+        expect(name()).to.equal('Sunday');
+        await sendKeys({ press: 'ArrowRight' });
+        await sendKeys({ press: 'ArrowRight' });
+        await settle(el);
+        expect(name()).to.equal('Tuesday, today');
+        expect(changes).to.deep.equal([
+          'wed',
+          'thu',
+          'wed',
+          'mon',
+          'sun',
+          'mon',
+          'sun',
+          'mon',
+          'tue',
+        ]);
+        expect(active(el)).to.equal(qa(el, '.pt-step')[0]);
+        await wait(20);
+        expect(text(status)).to.equal('Showing Tuesday');
+        // The app sets the day: no event, no status.
+        await wait(350);
+        el.day = 'fri';
+        await settle(el);
+        await wait(30);
+        expect(name()).to.equal('Friday');
+        expect(text(status)).to.equal('');
+        expect(changes.length).to.equal(9);
+        // Right to left: the arrow keys follow the direction.
+        el.setAttribute('dir', 'rtl');
+        next!.focus();
+        await sendKeys({ press: 'ArrowLeft' });
+        await settle(el);
+        expect(name()).to.equal('Saturday');
+        // Holding Enter (its repeats) steps once.
+        const before = changes.length;
+        const held = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        next!.dispatchEvent(held);
+        expect(held.defaultPrevented).to.equal(true);
+        next!.focus();
+        await sendKeys({ down: 'Enter' });
+        await sendKeys({ down: 'Enter' });
+        await sendKeys({ down: 'Enter' });
+        await sendKeys({ up: 'Enter' });
+        await settle(el);
+        expect(changes.length).to.equal(before + 1);
+        // 44px targets.
+        for (const b of qa(el, '.pt-step'))
+          expect(b.getBoundingClientRect().height).to.be.at.least(44);
+      });
+
+      it('switching between the buttons and the stepper keeps focus (#111)', async () => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div style="width: 320px"><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
+        );
+        const el = wrap.firstElementChild as UvalibPopularTimes;
+        el.days = DAYS;
+        await settle(el);
+        dayButtons(el)[1]!.focus();
+        await sendKeys({ press: 'ArrowRight' });
+        await settle(el);
+        expect(active(el)).to.equal(dayButtons(el)[2]);
+        // Narrower: the day buttons go; focus moves to the stepper's day name.
+        wrap.style.width = '288px';
+        await settle(el);
+        await settle(el);
+        expect(active(el)).to.equal(q(el, '.pt-step-day'));
+        expect(q(el, '.pt-step-day')!.tabIndex).to.equal(-1);
+        // A step, then wider: back to the day buttons' tab stop (the shown day's).
+        qa<HTMLButtonElement>(el, '.pt-step')[1]!.focus();
+        await sendKeys({ press: 'Enter' });
+        await settle(el);
+        expect(el.day).to.equal('wed');
+        wrap.style.width = '320px';
+        await settle(el);
+        await settle(el);
+        expect(active(el)).to.equal(dayButtons(el)[2]);
+        expect(dayButtons(el)[2]!.tabIndex).to.equal(0);
+        // The attribute switches it too.
+        el.dayControl = 'stepper';
+        await settle(el);
+        await settle(el);
+        expect(active(el)).to.equal(q(el, '.pt-step-day'));
+        el.dayControl = 'auto';
+        await settle(el);
+        await settle(el);
+        expect(active(el)).to.equal(dayButtons(el)[2]);
+        // Focus elsewhere is left alone.
+        (q(el, '.pt-toggle') as HTMLElement).focus();
+        wrap.style.width = '288px';
+        await settle(el);
+        await settle(el);
+        expect(active(el)).to.equal(q(el, '.pt-toggle'));
       });
 
       it('heading-level, and the level below the heading before it', async () => {
@@ -666,36 +928,43 @@ describe('uvalib-popular-times (#105)', function () {
         );
         for (const b of [...dayButtons(el), q(el, '.pt-toggle')!])
           expect(b.getBoundingClientRect().height).to.be.at.least(44);
+        el.dayControl = 'stepper';
+        await settle(el);
+        for (const b of qa(el, '.pt-step, .pt-step-day')) {
+          expect(b.getBoundingClientRect().height).to.be.at.least(44);
+          expect(b.getBoundingClientRect().width).to.be.at.least(44);
+        }
         const bar = q(el, '.pt-slot[data-hour="14"] .pt-bar')!;
         expect(bar.getBoundingClientRect().height).to.be.above(20);
         expect(q(el, '.visually-hidden')!.getBoundingClientRect().width).to.be.at.most(1);
       });
 
-      it('axe: chart and table, light, dark and forced colours', async () => {
-        const wrap = await fixture<HTMLDivElement>(
-          `<div style="width: 320px"><h2>Clemons Library</h2><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
-        );
-        const el = wrap.querySelector('uvalib-popular-times') as UvalibPopularTimes;
-        el.days = DAYS;
-        el.now = { comparison: 'busier', value: 95, updated: ago(5) };
-        await settle(el);
-        for (const view of ['chart', 'table'] as const) {
-          el.view = view;
+      for (const width of [320, 288])
+        it(`axe: chart and table, light, dark and forced colours (${width}px${width < 308 ? ', the stepper' : ''})`, async () => {
+          const wrap = await fixture<HTMLDivElement>(
+            `<div style="width: ${width}px"><h2>Clemons Library</h2><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
+          );
+          const el = wrap.querySelector('uvalib-popular-times') as UvalibPopularTimes;
+          el.days = DAYS;
+          el.now = { comparison: 'busier', value: 95, updated: ago(5) };
           await settle(el);
-          await expectNoAxeViolations(wrap);
-          await inDarkMode(async () => {
+          for (const view of ['chart', 'table'] as const) {
+            el.view = view;
             await settle(el);
             await expectNoAxeViolations(wrap);
-          });
-          await emulateMedia({ forcedColors: 'active' });
+            await inDarkMode(async () => {
+              await settle(el);
+              await expectNoAxeViolations(wrap);
+            });
+            await emulateMedia({ forcedColors: 'active' });
+            await settle(el);
+            await axeForced(wrap);
+            await emulateMedia({ forcedColors: 'none' });
+          }
+          el.day = 'sat';
           await settle(el);
-          await axeForced(wrap);
-          await emulateMedia({ forcedColors: 'none' });
-        }
-        el.day = 'sat';
-        await settle(el);
-        await expectNoAxeViolations(wrap);
-      });
+          await expectNoAxeViolations(wrap);
+        });
 
       it('forced colours: the bars, the current hour and the live bar stay apart', async () => {
         const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {

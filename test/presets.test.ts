@@ -586,7 +586,27 @@ describe('playground presets', function () {
         const days = [...sr.querySelectorAll<HTMLButtonElement>('.pt-day')];
         expect(days.length).to.equal(7);
         expect(days.filter((d) => d.getAttribute('aria-pressed') === 'true').length).to.equal(1);
-        expect(sr.querySelector('.pt-live')!.textContent!.replace(/\s+/g, ' ').trim()).to.equal(
+        // What a screen reader gets: the age in full (the short one on screen is aria-hidden).
+        const said = (n: Element) => {
+          const copy = n.cloneNode(true) as Element;
+          copy.querySelectorAll('[aria-hidden="true"]').forEach((h) => h.remove());
+          return copy.textContent!.replace(/\s+/g, ' ').trim();
+        };
+        expect(said(sr.querySelector('.pt-live')!)).to.equal(
+          'Live: busier than usual, updated 5 minutes ago',
+        );
+        // The narrow one (#111): the stepper, one 44px row, and the short age on screen.
+        const narrow = doc.querySelector('#busy-narrow') as Busy;
+        await narrow.updateComplete;
+        const nsr = narrow.shadowRoot;
+        expect(nsr.querySelector('.pt-stepper')!.getClientRects().length).to.equal(1);
+        expect(nsr.querySelector('.pt-days')!.getClientRects().length).to.equal(0);
+        expect(nsr.querySelector('.pt-stepper')!.getBoundingClientRect().height).to.be.closeTo(
+          44,
+          1,
+        );
+        expect(nsr.querySelector('.pt-age-short')!.textContent).to.equal('5 min ago');
+        expect(said(nsr.querySelector('.pt-live')!)).to.equal(
           'Live: busier than usual, updated 5 minutes ago',
         );
         await auditPage(doc);

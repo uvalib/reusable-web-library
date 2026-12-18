@@ -5320,7 +5320,7 @@ uvalib-list-filter {
     group: 'Hours',
     title: 'Popular times: how busy Clemons usually is',
     description:
-      'uvalib-popular-times shows how busy a place usually is, hour by hour, for each day of the week, as map apps do: the current hour striped and outlined with “Now” above it, and the live reading drawn over it as a narrower bar, with “Live: busier than usual, updated 5 minutes ago” in words (kept current each minute, never announced). The day buttons are one tab stop (arrow keys, Home and End; Enter or Space chooses), today marked with a dot and in its name. The chart is one image named by a sentence; “Show as a table” swaps in the same hours as a table. Values are 0–100, relative to the place’s busiest hour, put in words by fixed thresholds (under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75 and up Very busy). The data is made up: Clemons open 7am to 2am Monday to Thursday, to 9pm on Friday, closed on Saturday, and 10am to 2am on Sunday. The element fetches nothing; the app sets days and now.',
+      'uvalib-popular-times shows how busy a place usually is, hour by hour, for each day of the week, as map apps do: the current hour striped and outlined with “Now” above it, and the live reading drawn over it as a narrower bar, with “Live: busier than usual, updated 5 minutes ago” in words (kept current each minute, never announced). The day buttons are one tab stop (arrow keys, Home and End; Enter or Space chooses), today marked with a dot and in its name. Under 308px of its own width, as in an MCP App’s padded 288px (the second one here), the days are one 44px row instead, Previous day, the day’s name and Next day (day-control="stepper" or "buttons" forces either), and the live age is short on screen (“5 min ago”), in full for screen readers. The chart is one image named by a sentence; “Show as a table” swaps in the same hours as a table. Values are 0–100, relative to the place’s busiest hour, put in words by fixed thresholds (under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75 and up Very busy). The data is made up: Clemons open 7am to 2am Monday to Thursday, to 9pm on Friday, closed on Saturday, and 10am to 2am on Sunday. The element fetches nothing; the app sets days and now.',
     files: {
       'index.html': {
         content: page({
@@ -5331,6 +5331,11 @@ uvalib-list-filter {
       <h1>Clemons Library</h1>
       <uvalib-popular-times id="busy" label="Popular times at Clemons Library"></uvalib-popular-times>
       <p id="chosen"></p>
+      <h2>In a narrow frame</h2>
+      <p>288px wide, as in an MCP App: the days as one row, and the short age.</p>
+      <div class="narrow">
+        <uvalib-popular-times id="busy-narrow" label="Popular times at Clemons"></uvalib-popular-times>
+      </div>
     </site-page>
     <script type="module">
       // Made-up typical busyness, 0–100 of the busiest hour: a peak in the afternoon and a
@@ -5339,8 +5344,7 @@ uvalib-list-filter {
         Math.round(scale * (85 * Math.exp(-(((h - 14) / 3) ** 2)) + 55 * Math.exp(-(((h - 21) / 2.5) ** 2)) + 8));
       const hours = (from, to, scale) =>
         Array.from({ length: to - from }, (_, i) => ({ hour: from + i, value: Math.min(100, curve(from + i, scale)) }));
-      const el = document.querySelector('#busy');
-      el.days = {
+      const days = {
         mon: { hours: hours(7, 26, 1) },
         tue: { hours: hours(7, 26, 1.08) },
         wed: { hours: hours(7, 26, 1.05) },
@@ -5349,7 +5353,12 @@ uvalib-list-filter {
         sat: { closed: true },
         sun: { hours: hours(10, 26, 0.85) },
       };
-      el.now = { comparison: 'busier', level: 'very-busy', value: 92, updated: new Date(Date.now() - 5 * 60000).toISOString() };
+      const now = { comparison: 'busier', level: 'very-busy', value: 92, updated: new Date(Date.now() - 5 * 60000).toISOString() };
+      for (const one of document.querySelectorAll('uvalib-popular-times')) {
+        one.days = days;
+        one.now = now;
+      }
+      const el = document.querySelector('#busy');
       el.addEventListener('uvalib-popular-times-day-change', (e) => {
         document.querySelector('#chosen').textContent = 'uvalib-popular-times-day-change: ' + e.detail.day;
       });
@@ -5360,6 +5369,11 @@ uvalib-list-filter {
         content: `/* Room held before the element upgrades (base.css), so nothing below moves. */
 uvalib-popular-times {
   --uvalib-popular-times-min-height: 13rem;
+}
+
+/* An MCP App's padded <main> in a 320px frame. */
+.narrow {
+  max-inline-size: 288px;
 }
 `,
       },

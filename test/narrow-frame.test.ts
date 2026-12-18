@@ -275,11 +275,30 @@ describe('narrow, auto-height frames (issue #66)', function () {
     expect(box.bottom).to.be.at.most(doc.body.scrollHeight);
   });
 
-  /** Grow the frame to its content, as a host with auto-height does, and let it lay out. */
+  /**
+   * Grow the frame to its content as a host with auto-height does, and let it lay out. The
+   * height is measured as the MCP Apps SDK's `autoResize` measures it: the root at
+   * `height: max-content`, rounded up. `body.scrollHeight` would leave out a first child's top
+   * margin that collapses through the body (the case's `<p>`, 1rem) and drop fractions, so the
+   * frame came out about 17px short of the document; the page then scrolled by an amount that
+   * differs by engine and fonts, and an open list could end past the frame's edge (WebKit with
+   * Linux fonts, 1.25px) though a real host would have shown all of it.
+   */
   async function hostResize(f: HTMLIFrameElement) {
-    f.style.height = `${f.contentDocument!.body.scrollHeight}px`;
+    const root = f.contentDocument!.documentElement;
+    const measure = () => {
+      const before = root.style.height;
+      root.style.height = 'max-content';
+      const h = Math.ceil(root.getBoundingClientRect().height);
+      root.style.height = before;
+      return h;
+    };
+    f.style.height = `${measure()}px`;
     await new Promise((r) => setTimeout(r, 100));
-    return f.contentDocument!.body.scrollHeight;
+    const height = measure();
+    // The whole document is in the frame: nothing to scroll.
+    expect(f.contentWindow!.scrollY, 'the frame scrolled').to.equal(0);
+    return height;
   }
   const remOf = (f: HTMLIFrameElement) =>
     parseFloat(getComputedStyle(f.contentDocument!.documentElement).fontSize);

@@ -70,6 +70,9 @@ export interface PopularTimesLabels {
   quieter: string;
 }
 
+/** `day-control`: how the day is chosen. */
+export type PopularTimesDayControl = 'auto' | 'stepper' | 'buttons';
+
 /** `uvalib-popular-times-day-change`'s detail. */
 export interface PopularTimesDayChangeDetail {
   day: PopularTimesDayId;
@@ -105,8 +108,23 @@ const DEFAULT_LABELS: PopularTimesLabels = {
 const STEPS = [1, 2, 3, 4, 6];
 /** About the width an hour label needs ("12pm" at 0.75rem, and a gap), in px. */
 const LABEL_PX = 36;
-/** Under this width of the element the days take two rows (seven 44px buttons need 308px). */
+/**
+ * Under this width of the element (seven 44px buttons need 308px) the days become the one-row
+ * stepper (or, with `day-control="buttons"`, two rows) and the live age is shortened.
+ */
 const NARROW = '308px';
+
+/** The live age, short, for narrow widths: `just now`, `5 min ago`, `3 hr ago`, `2 days ago` (as `ageText`). */
+export function shortAgeText(ms: number): string {
+  const m = Math.floor(ms / 60000);
+  return m < 1
+    ? 'just now'
+    : m < 60
+      ? `${m} min ago`
+      : m < 2880
+        ? `${Math.floor(m / 60)} hr ago`
+        : `${Math.floor(m / 1440)} days ago`;
+}
 
 /**
  * A value (0–100) in words, relative to the place's busiest hour: under 25 Not busy, 25–49 A
@@ -210,6 +228,41 @@ const structuralRules = (host: string) => `
     line-height: 1.2;
     cursor: pointer;
   }
+  ${host} .pt-stepper {
+    display: none;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: stretch;
+    /* Compact when forced on a wide page: the buttons beside the name, at the inline start. */
+    max-inline-size: 20rem;
+    margin: 0 0 0.25rem;
+  }
+  ${host} .pt-control[data-control='stepper'] .pt-days { display: none; }
+  ${host} .pt-control[data-control='stepper'] .pt-stepper { display: grid; }
+  ${host} .pt-step {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    margin: 0;
+    padding: 0;
+    font-family: inherit;
+    line-height: 1;
+    cursor: pointer;
+  }
+  ${host} .pt-step-day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-block-size: 44px;
+    min-inline-size: 0;
+    padding: 0 0.25rem;
+    text-align: center;
+    line-height: 1.2;
+  }
+  ${host} .pt-age-short { display: none; }
   ${host} .pt-mark {
     display: block;
     box-sizing: border-box;
@@ -294,6 +347,22 @@ const structuralRules = (host: string) => `
   ${host}[hidden], ${host} [hidden] { display: none !important; }
   @container (width < ${NARROW}) {
     ${host} .pt-days { grid-template-columns: repeat(4, minmax(44px, 1fr)); }
+    ${host} .pt-control:not([data-control='buttons']) .pt-days { display: none; }
+    ${host} .pt-control:not([data-control='buttons']) .pt-stepper { display: grid; }
+    ${host} .pt-age-short { display: inline; }
+    /* The toggle's words take two lines, so the live line beside it has room. */
+    ${host} .pt-toggle { max-inline-size: 5.5em; padding-inline: 0.5rem; line-height: 1.15; text-wrap: balance; }
+    ${host} .pt-age-full {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
   }
 `;
 const shadowStructure = unsafeCSS(structuralRules(':host'));
@@ -329,10 +398,21 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * The day buttons (one tab stop: Left and Right arrows, Home and End move between them, Enter
  * or Space chooses; `aria-pressed`) show `day`, else today in New York (after midnight, the
  * evening's day while its late hours run). Today's button is marked with a dot and "today" in
- * its name. The chart is one image named by a sentence ("Usually busiest around 2pm on
+ * its name. Under 308px of the element's own width (an MCP App's padded 288px), or with
+ * `day-control="stepper"`, they are one 44px row instead: a "Previous day" button, the day's name
+ * ("Tuesday, today": today in words) and a "Next day" button, in the same "Day of the week" group.
+ * Enter or Space (or a click) steps one day, Left and Right arrows step too (Right is next; in
+ * right-to-left, Left), Home is Monday and End Sunday, days wrap around (Sunday to Monday), and
+ * holding a key steps once. The name is not a live region: the same polite status says "Showing
+ * Wednesday" once. `day-control="buttons"` keeps the buttons (two rows under 308px). When the form
+ * changes under focus, focus moves to the stepper's day name or to the day buttons' tab stop.
+ * The stepper is at most 20rem wide, at the inline start.
+ * The chart is one image named by a sentence ("Usually busiest around 2pm on
  * Tuesday. Live: busier than usual."); "Show as a table" swaps in the same hours as a table,
  * for everyone. The live line ("Live: busier than usual, updated 5 minutes ago") is always
- * text; its age is kept current each minute and never announced. Past `stale-after` minutes
+ * text; its age is kept current each minute and never announced. Under 308px the age is short on
+ * screen ("5 min ago", "3 hr ago", "2 days ago", "just now"), with the full words in the `<time>`'s
+ * `title` and for screen readers. Past `stale-after` minutes
  * (120) it adds “may be out of date” (“Live: busier than usual, updated 3 hours ago, may be out of
  * date”) and the live bar is drawn outlined only. The table's caption says the times are Eastern
  * Time.
@@ -341,8 +421,10 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * @fires uvalib-popular-times-day-change - The visitor chose another day. `detail` is `{ day }` (`mon` … `sun`). Not fired when the app sets `day`. Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`, on the visitor's actions only: `['uvalib-popular-times', 'day-change', '', <1–7, Monday 1>]` and `['uvalib-popular-times', 'show-table' | 'show-chart']`. Never the place's name or the label. Bubbles and is composed.
  * @csspart heading - The heading (`label`).
- * @csspart days - The group of day buttons.
+ * @csspart days - The group of day buttons, and the stepper's group.
  * @csspart day - Each day button.
+ * @csspart step - The stepper's Previous day and Next day buttons.
+ * @csspart step-day - The stepper's day name.
  * @csspart chart - The chart (`role="img"`).
  * @csspart table - The table view.
  * @csspart live - The live line.
@@ -405,6 +487,27 @@ export class UvalibPopularTimes extends UvalibElement {
         z-index: 2;
         outline: 3px solid ${FOCUS};
         outline-offset: 2px;
+      }
+      .pt-step {
+        border: 1px solid ${CONTROL};
+        border-radius: 0.3rem;
+        background: ${RAISED};
+        color: ${LINK};
+        font-size: 1.375rem;
+        font-weight: 700;
+      }
+      .pt-step:hover {
+        border-color: ${LINK};
+      }
+      .pt-step:focus-visible,
+      .pt-step-day:focus {
+        outline: 3px solid ${FOCUS};
+        outline-offset: 2px;
+      }
+      .pt-step-day {
+        color: ${TEXT};
+        font-size: 0.875rem;
+        font-weight: 700;
       }
       .pt-chart {
         color: ${MUTED};
@@ -479,9 +582,13 @@ export class UvalibPopularTimes extends UvalibElement {
       }
       @media (forced-colors: active) {
         .pt-day,
+        .pt-step,
         .pt-toggle {
           border-color: ButtonText;
           color: ButtonText;
+        }
+        .pt-step-day {
+          color: CanvasText;
         }
         .pt-day[aria-pressed='true'] {
           forced-color-adjust: none;
@@ -551,6 +658,13 @@ export class UvalibPopularTimes extends UvalibElement {
   /** `chart` (default) or `table`: the hours as a table. Reflected. */
   @property({ type: String, reflect: true }) view: 'chart' | 'table' = 'chart';
 
+  /**
+   * How the day is chosen: `auto` (default; also any other value) gives the seven day buttons,
+   * and under 308px of the element's own width the one-row stepper (Previous day, the day's name,
+   * Next day); `stepper` always the stepper; `buttons` always the buttons (two rows under 308px).
+   */
+  @property({ type: String, attribute: 'day-control' }) dayControl: PopularTimesDayControl = 'auto';
+
   @state() private inferredLevel = 2;
   /** The day button that holds the tab stop ('' : the shown day's). */
   @state() private focusDay: PopularTimesDayId | '' = '';
@@ -568,6 +682,8 @@ export class UvalibPopularTimes extends UvalibElement {
   private tickTimer?: ReturnType<typeof setTimeout>;
   private announcing?: ReturnType<typeof setTimeout>;
   private clearing?: ReturnType<typeof setTimeout>;
+  /** Whether the stepper was the form on screen when last looked at (undefined: not yet). */
+  private stepperShown?: boolean;
 
   protected override createRenderRoot(): HTMLElement | DocumentFragment {
     const root = super.createRenderRoot();
@@ -593,6 +709,7 @@ export class UvalibPopularTimes extends UvalibElement {
       this.resize ??= new ResizeObserver((entries) => {
         const w = entries[entries.length - 1]?.contentRect.width ?? 0;
         if (Math.abs(w - this.width) >= 1) this.width = w;
+        this.syncForm();
       });
       this.resize.observe(this);
     }
@@ -654,6 +771,54 @@ export class UvalibPopularTimes extends UvalibElement {
     // Read the days again on every update: an app may have changed them in place.
     this.memo = undefined;
   }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    if (changed.has('dayControl')) this.syncForm();
+  }
+
+  // ---- the day control's two forms
+
+  private get control(): PopularTimesDayControl {
+    const c = this.dayControl;
+    return c === 'stepper' || c === 'buttons' ? c : 'auto';
+  }
+
+  private get focused(): Element | null {
+    const a =
+      this.renderRoot instanceof ShadowRoot
+        ? this.renderRoot.activeElement
+        : document.activeElement;
+    return a && a !== this && (this.renderRoot as Node).contains(a) ? a : null;
+  }
+
+  /**
+   * The CSS chooses the form (the container query, or `day-control`). When it changes, focus on
+   * the form now hidden moves to the other: a day button to the stepper's day name, the stepper
+   * to the day buttons' tab stop.
+   */
+  private syncForm(lost?: Element): void {
+    const stepper = this.renderRoot.querySelector<HTMLElement>('.pt-stepper');
+    if (!stepper) return;
+    const shown = getComputedStyle(stepper).display !== 'none';
+    const was = this.stepperShown;
+    this.stepperShown = shown;
+    if (!lost && (was === undefined || was === shown)) return;
+    const from = lost ?? this.focused;
+    if (!from?.closest(shown ? '.pt-days' : '.pt-stepper')) return;
+    const to = shown
+      ? stepper.querySelector<HTMLElement>('.pt-step-day')
+      : this.renderRoot.querySelector<HTMLElement>('.pt-day[tabindex="0"]');
+    to?.focus();
+  }
+
+  /** An engine that blurs a control as the CSS hides it: catch it here, after the layout. */
+  private onControlFocusOut = (e: FocusEvent): void => {
+    const target = e.target as HTMLElement;
+    if (e.relatedTarget) return;
+    requestAnimationFrame(() => {
+      if (!target.getClientRects().length && !this.focused) this.syncForm(target);
+    });
+  };
 
   // ---- data
 
@@ -798,6 +963,38 @@ export class UvalibPopularTimes extends UvalibElement {
     );
   };
 
+  private onStepKey = (e: KeyboardEvent): void => {
+    if (!(e.target as Element).closest('.pt-step')) return;
+    // Holding Enter would click on every repeat: a held key steps once.
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      return;
+    }
+    const from = this.shownIndex;
+    const rtl = getComputedStyle(this).direction === 'rtl';
+    let to: number;
+    switch (e.key) {
+      case 'ArrowRight':
+        to = from + (rtl ? -1 : 1);
+        break;
+      case 'ArrowLeft':
+        to = from + (rtl ? 1 : -1);
+        break;
+      case 'Home':
+        to = 0;
+        break;
+      case 'End':
+        to = 6;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    // Holding a key steps once: no run of changes.
+    if (e.repeat) return;
+    this.choose((to + 7) % 7);
+  };
+
   private onToggle = (): void => {
     const table = this.view !== 'table';
     this.view = table ? 'table' : 'chart';
@@ -843,6 +1040,37 @@ export class UvalibPopularTimes extends UvalibElement {
           >${isToday ? html`<span class="pt-mark" aria-hidden="true"></span>` : nothing}
         </button>`;
       })}
+    </div>`;
+  }
+
+  private renderStepper(shown: number, today: number) {
+    const name = (i: number) => `${DAY_NAMES[i]}${i === today ? ', today' : ''}`;
+    return html`<div
+      class="pt-stepper"
+      part="days"
+      role="group"
+      aria-label="Day of the week"
+      @keydown=${this.onStepKey}
+    >
+      <button
+        type="button"
+        class="pt-step"
+        part="step"
+        aria-label="Previous day"
+        @click=${() => this.choose((shown + 6) % 7)}
+      >
+        <span aria-hidden="true">‹</span>
+      </button>
+      <span class="pt-step-day" part="step-day" tabindex="-1">${name(shown)}</span>
+      <button
+        type="button"
+        class="pt-step"
+        part="step"
+        aria-label="Next day"
+        @click=${() => this.choose((shown + 1) % 7)}
+      >
+        <span aria-hidden="true">›</span>
+      </button>
     </div>`;
   }
 
@@ -938,6 +1166,17 @@ export class UvalibPopularTimes extends UvalibElement {
     </table>`;
   }
 
+  /** The age: in full, and under 308px short on screen with the full words for screen readers. */
+  private renderAge(ms: number, at: number) {
+    const full = ageText(ms);
+    // Always both, even when the words are the same ("just now", "2 days ago"): under 308px
+    // the full one is visually hidden, so the short one is what is on screen.
+    return html`<time datetime=${new Date(at).toISOString()} title=${full}
+      ><span class="pt-age-full">${full}</span
+      ><span class="pt-age-short" aria-hidden="true">${shortAgeText(ms)}</span></time
+    >`;
+  }
+
   private renderLive() {
     const live = this.liveReading;
     if (!live) return nothing;
@@ -945,10 +1184,7 @@ export class UvalibPopularTimes extends UvalibElement {
     const timed = live.timed;
     return html`<p class="pt-live" part="live">
       <span class="pt-live-word">${this.words.live}:</span> ${this.livePhrase(live)}${
-        timed
-          ? html`, updated
-              <time datetime=${new Date(live.at).toISOString()}>${ageText(now - live.at)}</time>`
-          : nothing
+        timed ? html`, updated ${this.renderAge(now - live.at, live.at)}` : nothing
       }${live.stale ? ', may be out of date' : ''}
     </p>`;
   }
@@ -991,7 +1227,14 @@ export class UvalibPopularTimes extends UvalibElement {
       body = html`<p class="pt-empty">
         ${view.status === 'closed' ? `Closed on ${name}.` : `No popular times for ${name}.`}
       </p>`;
-    return html`${heading} ${this.renderDays(shown, today.index)}
+    const control = html`<div
+      class="pt-control"
+      data-control=${this.control}
+      @focusout=${this.onControlFocusOut}
+    >
+      ${this.renderDays(shown, today.index)} ${this.renderStepper(shown, today.index)}
+    </div>`;
+    return html`${heading} ${control}
       <div class="pt-view" id=${viewId}>${body}</div>
       <div class="pt-foot">
         ${this.renderLive()}
