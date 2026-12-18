@@ -72,6 +72,7 @@ describe('playground presets', function () {
       'section-pager',
       'numbered-pager',
       'chip-groups',
+      'css-only-tags',
       'tabs',
       'person-cards',
       'story-card',
@@ -187,7 +188,7 @@ describe('playground presets', function () {
         'load-more',
         'load-more-unknown-total',
       ],
-      Chips: ['chip-groups'],
+      Chips: ['chip-groups', 'css-only-tags'],
       Contents: ['contents-sidebar', 'contents-headings', 'contents-window', 'finding-aid-tree'],
       Metadata: ['record-metadata', 'citation', 'copy'],
       Tables: ['tables', 'show-more', 'show-more-server'],
@@ -1021,6 +1022,37 @@ describe('playground presets', function () {
         'true',
       ]);
       expect(getComputedStyle(swatches[0]!).backgroundColor).to.equal('rgb(229, 114, 0)');
+      expect(countMain(doc)).to.equal(1);
+      await auditPage(doc);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('css-only-tags: base.css draws the pills, the element upgrades the same markup; axe passes', async () => {
+    const p = presets.find((x) => x.id === 'css-only-tags')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    try {
+      const doc = iframe.contentDocument!;
+      const win = iframe.contentWindow!;
+      await whenAllDefined(win, ['site-page', 'uvalib-tag-list']);
+      const el = doc.querySelector('uvalib-tag-list') as HTMLElement & {
+        updateComplete: Promise<unknown>;
+      };
+      await el.updateComplete;
+      const css = [
+        ...doc.querySelectorAll<HTMLElement>('ul.uvalib-tag-list[aria-labelledby] .uvalib-tag'),
+      ];
+      const drawn = [...el.shadowRoot!.querySelectorAll<HTMLElement>('li > .tag')];
+      expect(css.map((t) => t.localName)).to.deep.equal(drawn.map((t) => t.localName));
+      const look = (t: HTMLElement) => {
+        const s = win.getComputedStyle(t);
+        return [s.borderTopColor, s.backgroundColor, s.color, s.borderTopLeftRadius, s.minHeight];
+      };
+      for (const [i, t] of css.entries()) expect(look(t)).to.deep.equal(look(drawn[i]!));
+      expect(el.querySelector('ul.uvalib-tag-list')!.getClientRects().length).to.equal(0);
+      expect(el.shadowRoot!.querySelector('button.toggle')!.textContent).to.include('Show all 4');
       expect(countMain(doc)).to.equal(1);
       await auditPage(doc);
       expect(errors).to.deep.equal([]);

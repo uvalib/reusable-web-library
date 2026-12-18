@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Writes tokens.css (palette and dark-mode role tokens), base.css (base and controls) and
-// pagefind.css (the Pagefind search UI theme) and edition.css (reading styles for converted TEI
-// texts), with edition-epub.css and edition-print.css (edition.css for EPUB and PDF downloads,
-// rewritten by scripts/edition-epub.mjs), from the built dist/styles modules.
+// Writes tokens.css (palette and dark-mode role tokens), base.css (base and controls),
+// pagefind.css (the Pagefind search UI theme), cms-decap.css (Decap CMS's editor) and
+// edition.css (reading styles for converted TEI texts), with edition-epub.css and
+// edition-print.css (edition.css for EPUB and PDF downloads, rewritten by
+// scripts/edition-epub.mjs), from the built dist/styles modules.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -79,6 +80,10 @@ writeFileSync(
 // import, like edition.css; the element installs only its structural rules itself.
 const { slidesProperty, slidesLook } = await load('slides');
 writeFileSync(join(outDir, 'slides.css'), `${slidesProperty.cssText}\n${slidesLook.cssText}`);
+// cms-decap.css (Decap CMS's editor in the Library look, issue #108): its own import, for a
+// site's admin/index.html; with the font fallback, as Decap's page links nothing else of ours.
+const { cmsDecap } = await load('cms-decap');
+writeFileSync(join(outDir, 'cms-decap.css'), `${fontFallback.cssText}\n${cmsDecap.cssText}`);
 const downloads = editionEpub(edition.cssText, editionPage.cssText);
 writeFileSync(join(outDir, 'edition-epub.css'), downloads.epub);
 writeFileSync(join(outDir, 'edition-print.css'), downloads.print);

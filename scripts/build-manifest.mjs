@@ -71,6 +71,7 @@ const manifest = {
     'edition-epub.css',
     'edition-print.css',
     'slides.css',
+    'cms-decap.css',
   ],
   // Plain modules for a page's own scripts (no element): the analytics and catalog helpers, and
   // the library floor plans synced from LibCal (floorplans/index.js, then each library's

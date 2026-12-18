@@ -271,7 +271,7 @@ npm i @uvalib/web-components
 import '@uvalib/web-components/site-page.js'; // registers site-page, site-header, site-main-nav and site-footer
 ```
 
-The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css` and `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too), and `@uvalib/web-components/catalog.js` the catalog display helpers (only there; see [Catalog records](#catalog-records-catalogjs)). `@uvalib/web-components/floorplans/<library>.js` is one library's floor plans from LibCal, and `floorplans/index.js` the list of libraries (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)). Do not load the same component from both the CDN and npm on one page.
+The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css`, `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)) and `cms-decap.css` (Decap CMS's editor, see [Git-based CMS editors](#git-based-cms-editors-decap-cms)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too), and `@uvalib/web-components/catalog.js` the catalog display helpers (only there; see [Catalog records](#catalog-records-catalogjs)). `@uvalib/web-components/floorplans/<library>.js` is one library's floor plans from LibCal, and `floorplans/index.js` the list of libraries (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)). Do not load the same component from both the CDN and npm on one page.
 
 ## Quick start
 
@@ -2590,6 +2590,23 @@ For long result sets (hundreds or thousands of rows that re-render as the visito
 
 A labelled list (`label`, shown above it or visually hidden with `hide-label`) that wraps. Each tag is a link (an `<a href>` child, or any tag when `href-template` has `{tag}`, URL-encoded) or plain text; links are outlined pills in the link colour, plain tags the filled chip; every tag and the toggle are at least 2rem (34px) tall and wide and 0.5rem apart (WCAG 2.5.8 with room to spare; not AAA's 44px, which would make the pills button-sized), and at least 24px with `no-style`. A child's `lang` and `dir` are kept, and so is inline markup inside it (`em`, `cite`, `abbr`, `bdi`, a `span lang`…), copied element by element, never parsed as HTML; a blank `href` counts as none. `limit` shows that many and a “Show all N” button (`aria-expanded`, `aria-controls`); the rest appear in place and focus stays on the button, which then reads “Show fewer”. Apps can set `items` (`[{ label, href?, lang?, dir? }]`) instead of children, and route with the cancelable `uvalib-tag-list-navigate` event. Analytics never sends a tag's text, as tags can come from a record, a person or a machine, and by default not the label either, which a template may fill from a record: the name is `list N`, the list's place among the page's tag lists, with the tag's position as the value. Add `track-label` when the label is fixed text you wrote (“Subjects”) to send it instead (see [Analytics](#analytics)).
 
+#### Without JavaScript (`.uvalib-tag-list`, `.uvalib-tag`)
+
+Where the components cannot run (a CMS editor's preview pane, server-rendered markup shown before scripts load), use base.css's CSS-only tags, the no-JavaScript form of `<uvalib-tag-list>`. They have the element's look: links are outlined pills (`a.uvalib-tag[href]`), anything else is a filled chip, at least 2rem square and 0.5rem apart, with the library focus ring, the dark-mode role tokens and forced-colours outlines. Only these classes are styled; other lists and links are untouched.
+
+```html
+<h2 id="tools">Tools</h2>
+<ul class="uvalib-tag-list" role="list" aria-labelledby="tools">
+  <li><a class="uvalib-tag" href="/search?q=Rotunda">Rotunda</a></li>
+  <li><span class="uvalib-tag">Lawn</span></li>
+</ul>
+```
+
+- `role="list"` keeps the list's semantics in Safari, which drops them for a list with no bullets. Name the list (`aria-labelledby` or `aria-label`): there is no `label` without the element.
+- Write a `<span>` for a tag with no URL. CSS cannot check an `href` the way the element does: an `<a>` with a blank or unsafe (`javascript:`) `href` is drawn as a link here, but as plain text once upgraded. `href-template` has no CSS form either.
+- To upgrade where the element is available, wrap the same markup: `<uvalib-tag-list label="Tools">` with the `<ul class="uvalib-tag-list">` inside. The element reads each `<li>` as a tag (its `<a>` or `.uvalib-tag`, or the `<li>` itself when it holds anything else, with the `<li>`'s `lang`/`dir`), draws its own copy with the label, `limit` and analytics, and the list is no longer shown. Like the element's other children, the list is hidden for up to 2s while the script loads (no jump when it upgrades). In React or another framework that renders the list, keep the element in its default shadow mode: `no-shadow-dom` moves the children.
+- HTML email: most mail clients ignore linked stylesheets, so a mail template must inline the rules; the classes are not an email kit.
+
 ### Empty and loading states
 
 ```html
@@ -2873,6 +2890,137 @@ Static sites that search with [Pagefind](https://pagefind.app) (such as Electron
 
 - **Still open** (in Pagefind's markup, not fixable from outside without rewriting it): filter checkbox ids are built from the filter and value (`author-Jefferson, Thomas`), so they can contain spaces and repeat if a page has two search UIs.
 - The element loads `<bundle-path>pagefind-ui.js` unless `window.PagefindUI` already exists; Pagefind itself stays the site's. `el.ready` resolves with the `PagefindUI` instance, for `triggerFilters` (filters from your own script; for filters from the URL use `filter-params`). Attributes are read when it connects; removing the element destroys the Pagefind UI, and inserting it again starts a new one (`bundle-path` and each `merge-index` path get their trailing `/` if missing, and `options` cannot move the UI out of the element). Without the element, the theme still styles `new PagefindUI({ element })`, but then the field needs a label and the results a live region from your own script. See the [Pagefind example](https://uvalib.github.io/reusable-web-library/#pagefind-search) in the playground and the reference below.
+
+## Git-based CMS editors (Decap CMS)
+
+A static site whose staff edit Markdown in [Decap CMS](https://decapcms.org/) (or a similar Git-based editor) can give the editor the Library's look, logo and focus styles, and show its preview pane in the site's own styles. Three parts: `cms-decap.css` for the editor, the Library logo on the sign-in page, and the Library stylesheets in the preview frame.
+
+`admin/index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Content manager | UVA Library</title>
+    <link rel="stylesheet" href="https://use.typekit.net/oym8nvz.css" />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.internal.lib.virginia.edu/web-components/v1/cms-decap.css"
+    />
+  </head>
+  <body>
+    <!-- Decap appends its app to <body>: load it here, not in <head>. -->
+    <script src="https://unpkg.com/decap-cms@3.20.0/dist/decap-cms.js"></script>
+    <script>
+      const CDN = 'https://unpkg.internal.lib.virginia.edu/web-components/v1/';
+      // The preview frame: the Library's font, tokens and base.css (then your site's own CSS).
+      CMS.registerPreviewStyle('https://use.typekit.net/oym8nvz.css');
+      CMS.registerPreviewStyle(`${CDN}tokens.css`);
+      CMS.registerPreviewStyle(`${CDN}base.css`);
+      // A prompt's preview: its tools as base.css's CSS-only tags (no script needed).
+      const PromptPreview = createClass({
+        render() {
+          const { entry, widgetFor } = this.props;
+          const tools = entry.getIn(['data', 'tools'])?.toArray() ?? [];
+          return h(
+            'article',
+            {},
+            h('h1', {}, entry.getIn(['data', 'title'])),
+            h('h2', { id: 'tools' }, 'Tools'),
+            h(
+              'ul',
+              { className: 'uvalib-tag-list', role: 'list', 'aria-labelledby': 'tools' },
+              tools.map((t) => h('li', { key: t }, h('span', { className: 'uvalib-tag' }, t))),
+            ),
+            widgetFor('body'),
+          );
+        },
+      });
+      CMS.registerPreviewTemplate('prompts', PromptPreview);
+    </script>
+  </body>
+</html>
+```
+
+`admin/config.yml` (only the parts this section is about; the rest is Decap's usual configuration):
+
+```yaml
+backend:
+  name: github
+  repo: uvalib/example-site
+  branch: main
+publish_mode: editorial_workflow
+site_url: https://example.lib.virginia.edu
+logo:
+  src: https://static.lib.virginia.edu/files/downloads/LibraryLogos/UVALIB_primary_color_web.png
+media_folder: src/images/uploads
+public_folder: /images/uploads
+collections:
+  - name: prompts
+    label: Prompts
+    folder: src/prompts
+    create: true
+    fields:
+      - { label: Title, name: title, widget: string }
+      - { label: Tools, name: tools, widget: list, required: false }
+      - { label: Body, name: body, widget: markdown }
+```
+
+Checked against Decap CMS 3.20 (loaded from a CDN in a test page with its test backend): the config loads, the sign-in page shows the Library logo, axe finds no contrast problems on the sign-in page, collection list, workflow board, editor or notifications, and the preview shows the tags. Decap's own ARIA issues in its editor toolbar (an unnamed toggle, nested buttons) and its unnamed preview frame are Decap's, not a stylesheet's to fix.
+
+### The editor: `cms-decap.css`
+
+Link `cms-decap.css` (CDN `…/web-components/v1/cms-decap.css`, npm `@uvalib/web-components/cms-decap.css`) in `admin/index.html`, with the Library's Adobe Fonts kit (`https://use.typekit.net/oym8nvz.css`) for Franklin Gothic. The kit only serves the domains it lists; elsewhere the editor shows the metric-matched fallback the stylesheet includes. It is its own import, for the editor's page only: not in `base.css`, not for site pages.
+
+Decap draws its UI with Emotion, whose class names are hashed and undocumented, and it has no theme API or CSS custom properties of its own, so the stylesheet keeps to two kinds of hook:
+
+- **Robust** (structure and documented APIs, safe across Decap releases): the Library font; the focus ring, Library orange around a navy ring, on every focusable element (`#nc-root :focus-visible`), so it shows on Decap's grey page, white cards and dark buttons; the current header link (`aria-current="page"`) in navy with an orange underline, so the current page is not told by colour alone, and the current collection with an orange edge; the other header links darkened to AA; and Decap's notifications (react-toastify's documented `--toastify-*` properties) in the Library's dark alert colours under white text (Decap's are white on bright green, red and blue, below AA).
+- **Best effort** (Decap 3.20's component names, the end of its class names, `[class*='-LoginButton']`): the main buttons (sign in, new entry, Quick add, Publish) in Library navy, and Decap's grey and teal text, below AA, darkened. When a Decap release renames a component, its rule stops matching and that part keeps Decap's own look; nothing breaks, but look at the editor after upgrading Decap. The example pins Decap's version (`decap-cms@3.20.0`), so it changes when you choose.
+
+The rest (Decap's layout, cards, icons, the editor's widgets and its blue accents) stays Decap's: restyling it would need more of those undocumented names.
+
+### The sign-in logo
+
+Set `logo.src` (Decap 3; the older `logo_url` still works) to the Library's primary logo from the Library's static server, the files the site header uses, never a copy:
+
+- `https://static.lib.virginia.edu/files/downloads/LibraryLogos/UVALIB_primary_color_web.png`: the primary (horizontal) logo in colour, for Decap's light sign-in page.
+- `https://static.lib.virginia.edu/files/downloads/LibraryLogos/UVALIB_primary_color_white_web.png`: white with an orange Rotunda, only for blue (dark) backgrounds.
+
+Use the primary (horizontal) logo, not the centred (stacked) one, and do not recolour, crop or alter it. For another size or format, ask Library Communications through its ACE request form. Decap shows the logo at its natural size with the alt text "Logo"; `show_in_header: true` (Decap 3.8 and later) also puts it in the editor's header.
+
+### The preview pane
+
+Decap draws the preview in its own frame, which loads only the stylesheets registered with `CMS.registerPreviewStyle` (a URL, or CSS text with `{ raw: true }`). Register the font kit, `tokens.css` and `base.css`, then your site's own CSS. The components are not defined in that frame, so a preview template writes the no-JavaScript forms: base.css's classes (the CSS-only tags, `.uvalib-message`, `.uvalib-table`, `.uvalib-button`, `.uvalib-sidebar-layout`…) and plain HTML for the rest, as the `PromptPreview` above does with `.uvalib-tag-list`.
+
+To run a component in the preview anyway, the template can add its module to the frame's own document (Decap passes it as `this.props.document`), and render the element around the same CSS-only markup, which shows until the element upgrades it. Keep the element in its default shadow mode there: Decap's React renders the children, and `no-shadow-dom` would move them.
+
+```js
+const PromptPreview = createClass({
+  componentDidMount() {
+    const doc = this.props.document;
+    if (doc.querySelector('script[data-uvalib]')) return;
+    const script = doc.createElement('script');
+    script.type = 'module';
+    script.src = `${CDN}uvalib-tag-list.js`;
+    script.dataset.uvalib = '';
+    doc.head.append(script);
+  },
+  render() {
+    const tools = this.props.entry.getIn(['data', 'tools'])?.toArray() ?? [];
+    return h(
+      'uvalib-tag-list',
+      { label: 'Tools' },
+      h(
+        'ul',
+        { className: 'uvalib-tag-list', role: 'list' },
+        tools.map((t) => h('li', { key: t }, h('span', { className: 'uvalib-tag' }, t))),
+      ),
+    );
+  },
+});
+```
 
 ## Inside an MCP App (sandboxed frames)
 
@@ -5536,7 +5684,7 @@ Tabs, as on library.virginia.edu: a row of buttons over one visible panel. Each 
 
 ### `<uvalib-tag-list>`
 
-A labelled list of keywords or subjects that wraps: each tag a link (for example a search for that term) or plain text. Link tags are outlined pills in the link colour; plain tags are filled chips (the card chip's colours), so a link never looks like a label. Every tag and the toggle are at least 2rem (34px) tall and wide, 0.5rem apart. Give the tags as children: `<a href>` for a link, any other element (`<span>`) for plain text. A child's `lang` and `dir` are kept, and so is inline markup inside it (`em`, `cite`, `abbr`, `bdi`, a `span lang`…), copied element by element (never parsed as HTML). Or set `href-template` (with `{tag}`, replaced by the URL-encoded text) to make every tag without its own href a link; a blank href counts as none. Apps can set the `items` property (`{ label, href?, lang?, dir? }`) instead; it wins over the children. Children with no text are skipped with one warning. `label` names the list (shown above it, or visually hidden with `hide-label`); without one a console warning is logged. `limit` shows that many tags and a “Show all N” button (`aria-expanded`, `aria-controls`), which reveals the rest in place and keeps focus. Pages can style the list while every tag is shown with `:state(expanded)`. Analytics never sends a tag's text (record tags can be user-submitted or machine-made), and by default not the label either, which a template may fill from a record: the name is the list's place among the tag lists on the page, `list N`. Add `track-label` when the label is fixed text the page author wrote (“Subjects”), to send it instead.
+A labelled list of keywords or subjects that wraps: each tag a link (for example a search for that term) or plain text. Link tags are outlined pills in the link colour; plain tags are filled chips (the card chip's colours), so a link never looks like a label. Every tag and the toggle are at least 2rem (34px) tall and wide, 0.5rem apart. Give the tags as children: `<a href>` for a link, any other element (`<span>`) for plain text. A child's `lang` and `dir` are kept, and so is inline markup inside it (`em`, `cite`, `abbr`, `bdi`, a `span lang`…), copied element by element (never parsed as HTML). Or set `href-template` (with `{tag}`, replaced by the URL-encoded text) to make every tag without its own href a link; a blank href counts as none. Apps can set the `items` property (`{ label, href?, lang?, dir? }`) instead; it wins over the children. Children with no text are skipped with one warning. Or wrap base.css's CSS-only list, the no-JavaScript form that frames without the components show as is: a `<ul class="uvalib-tag-list" role="list">` child is read as its items, each `<li>` its `<a class="uvalib-tag" href>` or `<span class="uvalib-tag">` (or, holding anything else, the `<li>` itself as a plain tag). Once defined, the element draws its own copy and the list is not shown. `label` names the list (shown above it, or visually hidden with `hide-label`); without one a console warning is logged. `limit` shows that many tags and a “Show all N” button (`aria-expanded`, `aria-controls`), which reveals the rest in place and keeps focus. Pages can style the list while every tag is shown with `:state(expanded)`. Analytics never sends a tag's text (record tags can be user-submitted or machine-made), and by default not the label either, which a template may fill from a record: the name is the list's place among the tag lists on the page, `list N`. Add `track-label` when the label is fixed text the page author wrote (“Subjects”), to send it instead.
 
 #### Attributes
 

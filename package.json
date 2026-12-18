@@ -257,6 +257,7 @@
     "./edition-epub.css": "./dist/edition-epub.css",
     "./edition-print.css": "./dist/edition-print.css",
     "./slides.css": "./dist/slides.css",
+    "./cms-decap.css": "./dist/cms-decap.css",
     "./custom-elements.json": "./dist/custom-elements.json",
     "./manifest.json": "./dist-cdn/manifest.json",
     "./package.json": "./package.json",
