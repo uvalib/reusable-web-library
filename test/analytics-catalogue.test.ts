@@ -917,6 +917,46 @@ describe('analytics catalogue', () => {
         ]);
         expect(JSON.stringify(rec.events)).to.not.match(/Ada|Room 301/);
       });
+
+      it('list mode (#114): counts only, for confirm, retry and the results; never titles or ids', async () => {
+        type ListConfirm = HTMLElement & {
+          updateComplete: Promise<unknown>;
+          items: { id: string; title: string }[];
+          results: Record<string, { status: string; message?: string }>;
+        };
+        const el = await fixture<ListConfirm>(
+          `<uvalib-confirm ${attr(mode)} heading="Renew {count}" noun="book"></uvalib-confirm>`,
+        );
+        el.items = [
+          { id: 'ada-1', title: 'Notes by Ada' },
+          { id: 'ada-2', title: 'Letters to Ada' },
+          { id: 'ada-3', title: 'Ada, a life' },
+        ];
+        await quietRender(el);
+        const btn = (sel: string) => root(el).querySelector<HTMLButtonElement>(sel)!;
+        btn('.remove').click(); // not reported
+        await el.updateComplete;
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.results = {
+          'ada-2': { status: 'done', message: 'Due for Ada' },
+          'ada-3': { status: 'failed', message: "Ada's account" },
+        };
+        await el.updateComplete;
+        await new Promise((r) => setTimeout(r, 550)); // past the guard on Try again
+        btn('.btn.primary').click();
+        await el.updateComplete;
+        el.results = { ...el.results, 'ada-3': { status: 'done' } };
+        await el.updateComplete;
+        expect(events()).to.deep.equal([
+          ['uvalib-confirm', 'confirm', 'items', 2],
+          ['uvalib-confirm', 'results', 'done', 1],
+          ['uvalib-confirm', 'results', 'failed', 1],
+          ['uvalib-confirm', 'retry', 'items', 1],
+          ['uvalib-confirm', 'results', 'done', 1],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(/Ada|ada/);
+      });
     });
 
     describe(`uvalib-back-to-top (${mode})`, () => {

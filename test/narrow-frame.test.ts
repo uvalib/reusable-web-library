@@ -93,6 +93,26 @@ const CASES: Record<string, string> = {
       <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
       <ul slot="rules"><li>Cancel by noon if you cannot come.</li></ul>
     </uvalib-confirm>`,
+  // List mode (#114): three loans with their results, as after a renewal with mixed outcomes.
+  'confirm-list': `<uvalib-confirm id="cl" heading="Renew {count}" noun="book" confirm-label="Renew"
+      result-done-label="Renewed." result-failed-label="Not renewed." done-count-label="{count} renewed"
+      failed-count-label="{count} could not be renewed" unknown-count-label="{count} not known">
+      <span slot="loan-3">Overdue since 1 December</span>
+    </uvalib-confirm>
+    <script type="module">
+      const cl = document.querySelector('#cl');
+      cl.items = [
+        { id: '1', title: '${LONG}', detail: 'Board of Visitors', status: 'Due 2 January' },
+        { id: '2', title: 'Middlemarch', detail: 'George Eliot', status: 'Due 4 January' },
+        { id: '3', title: 'Beloved', detail: 'Toni Morrison', statusSlot: 'loan-3' },
+      ];
+      cl.results = {
+        1: { status: 'done', message: 'Now due 15 January.' },
+        2: { status: 'failed', message: 'Recalled by another reader.' },
+        3: { status: 'unknown' },
+      };
+      cl.state = 'failed';
+    </script>`,
   tree: `<uvalib-tree checkboxes label="Finding aid"><ul>
       <li data-id="s1" data-expanded data-dates="1780–1860" data-detail="3 boxes">${LONG}
         <ul><li data-id="b1" data-expanded data-badges="Digitized; Restricted">Box 1<ul>
@@ -265,6 +285,18 @@ describe('narrow, auto-height frames (issue #66)', function () {
         expect(contentHeight(tall)).to.be.below(1500, 'the body did not stretch to the frame');
     });
   }
+
+  it('confirm-list: three items with results stay short enough for an inline App view', async () => {
+    const f = await frame(CASES['confirm-list']!, 150);
+    frames.push(f);
+    const el = f.contentDocument!.querySelector('#cl')!;
+    const panel = el.shadowRoot!.querySelector('.panel')!;
+    expect(el.shadowRoot!.querySelectorAll('.result').length).to.equal(3);
+    const rem = remOf(f);
+    // The heading, three items (one with a two-line title) and their results, the summary
+    // and the buttons: under 40rem (640px), whatever the fonts.
+    expect(panel.getBoundingClientRect().height).to.be.below(40 * rem);
+  });
 
   it('dialog: an open dialog holds room in the body, so the host grows the frame', async () => {
     const f = await frame(CASES.dialog!, 150);

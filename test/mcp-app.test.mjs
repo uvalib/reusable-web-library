@@ -610,6 +610,36 @@ for (const engine of await launchers()) {
       /Booking reference B-1042/,
     );
 
+    // List mode (#114): remove one loan, renew the others, Try again renews the one recalled.
+    const renew = (sel) => frame.locator(`#renew >> css=${sel}`);
+    await renew('.remove').nth(2).click();
+    await renew('.btn.primary').click();
+    await frame.waitForFunction(() => document.querySelector('#renew').state === 'failed');
+    const results = () =>
+      frame.evaluate(() =>
+        [...document.querySelector('#renew').shadowRoot.querySelectorAll('.result')].map((r) =>
+          r.textContent.replace(/\s+/g, ' ').trim(),
+        ),
+      );
+    assert.deepEqual(await results(), [
+      'Renewed. Now due 15 January.',
+      'Not renewed. Recalled by another reader.',
+    ]);
+    await frame.waitForTimeout(550); // past the guard on Try again
+    await renew('.btn.primary').click();
+    await frame.waitForFunction(() => document.querySelector('#renew').state === 'done');
+    assert.deepEqual(await results(), [
+      'Renewed. Now due 15 January.',
+      'Renewed. Now due 15 January.',
+    ]);
+    const renewed = await host();
+    assert.deepEqual(renewed.renew, [['l1', 'l2'], ['l2']]);
+    assert.deepEqual(renewed.callServerTool, [
+      ...calls.callServerTool,
+      'renew_loans',
+      'renew_loans',
+    ]);
+
     // Superseded: the old view is inert, and nothing in it reaches the host any more.
     await frame.evaluate(() => {
       const panel = document.querySelector('uvalib-confirm');
@@ -631,8 +661,12 @@ for (const engine of await launchers()) {
       'the note outside the inert view shows',
     );
     const after = await host();
-    assert.deepEqual(after.callServerTool, calls.callServerTool, 'no call from a superseded view');
-    assert.equal(after.modelContext.length, calls.modelContext.length);
+    assert.deepEqual(
+      after.callServerTool,
+      renewed.callServerTool,
+      'no call from a superseded view',
+    );
+    assert.equal(after.modelContext.length, renewed.modelContext.length);
     assert.equal(
       await frame.evaluate(() => document.querySelector('uvalib-confirm').state),
       'idle',

@@ -82,6 +82,18 @@
           <li>Cancel by noon if you cannot come.</li>
         </ul>
       </uvalib-confirm>
+
+      <uvalib-confirm
+        id="renew"
+        heading="Renew {count}"
+        heading-level="2"
+        noun="book"
+        confirm-label="Renew"
+        result-done-label="Renewed."
+        result-failed-label="Not renewed."
+      >
+        <span slot="loan-l2">Overdue since 1 December</span>
+      </uvalib-confirm>
     </main>
   </body>
 </html>
