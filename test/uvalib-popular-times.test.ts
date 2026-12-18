@@ -1355,7 +1355,7 @@ describe('uvalib-popular-times (#105)', function () {
         // The current hour without a live reading: empty, as the hours to come.
         el.now = null;
         await settle(el);
-        expect(rows(el)[7]).to.deep.equal(['2pm', 'Very busy', '']);
+        expect(rows(el)[7]).to.deep.equal(['2pm (now)', 'Very busy', '']);
         el.now = { comparison: 'busier', level: 'very-busy', updated: ago(5) };
         // Without today's readings, as before: two columns, the live reading under Usually.
         el.today = null;
