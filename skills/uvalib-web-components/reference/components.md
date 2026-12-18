@@ -1705,6 +1705,43 @@ A text field that filters a long list on the page as you type: a collection's 47
 | `--uva-color-alert-info-bg` |  | Dark-mode role token: the no-match message background. |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 
+## `<uvalib-loan-status>`
+
+A loan's or hold's status in words, for Library account views (checkouts, holds, requests) in pages and MCP Apps: "Due in 3 days, Monday, December 21", "Overdue since December 1", "Recalled: return by January 5, 2027", "Ready for pickup until December 28", "Waiting, number 2 in line". Every date is New York's, in a `<time datetime>`. The words are the content (not a live region), so a screen reader reads the line where it is; the element is inline, for a list item or a table cell, including another component's. `badge` adds a pill with a glyph per tone (never colour alone); overdue and recalled are 7:1 or more (WCAG AAA), as alerts. The same wording, rank and sort are in `loans.js` (`loanStatus`, `loanStatusText`, `loanStatusRank`, `compareLoanStatus`) for apps that sort or word a list without rendering it. Without `now`, the line keeps itself current: it is redrawn at New York midnight, when a deadline passes, and when the page becomes visible again.
+
+### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `due` | `string` | `''` | When it is due: ISO 8601 (`2027-12-22`, a date alone, due by the end of that New York day; or a date and time). |
+| `state` | `string` | `''` | `due`, `overdue`, `recalled`, `lost`, `claims-returned`, `in-transit`, `ready` or `waiting`. Without it, a loan (overdue once `due` has passed). |
+| `recall-due` | `string` | `''` | A recall's return-by date. It wins over `due`, and alone marks the loan recalled. |
+| `pickup-by` | `string` | `''` | With `state="ready"`: the last day (or time) to pick it up. |
+| `queue-position` | `number \| undefined` |  | With `state="waiting"`: the place in line, from 1. |
+| `now` | `string \| number \| undefined` |  | Pins the clock (ISO 8601 or ms), for tests and for a list worded at one moment. Default: the time now, kept current. |
+| `soon-days` | `number` | `7` | Due within this many New York days (today is 0, inclusive) is "due soon". Default 7. |
+| `badge` | `boolean` | `false` | Shows the status as a badge: a pill with a glyph, coloured by tone. Off by default: plain words. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+### CSS parts
+
+| Part | Description |
+|---|---|
+| `status` | The line (the badge with `badge`). |
+
+### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-text` |  | Dark-mode role token: the line's colour without the badge (else `--uva-grey-darkest`). |
+| `--uva-color-alert-text` |  | Dark-mode role token: the badge's text (else `--uva-grey-darkest`). |
+| `--uva-color-alert-critical-bg` |  | Dark-mode role token: overdue, recalled and lost badges (with `--uva-color-alert-critical-border`). |
+| `--uva-color-alert-warning-bg` |  | Dark-mode role token: due-soon and claims-returned badges (with `--uva-color-alert-warning-border`). |
+| `--uva-color-status-success-bg` |  | Dark-mode role token: the ready-for-pickup badge (with `--uva-color-status-success-border`). |
+| `--uva-color-alert-info-bg` |  | Dark-mode role token: in-transit and waiting badges (with `--uva-color-alert-info-border`). |
+| `--uva-color-track` |  | Dark-mode role token: the other badges (due later, pickup ended, no date). |
+
 ## `<uvalib-map>`
 
 A map of places with a linked list of the same places: buildings, rooms or outdoor spaces, each a marker sized by a count, with a link to the place's page. It wraps [Leaflet](https://leafletjs.com) 1.9, which the page provides (the library never bundles it): set the `leaflet` property to the Leaflet module (`import * as L from 'leaflet'`), or load leaflet.js so that `window.L` exists. Without Leaflet only the list is shown, with one console warning. Leaflet's leaflet.css is optional: the element carries the layout rules it needs, in shadow DOM and light DOM alike. Places come from `items` (`{ id?, name, lat, lng, count?, href?, description? }`) or from a child `<ul>`/`<ol>` of `<li><a href data-lat data-lng data-count>Name</a></li>`, which is the list before the script runs (and without it). The list always stays, under the map: it is the text equivalent. Each marker is a real link (a button when the place has no `href`) named like "The Rotunda, 2,702 photos" (`count-label` is the noun), sized by the square root of its count (a 24 to 56px dot in a hit area of at least 44px). Tab or the arrow keys move between markers, Enter follows the link (or chooses the place), and Escape hides the tooltip. Hovering or focusing a marker shows a tooltip with its name and count and highlights its list entry; hovering or focusing a list entry highlights its marker (a ring and a larger dot, not colour alone) and brings it into view. Markers whose 44px targets would overlap at the current zoom are drawn as one group marker (regrouped after every zoom and resize): a button showing how many places it holds, sized by their summed count and named like "The Rotunda and 2 more places, 3,610 photos" (the largest place's name; `place-label` is the noun). Choosing it zooms in until its places part; when they cannot (one point, or the maximum zoom) it spreads them in a ring around it instead, with focus on the first; Escape or a zoom closes the ring and focus returns to the group. The arrow keys move between the markers shown (a group is one); a place in the list that is in a group highlights the group, whose tooltip names the place. The map is a region named by `label`, after a "Skip map, go to the list" link and a line of key instructions. It opens on the bounds of the places, or on `center` and `zoom`. The zoom buttons are 44px with a visible focus ring; the attribution stays. Tiles come from `tile-url` (OpenStreetMap by default: low-traffic use only) with `attribution`. In the page's dark mode the tiles are inverted with a CSS filter (`--uvalib-map-dark-filter`) unless `dark-tile-url` gives dark tiles; markers and controls are never filtered. With `prefers-reduced-motion` nothing animates.
