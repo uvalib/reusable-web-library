@@ -193,6 +193,15 @@ describe('uvalib-popular-times (#105)', function () {
         [13, -1],
       ]),
     ).to.equal('Busier than usual in the morning, quieter in the afternoon.');
+    expect(
+      say([
+        [9, 1],
+        [10, 1],
+        [11, 0],
+        [12, -1],
+        [13, -1],
+      ]),
+    ).to.equal('Busier than usual most of the morning, quieter in the afternoon.');
     // Several parts the same way, or most hours across two parts.
     expect(
       say([
@@ -1264,6 +1273,32 @@ describe('uvalib-popular-times (#105)', function () {
         expect(qa(el, '[aria-live], [role="status"], [role="alert"]').length).to.equal(1);
       });
 
+      it('today so far only on open hours: not over a closed or unknown gap (#112)', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: {
+            tue: {
+              hours: [
+                { hour: 9, value: 40 },
+                { hour: 10, closed: true },
+                { hour: 12, value: 40 },
+                { hour: 13, value: 40 },
+              ],
+            },
+          },
+          today: { hours: [9, 10, 11, 12].map((hour) => ({ hour, value: 90 })) },
+        });
+        expect(todayHours(el).map((h) => h[0])).to.deep.equal([9, 12]);
+        el.view = 'table';
+        await settle(el);
+        expect(rows(el).map((r) => r[2])).to.deep.equal([
+          'Very busy',
+          '—No reading',
+          '—No reading',
+          'Very busy',
+          '—No reading',
+        ]);
+      });
+
       it('today so far after midnight: the evening’s day, its date and its late hours (#112)', async () => {
         clock.now = Date.parse('2026-12-16T06:30:00Z'); // 1:30am Wednesday: Tuesday's hour 25
         const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
@@ -1317,6 +1352,11 @@ describe('uvalib-popular-times (#105)', function () {
         expect(r[18]).to.deep.equal(['1am', 'Not busy', '']);
         expect(qa(el, 'tbody th[scope="row"]').length).to.equal(19);
         expect(qa(el, '[aria-live], [role="status"], [role="alert"]').length).to.equal(1);
+        // The current hour without a live reading: empty, as the hours to come.
+        el.now = null;
+        await settle(el);
+        expect(rows(el)[7]).to.deep.equal(['2pm', 'Very busy', '']);
+        el.now = { comparison: 'busier', level: 'very-busy', updated: ago(5) };
         // Without today's readings, as before: two columns, the live reading under Usually.
         el.today = null;
         await settle(el);

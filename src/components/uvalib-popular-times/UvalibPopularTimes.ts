@@ -268,11 +268,13 @@ export function todaySentence(hours: Compared[]): string {
     const d = parts[0]![1];
     const these = parts.filter((v) => v[1] === d);
     const others = parts.filter((v) => v[1] !== d);
-    const named = (of: typeof parts) => of.map((v) => PARTS[v[0]]).join(' and ');
+    // "in the morning" when all its hours were, "most of the morning" when more than half.
+    const named = (of: typeof parts) =>
+      `${of.every((v) => v[2]) ? 'in' : 'most of'} the ${of.map((v) => PARTS[v[0]]).join(' and ')}`;
     if (others.length)
-      return `${cap(busier(d))} than usual in the ${named(these)}, ${busier(-d)} in the ${named(others)}.`;
+      return `${cap(busier(d))} than usual ${named(these)}, ${busier(-d)} ${named(others)}.`;
     if (these.length > 1) return `${cap(busier(d))} than usual most of the day so far.`;
-    return `${cap(busier(d))} than usual ${these[0]![2] ? 'in' : 'most of'} the ${named(these)}.`;
+    return `${cap(busier(d))} than usual ${named(these)}.`;
   }
   for (const d of [1, -1])
     if (count(d) * 2 > n) return `${cap(busier(d))} than usual most of the day so far.`;
@@ -520,7 +522,8 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * each usual bar, in the same lane as the live bar (narrow, filled orange), so filled and hollow
  * tell now from earlier without colour. The table gains a "Today" column: the level, the live
  * reading on the current hour (moved there from the Usually cell), "—" ("No reading" for screen
- * readers) for an hour gone by without one, nothing for the hours to come. The chart's name adds
+ * readers) for an hour gone by without one, nothing for the current hour without a live reading
+ * and the hours to come. Only the day's open hours get a mark. The chart's name adds
  * one sentence, `today.summary` or the rule's (`todaySentence`): each past hour's level against
  * the usual level (busier, quieter or as usual), morning before 12, afternoon 12 to 5pm, evening
  * after; under two hours, nothing.
@@ -1010,7 +1013,7 @@ export class UvalibPopularTimes extends UvalibElement {
     return typeof t.date === 'string' && t.date && t.date !== this.current.date ? null : t;
   }
 
-  /** Today's readings by hour: on today's chart only, inside its hours and before the current one. */
+  /** Today's readings by hour: on today's chart only, on its open hours before the current one. */
   private todayMarks(view: DayView): Map<number, { level: PopularTimesLevel; height: number }> {
     const marks = new Map<number, { level: PopularTimesLevel; height: number }>();
     const t = this.todayData;
@@ -1022,10 +1025,9 @@ export class UvalibPopularTimes extends UvalibElement {
       const hour = h.hour;
       if (
         !Number.isInteger(hour) ||
-        hour < slots[0]!.hour ||
-        hour > slots[slots.length - 1]!.hour ||
         hour >= cur.hour ||
-        marks.has(hour)
+        marks.has(hour) ||
+        !slots.some((s) => s.hour === hour && s.state === 'open')
       )
         continue;
       const { level, height } = reading(h);
@@ -1347,7 +1349,7 @@ export class UvalibPopularTimes extends UvalibElement {
     const name = DAY_NAMES[view.index]!;
     const w = this.words;
     // With today's readings, a Today column: the level, the live reading on the current hour,
-    // "No reading" for an hour gone by without one, and nothing for the hours to come.
+    // "No reading" for an hour gone by without one, and nothing for this hour and those to come.
     const marks = this.todayMarks(view);
     const hour = this.current.hour;
     return html`<table class="pt-table" part="table">
@@ -1397,7 +1399,7 @@ export class UvalibPopularTimes extends UvalibElement {
                       liveText ||
                       (mark
                         ? LEVEL_WORDS[mark.level]
-                        : s.hour <= hour
+                        : s.hour < hour
                           ? html`<span aria-hidden="true">—</span
                               ><span class="visually-hidden">No reading</span>`
                           : nothing)

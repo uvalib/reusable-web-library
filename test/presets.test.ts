@@ -596,11 +596,14 @@ describe('playground presets', function () {
           'Live: busier than usual, updated 5 minutes ago',
         );
         // The key (#112): on by default, in one row; "Today so far" whenever today's marks are
-        // drawn (they depend on the time of day: none before opening, nor on closed Saturday).
+        // drawn (they depend on the time of day: none before opening). On closed Saturday (today
+        // in New York) there is no chart, so no key.
         const keyOf = (root: ShadowRoot) =>
           [...root.querySelectorAll('.pt-key-item')].map((i) => i.textContent!.trim());
         const key = keyOf(sr);
-        expect(key[0]).to.equal('Usually');
+        const charted = !!sr.querySelector('.pt-chart');
+        expect(key.length > 0).to.equal(charted);
+        if (charted) expect(key[0]).to.equal('Usually');
         const marks = sr.querySelectorAll('.pt-plot .pt-today-bar').length;
         expect(key.includes('Today so far')).to.equal(marks > 0);
         expect(key.includes('Now')).to.equal(!!sr.querySelector('.pt-plot .pt-live-bar'));
@@ -622,7 +625,7 @@ describe('playground presets', function () {
         expect(keyOf(nsr)).to.deep.equal(key);
         expect(
           new Set(narrowKey.map((i) => Math.round(i.getBoundingClientRect().top))).size,
-        ).to.equal(1);
+        ).to.equal(charted ? 1 : 0);
         await auditPage(doc);
         // Saturday: closed, in words.
         days[5]!.click();
