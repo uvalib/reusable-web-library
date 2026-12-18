@@ -119,6 +119,8 @@ export type {
   PopularTimesLabels,
   PopularTimesLevel,
   PopularTimesNow,
+  PopularTimesToday,
+  PopularTimesTodayHour,
 } from './components/uvalib-popular-times/UvalibPopularTimes.js';
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';

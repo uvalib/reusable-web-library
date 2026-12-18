@@ -7,6 +7,7 @@ import { precedingHeadingLevel } from '../../base/heading-level.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
 import {
+  addDays,
   ageText,
   dateInNewYork,
   parseInstant,
@@ -58,6 +59,26 @@ export interface PopularTimesNow {
   updated?: string;
 }
 
+/** One of today's hours so far (`today.hours`): as a day's hour, without `closed`. */
+export interface PopularTimesTodayHour {
+  /** The clock hour, 0–29, as in `days` (24–29: after midnight, the evening's day). */
+  hour: number;
+  /** How busy it was, 0–100 on the same scale as the days' values. */
+  value?: number;
+  /** How busy it was, in words; wins over `value` for the words. */
+  level?: PopularTimesLevel;
+}
+
+/** The `today` property: how busy today has been so far, hour by hour. */
+export interface PopularTimesToday {
+  /** Today's past hours. The current hour and later are ignored (the live reading is now). */
+  hours?: PopularTimesTodayHour[];
+  /** The opening day these hours belong to, `YYYY-MM-DD` in New York; another day's are ignored. */
+  date?: string;
+  /** Replaces the derived sentence in the chart's name ("Busier than usual in the afternoon."). */
+  summary?: string;
+}
+
 /** The words the app may change (`labels`). */
 export interface PopularTimesLabels {
   /** Before the live comparison (default `Live`). */
@@ -68,6 +89,14 @@ export interface PopularTimesLabels {
   usual: string;
   /** Default `quieter than usual`. */
   quieter: string;
+  /** The key's usual bars, and the table's column (default `Usually`). */
+  usually: string;
+  /** The key's live bar, and the word above the current hour (default `Now`). */
+  now: string;
+  /** The key's marks for today's past hours (default `Today so far`). */
+  todaySoFar: string;
+  /** The table's column for today (default `Today`). */
+  today: string;
 }
 
 /** `day-control`: how the day is chosen. */
@@ -103,7 +132,12 @@ const DEFAULT_LABELS: PopularTimesLabels = {
   busier: 'busier than usual',
   usual: 'as busy as usual',
   quieter: 'quieter than usual',
+  usually: 'Usually',
+  now: 'Now',
+  todaySoFar: 'Today so far',
+  today: 'Today',
 };
+const LEVELS = Object.keys(LEVEL_HEIGHT);
 /** Axis labels: every k hours, the smallest k whose labels fit. */
 const STEPS = [1, 2, 3, 4, 6];
 /** About the width an hour label needs ("12pm" at 0.75rem, and a gap), in px. */
@@ -201,6 +235,53 @@ function readDay(raw: unknown, index: number): DayView {
   return { ...view, status: 'open' };
 }
 
+/** One of today's past hours compared with a usual day: 1 busier, 0 as usual, -1 quieter. */
+type Compared = [hour: number, d: number];
+
+const PARTS = ['morning', 'afternoon', 'evening'];
+/** Morning before 12, afternoon 12 to 5pm, evening 5pm and later (with 24–29, after midnight). */
+const partOf = (hour: number) => (hour < 12 ? 0 : hour < 17 ? 1 : 2);
+const busier = (d: number) => (d > 0 ? 'busier' : 'quieter');
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+/**
+ * Today so far in one sentence (none under two compared hours): every hour the same way, "Busier
+ * than usual today so far."; else each part of the day with at least two hours, more than half
+ * of them one way, says so ("Busier than usual in the afternoon.", "… most of the afternoon.",
+ * "Busier than usual in the morning, quieter in the afternoon."); else more than half of all
+ * one way, "… most of the day so far."; else half or more as usual, "About as busy as usual
+ * today so far."; else "Busier and quieter than usual at times today so far."
+ */
+export function todaySentence(hours: Compared[]): string {
+  const n = hours.length;
+  if (n < 2) return '';
+  const count = (d: number, of = hours) => of.filter((h) => h[1] === d).length;
+  for (const d of [1, -1]) if (count(d) === n) return `${cap(busier(d))} than usual today so far.`;
+  const parts: [part: number, d: number, all: boolean][] = [];
+  PARTS.forEach((_, p) => {
+    const of = hours.filter(([h]) => partOf(h) === p);
+    for (const d of [1, -1])
+      if (of.length > 1 && count(d, of) * 2 > of.length)
+        parts.push([p, d, count(d, of) === of.length]);
+  });
+  if (parts.length) {
+    const d = parts[0]![1];
+    const these = parts.filter((v) => v[1] === d);
+    const others = parts.filter((v) => v[1] !== d);
+    const named = (of: typeof parts) => of.map((v) => PARTS[v[0]]).join(' and ');
+    if (others.length)
+      return `${cap(busier(d))} than usual in the ${named(these)}, ${busier(-d)} in the ${named(others)}.`;
+    if (these.length > 1) return `${cap(busier(d))} than usual most of the day so far.`;
+    return `${cap(busier(d))} than usual ${these[0]![2] ? 'in' : 'most of'} the ${named(these)}.`;
+  }
+  for (const d of [1, -1])
+    if (count(d) * 2 > n) return `${cap(busier(d))} than usual most of the day so far.`;
+  if (count(0) * 2 >= n) return 'About as busy as usual today so far.';
+  const b = count(1) > 0;
+  const q = count(-1) > 0;
+  return `${b && q ? 'Busier and quieter' : cap(busier(b ? 1 : -1))} than usual at times today so far.`;
+}
+
 const word = (s: unknown, fallback: string) =>
   typeof s === 'string' && s.replace(/\s+/g, ' ').trim() ? s.replace(/\s+/g, ' ').trim() : fallback;
 
@@ -282,7 +363,7 @@ const structuralRules = (host: string) => `
     border-block-end: 1px solid currentColor;
   }
   ${host} .pt-slot { position: relative; block-size: 100%; min-inline-size: 0; }
-  ${host} .pt-bar, ${host} .pt-live-bar {
+  ${host} .pt-bar, ${host} .pt-live-bar, ${host} .pt-today-bar {
     position: absolute;
     inset-block-end: 0;
     box-sizing: border-box;
@@ -295,7 +376,22 @@ const structuralRules = (host: string) => `
     outline: 2px solid currentColor;
     outline-offset: -2px;
   }
-  ${host} .pt-live-bar { inset-inline: 25%; border: 1px solid; background: Canvas; }
+  ${host} .pt-live-bar, ${host} .pt-today-bar { inset-inline: 25%; border: 1px solid; background: Canvas; }
+  /* Today so far: hollow (the background's fill), its level a 2px edge. */
+  ${host} .pt-today-bar { border-block-start-width: 2px; }
+  ${host} .pt-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    margin-block-start: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+  ${host} .pt-key-item { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+  /* A swatch is a small slot: the same marks, so it is drawn as they are. */
+  ${host} .pt-sw { position: relative; display: inline-block; inline-size: 1rem; block-size: 0.75rem; }
+  ${host} .pt-sw > * { --pt-h: 100; }
+  ${host} .pt-sw > * + * { --pt-h: 70; }
   ${host} .pt-now-word {
     position: absolute;
     inset-block-end: 100%;
@@ -417,6 +513,24 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * date”) and the live bar is drawn outlined only. The table's caption says the times are Eastern
  * Time.
  *
+ * Today so far: `today` (`{ hours: [{ hour, value?, level? }], date?, summary? }`, the same value
+ * and level rules as `days`) is drawn on today's chart only, for the hours before the current one
+ * (later hours are ignored; a `date`, `YYYY-MM-DD` in New York, other than today's opening day
+ * drops it all): a narrow hollow bar (the surface's fill, a text-coloured edge, 2px on top) over
+ * each usual bar, in the same lane as the live bar (narrow, filled orange), so filled and hollow
+ * tell now from earlier without colour. The table gains a "Today" column: the level, the live
+ * reading on the current hour (moved there from the Usually cell), "—" ("No reading" for screen
+ * readers) for an hour gone by without one, nothing for the hours to come. The chart's name adds
+ * one sentence, `today.summary` or the rule's (`todaySentence`): each past hour's level against
+ * the usual level (busier, quieter or as usual), morning before 12, afternoon 12 to 5pm, evening
+ * after; under two hours, nothing.
+ *
+ * The key: one row under the hour labels, "Usually" (a usual bar), "Now" (the live bar over the
+ * striped current hour, when it is drawn) and "Today so far" (when today's marks are), each
+ * swatch drawn with the marks' own classes, so it matches them in dark mode and forced colours.
+ * It is part of the chart's image (no list, not announced): the chart's name says the same.
+ * About 20px; `hide-key` leaves it out. `labels` changes its words.
+ *
  * @tagname uvalib-popular-times
  * @fires uvalib-popular-times-day-change - The visitor chose another day. `detail` is `{ day }` (`mon` … `sun`). Not fired when the app sets `day`. Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`, on the visitor's actions only: `['uvalib-popular-times', 'day-change', '', <1–7, Monday 1>]` and `['uvalib-popular-times', 'show-table' | 'show-chart']`. Never the place's name or the label. Bubbles and is composed.
@@ -426,6 +540,7 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * @csspart step - The stepper's Previous day and Next day buttons.
  * @csspart step-day - The stepper's day name.
  * @csspart chart - The chart (`role="img"`).
+ * @csspart key - The key under the bars.
  * @csspart table - The table view.
  * @csspart live - The live line.
  * @csspart toggle - The Show as a table / Show as a chart button.
@@ -435,9 +550,9 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * @cssprop --uva-color-on-accent - Dark-mode role token: the chosen day's text (else #fff).
  * @cssprop --uva-color-current - Dark-mode role token: the live bar (else `--uva-brand-orange`).
  * @cssprop --uva-color-link - Dark-mode role token: the heading and the buttons (else `--uva-brand-blue`).
- * @cssprop --uva-color-text - Dark-mode role token: the "Now" word and the live bar's edge (else #2b2b2b).
+ * @cssprop --uva-color-text - Dark-mode role token: the "Now" word and the live and today bars' edges (else #2b2b2b).
  * @cssprop --uva-color-text-muted - Dark-mode role token: hour labels and the live line (else #4b5563).
- * @cssprop --uva-color-surface-raised - Dark-mode role token: the buttons (else #fff).
+ * @cssprop --uva-color-surface-raised - Dark-mode role token: the buttons and today's hollow bars (else #fff).
  * @cssprop --uva-color-control-border - Dark-mode role token: button borders and the baseline (else #808080).
  * @cssprop --uva-color-table-border - Dark-mode role token: table rules (else `--uva-color-border`).
  * @cssprop --uva-color-focus - Dark-mode role token: focus ring (else `--uva-brand-orange`).
@@ -516,6 +631,14 @@ export class UvalibPopularTimes extends UvalibElement {
       .pt-chart .pt-plot {
         color: ${ACCENT};
         border-block-end-color: ${CONTROL};
+      }
+      .pt-chart .pt-sw {
+        color: ${ACCENT};
+      }
+      /* Today so far: hollow, the surface's fill; a light (dark-mode: dark) slit in a usual bar. */
+      .pt-chart .pt-today-bar {
+        border-color: ${TEXT};
+        background: ${RAISED};
       }
       .pt-chart .pt-live-bar {
         border-color: ${TEXT};
@@ -597,13 +720,19 @@ export class UvalibPopularTimes extends UvalibElement {
           color: HighlightText;
         }
         .pt-chart,
-        .pt-chart .pt-plot {
+        .pt-chart .pt-plot,
+        .pt-chart .pt-sw {
           color: CanvasText;
           border-block-end-color: CanvasText;
         }
         .pt-chart .pt-bar,
-        .pt-chart .pt-live-bar {
+        .pt-chart .pt-live-bar,
+        .pt-chart .pt-today-bar {
           forced-color-adjust: none;
+        }
+        .pt-chart .pt-today-bar {
+          border-color: CanvasText;
+          background: Canvas;
         }
         .pt-chart .pt-bar {
           background: CanvasText;
@@ -636,6 +765,16 @@ export class UvalibPopularTimes extends UvalibElement {
   /** The live reading for the current hour (see `PopularTimesNow`). Property only. */
   @property({ attribute: false }) now: PopularTimesNow | null = null;
 
+  /**
+   * How busy today has been so far (see `PopularTimesToday`): `{ hours: [{ hour, value?, level? }],
+   * date?, summary? }`, drawn on today's chart only, for the hours before the current one.
+   * Property only.
+   */
+  @property({ attribute: false }) today: PopularTimesToday | null = null;
+
+  /** No key under the bars (for a tight App). */
+  @property({ type: Boolean, attribute: 'hide-key' }) hideKey = false;
+
   /** The day shown, `mon` … `sun`; reflected once given or chosen. Unset (default), empty or invalid: today in New York. */
   @property({ type: String, reflect: true }) day?: string;
 
@@ -645,7 +784,10 @@ export class UvalibPopularTimes extends UvalibElement {
   /** `aria-level` (1–6) of the heading. Default: one below the heading before the element, or 2. */
   @property({ type: Number, attribute: 'heading-level' }) headingLevel?: number;
 
-  /** The comparison wording: `{ live, busier, usual, quieter }` (see `PopularTimesLabels`). Property only. */
+  /**
+   * The wording: `{ live, busier, usual, quieter }` for the comparison, `{ usually, now, todaySoFar }`
+   * for the key, `today` for the table's column (see `PopularTimesLabels`). Property only.
+   */
   @property({ attribute: false }) labels: Partial<PopularTimesLabels> | null = null;
 
   /**
@@ -845,9 +987,10 @@ export class UvalibPopularTimes extends UvalibElement {
    * that hour open (Monday's 25 at 1:30am on Tuesday) and today has no open hour of its own
    * then, today is the evening's day.
    */
-  private get today(): { index: number; hour: number } {
+  private get current(): { index: number; hour: number; date: string } {
     const at = this.clock;
-    const [y, m, d] = dateInNewYork(at).split('-').map(Number) as [number, number, number];
+    const date = dateInNewYork(at);
+    const [y, m, d] = date.split('-').map(Number) as [number, number, number];
     const index = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
     const hour = Math.floor(wallMinutes(at) / 60);
     if (hour < 6) {
@@ -855,14 +998,45 @@ export class UvalibPopularTimes extends UvalibElement {
       const openAt = (v: DayView, h: number) =>
         v.slots.some((s) => s.hour === h && s.state === 'open');
       if (openAt(this.views[prev]!, hour + 24) && !openAt(this.views[index]!, hour))
-        return { index: prev, hour: hour + 24 };
+        return { index: prev, hour: hour + 24, date: addDays(date, -1) };
     }
-    return { index, hour };
+    return { index, hour, date };
+  }
+
+  /** `today`, checked: null unless an object for this opening day (`date`, when given). */
+  private get todayData(): PopularTimesToday | null {
+    const t = this.today;
+    if (!t || typeof t !== 'object') return null;
+    return typeof t.date === 'string' && t.date && t.date !== this.current.date ? null : t;
+  }
+
+  /** Today's readings by hour: on today's chart only, inside its hours and before the current one. */
+  private todayMarks(view: DayView): Map<number, { level: PopularTimesLevel; height: number }> {
+    const marks = new Map<number, { level: PopularTimesLevel; height: number }>();
+    const t = this.todayData;
+    const cur = this.current;
+    const slots = view.slots;
+    if (!t || view.index !== cur.index || !slots.length) return marks;
+    for (const h of Array.isArray(t.hours) ? t.hours : []) {
+      if (!h || typeof h !== 'object') continue;
+      const hour = h.hour;
+      if (
+        !Number.isInteger(hour) ||
+        hour < slots[0]!.hour ||
+        hour > slots[slots.length - 1]!.hour ||
+        hour >= cur.hour ||
+        marks.has(hour)
+      )
+        continue;
+      const { level, height } = reading(h);
+      if (level) marks.set(hour, { level, height: height ?? 0 });
+    }
+    return marks;
   }
 
   private get shownIndex(): number {
     const i = DAY_IDS.indexOf(this.day as PopularTimesDayId);
-    return i >= 0 ? i : this.today.index;
+    return i >= 0 ? i : this.current.index;
   }
 
   private get words(): PopularTimesLabels {
@@ -872,6 +1046,10 @@ export class UvalibPopularTimes extends UvalibElement {
       busier: word(l.busier, DEFAULT_LABELS.busier),
       usual: word(l.usual, DEFAULT_LABELS.usual),
       quieter: word(l.quieter, DEFAULT_LABELS.quieter),
+      usually: word(l.usually, DEFAULT_LABELS.usually),
+      now: word(l.now, DEFAULT_LABELS.now),
+      todaySoFar: word(l.todaySoFar, DEFAULT_LABELS.todaySoFar),
+      today: word(l.today, DEFAULT_LABELS.today),
     };
   }
 
@@ -903,11 +1081,28 @@ export class UvalibPopularTimes extends UvalibElement {
   }
 
   /** The sentence that names the chart. */
-  private summary(view: DayView, isToday: boolean): string {
+  private summary(
+    view: DayView,
+    isToday: boolean,
+    marks: ReturnType<UvalibPopularTimes['todayMarks']>,
+  ): string {
     const name = DAY_NAMES[view.index]!;
     let peak = view.slots[0]!;
     for (const s of view.slots) if (s.state === 'open' && s.height > peak.height) peak = s;
     let text = `Usually busiest around ${hourText(peak.hour)} on ${name}.`;
+    // Today so far: the app's sentence, else the rule's (levels compared hour by hour).
+    const own = isToday ? word(this.todayData?.summary, '') : '';
+    const so = own
+      ? own.replace(/([^.!?])$/, '$1.')
+      : todaySentence(
+          view.slots
+            .filter((s) => s.state === 'open' && marks.has(s.hour))
+            .map((s) => [
+              s.hour,
+              Math.sign(LEVELS.indexOf(marks.get(s.hour)!.level) - LEVELS.indexOf(s.level!)),
+            ]),
+        );
+    if (so) text += ` ${so}`;
     const live = this.liveReading;
     if (isToday && live)
       text += ` ${this.words.live}: ${this.livePhrase(live)}${live.stale ? ', may be out of date' : ''}.`;
@@ -1082,12 +1277,22 @@ export class UvalibPopularTimes extends UvalibElement {
     const step = slotPx ? (STEPS.find((k) => k * slotPx >= LABEL_PX) ?? 12) : 3;
     const columns = styleMap({ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` });
     const live = this.liveReading;
+    const w = this.words;
+    const marks = this.todayMarks(view);
+    const liveShown = nowHour !== null && live?.height !== null && live?.height !== undefined;
+    const stale = live?.stale ? 'pt-stale' : '';
     const edge = (i: number) => (i === 0 ? 'pt-start' : i === n - 1 ? 'pt-end' : '');
+    // The key is inside the image: its words are what the chart's name says in a sentence.
+    const item = (mark: unknown, label: string, now = false) =>
+      html`<span class="pt-key-item"
+        ><span class="pt-sw ${now ? 'pt-now' : ''}"><span class="pt-bar"></span>${mark}</span
+        >${label}</span
+      >`;
     return html`<div
       class="pt-chart"
       part="chart"
       role="img"
-      aria-label=${this.summary(view, isToday)}
+      aria-label=${this.summary(view, isToday, marks)}
     >
       <div class="pt-plot" style=${columns}>
         ${slots.map((s, i) => {
@@ -1099,14 +1304,22 @@ export class UvalibPopularTimes extends UvalibElement {
                 : nothing
             }
             ${
+              marks.has(s.hour)
+                ? html`<div
+                    class="pt-today-bar"
+                    style=${styleMap({ '--pt-h': String(marks.get(s.hour)!.height) })}
+                  ></div>`
+                : nothing
+            }
+            ${
               now && live?.height !== null && live?.height !== undefined
                 ? html`<div
-                    class="pt-live-bar ${live.stale ? 'pt-stale' : ''}"
+                    class="pt-live-bar ${stale}"
                     style=${styleMap({ '--pt-h': String(live.height) })}
                   ></div>`
                 : nothing
             }
-            ${now ? html`<span class="pt-now-word ${edge(i)}">Now</span>` : nothing}
+            ${now ? html`<span class="pt-now-word ${edge(i)}">${w.now}</span>` : nothing}
           </div>`;
         })}
       </div>
@@ -1117,12 +1330,26 @@ export class UvalibPopularTimes extends UvalibElement {
             : html`<span></span>`,
         )}
       </div>
+      ${
+        this.hideKey
+          ? nothing
+          : html`<div class="pt-key" part="key">
+              ${item(nothing, w.usually)}
+              ${liveShown ? item(html`<span class="pt-live-bar ${stale}"></span>`, w.now, true) : nothing}
+              ${marks.size ? item(html`<span class="pt-today-bar"></span>`, w.todaySoFar) : nothing}
+            </div>`
+      }
     </div>`;
   }
 
   private renderTable(view: DayView, nowHour: number | null, isToday: boolean) {
     const live = this.liveReading;
     const name = DAY_NAMES[view.index]!;
+    const w = this.words;
+    // With today's readings, a Today column: the level, the live reading on the current hour,
+    // "No reading" for an hour gone by without one, and nothing for the hours to come.
+    const marks = this.todayMarks(view);
+    const hour = this.current.hour;
     return html`<table class="pt-table" part="table">
       <caption class="visually-hidden">
         Popular times on ${name}${isToday ? ' (today)' : ''}, Eastern Time
@@ -1130,7 +1357,8 @@ export class UvalibPopularTimes extends UvalibElement {
       <thead>
         <tr>
           <th scope="col">Hour</th>
-          <th scope="col">Usually</th>
+          <th scope="col">${w.usually}</th>
+          ${marks.size ? html`<th scope="col">${w.today}</th>` : nothing}
         </tr>
       </thead>
       <tbody>
@@ -1148,18 +1376,34 @@ export class UvalibPopularTimes extends UvalibElement {
               live.level ? LEVEL_WORDS[live.level].toLowerCase() : '',
               live.comparison ? this.words[live.comparison] : '',
             ].filter(Boolean);
-            liveText = `${this.words.live}: ${parts.join(', ')}`;
+            liveText = `${w.live}: ${parts.join(', ')}`;
           }
+          const mark = marks.get(s.hour);
           return html`<tr class=${now ? 'pt-now' : ''}>
             <th scope="row">${hourText(s.hour)}${now ? ' (now)' : ''}</th>
             <td>
               ${usual}${
-                liveText
+                liveText && !marks.size
                   ? html`<span class="visually-hidden">. </span
                       ><span class="pt-live-cell">${liveText}</span>`
                   : nothing
               }
             </td>
+            ${
+              !marks.size
+                ? nothing
+                : html`<td>
+                    ${
+                      liveText ||
+                      (mark
+                        ? LEVEL_WORDS[mark.level]
+                        : s.hour <= hour
+                          ? html`<span aria-hidden="true">—</span
+                              ><span class="visually-hidden">No reading</span>`
+                          : nothing)
+                    }
+                  </td>`
+            }
           </tr>`;
         })}
       </tbody>
@@ -1206,7 +1450,7 @@ export class UvalibPopularTimes extends UvalibElement {
         <p class="pt-empty">No popular times to show.</p>
         ${status}`;
     }
-    const today = this.today;
+    const today = this.current;
     const shown = this.shownIndex;
     const view = this.views[shown]!;
     const name = DAY_NAMES[shown]!;
