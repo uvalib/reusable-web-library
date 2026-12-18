@@ -17,6 +17,7 @@ const files = {
   'sub/d.js.map': '{"version":3}\n',
   'sub/e.md': '# e\n',
   'f.bin': 'bin',
+  'icons/g.ico': 'ico',
   'manifest.json': '{"entries":[]}\n',
 };
 const md5 = (s) => createHash('md5').update(s).digest('hex');
@@ -130,6 +131,7 @@ test('(a) fresh upload: put-object per file with if-none-match + immutable, then
   assert.equal(ct('sub/d.js.map'), 'application/json');
   assert.equal(ct('sub/e.md'), 'text/markdown; charset=utf-8');
   assert.equal(ct('f.bin'), 'application/octet-stream');
+  assert.equal(ct('icons/g.ico'), 'image/vnd.microsoft.icon');
   assert.match(
     r.stdout,
     /s3 sync .* s3:\/\/b\/web-components\/v1\/ --cache-control public, max-age=300/,

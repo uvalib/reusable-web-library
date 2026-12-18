@@ -97,7 +97,12 @@ export default defineConfig({
   plugins: [allInOneFloorplans],
   // <uvalib-floorplan library="…"> imports the package's own floor plans from beside it on the
   // CDN (floorplans/<slug>.js); the npm build leaves this undefined (no computed import there).
-  define: { __UVALIB_FLOORPLANS_BASE__: JSON.stringify('./floorplans/') },
+  // <site-page favicon> links the Library favicon beside it on the CDN (icons/favicon.ico, copied
+  // by scripts/copy-icons.mjs); the npm build leaves this undefined and links the CDN's v1 copy.
+  define: {
+    __UVALIB_FLOORPLANS_BASE__: JSON.stringify('./floorplans/'),
+    __UVALIB_ICONS_BASE__: JSON.stringify('./icons/'),
+  },
   build: {
     outDir: 'dist-cdn',
     emptyOutDir: true,

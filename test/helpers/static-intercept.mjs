@@ -34,6 +34,14 @@ const LEAFLET_TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'i
  */
 export const TYPEKIT_CSS = 'https://use.typekit.net/oym8nvz.css';
 
+/**
+ * The Library favicon on the CDN's v1 alias, which <site-page favicon> links when run from source
+ * (the npm build): answered with the repo's own copy, src/icons/favicon.ico.
+ */
+export const FAVICON_CDN_URL =
+  'https://unpkg.internal.lib.virginia.edu/web-components/v1/icons/favicon.ico';
+const FAVICON_FILE = join(dirname(fileURLToPath(import.meta.url)), '../../src/icons/favicon.ico');
+
 let tilePng;
 /** A 256px tile in a pale map colour. */
 export function tile() {
@@ -83,6 +91,15 @@ export async function interceptStatic(contextOrPromise) {
   await context.route(
     (url) => url.pathname.includes('uvalib-probe-missing'),
     (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }),
+  );
+  await context.route(
+    (url) => url.href === FAVICON_CDN_URL,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/vnd.microsoft.icon',
+        body: readFileSync(FAVICON_FILE),
+      }),
   );
   await context.route(
     (url) => url.href === TYPEKIT_CSS,

@@ -166,6 +166,7 @@ const TYPES = {
   '.map': 'application/json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.ico': 'image/vnd.microsoft.icon',
 };
 
 const dir = mkdtempSync(join(tmpdir(), 'uvalib-lhci-'));
@@ -204,7 +205,8 @@ const server = createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify(libcal(url)));
   }
-  // The example pages have no icon (the sites that host them do): no 404 in the console.
+  // The example pages without <site-page favicon> have no icon (the sites that host them do):
+  // no 404 in the console. The full-page example links the CDN copy's icons/favicon.ico.
   if (url.pathname === '/favicon.ico') return res.writeHead(204).end();
   let file = normalize(join(dir, decodeURIComponent(url.pathname)));
   if (!file.startsWith(dir)) return res.writeHead(403).end();

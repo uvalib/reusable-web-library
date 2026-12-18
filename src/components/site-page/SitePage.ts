@@ -10,6 +10,7 @@ import { accessible } from '../../styles/accessible.js';
 import { ColorSchemeController } from '../../base/color-scheme.js';
 import { trackEvent } from '../../base/analytics.js';
 import { bufferAnalytics } from '../../base/analytics-state.js';
+import { isEmbedded } from '../../base/navigate.js';
 import {
   ALERTS_PRODUCTION_SRC,
   alertsBase,
@@ -25,6 +26,25 @@ type AlertShow = 'header' | 'list' | 'regional';
 const ALERTS_UI = 'site-alerts';
 /** Accessible name of the list band region. */
 const ALERTS_LIST_LABEL = 'Library alerts';
+
+declare const __UVALIB_ICONS_BASE__: string | undefined;
+
+/** The Library favicon on the CDN's v1 alias: what `favicon` links outside the CDN build. */
+export const FAVICON_CDN_URL =
+  'https://unpkg.internal.lib.virginia.edu/web-components/v1/icons/favicon.ico';
+/** The image sizes in the Library favicon (an ICO with 16, 32 and 48px images). */
+export const FAVICON_SIZES = '16x16 32x32 48x48';
+
+/**
+ * The favicon `favicon` links: on the CDN the copy beside this script (`…/v1/icons/favicon.ico`,
+ * or the pinned version's); in the npm build, where a bundler would not carry the file along,
+ * the CDN's v1 copy. Joined with `+`, not a literal, so Vite's build never inlines the file.
+ */
+function faviconHref(): string {
+  return typeof __UVALIB_ICONS_BASE__ === 'string'
+    ? new URL(__UVALIB_ICONS_BASE__ + 'favicon.ico', import.meta.url).href
+    : FAVICON_CDN_URL;
+}
 
 const slotOf = (n: Node): string | null => (n instanceof Element ? n.getAttribute('slot') : null);
 
@@ -48,6 +68,13 @@ const slotOf = (n: Node): string | null => (n instanceof Element ? n.getAttribut
  * A `slot="breadcrumbs"` child (a `<uvalib-breadcrumbs>`) is placed where library.virginia.edu
  * puts the trail: after the header and the alert list band, before `<main>` and outside it (so
  * the skip link lands past it), with the same gutters as `<main>`.
+ *
+ * `favicon` (opt-in) adds the Library favicon to the document's `<head>`: one
+ * `<link rel="icon" sizes="16x16 32x32 48x48">` to the copy shipped with the package, only when
+ * the document has no `<link rel~="icon">` of its own and is not an embedded view
+ * (`<html data-uva-embedded>`, where the host owns the tab). The link stays when the element
+ * disconnects (the tab keeps its icon); removing the attribute removes the link only if this
+ * element added it.
  *
  * Printing leaves out the chrome: the skip link, header (with the main navigation and the
  * header alert), alert list band, regional alerts, breadcrumbs, pre-footer and footer are not
@@ -148,6 +175,14 @@ export class SitePage extends UvalibElement {
    * downloads as `['download', '<extension>']` events without their URLs.
    */
   @property({ type: String, attribute: 'matomo-downloads' }) matomoDownloads?: string;
+  /**
+   * Opt in to the Library favicon: adds `<link rel="icon">` for the package's copy (on the CDN
+   * the one beside this script, in the npm build the CDN's v1 copy) to the `<head>`, unless the
+   * document already has a `<link rel~="icon">` or is an embedded view. Off by default.
+   */
+  @property({ type: Boolean, attribute: 'favicon' }) favicon = false;
+  /** The favicon link this element added, if any. */
+  private faviconLink?: HTMLLinkElement;
 
   /**
    * Sets the stored scheme on <html> as soon as the page connects, before the header renders,
@@ -388,7 +423,8 @@ export class SitePage extends UvalibElement {
     }
   }
 
-  protected override updated(): void {
+  protected override updated(changed: PropertyValues): void {
+    if (changed.has('favicon')) this.syncFavicon();
     if (this.lightDom) this.syncLightAlerts();
     this.syncPrintSource();
     if (!this.noAlerts) {
@@ -397,6 +433,26 @@ export class SitePage extends UvalibElement {
       this.defineAlerts();
     }
     this.syncAnalytics();
+  }
+
+  /**
+   * `favicon`: add the Library favicon link to the `<head>` when the document has no icon of its
+   * own and is not embedded; without it, remove the link this element added (only that one).
+   */
+  private syncFavicon(): void {
+    const doc = this.ownerDocument;
+    if (!this.favicon) {
+      this.faviconLink?.remove();
+      this.faviconLink = undefined;
+      return;
+    }
+    if (isEmbedded(doc) || !doc.head || doc.querySelector('link[rel~="icon" i]')) return;
+    const link = doc.createElement('link');
+    link.rel = 'icon';
+    link.setAttribute('sizes', FAVICON_SIZES);
+    link.href = faviconHref();
+    doc.head.append(link);
+    this.faviconLink = link;
   }
 
   /** Loads `<site-alerts>` (and registers it) on first use of the alerts. */
