@@ -116,6 +116,66 @@ describe('uvalib-floorplan lazy routing', () => {
     expect(calls).to.equal(1);
   });
 
+  it('a small summary in a compact App frame: loaded once its closed companion panel opens', async () => {
+    const busyness = { library: { level: 'busy' as const, updated: new Date().toISOString() } };
+    // This element's own loads (an element from another test may load the shared code too).
+    const counted = (small: boolean) => {
+      const loads = { n: 0 };
+      const ready = mount((e) => {
+        const x = e as unknown as { prefetchRouting: () => Promise<void> };
+        const own = x.prefetchRouting.bind(e);
+        x.prefetchRouting = () => {
+          loads.n += 1;
+          return own();
+        };
+        for (const a of ['compact', 'hide-directory', 'hide-search']) e.setAttribute(a, '');
+        if (small) e.setAttribute('busyness-size', 'small');
+        e.busyness = busyness;
+        e.data = data();
+      });
+      return { loads, ready };
+    };
+    // Without busyness-size="small", hide-directory shows Directions at once: it loads.
+    const plain = counted(false);
+    await plain.ready;
+    expect(plain.loads.n).to.be.above(0);
+    const small = counted(true);
+    const el = await small.ready;
+    const panel = root(el).querySelector<HTMLDetailsElement>('.fp-compact-panel')!;
+    expect(panel.open).to.equal(false);
+    await nextFrame();
+    expect(small.loads.n).to.equal(0);
+    panel.querySelector<HTMLElement>('summary')!.click();
+    await nextFrame();
+    await nextFrame();
+    expect(panel.open).to.equal(true);
+    expect(small.loads.n).to.be.above(0);
+  });
+
+  it('a small summary in a compact App frame: a route opens the companion panel; clearing it keeps it open', async () => {
+    release();
+    const el = await mount((e) => {
+      for (const a of ['compact', 'hide-directory', 'hide-search']) e.setAttribute(a, '');
+      e.setAttribute('busyness-size', 'small');
+      e.busyness = { library: { level: 'busy', updated: new Date().toISOString() } };
+      e.data = data();
+    });
+    const panel = root(el).querySelector<HTMLDetailsElement>('.fp-compact-panel')!;
+    expect(panel.open).to.equal(false);
+    el.showDirections('entry', 'printer');
+    await el.updateComplete;
+    expect(root(el).querySelector('.fp-route-line')).to.not.equal(null);
+    expect(panel.open).to.equal(true);
+    // Focus in the panel, then the route cleared: the panel stays open, focus stays in it.
+    panel.querySelector<HTMLElement>('.fp-tab-btn')!.focus();
+    el.clearRoute();
+    await el.updateComplete;
+    await nextFrame();
+    expect(panel.open).to.equal(true);
+    const active = (root(el) as Document | ShadowRoot).activeElement ?? document.activeElement;
+    expect(panel.contains(active)).to.equal(true);
+  });
+
   it('Directions arriving late: the route and its one event come when the code does', async () => {
     const el = await mount((e) => (e.data = data()));
     const routes = record<{ route: unknown }>(el, 'uvalib-floorplan-route');
