@@ -7,6 +7,7 @@ import {
   hourText,
   popularTimesLevel,
   popularTimesTiming,
+  todaySentence,
   type PopularTimesDays,
   type UvalibPopularTimes,
 } from '../src/components/uvalib-popular-times/UvalibPopularTimes.js';
@@ -84,6 +85,27 @@ const heights = (el: Element) =>
 const active = (el: Element) =>
   el.shadowRoot ? el.shadowRoot.activeElement : document.activeElement;
 
+/** Tuesday so far (the clock's day): 7am to 8pm, quieter in the afternoon (past 2pm ignored). */
+const TODAY = {
+  hours: [
+    { hour: 7, value: 16 },
+    { hour: 8, level: 'a-little-busy' as const },
+    { hour: 9, value: 40 },
+    { hour: 10, value: 52 },
+    { hour: 11, value: 64 },
+    { hour: 12, value: 60 },
+    { hour: 13, level: 'busy' as const },
+    { hour: 14, value: 10 },
+    { hour: 20, value: 99 },
+  ],
+};
+const todayHours = (el: Element) =>
+  qa(el, '.pt-slot').flatMap((s) => {
+    const t = s.querySelector<HTMLElement>('.pt-today-bar');
+    return t ? [[Number(s.dataset.hour), t.style.getPropertyValue('--pt-h')]] : [];
+  });
+const keyWords = (el: Element) => qa(el, '.pt-key-item').map((i) => text(i));
+
 const axeForced = (el: Element) =>
   expectNoAxeViolations(el, undefined, {
     disable: forcedHighlightIsContrastTheme() ? [] : ['color-contrast'],
@@ -122,6 +144,140 @@ describe('uvalib-popular-times (#105)', function () {
       '12am',
       '1am',
     ]);
+  });
+
+  it('today so far in one sentence: the rule at its cases (#112)', () => {
+    const say = (hours: [number, number][]) => todaySentence(hours);
+    expect(say([])).to.equal('');
+    expect(say([[9, 1]])).to.equal('');
+    expect(
+      say([
+        [9, 1],
+        [10, 1],
+      ]),
+    ).to.equal('Busier than usual today so far.');
+    expect(
+      say([
+        [9, -1],
+        [10, -1],
+        [14, -1],
+      ]),
+    ).to.equal('Quieter than usual today so far.');
+    // A part of the day: all its hours, or most of them.
+    expect(
+      say([
+        [9, -1],
+        [10, -1],
+        [11, -1],
+        [12, 0],
+        [13, 0],
+      ]),
+    ).to.equal('Quieter than usual in the morning.');
+    expect(
+      say([
+        [9, 0],
+        [10, 0],
+        [11, 0],
+        [12, 1],
+        [13, 1],
+        [14, 1],
+        [15, 0],
+      ]),
+    ).to.equal('Busier than usual most of the afternoon.');
+    // Parts that disagree: both, in one sentence.
+    expect(
+      say([
+        [9, 1],
+        [10, 1],
+        [12, -1],
+        [13, -1],
+      ]),
+    ).to.equal('Busier than usual in the morning, quieter in the afternoon.');
+    expect(
+      say([
+        [9, 1],
+        [10, 1],
+        [11, 0],
+        [12, -1],
+        [13, -1],
+      ]),
+    ).to.equal('Busier than usual most of the morning, quieter in the afternoon.');
+    // Several parts the same way, or most hours across two parts.
+    expect(
+      say([
+        [9, 1],
+        [10, 1],
+        [11, 0],
+        [13, 1],
+        [14, 1],
+        [15, 0],
+      ]),
+    ).to.equal('Busier than usual most of the day so far.');
+    expect(
+      say([
+        [11, 1],
+        [12, 1],
+        [13, 0],
+      ]),
+    ).to.equal('Busier than usual most of the day so far.');
+    // After midnight is the evening.
+    expect(
+      say([
+        [23, -1],
+        [24, -1],
+        [25, 0],
+      ]),
+    ).to.equal('Quieter than usual most of the evening.');
+    // As usual, and mixed.
+    expect(
+      say([
+        [9, 0],
+        [10, 0],
+        [11, 1],
+        [12, -1],
+      ]),
+    ).to.equal('About as busy as usual today so far.');
+    expect(
+      say([
+        [9, 1],
+        [10, -1],
+        [13, 1],
+        [14, -1],
+      ]),
+    ).to.equal('Busier and quieter than usual at times today so far.');
+    expect(
+      say([
+        [9, 1],
+        [10, 0],
+        [13, 1],
+        [14, 0],
+        [18, 0],
+        [19, -1],
+        [20, 0],
+      ]),
+    ).to.equal('About as busy as usual today so far.');
+    expect(
+      say([
+        [9, 1],
+        [10, 0],
+        [13, 1],
+        [14, -1],
+        [18, 1],
+        [19, -1],
+      ]),
+    ).to.equal('Busier and quieter than usual at times today so far.');
+    // A part with a difference is said before the whole day's.
+    expect(
+      say([
+        [9, 1],
+        [10, 0],
+        [13, 1],
+        [14, 0],
+        [18, 1],
+        [19, -1],
+        [20, 1],
+      ]),
+    ).to.equal('Busier than usual most of the evening.');
   });
 
   for (const mode of MODES) {
@@ -612,18 +768,32 @@ describe('uvalib-popular-times (#105)', function () {
           expect(boxes[i]!.left).to.be.at.least(boxes[i - 1]!.right);
       });
 
-      it('fits about 200px at 320px wide, and at 288px with the stepper and the short age (#111)', async () => {
+      it('fits about 200px and the key at 320px wide, and at 288px with the stepper and the short age (#111, #112)', async () => {
         const wrap = await fixture<HTMLDivElement>(
           `<div style="width: 320px"><uvalib-popular-times ${attr(mode)} label="Popular times at Clemons Library"></uvalib-popular-times></div>`,
         );
         const el = wrap.firstElementChild as UvalibPopularTimes;
         el.days = DAYS;
+        el.today = TODAY;
         el.now = { comparison: 'busier', value: 95, updated: ago(5) };
         await settle(el);
+        // The key, all three items: one row of 0.75rem text (line-height 1.25), 0.25rem above it.
+        const keyRow = (what: string) => {
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const items = qa(el, '.pt-key-item');
+          expect(items.length, what).to.equal(3);
+          const tops = new Set(items.map((i) => Math.round(i.getBoundingClientRect().top)));
+          expect(tops.size, `${what}: the key in one row`).to.equal(1);
+          const h = q(el, '.pt-key')!.getBoundingClientRect().height;
+          expect(h, `${what}: the key's height`).to.be.at.most(0.75 * rem * 1.25 + 1);
+          return h + 0.25 * rem;
+        };
+        const key320 = keyRow('320px');
         const h320 = el.getBoundingClientRect().height;
-        // About 202px with macOS fonts; GitHub's Linux runners measured 237px in Firefox and
-        // WebKit (their fonts wrap the live line), so the limit leaves room for that.
-        expect(h320, `height ${h320}px`).to.be.at.most(250);
+        // Less the key: about 202px with macOS fonts; GitHub's Linux runners measured 237px in
+        // Firefox and WebKit (their fonts wrap the live line), so the limit leaves room for that.
+        expect(h320 - key320, `height ${h320}px, the key ${key320}px`).to.be.at.most(250);
+        expect(h320, `height ${h320}px`).to.be.at.most(250 + 21);
         expect(h320).to.be.at.least(150);
         // One row of days at 320px, no stepper, the age in full.
         const tops = new Set(dayButtons(el).map((b) => Math.round(b.getBoundingClientRect().top)));
@@ -653,8 +823,10 @@ describe('uvalib-popular-times (#105)', function () {
         // the live line (fonts that wrap it differently), and about 200px with macOS fonts.
         const fits = (what: string) => {
           const h = el.getBoundingClientRect().height;
+          const key = keyRow(what);
           expect(h, `${what}: ${h}px at 288px, ${h320}px at 320px`).to.be.at.most(h320 + 20);
-          expect(h, `${what}: ${h}px`).to.be.at.most(250);
+          expect(h - key, `${what}: ${h}px, the key ${key}px`).to.be.at.most(250);
+          expect(h, `${what}: ${h}px`).to.be.at.most(250 + 21);
           // The live line beside the toggle, no taller than it.
           const line = q(el, '.pt-live')!.getBoundingClientRect();
           const toggle = q(el, '.pt-toggle')!.getBoundingClientRect();
@@ -672,6 +844,23 @@ describe('uvalib-popular-times (#105)', function () {
         );
         expect(text(q(el, '.pt-age-short'))).to.equal('3 hr ago');
         fits('stale');
+        // hide-key gives the key's room back.
+        const withKey = el.getBoundingClientRect().height;
+        const key = keyRow('before hide-key');
+        el.hideKey = true;
+        await settle(el);
+        expect(el.getBoundingClientRect().height).to.be.closeTo(withKey - key, 1);
+        el.hideKey = false;
+        await settle(el);
+        // base.css's 17px root (as Apps load it): the key still one row, nothing sideways.
+        document.documentElement.style.fontSize = '17px';
+        try {
+          await settle(el);
+          keyRow('17px root');
+          expect(wrap.scrollWidth).to.be.at.most(288);
+        } finally {
+          document.documentElement.style.fontSize = '';
+        }
         // Forced buttons: two rows, as before #111 (the age stays short: it follows the width).
         el.dayControl = 'buttons';
         await settle(el);
@@ -936,21 +1125,35 @@ describe('uvalib-popular-times (#105)', function () {
         }
         const bar = q(el, '.pt-slot[data-hour="14"] .pt-bar')!;
         expect(bar.getBoundingClientRect().height).to.be.above(20);
+        // Today's hollow marks and the key's swatches keep their shape (#112).
+        el.today = TODAY;
+        await settle(el);
+        const mark = q(el, '.pt-slot[data-hour="13"] .pt-today-bar')!;
+        expect(mark.getBoundingClientRect().height).to.be.above(20);
+        expect(getComputedStyle(mark).borderTopWidth).to.equal('2px');
+        for (const sw of qa(el, '.pt-key .pt-sw')) {
+          expect(sw.getBoundingClientRect().width).to.be.above(10);
+          expect(sw.querySelector('.pt-bar')!.getBoundingClientRect().height).to.be.above(8);
+        }
         expect(q(el, '.visually-hidden')!.getBoundingClientRect().width).to.be.at.most(1);
       });
 
       for (const width of [320, 288])
-        it(`axe: chart and table, light, dark and forced colours (${width}px${width < 308 ? ', the stepper' : ''})`, async () => {
+        it(`axe: chart and table, the key and today, light, dark and forced colours (${width}px${width < 308 ? ', the stepper' : ''})`, async () => {
           const wrap = await fixture<HTMLDivElement>(
             `<div style="width: ${width}px"><h2>Clemons Library</h2><uvalib-popular-times ${attr(mode)}></uvalib-popular-times></div>`,
           );
           const el = wrap.querySelector('uvalib-popular-times') as UvalibPopularTimes;
           el.days = DAYS;
+          el.today = TODAY;
           el.now = { comparison: 'busier', value: 95, updated: ago(5) };
           await settle(el);
+          // The key and today's marks are on the chart, the Today column in the table.
+          expect(keyWords(el).length).to.equal(3);
           for (const view of ['chart', 'table'] as const) {
             el.view = view;
             await settle(el);
+            expect(wrap.scrollWidth, view).to.be.at.most(width);
             await expectNoAxeViolations(wrap);
             await inDarkMode(async () => {
               await settle(el);
@@ -984,6 +1187,312 @@ describe('uvalib-popular-times (#105)', function () {
         expect(day.backgroundColor).to.not.equal(
           getComputedStyle(dayButtons(el)[0]!).backgroundColor,
         );
+      });
+
+      it('today so far: drawn on today only, for the hours before now; values and levels (#112)', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          today: TODAY,
+          now: { comparison: 'busier', value: 95, updated: ago(5) },
+        });
+        // 7am to 1pm: the current hour (2pm) keeps the live bar; 8pm is still to come.
+        expect(todayHours(el)).to.deep.equal([
+          [7, '16'],
+          [8, '50'],
+          [9, '40'],
+          [10, '52'],
+          [11, '64'],
+          [12, '60'],
+          [13, '75'],
+        ]);
+        expect(qa(el, '.pt-now .pt-today-bar').length).to.equal(0);
+        expect(qa(el, '.pt-plot .pt-live-bar').length).to.equal(1);
+        // Narrow, like the live bar, and hollow (not the live bar's fill).
+        const slot = q(el, '.pt-slot[data-hour="13"]')!;
+        const usual = slot.querySelector('.pt-bar')!.getBoundingClientRect();
+        const mark = slot.querySelector('.pt-today-bar')!;
+        expect(mark.getBoundingClientRect().width).to.be.below(usual.width);
+        const live = getComputedStyle(q(el, '.pt-plot .pt-live-bar')!);
+        const cs = getComputedStyle(mark);
+        expect(cs.backgroundColor).to.not.equal(live.backgroundColor);
+        expect(cs.backgroundColor).to.not.equal(
+          getComputedStyle(slot.querySelector('.pt-bar')!).backgroundColor,
+        );
+        expect(cs.borderTopWidth).to.equal('2px');
+        expect(cs.borderLeftStyle).to.equal('solid');
+        // The chart's name: the usual sentence, today so far, then the live reading.
+        const name = () => q(el, '.pt-chart')!.getAttribute('aria-label');
+        expect(name()).to.equal(
+          'Usually busiest around 2pm on Tuesday. Quieter than usual in the afternoon. Live: busier than usual.',
+        );
+        expect(keyWords(el)).to.deep.equal(['Usually', 'Now', 'Today so far']);
+        // An hour later, 2pm is gone by: no reading for it is drawn as none.
+        clock.now += 3600000;
+        el.now = { ...el.now! };
+        await settle(el);
+        expect(todayHours(el).map((h) => h[0])).to.deep.equal([7, 8, 9, 10, 11, 12, 13, 14]);
+        clock.now = NOW;
+        el.now = { ...el.now! };
+        // Another day: nothing of today.
+        el.day = 'mon';
+        await settle(el);
+        expect(qa(el, '.pt-today-bar').length).to.equal(0);
+        expect(keyWords(el)).to.deep.equal(['Usually']);
+        expect(name()).to.equal('Usually busiest around 2pm on Monday.');
+        // Another day's data (its date): ignored; today's date: shown.
+        el.day = 'tue';
+        el.today = { ...TODAY, date: '2026-12-14' };
+        await settle(el);
+        expect(qa(el, '.pt-today-bar').length).to.equal(0);
+        expect(name()).to.equal('Usually busiest around 2pm on Tuesday. Live: busier than usual.');
+        el.today = { ...TODAY, date: '2026-12-15' };
+        await settle(el);
+        expect(todayHours(el).length).to.equal(7);
+        // Invalid hours are left out, the first of a repeated hour wins, under two: no sentence.
+        el.today = {
+          hours: [
+            { hour: 9.5, value: 50 },
+            { hour: 3, value: 50 },
+            { hour: 10, level: 'bogus' as never },
+            { hour: 11, value: 5 },
+            { hour: 11, value: 90 },
+            null as never,
+          ],
+        };
+        await settle(el);
+        expect(todayHours(el)).to.deep.equal([[11, '5']]);
+        expect(name()).to.equal('Usually busiest around 2pm on Tuesday. Live: busier than usual.');
+        // The app's own sentence, tidied.
+        el.today = { hours: [], summary: '  Busier  than a usual Tuesday ' };
+        await settle(el);
+        expect(name()).to.equal(
+          'Usually busiest around 2pm on Tuesday. Busier than a usual Tuesday. Live: busier than usual.',
+        );
+        expect(keyWords(el)).to.deep.equal(['Usually', 'Now']);
+        // No live region added.
+        expect(qa(el, '[aria-live], [role="status"], [role="alert"]').length).to.equal(1);
+      });
+
+      it('today so far only on open hours: not over a closed or unknown gap (#112)', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: {
+            tue: {
+              hours: [
+                { hour: 9, value: 40 },
+                { hour: 10, closed: true },
+                { hour: 12, value: 40 },
+                { hour: 13, value: 40 },
+              ],
+            },
+          },
+          today: { hours: [9, 10, 11, 12].map((hour) => ({ hour, value: 90 })) },
+        });
+        expect(todayHours(el).map((h) => h[0])).to.deep.equal([9, 12]);
+        el.view = 'table';
+        await settle(el);
+        expect(rows(el).map((r) => r[2])).to.deep.equal([
+          'Very busy',
+          '—No reading',
+          '—No reading',
+          'Very busy',
+          '—No reading',
+        ]);
+      });
+
+      it('today so far after midnight: the evening’s day, its date and its late hours (#112)', async () => {
+        clock.now = Date.parse('2026-12-16T06:30:00Z'); // 1:30am Wednesday: Tuesday's hour 25
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          today: {
+            date: '2026-12-15',
+            hours: [22, 23, 24, 25].map((hour) => ({ hour, level: 'busy' as const })),
+          },
+        });
+        expect(pressed(el)).to.equal(1);
+        expect(todayHours(el).map((h) => h[0])).to.deep.equal([22, 23, 24]);
+        expect(q(el, '.pt-chart')!.getAttribute('aria-label')).to.equal(
+          'Usually busiest around 2pm on Tuesday. Busier than usual today so far.',
+        );
+        // Wednesday's own date at 1:30am is not this opening day.
+        el.today = { ...el.today!, date: '2026-12-16' };
+        await settle(el);
+        expect(todayHours(el).length).to.equal(0);
+      });
+
+      it('the table: a Today column with today so far, the live reading in it (#112)', async () => {
+        const el = await make(
+          `<uvalib-popular-times ${attr(mode)} view="table"></uvalib-popular-times>`,
+          {
+            days: DAYS,
+            today: { hours: TODAY.hours.filter((h) => h.hour !== 9) },
+            now: { comparison: 'busier', level: 'very-busy', updated: ago(5) },
+          },
+        );
+        const table = q(el, '.pt-table')!;
+        expect([...table.querySelectorAll('thead th')].map((th) => text(th))).to.deep.equal([
+          'Hour',
+          'Usually',
+          'Today',
+        ]);
+        const r = rows(el);
+        expect(r[0]).to.deep.equal(['7am', 'Not busy', 'Not busy']);
+        expect(r[1]).to.deep.equal(['8am', 'A little busy', 'A little busy']);
+        // An hour gone by without a reading: a dash on screen, “No reading” said.
+        const cell = table.querySelectorAll('tbody tr')[2]!.children[2]!;
+        expect(said(cell)).to.equal('No reading');
+        expect(text(cell.querySelector('[aria-hidden="true"]'))).to.equal('—');
+        expect(r[6]).to.deep.equal(['1pm', 'Very busy', 'Busy']);
+        expect(r[7]).to.deep.equal([
+          '2pm (now)',
+          'Very busy',
+          'Live: very busy, busier than usual',
+        ]);
+        // The hours to come: empty.
+        expect(r[8]).to.deep.equal(['3pm', 'Very busy', '']);
+        expect(r[18]).to.deep.equal(['1am', 'Not busy', '']);
+        expect(qa(el, 'tbody th[scope="row"]').length).to.equal(19);
+        expect(qa(el, '[aria-live], [role="status"], [role="alert"]').length).to.equal(1);
+        // The current hour without a live reading: empty, as the hours to come.
+        el.now = null;
+        await settle(el);
+        expect(rows(el)[7]).to.deep.equal(['2pm (now)', 'Very busy', '']);
+        el.now = { comparison: 'busier', level: 'very-busy', updated: ago(5) };
+        // Without today's readings, as before: two columns, the live reading under Usually.
+        el.today = null;
+        await settle(el);
+        expect(rows(el)[7]).to.deep.equal([
+          '2pm (now)',
+          'Very busy. Live: very busy, busier than usual',
+        ]);
+        // Another day: no Today column.
+        el.today = TODAY;
+        el.day = 'wed';
+        await settle(el);
+        expect(qa(el, '.pt-table thead th').length).to.equal(2);
+      });
+
+      it('the key: on by default, its items only with their marks, hide-key, labels (#112)', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+        });
+        const key = () => q(el, '.pt-key');
+        expect(key()).to.not.equal(null);
+        // Part of the chart's image: not a list, not a live region, not read apart from it.
+        expect(key()!.closest('[role="img"]')).to.equal(q(el, '.pt-chart'));
+        expect(key()!.closest('[aria-live], [role="status"]')).to.equal(null);
+        expect(key()!.querySelector('[role], ul, li')).to.equal(null);
+        expect(keyWords(el)).to.deep.equal(['Usually']);
+        // A live reading without a value draws no live bar: no Now.
+        el.now = { comparison: 'busier' };
+        await settle(el);
+        expect(keyWords(el)).to.deep.equal(['Usually']);
+        el.now = { comparison: 'busier', value: 95 };
+        el.today = TODAY;
+        await settle(el);
+        expect(keyWords(el)).to.deep.equal(['Usually', 'Now', 'Today so far']);
+        const name = q(el, '.pt-chart')!.getAttribute('aria-label');
+        // On one row, under the hour labels.
+        const tops = new Set(
+          qa(el, '.pt-key-item').map((i) => Math.round(i.getBoundingClientRect().top)),
+        );
+        expect(tops.size).to.equal(1);
+        expect(key()!.getBoundingClientRect().top).to.be.at.least(
+          q(el, '.pt-axis')!.getBoundingClientRect().bottom - 0.5,
+        );
+        // Labels, for a floor or a room: the key, the word above now and the table's columns.
+        el.labels = {
+          usually: 'Typical',
+          now: 'Right now',
+          todaySoFar: 'Earlier today',
+          today: 'So far',
+        };
+        await settle(el);
+        expect(keyWords(el)).to.deep.equal(['Typical', 'Right now', 'Earlier today']);
+        expect(text(q(el, '.pt-now-word'))).to.equal('Right now');
+        el.view = 'table';
+        await settle(el);
+        expect(qa(el, '.pt-key').length).to.equal(0);
+        expect(qa(el, 'thead th').map((th) => text(th))).to.deep.equal([
+          'Hour',
+          'Typical',
+          'So far',
+        ]);
+        el.view = 'chart';
+        el.labels = null;
+        // hide-key: no key, the same name, and the height less the key's.
+        await settle(el);
+        const h = el.getBoundingClientRect().height;
+        const kh = key()!.getBoundingClientRect().height;
+        el.setAttribute('hide-key', '');
+        await settle(el);
+        expect(el.hideKey).to.equal(true);
+        expect(key()).to.equal(null);
+        expect(q(el, '.pt-chart')!.getAttribute('aria-label')).to.equal(name);
+        expect(el.getBoundingClientRect().height).to.be.closeTo(h - kh - 4, 1.5);
+        // A day without a chart: no key.
+        el.removeAttribute('hide-key');
+        el.day = 'sat';
+        await settle(el);
+        expect(key()).to.equal(null);
+      });
+
+      it('the key’s swatches are drawn as their marks: light, dark and forced colours (#112)', async () => {
+        const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
+          days: DAYS,
+          today: TODAY,
+          now: { comparison: 'busier', value: 95, updated: ago(5) },
+        });
+        const PROPS = [
+          'backgroundColor',
+          'backgroundImage',
+          'borderTopColor',
+          'borderTopStyle',
+          'borderTopWidth',
+          'borderLeftColor',
+          'borderLeftStyle',
+          'borderLeftWidth',
+          'outlineStyle',
+          'outlineColor',
+          'forcedColorAdjust',
+        ] as const;
+        const look = (n: Element) => {
+          const cs = getComputedStyle(n);
+          return Object.fromEntries(PROPS.map((p) => [p, cs[p as keyof CSSStyleDeclaration]]));
+        };
+        const pairs = () => {
+          const [usual, now, today] = qa(el, '.pt-key .pt-sw');
+          return [
+            [usual!.querySelector('.pt-bar')!, q(el, '.pt-slot[data-hour="16"] .pt-bar')!],
+            [now!.querySelector('.pt-bar')!, q(el, '.pt-plot .pt-now .pt-bar')!],
+            [now!.querySelector('.pt-live-bar')!, q(el, '.pt-plot .pt-live-bar')!],
+            [today!.querySelector('.pt-bar')!, q(el, '.pt-slot[data-hour="16"] .pt-bar')!],
+            [today!.querySelector('.pt-today-bar')!, q(el, '.pt-plot .pt-today-bar')!],
+          ] as const;
+        };
+        const same = (what: string) => {
+          for (const [i, [sw, mark]] of pairs().entries())
+            expect(look(sw), `${what}: swatch ${i}`).to.deep.equal(look(mark));
+          // The three marks apart: filled usual, filled live, hollow today.
+          const [, , [, live], [, usual], [, today]] = pairs();
+          const bg = (n: Element) => getComputedStyle(n).backgroundColor;
+          expect(new Set([bg(live), bg(usual), bg(today)]).size, what).to.equal(3);
+        };
+        same('light');
+        await inDarkMode(async () => {
+          await settle(el);
+          same('dark');
+        });
+        await emulateMedia({ forcedColors: 'active' });
+        await settle(el);
+        same('forced');
+        // Stale: the swatch follows the dashed, unfilled live bar.
+        await emulateMedia({ forcedColors: 'none' });
+        el.now = { comparison: 'busier', value: 95, updated: ago(200) };
+        await settle(el);
+        expect(q(el, '.pt-key .pt-live-bar')!.classList.contains('pt-stale')).to.equal(true);
+        const [sw, mark] = pairs()[2]!;
+        expect(look(sw)).to.deep.equal(look(mark));
+        expect(getComputedStyle(sw).borderTopStyle).to.equal('dashed');
       });
 
       it('stops its timer when removed', async () => {

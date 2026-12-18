@@ -118,10 +118,21 @@ const CASES: Record<string, string> = {
       const hours = Array.from({ length: 19 }, (_, i) => ({ hour: 7 + i, value: (i * 37) % 101 }));
       pt.days = { mon: { hours }, tue: { hours }, wed: { hours }, thu: { hours }, fri: { hours }, sat: { closed: true }, sun: { hours } };
       pt.now = { comparison: 'busier', value: 90, updated: new Date(Date.now() - 300000).toISOString() };
+      // Today so far (#112): drawn, in the key and in a Today column when the day is today.
+      pt.today = { hours: hours.map((h) => ({ hour: h.hour, value: 100 - h.value })) };
     </script>
     <uvalib-popular-times id="pt2" day="mon" view="table"></uvalib-popular-times>
     <script type="module">
       document.querySelector('#pt2').days = { mon: { hours: [{ hour: 9, level: 'busy' }, { hour: 10, level: 'very-busy' }] } };
+    </script>
+    <uvalib-popular-times id="pt3" view="table" label="${LONG}"></uvalib-popular-times>
+    <script type="module">
+      // Open every hour of every day, so today's Today column is there at any time of day.
+      const pt3 = document.querySelector('#pt3');
+      const all = Array.from({ length: 24 }, (_, hour) => ({ hour, level: 'a-little-busy' }));
+      pt3.days = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, { hours: all }]));
+      pt3.today = { hours: all.map((h) => ({ hour: h.hour, level: 'very-busy' })) };
+      pt3.now = { comparison: 'busier', level: 'very-busy', updated: new Date().toISOString() };
     </script>`,
   dialog: `<button type="button" class="uvalib-button" data-uvalib-dialog="d">Open</button>
     <uvalib-dialog id="d" label="${LONG}"><p>${LONG}</p></uvalib-dialog>`,

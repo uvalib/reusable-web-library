@@ -595,6 +595,18 @@ describe('playground presets', function () {
         expect(said(sr.querySelector('.pt-live')!)).to.equal(
           'Live: busier than usual, updated 5 minutes ago',
         );
+        // The key (#112): on by default, in one row; "Today so far" whenever today's marks are
+        // drawn (they depend on the time of day: none before opening). On closed Saturday (today
+        // in New York) there is no chart, so no key.
+        const keyOf = (root: ShadowRoot) =>
+          [...root.querySelectorAll('.pt-key-item')].map((i) => i.textContent!.trim());
+        const key = keyOf(sr);
+        const charted = !!sr.querySelector('.pt-chart');
+        expect(key.length > 0).to.equal(charted);
+        if (charted) expect(key[0]).to.equal('Usually');
+        const marks = sr.querySelectorAll('.pt-plot .pt-today-bar').length;
+        expect(key.includes('Today so far')).to.equal(marks > 0);
+        expect(key.includes('Now')).to.equal(!!sr.querySelector('.pt-plot .pt-live-bar'));
         // The narrow one (#111): the stepper, one 44px row, and the short age on screen.
         const narrow = doc.querySelector('#busy-narrow') as Busy;
         await narrow.updateComplete;
@@ -609,6 +621,11 @@ describe('playground presets', function () {
         expect(said(nsr.querySelector('.pt-live')!)).to.equal(
           'Live: busier than usual, updated 5 minutes ago',
         );
+        const narrowKey = [...nsr.querySelectorAll('.pt-key-item')];
+        expect(keyOf(nsr)).to.deep.equal(key);
+        expect(
+          new Set(narrowKey.map((i) => Math.round(i.getBoundingClientRect().top))).size,
+        ).to.equal(charted ? 1 : 0);
         await auditPage(doc);
         // Saturday: closed, in words.
         days[5]!.click();
@@ -622,9 +639,12 @@ describe('playground presets', function () {
         expect(sr.querySelector('[role="img"]')!.getAttribute('aria-label')).to.match(
           /^Usually busiest around \d+(am|pm) on Tuesday\./,
         );
+        const tuesdayMarks = sr.querySelectorAll('.pt-plot .pt-today-bar').length;
         sr.querySelector<HTMLButtonElement>('.pt-toggle')!.click();
         await el.updateComplete;
         expect(sr.querySelectorAll('.pt-table tbody tr').length).to.equal(19);
+        // A Today column when today's marks were on the chart (#112).
+        expect(sr.querySelectorAll('.pt-table thead th').length).to.equal(tuesdayMarks ? 3 : 2);
         await auditPage(doc);
         expect(doc.documentElement.scrollWidth).to.be.at.most(width);
         expect(countMain(doc)).to.equal(1);
