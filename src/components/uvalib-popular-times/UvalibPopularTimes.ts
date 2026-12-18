@@ -962,6 +962,11 @@ export class UvalibPopularTimes extends UvalibElement {
 
   private onStepKey = (e: KeyboardEvent): void => {
     if (!(e.target as Element).closest('.pt-step')) return;
+    // Holding Enter would click on every repeat: a held key steps once.
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      return;
+    }
     const from = this.shownIndex;
     const rtl = getComputedStyle(this).direction === 'rtl';
     let to: number;
@@ -1161,13 +1166,11 @@ export class UvalibPopularTimes extends UvalibElement {
   /** The age: in full, and under 308px short on screen with the full words for screen readers. */
   private renderAge(ms: number, at: number) {
     const full = ageText(ms);
-    const short = shortAgeText(ms);
+    // Always both, even when the words are the same ("just now", "2 days ago"): under 308px
+    // the full one is visually hidden, so the short one is what is on screen.
     return html`<time datetime=${new Date(at).toISOString()} title=${full}
-      ><span class="pt-age-full">${full}</span>${
-        short === full
-          ? nothing
-          : html`<span class="pt-age-short" aria-hidden="true">${short}</span>`
-      }</time
+      ><span class="pt-age-full">${full}</span
+      ><span class="pt-age-short" aria-hidden="true">${shortAgeText(ms)}</span></time
     >`;
   }
 

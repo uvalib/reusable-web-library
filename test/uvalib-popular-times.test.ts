@@ -26,7 +26,8 @@ const said = (n: Element | null | undefined) => {
   copy.querySelectorAll('[aria-hidden="true"]').forEach((h) => h.remove());
   return text(copy);
 };
-const visible = (n: Element | null | undefined) => !!n && n.getClientRects().length > 0;
+/** On screen: laid out and wider than the 1px of visually hidden text. */
+const visible = (n: Element | null | undefined) => !!n && n.getBoundingClientRect().width > 1;
 const frame = () => new Promise((r) => requestAnimationFrame(r));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -715,9 +716,10 @@ describe('uvalib-popular-times (#105)', function () {
           const age = q(el, '.pt-live time')!;
           expect(age.getAttribute('title'), String(minutes)).to.equal(full);
           expect(said(age), String(minutes)).to.equal(full);
-          const onScreen = q(el, '.pt-age-short') ?? q(el, '.pt-age-full');
+          const onScreen = q(el, '.pt-age-short');
           expect(text(onScreen), String(minutes)).to.equal(short);
           expect(visible(onScreen), String(minutes)).to.equal(true);
+          expect(visible(q(el, '.pt-age-full')), String(minutes)).to.equal(false);
         }
       });
 
@@ -813,6 +815,23 @@ describe('uvalib-popular-times (#105)', function () {
         await sendKeys({ press: 'ArrowLeft' });
         await settle(el);
         expect(name()).to.equal('Saturday');
+        // Holding Enter (its repeats) steps once.
+        const before = changes.length;
+        const held = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        next!.dispatchEvent(held);
+        expect(held.defaultPrevented).to.equal(true);
+        next!.focus();
+        await sendKeys({ down: 'Enter' });
+        await sendKeys({ down: 'Enter' });
+        await sendKeys({ down: 'Enter' });
+        await sendKeys({ up: 'Enter' });
+        await settle(el);
+        expect(changes.length).to.equal(before + 1);
         // 44px targets.
         for (const b of qa(el, '.pt-step'))
           expect(b.getBoundingClientRect().height).to.be.at.least(44);
