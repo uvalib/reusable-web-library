@@ -562,6 +562,7 @@ export class UvalibConfirm extends UvalibElement {
    * List mode: the results by id, `{ [id]: { status: 'done' | 'failed' | 'unknown', message } }`.
    * Set a new object, with a new object for each fresh result (`{ ...el.results, ...fresh }`):
    * after Confirm or Try again, a result that was already there for an id sent is not counted.
+   * A `status` that is none of the three counts as `unknown`.
    */
   @property({ attribute: false }) results: ConfirmResults = {};
 
@@ -888,7 +889,7 @@ export class UvalibConfirm extends UvalibElement {
     });
   }
 
-  /** A held Enter or Space repeats: never let a repeat press the primary button. */
+  /** A held Enter or Space repeats: never let a repeat press the primary button (or a Remove). */
   private readonly onPrimaryKey = (e: KeyboardEvent): void => {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
   };
@@ -952,6 +953,12 @@ export class UvalibConfirm extends UvalibElement {
       }
     }
     if (this.listMode) this.listUpdate(changed);
+    else if (this.lightDom && Array.isArray(changed.get('items'))) {
+      // Back to single mode: the app's status lines leave the list before it goes (into the
+      // default region, as any other child with a slot of its own in light DOM).
+      const dest = this.root.querySelector('[data-region="default"]');
+      if (dest) for (const n of this.statusKids()) dest.appendChild(n);
+    }
     // Anywhere in the component: the panel, slotted content, the modal's heading.
     if (changed.has('state')) this.focusWasIn = within(this, deepActive());
   }
@@ -976,9 +983,14 @@ export class UvalibConfirm extends UvalibElement {
         this.complete();
       }
     }
-    // Restored busy: wait for the items without a result.
-    if (now === 'busy' && !this.attempt && !this.pending.length) this.pending = this.retryIds;
-    if (now === 'busy' && this.pending.length && this.pending.every((id) => this.taken.has(id))) {
+    // Restored busy: wait for the items without a result (none: the outcome at once).
+    const restored = now === 'busy' && !this.attempt && !this.pending.length;
+    if (restored) this.pending = this.ids.filter((id) => !this.taken.has(id));
+    if (
+      now === 'busy' &&
+      (restored || this.pending.length) &&
+      this.pending.every((id) => this.taken.has(id))
+    ) {
       const kinds = this.ids.map((id) => this.taken.get(id)?.status);
       this.state = kinds.includes('failed')
         ? 'failed'
@@ -995,8 +1007,12 @@ export class UvalibConfirm extends UvalibElement {
     if (all) this.taken = new Map();
     for (const id of all ? this.ids : this.pending) {
       const r = this.results?.[id];
-      if (!r || !KINDS.includes(r.status) || (!all && r === this.stale.get(id))) continue;
-      this.taken.set(id, { status: r.status, message: r.message });
+      if (!r || typeof r !== 'object' || (!all && r === this.stale.get(id))) continue;
+      // A status that is not one: unknown (it may have gone through), never a stalled panel.
+      this.taken.set(id, {
+        status: KINDS.includes(r.status) ? r.status : 'unknown',
+        message: r.message,
+      });
     }
   }
 
@@ -1252,6 +1268,7 @@ export class UvalibConfirm extends UvalibElement {
                       class="remove"
                       part="remove"
                       @click=${() => this.onRemove(i)}
+                      @keydown=${this.onPrimaryKey}
                     >
                       ${squash(this.removeLabel) || 'Remove'}<span class="uvalib-visually-hidden">
                         ${title}</span
@@ -1271,7 +1288,11 @@ export class UvalibConfirm extends UvalibElement {
     const now = this.current;
     const busy = now === 'busy';
     const listMode = this.listMode;
-    const ended = now === 'done' || (!listMode && now === 'unknown');
+    // List mode: after failed or unknown with nothing left to try again, Close.
+    const ended =
+      now === 'done' ||
+      (!listMode && now === 'unknown') ||
+      (listMode && OUTCOMES.has(now) && !this.retryIds.length);
     const empty = listMode && now === 'idle' && !this.list.length;
     const headingId = `${this.uid}-heading`;
     const level = Math.min(6, Math.max(1, Math.trunc(this.headingLevel) || 2));

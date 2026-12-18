@@ -984,6 +984,70 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(ids).to.deep.equal(['l1', 'l2']);
     });
 
+    it('a held Enter on Remove removes one item, not each next one', async () => {
+      const el = await make();
+      const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+      removes(el)[0]!.dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).to.equal(true);
+    });
+
+    it('a restored busy panel whose items all have results shows its outcome at once', async () => {
+      const wrap = await fixture<HTMLDivElement>(`<div></div>`);
+      const el = document.createElement('uvalib-confirm') as UvalibConfirm;
+      if (attr) el.setAttribute(attr, '');
+      el.items = LOANS();
+      el.results = { l1: { status: 'done' }, l2: { status: 'done' }, l3: { status: 'done' } };
+      el.state = 'busy';
+      wrap.append(el);
+      await el.updateComplete;
+      expect(el.state).to.equal('done');
+      expect(text(primary(el))).to.equal('Close');
+      expect(await live(el)).to.deep.equal({ polite: '', assertive: '' });
+    });
+
+    it('a result whose status is not one counts as unknown (the panel never stalls)', async () => {
+      const el = await make('');
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'error' as never, message: 'Timed out.' },
+        l3: { status: 'done' },
+      });
+      expect(el.state).to.equal('unknown');
+      expect(results(el)[1]).to.equal('May have gone through. Timed out.');
+    });
+
+    it('failed with nothing left to try again (the app dropped those items): Close', async () => {
+      const el = await make('');
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'failed' },
+        l3: { status: 'done' },
+      });
+      el.items = LOANS().filter((i) => i.id !== 'l2');
+      await el.updateComplete;
+      expect(text(primary(el))).to.equal('Close');
+      expect(cancelBtn(el).hidden).to.equal(true);
+      let closed = 0;
+      el.addEventListener('uvalib-confirm-close', () => closed++);
+      primary(el).click();
+      expect(closed).to.equal(1);
+    });
+
+    it("back to single mode and to a list again: the app's status line is kept", async () => {
+      const el = await make();
+      const status = el.querySelector('[slot="loan-l3"]')!;
+      el.items = null;
+      await el.updateComplete;
+      expect(status.isConnected).to.equal(true);
+      el.items = LOANS();
+      await el.updateComplete;
+      expect(statusOf(items(el)[2]!)).to.equal('Overdue since 1 December');
+    });
+
     it('a repeated id is listed once, with one warning', async () => {
       const orig = console.warn;
       const warns: string[] = [];
