@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.30.0 — 2026-12-18
+
+### Features
+
+- a visible key, and today so far over the usual bars (#112)
+
+### Fixes
+
+- today's marks on open hours only; the current hour's Today cell empty; "most of" when parts differ (#112)
+
+### Other
+
+- Merge branch 'feat/popular-times-key-today': a visible key, and today so far over the usual bars, in popular times (#112)
+- the current hour keeps (now) without a live reading (#112)
+
 ## v1.29.0 — 2026-12-18
 
 ### Features
