@@ -897,13 +897,23 @@ How busy a library (or a floor, a space) usually is, hour by hour for each weekd
     sat: { closed: true },
   };
   el.now = { comparison: 'busier', value: 92, updated: '2026-12-15T14:25:00-05:00' };
+  // Today so far (optional): past hours only are drawn; the current one is the live bar.
+  el.today = {
+    date: '2026-12-15',
+    hours: [
+      { hour: 7, value: 5 },
+      { hour: 13, level: 'very-busy' },
+    ],
+  };
 </script>
 ```
 
-- Data in by property only (`days`, `now`, `labels`); it fetches nothing. `value` is 0–100 of the place's own busiest hour; `level` is `not-busy`, `a-little-busy`, `busy` or `very-busy` (floorplan busyness ids). A level gives the words, a value the height; values alone get words by fixed thresholds (under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75+ Very busy). Hours 24–29 are after midnight, part of that day's opening. Closed days say "Closed on Saturday" in words.
+- Data in by property only (`days`, `now`, `today`, `labels`); it fetches nothing. `value` is 0–100 of the place's own busiest hour; `level` is `not-busy`, `a-little-busy`, `busy` or `very-busy` (floorplan busyness ids). A level gives the words, a value the height; values alone get words by fixed thresholds (under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75+ Very busy). Hours 24–29 are after midnight, part of that day's opening. Closed days say "Closed on Saturday" in words.
 - It renders its own heading (`label`, `heading-level`), the day buttons (one tab stop, `aria-pressed`, today marked), the chart as one image named by a sentence, a "Show as a table" toggle and the live line ("Live: busier than usual, updated 5 minutes ago", its age kept current each minute, never announced): do not add a table, a live region, keyboard handling or a timer. `day` picks the day (default today in New York); `view="table"` starts on the table; `labels` changes the comparison words; `stale-after` (minutes, default 120) is when the live reading is said to be possibly out of date (“…, updated 3 hours ago, may be out of date”, the live bar outlined only). The table's caption says the times are Eastern Time.
 - Under 308px of its own width (an MCP App's padded 288px) the days become one 44px row by themselves, "Previous day", the day's name ("Tuesday, today") and "Next day" (Enter, Space, Left/Right step; Home Monday, End Sunday; wraps), and the live age is short on screen ("5 min ago", "3 hr ago"; full words for screen readers). `day-control="stepper"` or `"buttons"` forces either form; leave it unset in an App. Don't build your own day picker or shorten the age yourself.
-- About 200px tall at 320px and at 288px of its own width (the stepper and the short age), up to about 225px with base.css's 17px root and a stale reading; the table view grows. `--uvalib-popular-times-min-height` holds room before it upgrades.
+- `today` (`{ hours: [{ hour, value?, level? }], date?, summary? }`, same rules as `days`; levels or relative values, never counts) draws today's past hours as narrow hollow bars over the usual ones, on today's chart only (later hours ignored; a `date` other than today's opening day, `YYYY-MM-DD` New York, drops it). The table gains a Today column (the live reading on the current hour), and the chart's name a sentence by a fixed rule ("Quieter than usual in the morning.", "Busier than usual most of the afternoon.", "About as busy as usual today so far."; nothing under two hours) or your `today.summary`. Don't draw today's curve or write that sentence yourself.
+- A key under the bars ("Usually", "Now" when the live bar is drawn, "Today so far" when today's marks are) is on by default, one row at 288px, inside the chart's image (not read twice; the name says the same). `hide-key` removes it; `labels.usually` / `now` / `todaySoFar` / `today` reword the key and the table for a floor or a room. Don't add your own legend.
+- About 220px tall at 320px and at 288px of its own width (the stepper and the short age), of which the key is about 20px; up to about 245px with base.css's 17px root and a stale reading (`hide-key`: 20px less); the table view grows. `--uvalib-popular-times-min-height` holds room before it upgrades (about 14rem, 13rem with `hide-key`).
 - Listen for `uvalib-popular-times-day-change` (`detail: { day }`). It reports `day-change` (the day number, 1–7) and `show-table`/`show-chart` itself, never the place's name.
 
 ### Library events

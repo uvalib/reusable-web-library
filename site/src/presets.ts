@@ -5320,7 +5320,7 @@ uvalib-list-filter {
     group: 'Hours',
     title: 'Popular times: how busy Clemons usually is',
     description:
-      'uvalib-popular-times shows how busy a place usually is, hour by hour, for each day of the week, as map apps do: the current hour striped and outlined with “Now” above it, and the live reading drawn over it as a narrower bar, with “Live: busier than usual, updated 5 minutes ago” in words (kept current each minute, never announced). The day buttons are one tab stop (arrow keys, Home and End; Enter or Space chooses), today marked with a dot and in its name. Under 308px of its own width, as in an MCP App’s padded 288px (the second one here), the days are one 44px row instead, Previous day, the day’s name and Next day (day-control="stepper" or "buttons" forces either), and the live age is short on screen (“5 min ago”), in full for screen readers. The chart is one image named by a sentence; “Show as a table” swaps in the same hours as a table. Values are 0–100, relative to the place’s busiest hour, put in words by fixed thresholds (under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75 and up Very busy). The data is made up: Clemons open 7am to 2am Monday to Thursday, to 9pm on Friday, closed on Saturday, and 10am to 2am on Sunday. The element fetches nothing; the app sets days and now.',
+      'uvalib-popular-times shows how busy a place usually is, hour by hour, for each day of the week, as map apps do: the current hour striped and outlined with “Now” above it, and the live reading drawn over it as a narrower bar, with “Live: busier than usual, updated 5 minutes ago” in words (kept current each minute, never announced). Today so far (today) is drawn over the past hours as narrow hollow bars, said in the chart’s name (“Quieter than usual in the morning, busier in the afternoon.”) and in a Today column of the table; a key under the bars names the three marks (hide-key leaves it out). The day buttons are one tab stop (arrow keys, Home and End; Enter or Space chooses), today marked with a dot and in its name. Under 308px of its own width, as in an MCP App’s padded 288px (the second one here), the days are one 44px row instead, Previous day, the day’s name and Next day (day-control="stepper" or "buttons" forces either), and the live age is short on screen (“5 min ago”), in full for screen readers. The chart is one image named by a sentence; “Show as a table” swaps in the same hours as a table. Values are 0–100, relative to the place’s busiest hour, put in words by fixed thresholds (under 25 Not busy, 25–49 A little busy, 50–74 Busy, 75 and up Very busy). The data is made up: Clemons open 7am to 2am Monday to Thursday, to 9pm on Friday, closed on Saturday, and 10am to 2am on Sunday. The element fetches nothing; the app sets days and now.',
     files: {
       'index.html': {
         content: page({
@@ -5354,8 +5354,15 @@ uvalib-list-filter {
         sun: { hours: hours(10, 26, 0.85) },
       };
       const now = { comparison: 'busier', level: 'very-busy', value: 92, updated: new Date(Date.now() - 5 * 60000).toISOString() };
+      // Today so far, made up too: quieter than usual in the morning, busier after. The element
+      // draws today's hours before the current one only (hours 0–29, as days), so every hour of a
+      // day can be sent: those to come are ignored.
+      const today = {
+        hours: hours(0, 26, 1).map(({ hour, value }) => ({ hour, value: Math.min(100, Math.round(value * (hour < 12 ? 0.6 : 1.3))) })),
+      };
       for (const one of document.querySelectorAll('uvalib-popular-times')) {
         one.days = days;
+        one.today = today;
         one.now = now;
       }
       const el = document.querySelector('#busy');
@@ -5368,7 +5375,7 @@ uvalib-list-filter {
       'styles.css': {
         content: `/* Room held before the element upgrades (base.css), so nothing below moves. */
 uvalib-popular-times {
-  --uvalib-popular-times-min-height: 13rem;
+  --uvalib-popular-times-min-height: 14rem;
 }
 
 /* An MCP App's padded <main> in a 320px frame. */
