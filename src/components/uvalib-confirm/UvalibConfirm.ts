@@ -1,7 +1,6 @@
 import { css, html, nothing, type PropertyValues } from 'lit';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import { property, state } from 'lit/decorators.js';
-import { repeat } from 'lit/directives/repeat.js';
 import { trackEvent } from '../../base/analytics.js';
 import { attachStateInternals, setState } from '../../base/states.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
@@ -385,7 +384,7 @@ export class UvalibConfirm extends UvalibElement {
         display: flex;
         align-items: flex-start;
         gap: 0.75rem;
-        padding-block: 0.5rem;
+        padding-block: 0.375rem;
         border-block-end: 1px solid var(--uva-color-border, #dadada);
       }
       .item:first-child {
@@ -396,6 +395,7 @@ export class UvalibConfirm extends UvalibElement {
         flex: 1;
         flex-direction: column;
         min-inline-size: 0;
+        line-height: 1.4;
       }
       .item-title {
         font-weight: 600;
@@ -412,7 +412,6 @@ export class UvalibConfirm extends UvalibElement {
       .result {
         display: flex;
         gap: 0.35em;
-        margin-block-start: 0.125rem;
       }
       .icon {
         flex: none;
@@ -1212,9 +1211,9 @@ export class UvalibConfirm extends UvalibElement {
       unknown: this.resultUnknownLabel,
     };
     return html`<ul class="items" part="items" ?hidden=${!list.length}>
-        ${repeat(
-          list,
-          (i) => String(i.id),
+        ${list.map(
+          // Unkeyed (no repeat directive): light DOM parks the app's status lines before the
+          // list changes, so an item's row may be reused for the next one.
           (i) => {
             const title = squash(i.title) || String(i.id);
             const r = idle ? undefined : this.taken.get(String(i.id));
