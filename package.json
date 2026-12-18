@@ -45,6 +45,10 @@
       "types": "./dist/catalog.d.ts",
       "default": "./dist/catalog.js"
     },
+    "./loans.js": {
+      "types": "./dist/loans.d.ts",
+      "default": "./dist/loans.js"
+    },
     "./floorplans/*.js": {
       "types": "./dist/floorplans/*.d.ts",
       "default": "./dist/floorplans/*.js"
@@ -241,6 +245,10 @@
     "./uvalib-popular-times.js": {
       "types": "./dist/components/uvalib-popular-times/uvalib-popular-times.d.ts",
       "default": "./dist/components/uvalib-popular-times/uvalib-popular-times.js"
+    },
+    "./uvalib-loan-status.js": {
+      "types": "./dist/components/uvalib-loan-status/uvalib-loan-status.d.ts",
+      "default": "./dist/components/uvalib-loan-status/uvalib-loan-status.js"
     },
     "./uvalib-floorplan.js": {
       "types": "./dist/components/uvalib-floorplan/uvalib-floorplan.d.ts",

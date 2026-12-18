@@ -18,6 +18,7 @@ const NEW_YORK_TZ_FILES = [
   'test/events-section-tz.test.ts',
   'test/bento-box-tz.test.ts',
   'test/uvalib-time-slots-tz.test.ts',
+  'test/uvalib-loan-status-tz.test.ts',
 ];
 
 /**

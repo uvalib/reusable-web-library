@@ -33,6 +33,7 @@ import '../src/components/uvalib-copy/uvalib-copy.js';
 import '../src/components/uvalib-list-filter/uvalib-list-filter.js';
 import '../src/components/uvalib-show-more/uvalib-show-more.js';
 import '../src/components/uvalib-popular-times/uvalib-popular-times.js';
+import '../src/components/uvalib-loan-status/uvalib-loan-status.js';
 import '../src/components/uvalib-audio/uvalib-audio.js';
 import '../src/components/uvalib-qr/uvalib-qr.js';
 import '../src/components/uvalib-time-slots/uvalib-time-slots.js';
@@ -80,6 +81,7 @@ import {
 } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import type { UvalibShowMore } from '../src/components/uvalib-show-more/UvalibShowMore.js';
 import type { UvalibPopularTimes } from '../src/components/uvalib-popular-times/UvalibPopularTimes.js';
+import type { UvalibLoanStatus } from '../src/components/uvalib-loan-status/UvalibLoanStatus.js';
 import { recordAnalytics } from './helpers/analytics.js';
 import { revokeWavs, wavUrl } from './helpers/wav.js';
 import { resetEvents, useEventsHost } from './helpers/events.js';
@@ -1015,6 +1017,20 @@ describe('analytics catalogue', () => {
           ['uvalib-show-more', 'show-all', '', 24],
         ]);
         expect(JSON.stringify(rec.events)).to.not.match(/secret/i);
+      });
+    });
+
+    describe(`uvalib-loan-status (${mode})`, () => {
+      it('reports nothing: it is not interactive (render, a click, a new date, the clock)', async () => {
+        const el = await fixture<UvalibLoanStatus>(
+          `<uvalib-loan-status ${attr(mode)} badge now="2026-12-18T10:00" due="2026-12-01"></uvalib-loan-status>`,
+        );
+        await quietRender(el);
+        (el.shadowRoot ?? el).querySelector<HTMLElement>('.ls')!.click();
+        el.due = '2026-12-21';
+        el.now = '2026-12-22T10:00';
+        await quietRender(el);
+        expect(events()).to.deep.equal([]);
       });
     });
 

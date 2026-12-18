@@ -53,6 +53,7 @@ const TAGS = [
   'uvalib-copy',
   'uvalib-show-more',
   'uvalib-popular-times',
+  'uvalib-loan-status',
   'uvalib-floorplan',
   'uvalib-slides',
 ];
@@ -83,11 +84,12 @@ const floorplanIndex = JSON.parse(
   readFileSync(new URL('../src/data/libmaps/index.json', import.meta.url), 'utf8'),
 );
 
-test('manifest lists the plain modules (analytics.js, catalog.js, floorplans/*.js), each built with its helpers', () => {
+test('manifest lists the plain modules (analytics.js, catalog.js, loans.js, floorplans/*.js), each built with its helpers', () => {
   const m = manifest();
   assert.deepEqual(m.modules, [
     'analytics.js',
     'catalog.js',
+    'loans.js',
     'floorplans/index.js',
     // Each library's directory, then its floors' drawings (issue #93), as the index lists them.
     ...floorplanIndex.libraries
@@ -105,6 +107,12 @@ test('manifest lists the plain modules (analytics.js, catalog.js, floorplans/*.j
   const catalog = readFileSync(join(cdn, 'catalog.js'), 'utf8');
   assert.match(catalog, /export\s*\{[^}]*uniqueAuthors/);
   assert.deepEqual(m.dependencies['catalog.js'], []);
+  // loans.js (issue #113) stands alone too, and the element loads it rather than a copy.
+  const loans = readFileSync(join(cdn, 'loans.js'), 'utf8');
+  assert.match(loans, /export\s*\{[^}]*compareLoanStatus/);
+  assert.doesNotMatch(loans, /\bimport\b/);
+  assert.deepEqual(m.dependencies['loans.js'], []);
+  assert.ok(m.dependencies['uvalib-loan-status.js'].includes('loans.js'));
   // Each library's modules stand alone (data only: no Lit, no other library, no shared chunk):
   // the all-in-one, its directory and each floor's drawing.
   for (const file of m.modules.filter((f) => f.startsWith('floorplans/'))) {

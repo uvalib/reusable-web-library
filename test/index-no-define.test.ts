@@ -101,6 +101,7 @@ describe('index', () => {
       'uvalib-copy',
       'uvalib-show-more',
       'uvalib-popular-times',
+      'uvalib-loan-status',
       'uvalib-floorplan',
       'uvalib-slides',
     ]) {

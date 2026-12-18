@@ -25,6 +25,7 @@ const MODULES = [
   'uvalib-time-slots',
   'uvalib-show-more',
   'uvalib-popular-times',
+  'uvalib-loan-status',
   'uvalib-floorplan',
 ];
 
@@ -134,6 +135,12 @@ const CASES: Record<string, string> = {
       pt3.today = { hours: all.map((h) => ({ hour: h.hour, level: 'very-busy' })) };
       pt3.now = { comparison: 'busier', level: 'very-busy', updated: new Date().toISOString() };
     </script>`,
+  'loan-status': `<ul class="loans">
+      <li>${LONG} <uvalib-loan-status badge now="2026-12-18T10:00" due="2026-12-01"></uvalib-loan-status></li>
+      <li>${LONG} <uvalib-loan-status badge now="2026-12-18T10:00" state="recalled" recall-due="2026-12-19T15:30"></uvalib-loan-status></li>
+      <li>${LONG} <uvalib-loan-status now="2026-12-18T10:00" state="ready" pickup-by="2026-12-19"></uvalib-loan-status></li>
+      <li>${LONG} <uvalib-loan-status badge now="2026-12-18T10:00" state="waiting" queue-position="12"></uvalib-loan-status></li>
+    </ul>`,
   dialog: `<button type="button" class="uvalib-button" data-uvalib-dialog="d">Open</button>
     <uvalib-dialog id="d" label="${LONG}"><p>${LONG}</p></uvalib-dialog>`,
   badges: `<p><span class="uvalib-badge uvalib-badge--category">${LONG}</span>

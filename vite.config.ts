@@ -47,14 +47,20 @@ const tags = [
   'uvalib-copy',
   'uvalib-show-more',
   'uvalib-popular-times',
+  'uvalib-loan-status',
   'uvalib-floorplan',
   // Its own import only (not in src/index.ts); its 3D stage is a lazy chunk (import()).
   'uvalib-slides',
 ];
 
 /** Plain modules a page's own scripts import (no element): analytics.js, the track* helpers;
- * catalog.js, the catalog display helpers (issue #74). */
-const modules = { analytics: 'src/analytics.ts', catalog: 'src/catalog.ts' };
+ * catalog.js, the catalog display helpers (issue #74); loans.js, the loan and hold status
+ * helpers (issue #113). */
+const modules = {
+  analytics: 'src/analytics.ts',
+  catalog: 'src/catalog.ts',
+  loans: 'src/loans.ts',
+};
 
 /** The library floor plans synced from LibCal (floorplans/index.js, one directory per library
  * and one drawing per floor, floorplans/<library>/<floor>.js): data modules, each standalone, so

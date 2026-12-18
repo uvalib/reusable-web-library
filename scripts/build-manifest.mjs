@@ -56,6 +56,7 @@ const TAGS = [
   'uvalib-copy',
   'uvalib-show-more',
   'uvalib-popular-times',
+  'uvalib-loan-status',
   'uvalib-floorplan',
   'uvalib-slides',
 ];
@@ -73,12 +74,13 @@ const manifest = {
     'slides.css',
     'cms-decap.css',
   ],
-  // Plain modules for a page's own scripts (no element): the analytics and catalog helpers, and
+  // Plain modules for a page's own scripts (no element): the analytics, catalog and loan-status helpers, and
   // the library floor plans synced from LibCal (floorplans/index.js, then each library's
   // directory and its floors' drawings).
   modules: [
     'analytics.js',
     'catalog.js',
+    'loans.js',
     'floorplans/index.js',
     // Each library's directory, then its floors' drawings (floorplans/<library>/<floor>.js).
     ...readdirSync(join(root, 'src/floorplans'), { recursive: true })

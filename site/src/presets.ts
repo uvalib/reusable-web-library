@@ -19,6 +19,7 @@ export const GROUPS = [
   'Maps',
   'Search',
   'Hours',
+  'Account',
   'Events',
   'Slides',
   'Analytics',
@@ -669,6 +670,36 @@ const SHOW_MORE_CONNECTIONS = [
       `            <tr><th scope="row">${name}</th><td>${i + 1} September 2026</td><td>${30 - i} November 2026</td></tr>`,
   )
   .join('\n');
+
+/** The loan-status example's lists (issue #113): [title, attributes], in rank order already. */
+const LOANS: [string, string][] = [
+  ['Middlemarch', 'due="2026-12-01"'],
+  ['The Waves', 'state="recalled" due="2027-02-01" recall-due="2026-12-15"'],
+  ['Bleak House', 'state="recalled" due="2027-01-20" recall-due="2026-12-22"'],
+  ['Moby-Dick', 'state="lost" due="2026-10-02"'],
+  ['Emma', 'state="claims-returned" due="2026-11-20"'],
+  ['Phone charger, 3-hour loan', 'due="2026-12-18T15:00"'],
+  ['Persuasion', 'due="2026-12-19"'],
+  ['Dubliners', 'due="2026-12-21"'],
+  ['Ulysses', 'due="2027-01-15T23:59"'],
+  ['A thesis on interlibrary loan', 'due="2027-12-22"'],
+  ['Course reserve folder', ''],
+];
+const HOLDS: [string, string][] = [
+  ['The Hours', 'state="ready" pickup-by="2026-12-18"'],
+  ['Beloved', 'state="ready" pickup-by="2026-12-28"'],
+  ['Song of Solomon', 'state="ready" pickup-by="2026-12-16"'],
+  ['Things Fall Apart', 'state="in-transit"'],
+  ['White Teeth', 'state="waiting" queue-position="1"'],
+  ['Wolf Hall', 'state="waiting" queue-position="4"'],
+];
+const loanItems = (list: [string, string][], indent: string) =>
+  list
+    .map(
+      ([title, attrs]) =>
+        `${indent}<li><cite>${title}</cite> <uvalib-loan-status badge now="2026-12-18T10:00"${attrs ? ` ${attrs}` : ''}></uvalib-loan-status></li>`,
+    )
+    .join('\n');
 
 export const presets: Preset[] = [
   {
@@ -5381,6 +5412,69 @@ uvalib-popular-times {
 /* An MCP App's padded <main> in a 320px frame. */
 .narrow {
   max-inline-size: 288px;
+}
+`,
+      },
+    },
+  },
+  {
+    id: 'loan-status',
+    group: 'Account',
+    title: 'Loans and holds: status in words (uvalib-loan-status)',
+    description:
+      'uvalib-loan-status says a loan’s or hold’s status in words, for Library account views and MCP Apps: “Overdue since December 1”, “Recalled: return by Tuesday, December 22”, “Due today at 3pm”, “Due in 3 days, Monday, December 21”, “Ready for pickup, last day today”, “Waiting, number 4 in line”. Overdue comes from the date alone (no state needed), and a recall’s date wins over the due date. Dates are New York’s, each in a <time datetime>; the year only when it is not this year. badge adds a pill with a glyph per tone (never colour alone; overdue and recalled 7:1, as alerts). The words are the content: no live region. Both lists are sorted with compareLoanStatus from loans.js (attention first, then the earliest date), which also words and ranks a list without the element. The clock is pinned (now) to Friday, December 18, 2026, 10am, so the example reads the same every day; without now, each line keeps itself current.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Your loans and holds',
+          styles: true,
+          components: ['uvalib-loan-status'],
+          body: `    <site-page>
+      <h1>Your loans and holds</h1>
+      <h2 id="loans-heading">Checked out</h2>
+      <ul class="loans" aria-labelledby="loans-heading">
+${loanItems(LOANS, '        ')}
+      </ul>
+      <h2 id="holds-heading">Holds</h2>
+      <ul class="loans" aria-labelledby="holds-heading">
+${loanItems(HOLDS, '        ')}
+      </ul>
+    </site-page>
+    <script type="module">
+      // Attention first, then the earliest date: the same order the element's rank gives.
+      import { compareLoanStatus } from '${CDN_TOKEN}loans.js';
+      const read = (el) => ({
+        due: el.getAttribute('due'),
+        state: el.getAttribute('state'),
+        recallDue: el.getAttribute('recall-due'),
+        pickupBy: el.getAttribute('pickup-by'),
+        queuePosition: el.getAttribute('queue-position'),
+      });
+      for (const list of document.querySelectorAll('.loans')) {
+        const items = [...list.children];
+        const sorted = [...items].sort((a, b) =>
+          compareLoanStatus(read(a.lastElementChild), read(b.lastElementChild), '2026-12-18T10:00'),
+        );
+        if (sorted.some((li, i) => li !== items[i])) list.append(...sorted);
+      }
+    </script>`,
+        }),
+      },
+      'styles.css': {
+        content: `/* A plain list: each item's title, then its status on the same line (it wraps at 320px). */
+.loans {
+  list-style: none;
+  margin: 0 0 2rem;
+  padding: 0;
+}
+.loans > li {
+  padding: 0.6rem 0;
+  border-block-end: 1px solid var(--uva-color-table-border, #dadada);
+}
+.loans cite {
+  font-style: normal;
+  font-weight: 600;
+  margin-inline-end: 0.5rem;
 }
 `,
       },
