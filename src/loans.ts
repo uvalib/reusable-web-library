@@ -169,11 +169,18 @@ function offsetAt(at: number): number {
   return Math.round((wallUtc(wallAt(at)) - Math.floor(at / 1000) * 1000) / 60000);
 }
 
-/** The instant of a New York wall time (in the hour skipped in spring, the hour after). */
+/**
+ * The instant of a New York wall time, as slot-time.ts's parseInstant reads it: the hour
+ * repeated in autumn is its first occurrence; the hour skipped in spring is the hour after.
+ */
 function instantOf(w: Wall): number {
   const utc = wallUtc(w);
-  const first = utc - offsetAt(utc + 5 * 3600000) * 60000;
-  return utc - offsetAt(first) * 60000;
+  const half = 12 * 3600000;
+  const before = offsetAt(utc - half);
+  const fits = [before, offsetAt(utc + half)]
+    .map((o) => utc - o * 60000)
+    .filter((t) => (utc - t) / 60000 === offsetAt(t));
+  return fits.length ? Math.min(...fits) : utc - before * 60000;
 }
 
 const pad = (n: number, len = 2) => String(Math.abs(n)).padStart(len, '0');
@@ -207,6 +214,8 @@ function instant(value: unknown): number {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   if (typeof value !== 'string') return NaN;
   const s = value.trim();
+  // ms as text (an attribute: now="1766070000000").
+  if (/^-?\d{10,}$/.test(s)) return Number(s);
   if (ZONED.test(s))
     return realDate(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8, 10)) ? Date.parse(s) : NaN;
   const m = WALL_TIME.exec(s);

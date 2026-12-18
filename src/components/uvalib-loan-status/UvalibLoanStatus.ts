@@ -197,6 +197,8 @@ export class UvalibLoanStatus extends UvalibElement {
     super.connectedCallback();
     this.listenedDocument = this.ownerDocument;
     this.listenedDocument.addEventListener('visibilitychange', this.onVisibility);
+    // Back in a page (moved, or re-added): the clock may have moved on, and the timer was cleared.
+    if (this.hasUpdated) this.requestUpdate();
   }
 
   override disconnectedCallback(): void {
@@ -233,7 +235,9 @@ export class UvalibLoanStatus extends UvalibElement {
   private schedule(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
-    if ((this.now != null && this.now !== '') || !this.isConnected) return;
+    // A valid `now` pins the clock; an invalid one is ignored, so the clock runs.
+    const pinned = this.now != null && this.now !== '' && isLoanDate(this.now);
+    if (pinned || !this.isConnected) return;
     const at = Date.now();
     const delay = Math.min(Math.max(loanStatusChangesAt(this.input, at) - at, 0) + 50, MAX_DELAY);
     this.timer = setTimeout(() => this.requestUpdate(), delay);
@@ -252,15 +256,10 @@ export class UvalibLoanStatus extends UvalibElement {
     const words = status.parts.map((p) =>
       typeof p === 'string' ? p : html`<time datetime=${p.datetime}>${p.text}</time>`,
     );
-    // No whitespace between the pieces: the text is exactly `status.text`.
-    return html`<span class=${classes} part="status" data-kind=${status.kind}
-      >${
-        this.badge
-          ? html`<svg class="ls-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-              ${GLYPHS[status.tone]}
-            </svg>`
-          : nothing
-      }<span class="ls-text">${words}</span></span
-    >`;
+    // No whitespace between the pieces (and none inside the glyph): the text is exactly `status.text`.
+    // prettier-ignore
+    const glyph = this.badge ? html`<svg class="ls-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${GLYPHS[status.tone]}</svg>` : nothing;
+    // prettier-ignore
+    return html`<span class=${classes} part="status" data-kind=${status.kind}>${glyph}<span class="ls-text">${words}</span></span>`;
   }
 }

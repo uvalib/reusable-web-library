@@ -1,7 +1,7 @@
 // <uvalib-loan-status> and loans.js (issue #113): a loan's or hold's status in words, its New York
 // dates in <time datetime>, the rank to sort by, and an optional badge (AAA for overdue and
 // recalled, a glyph per tone, light, dark and forced colours), inline in another component's list.
-import { expect, fixture } from '@open-wc/testing';
+import { expect, fixture, waitUntil } from '@open-wc/testing';
 import { emulateMedia, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-loan-status/uvalib-loan-status.js';
 import type { UvalibLoanStatus } from '../src/components/uvalib-loan-status/UvalibLoanStatus.js';
@@ -136,6 +136,20 @@ describe('loans.js (#113)', () => {
     );
     expect(loanStatus({ due: '2026-12-18T00:30' }, NOW).text).to.equal(
       'Overdue since 12:30am today',
+    );
+  });
+
+  it('the hour repeated in November is its first occurrence (EDT), as slot-time.ts reads it', () => {
+    expect(parseInstant('2026-11-01T01:30')).to.equal(Date.parse('2026-11-01T05:30:00Z'));
+    const s = loanStatus({ due: '2026-11-01T01:30' }, '2026-11-01T05:45:00Z');
+    expect(s.text).to.equal('Overdue since 1:30am today');
+    expect((s.parts[1] as { datetime: string }).datetime).to.equal('2026-11-01T01:30-04:00');
+    expect(loanStatus({ due: '2026-11-01T01:30' }, '2026-11-01T05:15:00Z').text).to.equal(
+      'Due today at 1:30am',
+    );
+    // The hour skipped in March is the hour after.
+    expect(loanStatus({ due: '2027-03-14T02:30' }, '2027-03-14T00:00').text).to.equal(
+      'Due today at 3:30am',
     );
   });
 
@@ -487,26 +501,72 @@ describe('<uvalib-loan-status> (#113)', function () {
     await expectNoAxeViolations(host);
   });
 
-  it('without now, it redraws when the deadline passes and at New York midnight', async () => {
+  describe('without now, the clock runs', () => {
     const realNow = Date.now;
-    let clockNow = Date.parse('2026-12-18T19:59:59-05:00');
-    Date.now = () => clockNow;
-    try {
+    let clockNow = 0;
+    beforeEach(() => {
+      Date.now = () => clockNow;
+    });
+    afterEach(() => {
+      Date.now = realNow;
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    });
+    const says = (el: Element, text: string) =>
+      waitUntil(() => line(el).textContent === text, `never said "${text}"`, { timeout: 5000 });
+
+    it('redraws when a deadline passes', async () => {
+      clockNow = Date.parse('2026-12-18T19:59:59-05:00');
       const el = await make('<uvalib-loan-status due="2026-12-18T20:00"></uvalib-loan-status>');
       expect(line(el).textContent).to.equal('Due today at 8pm');
       clockNow += 2000;
-      await new Promise((r) => setTimeout(r, 1300));
-      await el.updateComplete;
-      expect(line(el).textContent).to.equal('Overdue since 8pm today');
-      // The page shown again (a laptop that slept): redrawn at once.
+      await says(el, 'Overdue since 8pm today');
+    });
+
+    it('redraws at New York midnight', async () => {
+      clockNow = Date.parse('2026-12-18T23:59:59.5-05:00');
+      const el = await make('<uvalib-loan-status due="2026-12-18"></uvalib-loan-status>');
+      expect(line(el).textContent).to.equal('Due today');
+      clockNow += 1000;
+      await says(el, 'Overdue since yesterday');
+    });
+
+    it('redraws when the page is shown again (a laptop that slept)', async () => {
+      clockNow = Date.parse('2026-12-18T12:00:00-05:00');
+      const el = await make('<uvalib-loan-status due="2026-12-18"></uvalib-loan-status>');
       clockNow = Date.parse('2026-12-20T09:00:00-05:00');
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
       await el.updateComplete;
-      expect(line(el).textContent).to.equal('Overdue since December 18');
-      el.remove();
-    } finally {
-      Date.now = realNow;
-    }
+      expect(line(el).textContent).to.equal('Due today');
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await says(el, 'Overdue since December 18');
+    });
+
+    it('keeps running after the element is moved', async () => {
+      clockNow = Date.parse('2026-12-18T19:59:59-05:00');
+      const wrap = await fixture<HTMLElement>(
+        '<div><ul><li><uvalib-loan-status due="2026-12-18T20:00"></uvalib-loan-status></li></ul><ul></ul></div>',
+      );
+      const el = wrap.querySelector<UvalibLoanStatus>('uvalib-loan-status')!;
+      await el.updateComplete;
+      wrap.lastElementChild!.append(el.parentElement!);
+      clockNow += 2000;
+      await says(el, 'Overdue since 8pm today');
+    });
+
+    it('an invalid now is ignored and the clock runs; ms as text pins it', async () => {
+      clockNow = Date.parse('2026-12-18T19:59:59-05:00');
+      const el = await make(
+        '<uvalib-loan-status now="soon" due="2026-12-18T20:00"></uvalib-loan-status>',
+      );
+      expect(line(el).textContent).to.equal('Due today at 8pm');
+      clockNow += 2000;
+      await says(el, 'Overdue since 8pm today');
+      el.setAttribute('now', String(Date.parse('2026-12-18T10:00:00-05:00')));
+      await el.updateComplete;
+      expect(line(el).textContent).to.equal('Due today at 8pm');
+    });
   });
 
   it('no-style: plain words, still inline', async () => {
