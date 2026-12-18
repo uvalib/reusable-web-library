@@ -183,8 +183,9 @@ function isInert(el: Element): boolean {
  * with a result per item. Setting `items` (an array, even empty) lists them in the panel: a
  * title, a secondary line (`detail`) and a status line (`status` text, or a child of the app's
  * in the slot named by `statusSlot`), each with a 44px Remove button named "Remove <title>"
- * (idle only; focus moves to the next item's Remove, else the previous, else Confirm, and the
- * removal is announced politely). `{count}` in `heading`, `confirm-label` and `retry-label`
+ * (before Confirm, and after `failed` or `unknown` on the items not done; focus moves to the
+ * next item's Remove, else the previous, else Cancel, or after an outcome Try again or Close,
+ * and the removal is announced politely, never the summary again). `{count}` in `heading`, `confirm-label` and `retry-label`
  * becomes "3 books" (`noun`, `noun-plural`); Confirm gets the count appended when its label has
  * none, and cannot be pressed with no items. Confirm fires `uvalib-confirm` with
  * `detail.ids`. The app sets `results` (`{ [id]: { status, message } }`, a new object each
@@ -576,6 +577,9 @@ export class UvalibConfirm extends UvalibElement {
   @property({ type: String, attribute: 'removed-label' }) removedLabel = 'Removed {title}.';
   /** List mode: announced after a removal (`{count}`). */
   @property({ type: String, attribute: 'left-label' }) leftLabel = '{count} left.';
+  /** List mode: announced after removing an item that failed or is unknown (`{count}`, those left to try again). */
+  @property({ type: String, attribute: 'retry-left-label' }) retryLeftLabel =
+    '{count} to try again.';
   /** List mode: shown, and announced, when no item is left. */
   @property({ type: String, attribute: 'empty-label' }) emptyLabel = 'Nothing left to confirm.';
   /** List mode: a done item's word. */
@@ -853,11 +857,22 @@ export class UvalibConfirm extends UvalibElement {
   };
 
   /** List mode: Remove. Unless the page cancels the event, hide the item, move focus and say so. */
+  /** List mode: whether an item can be removed: any while idle; after failed or unknown, those not done. */
+  private removable(id: string): boolean {
+    const now = this.current;
+    return (
+      now === 'idle' ||
+      ((now === 'failed' || now === 'unknown') && this.taken.get(id)?.status !== 'done')
+    );
+  }
+
   private onRemove(item: ConfirmItem): void {
-    if (this.current !== 'idle' || isInert(this)) return;
     const id = String(item.id);
+    if (!this.removable(id) || isInert(this)) return;
+    const idle = this.current === 'idle';
     const ids = this.ids;
-    const at = ids.indexOf(id);
+    // Its place among the Remove buttons (after an outcome, done items have none).
+    const at = ids.filter((x) => this.removable(x)).indexOf(id);
     const remaining = ids.filter((x) => x !== id);
     const ok = this.dispatchEvent(
       new CustomEvent<ConfirmRemoveDetail>('uvalib-confirm-remove', {
@@ -873,15 +888,22 @@ export class UvalibConfirm extends UvalibElement {
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const buttons = this.root.querySelectorAll<HTMLElement>('.remove');
-      // The next item's Remove, else the previous one's, else Confirm.
+      // The next item's Remove, else the previous one's, else Cancel (an empty list: Confirm
+      // cannot be pressed) or, after an outcome, Try again (or Close, with nothing to retry).
       (
         buttons[at] ??
         buttons[at - 1] ??
-        this.root.querySelector<HTMLElement>('.btn.primary')
+        this.root.querySelector<HTMLElement>(idle ? '.btn.secondary' : '.btn.primary')
       )?.focus(VISIBLE);
-      const left = remaining.length
-        ? fill(this.leftLabel, { count: this.countText(remaining.length) })
-        : squash(this.emptyLabel);
+      // After an outcome the summary is not said again: only the removal and what is left to try.
+      const retry = this.retryIds.length;
+      const left = idle
+        ? remaining.length
+          ? fill(this.leftLabel, { count: this.countText(remaining.length) })
+          : squash(this.emptyLabel)
+        : retry
+          ? fill(this.retryLeftLabel, { count: this.countText(retry) })
+          : '';
       this.say(
         squash(`${fill(this.removedLabel, { title: squash(item.title) || id })} ${left}`),
         false,
@@ -1262,7 +1284,7 @@ export class UvalibConfirm extends UvalibElement {
                 }
               </div>
               ${
-                idle
+                this.removable(String(i.id))
                   ? html`<button
                       type="button"
                       class="remove"
