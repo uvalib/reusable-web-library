@@ -105,6 +105,41 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 11. **`<uvalib-confirm>` is not for a plain yes or no.** Ask that with MCP elicitation (no UI; where the host supports it); use the panel for a rich review (what, where, when, for whom, rules) and a visible outcome.
 
+    **Several items at once** (renew three loans, cancel two holds): set the panel's `items` and relay `detail.ids` to one tool call; the tool answers with a result per id, and the panel shows each in place, sets `state` from them and announces the summary once. Try again sends only the ids not done (`retry: true`). Let the tool return a per-item result for what it tried, `isError` only when it did nothing, and set `state = 'unknown'` yourself when the call throws (the ids without a result may have gone through):
+
+    ```js
+    const renew = document.querySelector('uvalib-confirm#renew'); // heading="Renew {count}" noun="book" confirm-label="Renew"
+    renew.items = loans.map((l) => ({
+      id: l.id,
+      title: l.title,
+      detail: l.author,
+      status: `Due ${l.due}`,
+    }));
+    renew.addEventListener('uvalib-confirm-remove', (e) =>
+      app.updateModelContext({
+        content: [
+          { type: 'text', text: `Loans to renew: ${e.detail.remaining.join(', ') || 'none'}` },
+        ],
+      }),
+    );
+    renew.addEventListener('uvalib-confirm', async (e) => {
+      try {
+        const r = await app.callServerTool({
+          name: 'renew_loans',
+          arguments: { ids: e.detail.ids },
+        });
+        if (view.inert) return;
+        if (r.isError) return void (renew.state = 'failed'); // nothing was renewed
+        // structuredContent.results: { [id]: { status: 'done' | 'failed' | 'unknown', message } }
+        renew.results = { ...renew.results, ...r.structuredContent.results };
+      } catch {
+        if (!view.inert) renew.state = 'unknown';
+      }
+    });
+    ```
+
+    At 320px three items with their results and the summary take about 30 to 37rem; keep the list to what the visitor chose (no more than a handful), and use `result-*-label` and `*-count-label` for the action's own words ("Renewed.", "{count} could not be renewed").
+
 12. **Size, one view per tool, payload.** `new App(info, caps, { autoResize: true })` so the frame follows the content; keep the view within `hostContext.containerDimensions` (`height`/`maxHeight`, `width`/`maxWidth`), and for the connector directory at most 500px tall inline with no nested vertical scrolling (page with `<uvalib-pager mode="load-more">`); pad the view's root (not `<body>`: base.css uses its padding for an open combobox list) by `hostContext.safeAreaInsets` (`connectMcpApp`'s `--uva-safe-area-*` variables). One tool, one focused view (the server side is in the build-mcp-app skill). Hosts cap a tool result (about 150,000 characters in claude.ai and Desktop, about 25,000 tokens in Claude Code; over it `JSON.parse` fails): send `LibraryInfo[]` with only the libraries shown and hours for the week shown (or the simple hours shape where your version has it), not the raw JSON:API list or many weeks of LibCal; fetch more with `callServerTool`.
 
 ## Verify

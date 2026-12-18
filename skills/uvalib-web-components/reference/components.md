@@ -971,7 +971,7 @@ An editable text field that suggests values as you type, from a local list or a 
 
 ## `<uvalib-confirm>`
 
-A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. The app must not set `failed` after `done`: Close would become Try again and could repeat an action that succeeded. A value that is not a state is ignored (one warning). Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too, even when the content has an `[autofocus]` control: a review starts at its title); Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame. Inside an `inert` subtree (an MCP App view that a newer one superseded) it does nothing: Confirm, Cancel and Close cannot be pressed (by pointer, keyboard or a scripted `click()`), no event fires, and nothing is announced, even when the app still sets `state`.
+A review-and-confirm panel for an action that matters: booking a room, reserving equipment, registering for an event, placing, renewing or cancelling a hold. It shows what will happen (`item`, `place`, `time` and `for` slots, as a list of terms; any other markup in the default slot), the rules or obligations (`slot="rules"`), and Confirm and Cancel. The app does the action; the panel only presents it. The app drives it with events and `state`: pressing Confirm sets `state="busy"` at once (so a second press does nothing, before the app has even heard of the first) and fires `uvalib-confirm`; the app does the action and sets `state` to `done`, `failed` (with the reason in `message`) or `unknown` (the system did not answer in time: it may have gone through; `message` says what to check). Cancel the event to stay where it was. Events rather than an async callback: they work the same from any framework or none, an MCP App can relay them across its frame (a promise cannot cross it), the app owns its timeouts (only it knows when an answer is `unknown`), and a panel re-rendered from saved data can be put straight into its outcome. The buttons follow the state: Confirm and Cancel (idle); both inert while busy (focusable, `aria-disabled`); Try again and Cancel (failed); Close (done, unknown: trying again could do it twice). The outcome is a base.css message box (`.uvalib-message`: success, error, warning) whose text is 7:1 or more on its background in light and dark (WCAG AAA), and which says what happened in words, never by colour alone. The app must not set `failed` after `done`: Close would become Try again and could repeat an action that succeeded. A value that is not a state is ignored (one warning). Focus and announcements: `show(opener)` shows the panel and focuses its heading (modal too, even when the content has an `[autofocus]` control: a review starts at its title); Cancel and Close hide it and return focus to the opener (or `return-focus`). Busy is announced politely. An outcome that arrives while focus is in the panel moves focus to the outcome box, which is then read (so a stray Enter cannot press Close); `failed` leaves focus on Try again and is announced assertively; with focus elsewhere, `done` is announced politely and `failed` and `unknown` assertively. Nothing is announced on the first render. `modal` shows the same panel in a `<uvalib-dialog>` (the page is inert behind it; Escape and the backdrop dismiss it as Cancel or Close would, but never while busy for the backdrop; Escape while busy only hides it, and the outcome is still announced). Inline (the default) suits an MCP App, whose frame grows with its content; a modal is clipped to the frame. Inside an `inert` subtree (an MCP App view that a newer one superseded) it does nothing: Confirm, Cancel and Close cannot be pressed (by pointer, keyboard or a scripted `click()`), no event fires, and nothing is announced, even when the app still sets `state`. List mode (`items`, issue #114): several items at once (renew three loans, cancel two holds), with a result per item. Setting `items` (an array, even empty) lists them in the panel: a title, a secondary line (`detail`) and a status line (`status` text, or a child of the app's in the slot named by `statusSlot`), each with a 44px Remove button named "Remove <title>" (idle only; focus moves to the next item's Remove, else the previous, else Confirm, and the removal is announced politely). `{count}` in `heading`, `confirm-label` and `retry-label` becomes "3 books" (`noun`, `noun-plural`); Confirm gets the count appended when its label has none, and cannot be pressed with no items. Confirm fires `uvalib-confirm` with `detail.ids`. The app sets `results` (`{ [id]: { status, message } }`, a new object each time); each shows in place, in words with an icon. When every id sent has one, the panel sets `state` itself (any failed: `failed`; else any unknown: `unknown`; else `done`) and announces a summary once, politely ("2 done, 1 not done."). Setting an outcome `state` instead gives the ids without a result that status, and that state stands. Try again (after `failed` or `unknown`) sends only the ids not done, with `retry: true`; the done ones stay shown. The secondary button is then Close (`uvalib-confirm-close`) when anything may have gone through, else Cancel. The panel never writes `items` or `results`. Without `items`, nothing changes.
 
 ### Attributes
 
@@ -997,6 +997,18 @@ A review-and-confirm panel for an action that matters: booking a room, reserving
 | `failed-label` | `string` | `'That did not go through.'` | The failed outcome's first line. |
 | `unknown-label` | `string` | `'We could not tell whether that went through.'` | The unknown outcome's first line. |
 | `unknown-hint` | `string` | `'Check before you try again, so it is not done twice.'` | The unknown outcome's second line when there is no `message`. |
+| `noun` | `string` | `'item'` | List mode: what an item is, for "3 books" (`{count}`). |
+| `noun-plural` | `string` | `''` | List mode: the plural (default: `noun` and "s"). |
+| `remove-label` | `string` | `'Remove'` | List mode: the Remove button's visible word; its name adds the title ("Remove The Lost World"). |
+| `removed-label` | `string` | `'Removed {title}.'` | List mode: announced on removal (`{title}`). |
+| `left-label` | `string` | `'{count} left.'` | List mode: announced after a removal (`{count}`). |
+| `empty-label` | `string` | `'Nothing left to confirm.'` | List mode: shown, and announced, when no item is left. |
+| `result-done-label` | `string` | `'Done.'` | List mode: a done item's word. |
+| `result-failed-label` | `string` | `'Not done.'` | List mode: a failed item's word (its `message` says why). |
+| `result-unknown-label` | `string` | `'May have gone through.'` | List mode: an unknown item's word. |
+| `done-count-label` | `string` | `'{count} done'` | List mode: the summary's part for done items (`{count}`, a number). |
+| `failed-count-label` | `string` | `'{count} not done'` | List mode: the summary's part for failed items. |
+| `unknown-count-label` | `string` | `'{count} may have gone through'` | List mode: the summary's part for unknown items. |
 | `no-shadow-dom` | `boolean` | `false` |  |
 | `no-style` | `boolean` | `false` |  |
 
@@ -1013,6 +1025,7 @@ A review-and-confirm panel for an action that matters: booking a room, reserving
 | `failed` | More for the failed outcome, after its line. |
 | `unknown` | More for the unknown outcome: where to check. |
 | (default) | Any other summary markup, under the list of terms. |
+| `statusSlot` | List mode: an item's status line (an element of the app's), in the slot its item's `statusSlot` names. |
 
 ### CSS parts
 
@@ -1023,6 +1036,10 @@ A review-and-confirm panel for an action that matters: booking a room, reserving
 | `summary` | The list of terms. |
 | `rules` | The rules box. |
 | `outcome` | Each outcome box. |
+| `items` | List mode: the list. |
+| `item` | List mode: each item. |
+| `remove` | List mode: each Remove button. |
+| `result` | List mode: each item's result line. |
 | `actions` | The button row. |
 | `confirm` | The primary button (Confirm, Try again, Close). |
 | `cancel` | Cancel. |
@@ -1040,11 +1057,12 @@ A review-and-confirm panel for an action that matters: booking a room, reserving
 
 | Event | Description |
 |---|---|
+| `uvalib-confirm-remove` | List mode: Remove pressed: `detail` is `{ id, remaining }`. Update your own list; cancel it (`preventDefault()`) to keep the item. Bubbles, is composed and cancelable. |
 | `type` |  |
-| `uvalib-confirm` | The visitor pressed Confirm (or Try again): `detail` is `{ attempt, retry }`. `state` is already `busy`. Do the action, then set `state`. Cancel it (`preventDefault()`) to go back to the state before. Bubbles, is composed and cancelable. |
+| `uvalib-confirm` | The visitor pressed Confirm (or Try again): `detail` is `{ attempt, retry }`, and in list mode `ids` (the items to act on). `state` is already `busy`. Do the action, then set `state`. Cancel it (`preventDefault()`) to go back to the state before. Bubbles, is composed and cancelable. |
 | `uvalib-confirm-cancel` | Cancel (or, modal, Escape or the backdrop) before the action ran or after it failed: `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it (a modal already closed by Escape stays closed). Bubbles and is composed. |
 | `uvalib-confirm-close` | Close after done or unknown (or, modal, Escape or the backdrop then): `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it. Bubbles and is composed. |
-| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-confirm', 'confirm']`, `['uvalib-confirm', 'retry']` or `['uvalib-confirm', 'cancel']` when a visitor does that (not when the page cancels the event). Never the heading, summary or message. Bubbles and is composed. |
+| `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-confirm', 'confirm']`, `['uvalib-confirm', 'retry']` or `['uvalib-confirm', 'cancel']` when a visitor does that (not when the page cancels the event); list mode: `['uvalib-confirm', 'confirm' \| 'retry', 'items', count]`, and when the results are in `['uvalib-confirm', 'results', 'done' \| 'failed' \| 'unknown', count]` (each count over 0). Never the heading, summary, message, titles or ids. Bubbles and is composed. |
 
 ### CSS custom properties
 
@@ -1059,6 +1077,8 @@ A review-and-confirm panel for an action that matters: booking a room, reserving
 | `--uva-color-button-hover-bg` |  | Dark-mode role token: hovered buttons (else `--uva-blue-alt-A`). |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
 | `--uva-color-alert-text` |  | Dark-mode role token: outcome text (else `--uva-grey-darkest`; 7:1 or more on each outcome background). |
+| `--uva-color-status-success-border` |  | List mode: the done icon (else `--uva-green-A`). |
+| `--uva-color-alert-critical-border` |  | List mode: the failed icon (else `--uva-red-B`). |
 
 ## `<uvalib-contents>`
 
