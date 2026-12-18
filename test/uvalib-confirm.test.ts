@@ -671,7 +671,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       ]);
     });
 
-    it('an empty list: a message, Confirm cannot be pressed, focus on Confirm', async () => {
+    it('an empty list: a message, Confirm cannot be pressed, focus on Cancel', async () => {
       const el = await make();
       let fired = 0;
       el.addEventListener('uvalib-confirm', () => fired++);
@@ -685,7 +685,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(text(q(el, '.empty'))).to.equal('Nothing left to confirm.');
       expect(text(primary(el))).to.equal('Renew 0 books');
       expect(primary(el).getAttribute('aria-disabled')).to.equal('true');
-      expect(deepActive() === primary(el)).to.equal(true);
+      expect(deepActive() === cancelBtn(el)).to.equal(true);
       expect((await live(el)).polite).to.equal('Removed Beloved. Nothing left to confirm.');
       primary(el).click();
       expect(fired).to.equal(0);
@@ -1061,6 +1061,111 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         console.warn = orig;
       }
       expect(warns.length).to.equal(1);
+    });
+
+    it('after failed or unknown, those items keep Remove; Try again follows; the summary is not said again', async () => {
+      const el = await make();
+      const log = liveLog(el);
+      const seen: ConfirmRemoveDetail[] = [];
+      el.addEventListener('uvalib-confirm-remove', (e) =>
+        seen.push((e as CustomEvent<ConfirmRemoveDetail>).detail),
+      );
+      primary(el).focus();
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, {
+        l1: { status: 'done', message: 'Now due 15 January.' },
+        l2: { status: 'failed', message: 'Recalled by another reader.' },
+        l3: { status: 'unknown' },
+      });
+      await live(el);
+      // Done items have no Remove.
+      expect(removes(el).map((b) => text(b))).to.deep.equal([
+        'Remove Middlemarch',
+        'Remove Beloved',
+      ]);
+      for (const b of removes(el)) expect(b.getBoundingClientRect().height).to.be.at.least(44);
+      expect(text(primary(el))).to.equal('Try again');
+      await expectNoAxeViolations(el.parentElement!);
+      // Drop the recalled book: focus to the next one's Remove; the count to try again follows.
+      removes(el)[0]!.focus();
+      removes(el)[0]!.click();
+      await el.updateComplete;
+      expect(seen).to.deep.equal([{ id: 'l2', remaining: ['l1', 'l3'] }]);
+      expect(text(deepActive())).to.equal('Remove Beloved');
+      expect(el.state).to.equal('failed');
+      expect(results(el)).to.deep.equal(['Renewed. Now due 15 January.', 'May have gone through.']);
+      expect((await live(el)).polite).to.equal('Removed Middlemarch. 1 book to try again.');
+      // Try again sends only what is left.
+      await pastGuard();
+      let ids: string[] = [];
+      el.addEventListener(
+        'uvalib-confirm',
+        (e) => (ids = (e as CustomEvent<ConfirmDetail>).detail.ids!),
+        { once: true },
+      );
+      primary(el).click();
+      expect(ids).to.deep.equal(['l3']);
+      await el.updateComplete;
+      expect(removes(el).length).to.equal(0); // busy
+      await answer(el, { l3: { status: 'failed', message: 'Account blocked.' } });
+      // Removing the last one: nothing to try again, Close remains and takes focus.
+      removes(el)[0]!.focus();
+      removes(el)[0]!.click();
+      await el.updateComplete;
+      expect(text(primary(el))).to.equal('Close');
+      expect(cancelBtn(el).hidden).to.equal(true);
+      expect(deepActive() === primary(el)).to.equal(true);
+      expect((await live(el)).polite).to.equal('Removed Beloved.');
+      await expectNoAxeViolations(el.parentElement!);
+      // Each summary said once, never again for a removal.
+      const summaries = log.filter((t) => /renewed|could|not known/.test(t));
+      expect(new Set(summaries).size).to.equal(summaries.length);
+      let closed = 0;
+      el.addEventListener('uvalib-confirm-close', () => closed++);
+      primary(el).click();
+      expect(closed).to.equal(1);
+    });
+
+    it('removals after an outcome are not reported to analytics', async () => {
+      const rec = recordAnalytics();
+      try {
+        const el = await make('');
+        primary(el).click();
+        await el.updateComplete;
+        await answer(el, {
+          l1: { status: 'done' },
+          l2: { status: 'failed' },
+          l3: { status: 'failed' },
+        });
+        removes(el)[0]!.click();
+        await el.updateComplete;
+        expect(rec.of('uvalib-analytics-event').map((d) => d.event)).to.deep.equal([
+          ['uvalib-confirm', 'confirm', 'items', 3],
+          ['uvalib-confirm', 'results', 'done', 1],
+          ['uvalib-confirm', 'results', 'failed', 2],
+        ]);
+      } finally {
+        rec.restore();
+      }
+    });
+
+    it('modal: removing the last item keeps focus in the dialog, on Cancel', async () => {
+      const el = await make(`modal ${RENEW}`);
+      el.show();
+      await el.updateComplete;
+      await nextFrame();
+      for (let i = 0; i < 3; i++) {
+        removes(el)[0]!.focus();
+        removes(el)[0]!.click();
+        await el.updateComplete;
+      }
+      const dlg = q(el, 'uvalib-dialog');
+      expect(deepActive() === cancelBtn(el)).to.equal(true);
+      expect(within(dlg, deepActive())).to.equal(true);
+      expect(primary(el).getAttribute('aria-disabled')).to.equal('true');
+      expect(text(q(el, '.empty'))).to.equal('Nothing left to confirm.');
+      el.hide();
     });
 
     it('modal: the dialog is named with the count', async () => {
