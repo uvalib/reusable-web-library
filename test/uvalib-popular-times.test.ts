@@ -688,6 +688,17 @@ describe('uvalib-popular-times (#105)', function () {
         expect(visible(q(el, '.pt-days'))).to.equal(false);
         expect(visible(q(el, '.pt-age-short'))).to.equal(false);
         expect(q(el, '.pt-age-full')!.getBoundingClientRect().width).to.be.above(20);
+        // Compact on a wide page: at most about 20rem, at the inline start, the buttons beside
+        // the name.
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const row = q(el, '.pt-stepper')!.getBoundingClientRect();
+        expect(row.width).to.be.at.most(20 * rem + 1);
+        expect(row.left).to.be.closeTo(wrap.getBoundingClientRect().left, 1);
+        const [p, n] = qa(el, '.pt-step').map((b) => b.getBoundingClientRect());
+        const day = q(el, '.pt-step-day')!.getBoundingClientRect();
+        expect(day.left - p!.right).to.be.at.most(1);
+        expect(n!.left - day.right).to.be.at.most(1);
+        expect(day.width).to.be.at.least(100);
         // Any other value: automatic.
         el.setAttribute('day-control', 'tabs');
         await settle(el);

@@ -232,6 +232,8 @@ const structuralRules = (host: string) => `
     display: none;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     align-items: stretch;
+    /* Compact when forced on a wide page: the buttons beside the name, at the inline start. */
+    max-inline-size: 20rem;
     margin: 0 0 0.25rem;
   }
   ${host} .pt-control[data-control='stepper'] .pt-days { display: none; }
@@ -404,6 +406,7 @@ const FOCUS = unsafeCSS('var(--uva-color-focus, var(--uva-brand-orange, #e57200)
  * holding a key steps once. The name is not a live region: the same polite status says "Showing
  * Wednesday" once. `day-control="buttons"` keeps the buttons (two rows under 308px). When the form
  * changes under focus, focus moves to the stepper's day name or to the day buttons' tab stop.
+ * The stepper is at most 20rem wide, at the inline start.
  * The chart is one image named by a sentence ("Usually busiest around 2pm on
  * Tuesday. Live: busier than usual."); "Show as a table" swaps in the same hours as a table,
  * for everyone. The live line ("Live: busier than usual, updated 5 minutes ago") is always
