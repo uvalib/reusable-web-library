@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.31.0 — 2026-12-18
+
+### Features
+
+- Remove on the items that failed or are unknown; an empty list focuses Cancel (#114)
+- <uvalib-loan-status>, a loan's or hold's status in words, and loans.js to word and sort without it (#113)
+- list mode: several items, removal, a result per item, retry of failed and unknown (#114)
+
+### Fixes
+
+- review findings in list mode (#114)
+- the clock keeps running after a move or with an invalid now; the autumn repeated hour is its first occurrence; the badge's text is the line (#113)
+
+### Performance
+
+- no repeat directive; a tighter list; budget 25,200 (#114)
+
+### Other
+
+- Merge branch 'feat/confirm-list' into integrate/round-113-114
+- Merge branch 'feat/confirm-list' into integrate/round-113-114
+- Merge branch 'feat/loan-status' into integrate/round-113-114
+- list mode in a narrow frame, the analytics catalogue, an MCP App under strict CSP; a Renew several loans example (#114)
+
 ## v1.30.0 — 2026-12-18
 
 ### Features
