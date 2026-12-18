@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.29.0 — 2026-12-18
+
+### Features
+
+- the stepper at most 20rem wide, at the inline start (#111)
+- a one-row day stepper and short live age under 308px (#111)
+
+### Fixes
+
+- the short age always on screen when narrow; a held Enter steps once (#111)
+
+### Other
+
+- Merge branch 'feat/popular-times-stepper': a one-row day stepper and short live age for narrow popular times (#111); narrow-frame tests size the frame as the MCP Apps SDK does
+- size the frame as the MCP Apps SDK does
+
 ## v1.28.0 — 2026-12-17
 
 ### Features
