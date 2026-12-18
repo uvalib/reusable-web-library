@@ -280,6 +280,7 @@ export const base = css`
       uvalib-copy,
       uvalib-show-more,
       uvalib-popular-times,
+      uvalib-loan-status,
       uvalib-floorplan
     ):not(:defined)[hidden],
   :where(uvalib-combobox, uvalib-image-regions):not(:defined) > [hidden] {

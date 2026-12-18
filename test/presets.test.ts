@@ -120,6 +120,7 @@ describe('playground presets', function () {
       'weekly-hours',
       'time-slots',
       'popular-times',
+      'loan-status',
       'events',
       'event-qr',
       'slides',
@@ -145,6 +146,7 @@ describe('playground presets', function () {
       'Maps',
       'Search',
       'Hours',
+      'Account',
       'Events',
       'Slides',
       'Analytics',
@@ -226,6 +228,7 @@ describe('playground presets', function () {
         'uvalib-date-histogram-light',
       ],
       Hours: ['todays-hours', 'weekly-hours', 'time-slots', 'popular-times'],
+      Account: ['loan-status'],
       Events: ['events', 'event-qr'],
       Slides: ['slides', 'slides-stage', 'slides-layouts'],
       Analytics: ['analytics'],
@@ -563,6 +566,61 @@ describe('playground presets', function () {
         expect(doc.querySelector<HTMLButtonElement>('#book')!.disabled).to.equal(false);
         expect(doc.documentElement.scrollWidth).to.be.at.most(width);
         await auditPage(doc);
+        expect(errors).to.deep.equal([]);
+      } finally {
+        iframe.remove();
+      }
+    });
+  }
+
+  for (const width of [1000, 320]) {
+    it(`loan-status: both lists in words, sorted attention first, axe passes (${width}px)`, async () => {
+      const p = presets.find((x) => x.id === 'loan-status')!;
+      const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+      iframe.style.width = `${width}px`;
+      iframe.style.height = '900px';
+      try {
+        const doc = iframe.contentDocument!;
+        await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-loan-status']);
+        type Status = HTMLElement & {
+          updateComplete: Promise<unknown>;
+          text: string;
+          rank: number;
+        };
+        const lists = [...doc.querySelectorAll('.loans')].map((l) => [
+          ...l.querySelectorAll<Status>('uvalib-loan-status'),
+        ]);
+        await Promise.all(lists.flat().map((e) => e.updateComplete));
+        expect(lists.map((l) => l.map((e) => e.text))).to.deep.equal([
+          [
+            'Overdue since December 1',
+            'Recalled: overdue since December 15',
+            'Recalled: return by Tuesday, December 22',
+            'Marked lost',
+            'Reported as returned',
+            'Due today at 3pm',
+            'Due tomorrow, Saturday, December 19',
+            'Due in 3 days, Monday, December 21',
+            'Due January 15, 2027',
+            'Due December 22, 2027',
+            'No due date',
+          ],
+          [
+            'Ready for pickup, last day today',
+            'Ready for pickup until December 28',
+            'Pickup ended December 16',
+            'In transit to the pickup location',
+            'Waiting, next in line',
+            'Waiting, number 4 in line',
+          ],
+        ]);
+        for (const l of lists) {
+          const ranks = l.map((e) => e.rank);
+          expect(ranks).to.deep.equal([...ranks].sort((a, b) => a - b));
+        }
+        expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+        await auditPage(doc);
+        expect(countMain(doc)).to.equal(1);
         expect(errors).to.deep.equal([]);
       } finally {
         iframe.remove();

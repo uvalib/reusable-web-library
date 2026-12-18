@@ -19,6 +19,7 @@ Reusable web components for UVA Library sites, built with Lit and TypeScript:
 - **QR codes:** `<uvalib-qr>` (a QR code in the library's colours, for an event's page on a slide or a poster).
 - **Trees:** `<uvalib-tree>` (a finding aid's collection, series, boxes and folders as an ARIA tree, with children loaded on demand and checkboxes for a request list).
 - **Popular times:** `<uvalib-popular-times>` (how busy a place usually is, hour by hour, for each day of the week, with now marked and a live “busier than usual”).
+- **Loans and holds:** `<uvalib-loan-status>` (a loan's or hold's status in words: due, due soon, overdue, recalled, ready for pickup, waiting; with an optional badge), and `loans.js`, the same wording and sort as plain functions.
 - **Booking:** `<uvalib-time-slots>` (a time-slot availability grid for rooms, equipment and appointments, with a compact list view for narrow frames).
 - **Slides:** `<uvalib-slides>` with `slides.css` (a talk in the Library look, with a presenter view and a reader view; its own import, not in the package index).
 - **Library hours:** `<site-hours-section>`, `<library-weekly-hours>` and `<library-hours-setup>`.
@@ -207,7 +208,7 @@ The page is built with the library itself. Its header's main navigation is the e
 
 - `https://unpkg.internal.lib.virginia.edu/web-components/v1/<tag>.js` is the major alias. It follows releases within major 1 and is cached for about 5 minutes.
 - `https://unpkg.internal.lib.virginia.edu/web-components/vX.Y.Z/<tag>.js` is an exact, immutable version. Use it to pin.
-- `tokens.css` and `base.css` live at the same prefix (`.../v1/tokens.css`), and so does `analytics.js`, the analytics helpers for a page's own scripts (`trackEvent`, `trackSearch`, `createSearchTracker`; no element, no Lit; see [Analytics](#analytics)), and `catalog.js`, the catalog display helpers (see [Catalog records](#catalog-records-catalogjs)), and `floorplans/<library>.js` and `floorplans/index.js`, the library floor plans synced from LibCal (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)).
+- `tokens.css` and `base.css` live at the same prefix (`.../v1/tokens.css`), and so does `analytics.js`, the analytics helpers for a page's own scripts (`trackEvent`, `trackSearch`, `createSearchTracker`; no element, no Lit; see [Analytics](#analytics)), and `catalog.js`, the catalog display helpers (see [Catalog records](#catalog-records-catalogjs)), and `loans.js`, the loan and hold status helpers (see [Loans and holds](#loans-and-holds)), and `floorplans/<library>.js` and `floorplans/index.js`, the library floor plans synced from LibCal (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)).
 - Never use the legacy `/web-components/latest/` or `/web-components/cdn-v*` paths; they belong to the old components. See [migration](docs/migration.md).
 - `site-page.js` also loads the header and footer. For Matomo, give `<site-page>` a `matomo-id` (it then loads the analytics code itself), or add `site-analytics.js` and a `<site-analytics>` element; see [Analytics](#analytics).
 - Link `base.css` in `<head>` too. `<site-page>` installs the same page-level base styles itself, but only after the first paint, so without the link the page jumps once: the browser's default body margin goes away, and a heading's top margin stops collapsing through the not-yet-upgraded `<site-page>` (layout shifts Lighthouse counts on every page). With the link, `<site-page>` also stays invisible until its script has run, so its content never paints above where the header goes; if the script fails to load, the content appears anyway after two seconds. Sites with `no-global-styles` skip `base.css`, as that attribute turns those styles off.
@@ -271,7 +272,7 @@ npm i @uvalib/web-components
 import '@uvalib/web-components/site-page.js'; // registers site-page, site-header, site-main-nav and site-footer
 ```
 
-The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css`, `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)) and `cms-decap.css` (Decap CMS's editor, see [Git-based CMS editors](#git-based-cms-editors-decap-cms)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too), and `@uvalib/web-components/catalog.js` the catalog display helpers (only there; see [Catalog records](#catalog-records-catalogjs)). `@uvalib/web-components/floorplans/<library>.js` is one library's floor plans from LibCal, and `floorplans/index.js` the list of libraries (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)). Do not load the same component from both the CDN and npm on one page.
+The define entries are `site-page.js`, `site-header.js`, `site-main-nav.js`, `site-footer.js`, `site-analytics.js`, `uvalib-analytics.js`, `site-style.js`, `uvalib-filter.js`, `uvalib-date-range.js`, `uvalib-date-histogram.js`, `site-hours-section.js`, `library-weekly-hours.js`, `library-hours-setup.js`, `events-section.js`, `bento-box.js` and `uvalib-pagefind-search.js`. The package root (`import '@uvalib/web-components'`) exports the classes only and registers nothing. To use a class such as `SitePage` directly, also import the define entries. CSS is available as `@uvalib/web-components/tokens.css`, `base.css`, `pagefind.css` (the Pagefind theme, see [Static-site search](#static-site-search-pagefind)) and `cms-decap.css` (Decap CMS's editor, see [Git-based CMS editors](#git-based-cms-editors-decap-cms)). `@uvalib/web-components/analytics.js` has the analytics helpers on their own (`base.js` exports them too), and `@uvalib/web-components/catalog.js` the catalog display helpers (only there; see [Catalog records](#catalog-records-catalogjs)), and `@uvalib/web-components/loans.js` the loan and hold status helpers (only there; see [Loans and holds](#loans-and-holds)). `@uvalib/web-components/floorplans/<library>.js` is one library's floor plans from LibCal, and `floorplans/index.js` the list of libraries (see [Library floor plans from LibCal](#library-floor-plans-from-libcal-floorplanslibraryjs)). Do not load the same component from both the CDN and npm on one page.
 
 ## Quick start
 
@@ -2823,6 +2824,62 @@ Three elements show opening hours from the library's own data, for library.virgi
 - **Events.** `uvalib-popular-times-day-change` (`detail: { day }`, bubbling and composed) when the visitor chooses a day; not when `day` is set in script.
 - **Analytics.** `['uvalib-popular-times', 'day-change', '', <1–7, Monday 1>]` and `show-table` / `show-chart`. Never the place's name or the label.
 
+## Loans and holds
+
+`<uvalib-loan-status>` says a loan's or hold's status in words, for Library account views (checkouts, holds, requests) in pages and MCP Apps, so every app words, marks and sorts them the same way. The words are the content: a screen reader reads the line where it is (it is not a live region), and the element is inline, for a list item or a table cell, another component's included. It fetches nothing.
+
+```html
+<script
+  type="module"
+  src="https://unpkg.internal.lib.virginia.edu/web-components/v1/uvalib-loan-status.js"
+></script>
+
+<ul>
+  <li>Middlemarch <uvalib-loan-status due="2026-12-01"></uvalib-loan-status></li>
+  <li>Persuasion <uvalib-loan-status badge due="2026-12-21"></uvalib-loan-status></li>
+  <li>
+    Bleak House
+    <uvalib-loan-status
+      state="recalled"
+      due="2027-01-20"
+      recall-due="2026-12-22"
+    ></uvalib-loan-status>
+  </li>
+  <li>Beloved <uvalib-loan-status state="ready" pickup-by="2026-12-28"></uvalib-loan-status></li>
+  <li>Wolf Hall <uvalib-loan-status state="waiting" queue-position="2"></uvalib-loan-status></li>
+</ul>
+```
+
+- **Attributes.** `due` (ISO 8601: a date alone, `2026-12-21`, is due by the end of that New York day; or a date and time), `state` (`due`, `overdue`, `recalled`, `lost`, `claims-returned`, `in-transit`, `ready`, `waiting`; without it, a loan), `recall-due`, `pickup-by` (with `ready`), `queue-position` (with `waiting`, from 1), `soon-days` (due within this many New York days is “due soon”, today 0, inclusive; default 7), `now` (pins the clock, ISO 8601 or ms; without it the line keeps itself current: redrawn at New York midnight, when a deadline passes, and when the page is shown again), and `badge` (see below). A value that is not a date is ignored, with one console warning.
+- **Words** (with the clock at Friday, December 18, 2026, 10am in New York):
+
+  | Case                                                                                 | Shows                                                                                                                                                                                           |
+  | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Due later                                                                            | “Due December 30”; “Due December 22, 2027” (the year only when it is not this year)                                                                                                             |
+  | Due soon (to `soon-days`)                                                            | “Due today”, “Due today at 3pm”, “Due tomorrow, Saturday, December 19”, “Due in 3 days, Monday, December 21”                                                                                    |
+  | Overdue (from the date alone, `state` or not)                                        | “Overdue since December 1”, “Overdue since yesterday”, “Overdue since 9am today”; `state="overdue"` with no past date: “Overdue”                                                                |
+  | Recalled (`recall-due` wins over `due`, and alone marks a recall; without it, `due`) | “Recalled: return by January 5, 2027”, “Recalled: return by tomorrow, Saturday, December 19”, “Recalled: return today by 5pm”; past: “Recalled: overdue since December 15”; no date: “Recalled” |
+  | Lost, claims returned                                                                | “Marked lost”, “Reported as returned”                                                                                                                                                           |
+  | Ready for pickup                                                                     | “Ready for pickup until December 28”, “Ready for pickup, last day today”, “Ready for pickup until 5pm today”, “Ready for pickup”; past: “Pickup ended yesterday”                                |
+  | In transit                                                                           | “In transit to the pickup location”                                                                                                                                                             |
+  | Waiting                                                                              | “Waiting, number 2 in line”, “Waiting, next in line”, “Waiting”                                                                                                                                 |
+  | No date                                                                              | “No due date”                                                                                                                                                                                   |
+
+- **Dates.** New York dates and times whatever the visitor's zone, in the library's style (“Monday, December 21”, as the hours and time slots), each in a `<time datetime>` (`2026-12-21`, or `2026-12-18T15:00-05:00` with a time). Today, tomorrow, yesterday and “in N days” are New York calendar days. A time is shown only when it matters: 00:00 and 23:59 on New York's clock stand for the whole day (a library's usual end of day), any other time is the deadline itself (“Due today at 3pm”, overdue from 3:01pm). A time without an offset is New York's; `Z` is UTC, so `2026-12-22T00:00:00Z` is 7pm on December 21 in New York: send a date alone for a date.
+- **Badge.** Off by default (plain words; overdue and recalled in bold). `badge` makes the line base.css's status badge, with a glyph per tone so it never relies on colour: overdue, recalled and lost the alert's critical colours with an exclamation mark, due soon and claims returned the warning colours with a clock, ready the success colours with a tick, in transit and waiting the info colours with an arrow, the rest plain with a calendar. Text is 7:1 or more (WCAG AAA) on every tone, in light and dark (the `--uva-color-alert-*` role tokens), with a border in forced colours.
+- **Sorting: `rank`.** A read-only property, lower first, attention first: 0 overdue (a recall past its date included), 1 recalled, 2 lost, 3 claims returned, 4 due soon, 5 ready for pickup, 6 due later, 7 pickup ended, 8 in transit, 9 waiting, 10 no date. `kind` (the status's name, as in `LOAN_STATUS_RANK`) and `text` (the line) are read-only too.
+- **Without the element: `loans.js`.** `loanStatus(item, now?)` gives `{ kind, rank, tone, text, parts, recalled, deadline }` (`parts`: words and `{ text, datetime }` dates), `loanStatusText` and `loanStatusRank` the text or rank alone, `compareLoanStatus(a, b, now?)` sorts (the rank, then the earliest deadline, then the place in line), and `LOAN_STATUS_RANK` lists the ranks. `item` is `{ due, state, recallDue, pickupBy, queuePosition, soonDays }`. Pure functions with no imports (about 3 kB gzipped; the element loads the same file): CDN `…/web-components/v1/loans.js`, npm `@uvalib/web-components/loans.js`, not in the package root.
+
+  ```js
+  import { compareLoanStatus, loanStatusText } from '@uvalib/web-components/loans.js';
+  const now = Date.now(); // one clock for the whole list
+  loans.sort((a, b) => compareLoanStatus(a, b, now));
+  loanStatusText({ due: '2026-12-21' }, '2026-12-18T10:00'); // "Due in 3 days, Monday, December 21"
+  ```
+
+- **Analytics.** None: it is not interactive.
+- **Width.** It wraps inside its list item, and works at 320px. See the [Loans and holds](https://uvalib.github.io/reusable-web-library/#loan-status) example in the playground.
+
 ## Library events
 
 `<events-section>` shows upcoming library events from LibCal as a grid of cards, as on the library.virginia.edu home page. Each card is one link to the event's LibCal page: its title, a date column (month, day, weekday) and its time. Entry: `events-section.js` on the CDN, `@uvalib/web-components/events-section.js` on npm.
@@ -5224,6 +5281,43 @@ A text field that filters a long list on the page as you type: a collection's 47
 | `--uva-color-text-muted` |  | Dark-mode role token: placeholder, count and the clear icon (else #4f4f4f). |
 | `--uva-color-alert-info-bg` |  | Dark-mode role token: the no-match message background. |
 | `--uva-color-focus` |  | Dark-mode role token: focus ring (else `--uva-brand-orange`). |
+
+### `<uvalib-loan-status>`
+
+A loan's or hold's status in words, for Library account views (checkouts, holds, requests) in pages and MCP Apps: "Due in 3 days, Monday, December 21", "Overdue since December 1", "Recalled: return by January 5, 2027", "Ready for pickup until December 28", "Waiting, number 2 in line". Every date is New York's, in a `<time datetime>`. The words are the content (not a live region), so a screen reader reads the line where it is; the element is inline, for a list item or a table cell, including another component's. `badge` adds a pill with a glyph per tone (never colour alone); overdue and recalled are 7:1 or more (WCAG AAA), as alerts. The same wording, rank and sort are in `loans.js` (`loanStatus`, `loanStatusText`, `loanStatusRank`, `compareLoanStatus`) for apps that sort or word a list without rendering it. Without `now`, the line keeps itself current: it is redrawn at New York midnight, when a deadline passes, and when the page becomes visible again.
+
+#### Attributes
+
+| Attribute | Type | Default | Description |
+|---|---|---|---|
+| `due` | `string` | `''` | When it is due: ISO 8601 (`2027-12-22`, a date alone, due by the end of that New York day; or a date and time). |
+| `state` | `string` | `''` | `due`, `overdue`, `recalled`, `lost`, `claims-returned`, `in-transit`, `ready` or `waiting`. Without it, a loan (overdue once `due` has passed). |
+| `recall-due` | `string` | `''` | A recall's return-by date. It wins over `due`, and alone marks the loan recalled. |
+| `pickup-by` | `string` | `''` | With `state="ready"`: the last day (or time) to pick it up. |
+| `queue-position` | `number \| undefined` |  | With `state="waiting"`: the place in line, from 1. |
+| `now` | `string \| number \| undefined` |  | Pins the clock (ISO 8601 or ms), for tests and for a list worded at one moment. Default: the time now, kept current. |
+| `soon-days` | `number` | `7` | Due within this many New York days (today is 0, inclusive) is "due soon". Default 7. |
+| `badge` | `boolean` | `false` | Shows the status as a badge: a pill with a glyph, coloured by tone. Off by default: plain words. |
+| `no-shadow-dom` | `boolean` | `false` |  |
+| `no-style` | `boolean` | `false` |  |
+
+#### CSS parts
+
+| Part | Description |
+|---|---|
+| `status` | The line (the badge with `badge`). |
+
+#### CSS custom properties
+
+| Property | Default | Description |
+|---|---|---|
+| `--uva-color-text` |  | Dark-mode role token: the line's colour without the badge (else `--uva-grey-darkest`). |
+| `--uva-color-alert-text` |  | Dark-mode role token: the badge's text (else `--uva-grey-darkest`). |
+| `--uva-color-alert-critical-bg` |  | Dark-mode role token: overdue, recalled and lost badges (with `--uva-color-alert-critical-border`). |
+| `--uva-color-alert-warning-bg` |  | Dark-mode role token: due-soon and claims-returned badges (with `--uva-color-alert-warning-border`). |
+| `--uva-color-status-success-bg` |  | Dark-mode role token: the ready-for-pickup badge (with `--uva-color-status-success-border`). |
+| `--uva-color-alert-info-bg` |  | Dark-mode role token: in-transit and waiting badges (with `--uva-color-alert-info-border`). |
+| `--uva-color-track` |  | Dark-mode role token: the other badges (due later, pickup ended, no date). |
 
 ### `<uvalib-map>`
 

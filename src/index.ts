@@ -122,6 +122,7 @@ export type {
   PopularTimesToday,
   PopularTimesTodayHour,
 } from './components/uvalib-popular-times/UvalibPopularTimes.js';
+export { UvalibLoanStatus } from './components/uvalib-loan-status/UvalibLoanStatus.js';
 export { UvalibAudio } from './components/uvalib-audio/UvalibAudio.js';
 export { UvalibQr } from './components/uvalib-qr/UvalibQr.js';
 export type { QrCode, QrErrorCorrection } from './components/uvalib-qr/UvalibQr.js';
