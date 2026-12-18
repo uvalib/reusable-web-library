@@ -15,13 +15,27 @@ import '@uvalib/web-components/uvalib-time-slots.js';
 import '@uvalib/web-components/uvalib-confirm.js';
 import '@uvalib/web-components/uvalib-floorplan.js';
 
-const host = (window.__host = { openLink: [], modelContext: [], callServerTool: [] });
+const host = (window.__host = { openLink: [], modelContext: [], callServerTool: [], renew: [] });
 const app = {
   openLink: ({ url }) => host.openLink.push(url),
   updateModelContext: ({ content }) => host.modelContext.push(content[0].text),
   callServerTool: async ({ name, arguments: args }) => {
     host.callServerTool.push(name);
     await new Promise((r) => setTimeout(r, 20));
+    if (name === 'renew_loans') {
+      // The first call: one renewed, one recalled; a retry renews it.
+      host.renew.push(args.ids);
+      const first = host.renew.length === 1;
+      const results = Object.fromEntries(
+        args.ids.map((id) => [
+          id,
+          first && id === 'l2'
+            ? { status: 'failed', message: 'Recalled by another reader.' }
+            : { status: 'done', message: 'Now due 15 January.' },
+        ]),
+      );
+      return { structuredContent: { results } };
+    }
     if (name === 'load_children')
       return { structuredContent: { children: [{ id: `${args.id}-f1`, label: 'Folder 1' }] } };
     return { structuredContent: { id: 'B-1042' } };
@@ -131,6 +145,24 @@ panel.addEventListener('uvalib-confirm', async () => {
     panel.state = 'done';
   } catch {
     panel.state = 'unknown';
+  }
+});
+
+// The same action on several items (#114): results per item, from the tool's answer.
+const renew = $('#renew');
+renew.items = [
+  { id: 'l1', title: 'The Lost World', detail: 'Arthur Conan Doyle', status: 'Due 2 January' },
+  { id: 'l2', title: 'Middlemarch', detail: 'George Eliot', statusSlot: 'loan-l2' },
+  { id: 'l3', title: 'Beloved', detail: 'Toni Morrison', status: 'Due 9 January' },
+];
+renew.addEventListener('uvalib-confirm', async (e) => {
+  const ids = e.detail.ids;
+  try {
+    const result = await app.callServerTool({ name: 'renew_loans', arguments: { ids } });
+    if (view.inert) return;
+    renew.results = { ...renew.results, ...result.structuredContent.results };
+  } catch {
+    if (!view.inert) renew.state = 'unknown'; // the ids without a result: may have gone through
   }
 });
 

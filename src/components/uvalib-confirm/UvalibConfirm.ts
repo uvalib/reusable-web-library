@@ -18,8 +18,41 @@ const OUTCOMES = new Set<ConfirmState>(['done', 'failed', 'unknown']);
 export interface ConfirmDetail {
   /** 1 for the first Confirm, 2 for the next (a retry), and so on. */
   attempt: number;
-  /** Whether this is Try again after `failed`. */
+  /** Whether this is Try again after `failed` (list mode: after `failed` or `unknown`). */
   retry: boolean;
+  /** List mode only: the ids to act on (all the items left, or, on Try again, those not done). */
+  ids?: string[];
+}
+
+/** List mode: one item to act on. Plain text only (no HTML). */
+export interface ConfirmItem {
+  /** Unique in the list: given back in `detail.ids` and used as the key of `results`. */
+  id: string;
+  /** The item's title (and the end of its Remove button's name). */
+  title: string;
+  /** A short secondary line: an author, a call number, a pickup location. */
+  detail?: string;
+  /** A status line in plain text ("Due 15 January"). */
+  status?: string;
+  /** A status line the app provides: the name of a slot its child fills (`<uvalib-loan-status slot="loan-1">`). */
+  statusSlot?: string;
+}
+
+/** List mode: one item's outcome. */
+export interface ConfirmResult {
+  status: 'done' | 'failed' | 'unknown';
+  /** What was done, why not, or what to check. Plain text. */
+  message?: string;
+}
+
+/** List mode: results by item id. Set a new object (and a new object per fresh result). */
+export type ConfirmResults = Record<string, ConfirmResult | undefined>;
+
+export interface ConfirmRemoveDetail {
+  /** The removed item's id. */
+  id: string;
+  /** The ids left after it. */
+  remaining: string[];
 }
 
 export interface ConfirmDismissDetail {
@@ -39,6 +72,30 @@ const REGIONS = ['item', 'place', 'time', 'for', 'rules', 'done', 'failed', 'unk
 type Region = (typeof REGIONS)[number] | 'default';
 
 const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+/** Each `{name}` in `template` replaced by its value. */
+const fill = (template: string, values: Record<string, string>) =>
+  squash(template.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m));
+const KINDS = ['done', 'failed', 'unknown'] as const;
+type Kind = (typeof KINDS)[number];
+
+/** The result icons (decorative: the words say it), each its own shape. */
+const ICONS: Record<Kind, ReturnType<typeof html>> = {
+  done: html`<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path d="M2.5 8.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" />
+  </svg>`,
+  failed: html`<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path d="M3.5 3.5l9 9m0-9l-9 9" fill="none" stroke="currentColor" stroke-width="2.2" />
+  </svg>`,
+  unknown: html`<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path
+      d="M5.2 5.8a2.8 2.8 0 1 1 3.9 2.6c-.7.3-1.1.9-1.1 1.6v.8"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+    />
+    <circle cx="8" cy="13.6" r="1.2" fill="currentColor" />
+  </svg>`,
+};
 
 let instances = 0;
 
@@ -122,6 +179,23 @@ function isInert(el: Element): boolean {
  * Confirm, Cancel and Close cannot be pressed (by pointer, keyboard or a scripted `click()`), no
  * event fires, and nothing is announced, even when the app still sets `state`.
  *
+ * List mode (`items`, issue #114): several items at once (renew three loans, cancel two holds),
+ * with a result per item. Setting `items` (an array, even empty) lists them in the panel: a
+ * title, a secondary line (`detail`) and a status line (`status` text, or a child of the app's
+ * in the slot named by `statusSlot`), each with a 44px Remove button named "Remove <title>"
+ * (idle only; focus moves to the next item's Remove, else the previous, else Confirm, and the
+ * removal is announced politely). `{count}` in `heading`, `confirm-label` and `retry-label`
+ * becomes "3 books" (`noun`, `noun-plural`); Confirm gets the count appended when its label has
+ * none, and cannot be pressed with no items. Confirm fires `uvalib-confirm` with
+ * `detail.ids`. The app sets `results` (`{ [id]: { status, message } }`, a new object each
+ * time); each shows in place, in words with an icon. When every id sent has one, the panel sets
+ * `state` itself (any failed: `failed`; else any unknown: `unknown`; else `done`) and announces
+ * a summary once, politely ("2 done, 1 not done."). Setting an outcome `state` instead gives
+ * the ids without a result that status, and that state stands. Try again (after `failed` or
+ * `unknown`) sends only the ids not done, with `retry: true`; the done ones stay shown. The
+ * secondary button is then Close (`uvalib-confirm-close`) when anything may have gone through,
+ * else Cancel. The panel never writes `items` or `results`. Without `items`, nothing changes.
+ *
  * @tagname uvalib-confirm
  * @slot item - What it is: the room, the item, the event.
  * @slot place - Where: a library, a branch, a pickup location.
@@ -132,10 +206,12 @@ function isInert(el: Element): boolean {
  * @slot failed - More for the failed outcome, after its line.
  * @slot unknown - More for the unknown outcome: where to check.
  * @slot - Any other summary markup, under the list of terms.
- * @fires uvalib-confirm - The visitor pressed Confirm (or Try again): `detail` is `{ attempt, retry }`. `state` is already `busy`. Do the action, then set `state`. Cancel it (`preventDefault()`) to go back to the state before. Bubbles, is composed and cancelable.
+ * @slot [statusSlot] - List mode: an item's status line (an element of the app's), in the slot its item's `statusSlot` names.
+ * @fires uvalib-confirm - The visitor pressed Confirm (or Try again): `detail` is `{ attempt, retry }`, and in list mode `ids` (the items to act on). `state` is already `busy`. Do the action, then set `state`. Cancel it (`preventDefault()`) to go back to the state before. Bubbles, is composed and cancelable.
  * @fires uvalib-confirm-cancel - Cancel (or, modal, Escape or the backdrop) before the action ran or after it failed: `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it (a modal already closed by Escape stays closed). Bubbles and is composed.
  * @fires uvalib-confirm-close - Close after done or unknown (or, modal, Escape or the backdrop then): `detail` is `{ reason }`. By default the panel hides and focus returns; cancel the event to keep it. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-confirm', 'confirm']`, `['uvalib-confirm', 'retry']` or `['uvalib-confirm', 'cancel']` when a visitor does that (not when the page cancels the event). Never the heading, summary or message. Bubbles and is composed.
+ * @fires uvalib-confirm-remove - List mode: Remove pressed: `detail` is `{ id, remaining }`. Update your own list; cancel it (`preventDefault()`) to keep the item. Bubbles, is composed and cancelable.
+ * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-confirm', 'confirm']`, `['uvalib-confirm', 'retry']` or `['uvalib-confirm', 'cancel']` when a visitor does that (not when the page cancels the event); list mode: `['uvalib-confirm', 'confirm' | 'retry', 'items', count]`, and when the results are in `['uvalib-confirm', 'results', 'done' | 'failed' | 'unknown', count]` (each count over 0). Never the heading, summary, message, titles or ids. Bubbles and is composed.
  * @cssstate busy - The action is running.
  * @cssstate done - The outcome is done.
  * @cssstate failed - The outcome is failed.
@@ -145,6 +221,10 @@ function isInert(el: Element): boolean {
  * @csspart summary - The list of terms.
  * @csspart rules - The rules box.
  * @csspart outcome - Each outcome box.
+ * @csspart items - List mode: the list.
+ * @csspart item - List mode: each item.
+ * @csspart remove - List mode: each Remove button.
+ * @csspart result - List mode: each item's result line.
  * @csspart actions - The button row.
  * @csspart confirm - The primary button (Confirm, Try again, Close).
  * @csspart cancel - Cancel.
@@ -157,6 +237,8 @@ function isInert(el: Element): boolean {
  * @cssprop --uva-color-button-hover-bg - Dark-mode role token: hovered buttons (else `--uva-blue-alt-A`).
  * @cssprop --uva-color-focus - Dark-mode role token: focus ring (else `--uva-brand-orange`).
  * @cssprop --uva-color-alert-text - Dark-mode role token: outcome text (else `--uva-grey-darkest`; 7:1 or more on each outcome background).
+ * @cssprop --uva-color-status-success-border - List mode: the done icon (else `--uva-green-A`).
+ * @cssprop --uva-color-alert-critical-border - List mode: the failed icon (else `--uva-red-B`).
  */
 export class UvalibConfirm extends UvalibElement {
   // Embedded mode: links in the content it holds are the page's (`source: null`), not its own.
@@ -293,6 +375,83 @@ export class UvalibConfirm extends UvalibElement {
         outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
         outline-offset: 2px;
       }
+      .items {
+        margin: 0 0 1rem;
+        padding: 0;
+        list-style: none;
+      }
+      .item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        padding-block: 0.375rem;
+        border-block-end: 1px solid var(--uva-color-border, #dadada);
+      }
+      .item:first-child {
+        border-block-start: 1px solid var(--uva-color-border, #dadada);
+      }
+      .item-text {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-inline-size: 0;
+        line-height: 1.4;
+      }
+      .item-title {
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .item-detail,
+      .item-status,
+      .result {
+        font-size: 0.875rem;
+      }
+      .item-detail {
+        color: var(--uva-color-text-muted, #4b5563);
+      }
+      .result {
+        display: flex;
+        gap: 0.35em;
+      }
+      .icon {
+        flex: none;
+        inline-size: 1em;
+        block-size: 1em;
+        margin-block-start: 0.2em;
+      }
+      .result-done .icon {
+        color: var(--uva-color-status-success-border, var(--uva-green-A, #4e9737));
+      }
+      .result-failed .icon {
+        color: var(--uva-color-alert-critical-border, var(--uva-red-B, #b30000));
+      }
+      .empty {
+        margin: 0 0 1rem;
+        color: var(--uva-color-text-muted, #4b5563);
+      }
+      .remove {
+        flex: none;
+        box-sizing: border-box;
+        min-block-size: 44px;
+        min-inline-size: 44px;
+        margin: 0;
+        padding: 0.25rem 0.75rem;
+        border: 2px solid var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+        border-radius: 5px;
+        background: transparent;
+        color: var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
+        font: inherit;
+        font-size: 0.875rem;
+        cursor: pointer;
+      }
+      .remove:hover {
+        color: var(--uva-color-button-hover-bg, var(--uva-blue-alt-A, #005679));
+        border-color: var(--uva-color-button-hover-bg, var(--uva-blue-alt-A, #005679));
+      }
+      .remove:focus-visible {
+        outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
+        outline-offset: 2px;
+      }
       .busy {
         display: inline-flex;
         align-items: center;
@@ -335,8 +494,15 @@ export class UvalibConfirm extends UvalibElement {
         }
         .heading:focus-visible,
         .outcome:focus,
-        .btn:focus-visible {
+        .btn:focus-visible,
+        .remove:focus-visible {
           outline-color: Highlight;
+        }
+        .remove {
+          border-color: ButtonText;
+        }
+        .result .icon {
+          color: CanvasText;
         }
       }
     `,
@@ -384,6 +550,50 @@ export class UvalibConfirm extends UvalibElement {
   @property({ type: String, attribute: 'unknown-hint' }) unknownHint =
     'Check before you try again, so it is not done twice.';
 
+  /**
+   * List mode: the items to act on (`{ id, title, detail?, status?, statusSlot? }`). Any array,
+   * even empty, switches the panel to list mode; `null` (the default) is the single action.
+   * Property only (Vue: `:items.prop`). The panel never changes it: Remove hides an item and
+   * fires `uvalib-confirm-remove`; a new array shows every item in it again.
+   */
+  @property({ attribute: false }) items: ConfirmItem[] | null = null;
+
+  /**
+   * List mode: the results by id, `{ [id]: { status: 'done' | 'failed' | 'unknown', message } }`.
+   * Set a new object, with a new object for each fresh result (`{ ...el.results, ...fresh }`):
+   * after Confirm or Try again, a result that was already there for an id sent is not counted.
+   * A `status` that is none of the three counts as `unknown`.
+   */
+  @property({ attribute: false }) results: ConfirmResults = {};
+
+  /** List mode: what an item is, for "3 books" (`{count}`). */
+  @property({ type: String }) noun = 'item';
+  /** List mode: the plural (default: `noun` and "s"). */
+  @property({ type: String, attribute: 'noun-plural' }) nounPlural = '';
+  /** List mode: the Remove button's visible word; its name adds the title ("Remove The Lost World"). */
+  @property({ type: String, attribute: 'remove-label' }) removeLabel = 'Remove';
+  /** List mode: announced on removal (`{title}`). */
+  @property({ type: String, attribute: 'removed-label' }) removedLabel = 'Removed {title}.';
+  /** List mode: announced after a removal (`{count}`). */
+  @property({ type: String, attribute: 'left-label' }) leftLabel = '{count} left.';
+  /** List mode: shown, and announced, when no item is left. */
+  @property({ type: String, attribute: 'empty-label' }) emptyLabel = 'Nothing left to confirm.';
+  /** List mode: a done item's word. */
+  @property({ type: String, attribute: 'result-done-label' }) resultDoneLabel = 'Done.';
+  /** List mode: a failed item's word (its `message` says why). */
+  @property({ type: String, attribute: 'result-failed-label' }) resultFailedLabel = 'Not done.';
+  /** List mode: an unknown item's word. */
+  @property({ type: String, attribute: 'result-unknown-label' }) resultUnknownLabel =
+    'May have gone through.';
+  /** List mode: the summary's part for done items (`{count}`, a number). */
+  @property({ type: String, attribute: 'done-count-label' }) doneCountLabel = '{count} done';
+  /** List mode: the summary's part for failed items. */
+  @property({ type: String, attribute: 'failed-count-label' }) failedCountLabel =
+    '{count} not done';
+  /** List mode: the summary's part for unknown items. */
+  @property({ type: String, attribute: 'unknown-count-label' }) unknownCountLabel =
+    '{count} may have gone through';
+
   /** Inline: whether the panel is showing (it is until Cancel, Close or `hide()`). */
   @state() private shown = true;
   /** Which regions have content, to drop empty rows and boxes. */
@@ -406,6 +616,19 @@ export class UvalibConfirm extends UvalibElement {
   private captured = false;
   private own = new WeakSet<Node>();
   private observer?: MutationObserver;
+  /** List mode: ids removed from `items` (until a new array). */
+  private removed = new Set<string>();
+  /** List mode: the results taken, by id (those of `results` that count). */
+  private taken = new Map<string, ConfirmResult>();
+  /** List mode: the ids sent and not yet answered, and each one's result object when sent. */
+  private pending: string[] = [];
+  private stale = new Map<string, unknown>();
+  /** List mode: set while the panel itself sets `state`; and counts to report once updated. */
+  private deriving = false;
+  private report: Partial<Record<Kind, number>> | null = null;
+  private warnedDup = false;
+  /** List mode, light DOM: the list changed, so park the status children first. */
+  private moved = false;
 
   private get root(): ParentNode {
     return this.renderRoot as ParentNode;
@@ -420,6 +643,79 @@ export class UvalibConfirm extends UvalibElement {
   /** The current state, or `idle` for anything not a state. */
   private get current(): ConfirmState {
     return STATES.includes(this.state) ? this.state : 'idle';
+  }
+
+  /** List mode: whether `items` is set. */
+  private get listMode(): boolean {
+    return Array.isArray(this.items);
+  }
+
+  /** List mode: the items shown: each id once (a repeat is left out, with one warning), not removed. */
+  private get list(): ConfirmItem[] {
+    const seen = new Set<string>();
+    const out: ConfirmItem[] = [];
+    for (const it of this.items ?? []) {
+      const id = it && typeof it === 'object' ? String(it.id ?? '') : '';
+      if (!id) continue;
+      if (seen.has(id)) {
+        if (!this.warnedDup) {
+          this.warnedDup = true;
+          console.warn(`${TAG}: item id "${id}" is listed twice; the second is left out.`);
+        }
+        continue;
+      }
+      seen.add(id);
+      if (!this.removed.has(id)) out.push(it);
+    }
+    return out;
+  }
+
+  private get ids(): string[] {
+    return this.list.map((i) => String(i.id));
+  }
+
+  /** "3 books", "1 book". */
+  private countText(n: number): string {
+    const one = squash(this.noun) || 'item';
+    return `${n} ${n === 1 ? one : squash(this.nounPlural) || `${one}s`}`;
+  }
+
+  /** The heading, with `{count}` filled in list mode. */
+  private get headingText(): string {
+    const h = squash(this.heading) || 'Review and confirm';
+    return this.listMode ? fill(h, { count: this.countText(this.list.length) }) : h;
+  }
+
+  /** List mode: the ids Try again sends (those not done). */
+  private get retryIds(): string[] {
+    return this.ids.filter((id) => this.taken.get(id)?.status !== 'done');
+  }
+
+  /** Whether the secondary button closes (something may have gone through) rather than cancels. */
+  private get closes(): boolean {
+    const now = this.current;
+    if (!OUTCOMES.has(now)) return false;
+    if (!this.listMode || now === 'done') return now !== 'failed';
+    return this.ids.some((id) => {
+      const k = this.taken.get(id)?.status;
+      return !!k && k !== 'failed';
+    });
+  }
+
+  /** List mode: the summary, "2 done, 1 not done." (empty with no results). */
+  private get summary(): string {
+    const n: Record<Kind, number> = { done: 0, failed: 0, unknown: 0 };
+    for (const id of this.ids) {
+      const k = this.taken.get(id)?.status;
+      if (k) n[k]++;
+    }
+    const label = {
+      done: this.doneCountLabel,
+      failed: this.failedCountLabel,
+      unknown: this.unknownCountLabel,
+    };
+    const parts = KINDS.filter((k) => n[k]).map((k) => fill(label[k], { count: String(n[k]) }));
+    return parts.length ? `${parts.join(', ')}.` : '';
   }
 
   /** Whether the panel can be seen (inline: not hidden; modal: the dialog is open). */
@@ -512,17 +808,31 @@ export class UvalibConfirm extends UvalibElement {
     if (isInert(this)) return; // a superseded view
     const now = this.current;
     if (now === 'busy') return; // a second press: nothing
-    if (now === 'done' || now === 'unknown') {
+    const list = this.listMode;
+    // List mode: all the items, or on Try again those not done.
+    const ids = !list ? [] : now === 'idle' ? this.ids : this.retryIds;
+    if (now === 'done' || (now === 'unknown' && !list) || (list && now !== 'idle' && !ids.length)) {
       this.dismiss('uvalib-confirm-close', 'button');
       return;
     }
-    const retry = now === 'failed';
+    if (list && !ids.length) return; // nothing to confirm
+    const retry = now !== 'idle';
     if (retry && performance.now() < this.retryGuardUntil) return; // the same press, held
     this.attempt += 1;
+    const { taken, pending, stale } = this;
+    if (list) {
+      // The ids sent wait for a fresh result: one already in `results` does not count.
+      this.taken = new Map(taken);
+      for (const id of ids) this.taken.delete(id);
+      this.pending = ids;
+      this.stale = new Map(ids.map((id) => [id, this.results?.[id]]));
+    }
     this.state = 'busy';
+    const detail: ConfirmDetail = { attempt: this.attempt, retry };
+    if (list) detail.ids = [...ids];
     const ok = this.dispatchEvent(
       new CustomEvent<ConfirmDetail>('uvalib-confirm', {
-        detail: { attempt: this.attempt, retry },
+        detail,
         bubbles: true,
         composed: true,
         cancelable: true,
@@ -530,20 +840,63 @@ export class UvalibConfirm extends UvalibElement {
     );
     if (!ok) {
       this.attempt -= 1; // a canceled press is not an attempt
+      Object.assign(this, { taken, pending, stale });
       this.state = now;
       return;
     }
-    trackEvent(this, [TAG, retry ? 'retry' : 'confirm']);
+    trackEvent(
+      this,
+      list
+        ? [TAG, retry ? 'retry' : 'confirm', 'items', ids.length]
+        : [TAG, retry ? 'retry' : 'confirm'],
+    );
   };
 
-  /** A held Enter or Space repeats: never let a repeat press the primary button. */
+  /** List mode: Remove. Unless the page cancels the event, hide the item, move focus and say so. */
+  private onRemove(item: ConfirmItem): void {
+    if (this.current !== 'idle' || isInert(this)) return;
+    const id = String(item.id);
+    const ids = this.ids;
+    const at = ids.indexOf(id);
+    const remaining = ids.filter((x) => x !== id);
+    const ok = this.dispatchEvent(
+      new CustomEvent<ConfirmRemoveDetail>('uvalib-confirm-remove', {
+        detail: { id, remaining },
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    );
+    if (!ok) return;
+    this.removed.add(id);
+    this.moved = true;
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const buttons = this.root.querySelectorAll<HTMLElement>('.remove');
+      // The next item's Remove, else the previous one's, else Confirm.
+      (
+        buttons[at] ??
+        buttons[at - 1] ??
+        this.root.querySelector<HTMLElement>('.btn.primary')
+      )?.focus(VISIBLE);
+      const left = remaining.length
+        ? fill(this.leftLabel, { count: this.countText(remaining.length) })
+        : squash(this.emptyLabel);
+      this.say(
+        squash(`${fill(this.removedLabel, { title: squash(item.title) || id })} ${left}`),
+        false,
+      );
+    });
+  }
+
+  /** A held Enter or Space repeats: never let a repeat press the primary button (or a Remove). */
   private readonly onPrimaryKey = (e: KeyboardEvent): void => {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
   };
 
   private readonly onCancel = (): void => {
     if (this.current === 'busy' || isInert(this)) return;
-    this.dismiss('uvalib-confirm-cancel', 'button');
+    this.dismiss(this.closes ? 'uvalib-confirm-close' : 'uvalib-confirm-cancel', 'button');
   };
 
   /** Fire cancel or close; unless the page cancels it, hide and return focus. */
@@ -570,8 +923,7 @@ export class UvalibConfirm extends UvalibElement {
     if (reason === 'api' || reason === 'removed' || isInert(this)) return;
     const now = this.current;
     if (now === 'busy') return; // hidden only: the action goes on, and its outcome is announced
-    const type =
-      OUTCOMES.has(now) && now !== 'failed' ? 'uvalib-confirm-close' : 'uvalib-confirm-cancel';
+    const type = this.closes ? 'uvalib-confirm-close' : 'uvalib-confirm-cancel';
     const ok = this.dispatchEvent(
       new CustomEvent<ConfirmDismissDetail>(type, {
         detail: { reason: 'escape' },
@@ -599,9 +951,80 @@ export class UvalibConfirm extends UvalibElement {
         }
         this.state = (changed.get('state') as ConfirmState | undefined) ?? 'idle';
       }
-      // Anywhere in the component: the panel, slotted content, the modal's heading.
-      this.focusWasIn = within(this, deepActive());
     }
+    if (this.listMode) this.listUpdate(changed);
+    else if (this.lightDom && Array.isArray(changed.get('items'))) {
+      // Back to single mode: the app's status lines leave the list before it goes (into the
+      // default region, as any other child with a slot of its own in light DOM).
+      const dest = this.root.querySelector('[data-region="default"]');
+      if (dest) for (const n of this.statusKids()) dest.appendChild(n);
+    }
+    // Anywhere in the component: the panel, slotted content, the modal's heading.
+    if (changed.has('state')) this.focusWasIn = within(this, deepActive());
+  }
+
+  /** List mode, before each render: take results, and set `state` when they are all in. */
+  private listUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('items')) {
+      this.removed.clear();
+      this.moved = true;
+    }
+    if (this.moved && this.lightDom && this.hasUpdated) this.park();
+    if (changed.has('results') || changed.has('items')) this.take();
+    const now = this.current;
+    if (changed.has('state')) {
+      if (now === 'idle') {
+        this.pending = [];
+        this.taken.clear();
+      } else if (now !== 'busy' && this.pending.length) {
+        // The app's own outcome: the ids still without a result take it, and the state stands.
+        for (const id of this.pending)
+          if (!this.taken.has(id)) this.taken.set(id, { status: now as Kind });
+        this.complete();
+      }
+    }
+    // Restored busy: wait for the items without a result (none: the outcome at once).
+    const restored = now === 'busy' && !this.attempt && !this.pending.length;
+    if (restored) this.pending = this.ids.filter((id) => !this.taken.has(id));
+    if (
+      now === 'busy' &&
+      (restored || this.pending.length) &&
+      this.pending.every((id) => this.taken.has(id))
+    ) {
+      const kinds = this.ids.map((id) => this.taken.get(id)?.status);
+      this.state = kinds.includes('failed')
+        ? 'failed'
+        : kinds.includes('unknown')
+          ? 'unknown'
+          : 'done';
+      this.complete();
+    }
+  }
+
+  /** List mode: take the results that count (all of them before any Confirm: a restored panel). */
+  private take(): void {
+    const all = !this.attempt;
+    if (all) this.taken = new Map();
+    for (const id of all ? this.ids : this.pending) {
+      const r = this.results?.[id];
+      if (!r || typeof r !== 'object' || (!all && r === this.stale.get(id))) continue;
+      // A status that is not one: unknown (it may have gone through), never a stalled panel.
+      this.taken.set(id, {
+        status: KINDS.includes(r.status) ? r.status : 'unknown',
+        message: r.message,
+      });
+    }
+  }
+
+  /** List mode: the ids sent are answered; report their counts (not for a restored panel). */
+  private complete(): void {
+    const counts: Partial<Record<Kind, number>> = {};
+    for (const id of this.pending) {
+      const k = this.taken.get(id)?.status;
+      if (k) counts[k] = (counts[k] ?? 0) + 1;
+    }
+    this.pending = [];
+    this.report = this.attempt ? counts : null;
   }
 
   protected override firstUpdated(): void {
@@ -618,6 +1041,11 @@ export class UvalibConfirm extends UvalibElement {
 
   protected override updated(changed: PropertyValues<this>): void {
     const now = this.current;
+    if (this.listMode && this.lightDom) this.place();
+    const report = this.report;
+    this.report = null;
+    if (report && !isInert(this))
+      for (const k of KINDS) if (report[k]) trackEvent(this, [TAG, 'results', k, report[k]]);
     for (const s of ['busy', 'done', 'failed', 'unknown'] as const)
       setState(this.internals, s, now === s);
     if (changed.has('open') && this.modalAtRender) {
@@ -640,23 +1068,27 @@ export class UvalibConfirm extends UvalibElement {
       this.say(squash(this.busyLabel) || 'Working…', false);
       return;
     }
+    const list = this.listMode;
     const box = this.root.querySelector<HTMLElement>(`.outcome-${now}`);
+    if (now === 'failed' || (list && now === 'unknown'))
+      this.retryGuardUntil = performance.now() + RETRY_GUARD_MS;
     if (this.visible && this.focusWasIn && now !== 'failed' && box) {
       // Read on focus; a live copy as well would be read twice.
       this.say('', false);
       box.focus(VISIBLE);
       return;
     }
-    if (now === 'failed') this.retryGuardUntil = performance.now() + RETRY_GUARD_MS;
-    this.say(this.outcomeText(now), now !== 'done');
+    // List mode: the summary, once, politely.
+    this.say(this.outcomeText(now), !list && now !== 'done');
   }
 
   /** The plain text of an outcome: its first line and the message (or the unknown hint). */
   private outcomeText(now: ConfirmState): string {
     const msg = squash(this.message);
-    if (now === 'done') return squash(`${this.doneLabel} ${msg}`);
-    if (now === 'failed') return squash(`${this.failedLabel} ${msg}`);
-    return squash(`${this.unknownLabel} ${msg || this.unknownHint}`);
+    const sum = this.listMode && this.summary;
+    if (now === 'done') return squash(`${sum || this.doneLabel} ${msg}`);
+    if (now === 'failed') return squash(`${sum || this.failedLabel} ${msg}`);
+    return squash(`${sum || this.unknownLabel} ${msg || this.unknownHint}`);
   }
 
   /** Write `text` to the polite or assertive region where it will be heard: in the panel, or on the host when the panel is hidden. */
@@ -680,7 +1112,9 @@ export class UvalibConfirm extends UvalibElement {
     if (n.nodeType === Node.COMMENT_NODE) return null;
     if (n.nodeType === Node.TEXT_NODE && !squash(n.textContent)) return null;
     const slot = n instanceof Element ? n.getAttribute('slot') : null;
-    return slot && (REGIONS as readonly string[]).includes(slot) ? (slot as Region) : 'default';
+    if (slot && (REGIONS as readonly string[]).includes(slot)) return slot as Region;
+    // List mode: a status line of the app's, held until its item is shown.
+    return slot && this.listMode ? ('held' as Region) : 'default';
   }
 
   /** Light DOM: move author nodes into their regions. */
@@ -691,7 +1125,33 @@ export class UvalibConfirm extends UvalibElement {
       const dest = this.root.querySelector(`[data-region="${region}"]`);
       if (dest) dest.appendChild(n);
     }
+    if (this.listMode) this.place();
     this.syncFilled();
+  }
+
+  /** Light DOM, list mode: the app's status children (with a slot that is not the panel's own). */
+  private statusKids(): Element[] {
+    return [
+      ...this.root.querySelectorAll('[data-region] > [slot], [data-status-host] > [slot]'),
+    ].filter((n) => !(REGIONS as readonly string[]).includes(n.getAttribute('slot')!));
+  }
+
+  /** Before the list changes: hold the status children, so an item's removal cannot take one. */
+  private park(): void {
+    const held = this.root.querySelector('[data-region="held"]');
+    if (held) for (const n of this.statusKids()) if (n.parentNode !== held) held.appendChild(n);
+  }
+
+  /** After a render: each status child into its item. */
+  private place(): void {
+    this.moved = false;
+    for (const n of this.statusKids()) {
+      const host = this.root.querySelector(
+        `[data-status-host="${CSS.escape(n.getAttribute('slot')!)}"]`,
+      );
+      const dest = host ?? this.root.querySelector('[data-region="held"]');
+      if (dest && n.parentNode !== dest) dest.appendChild(n);
+    }
   }
 
   private watch(): void {
@@ -736,9 +1196,9 @@ export class UvalibConfirm extends UvalibElement {
   private renderOutcome(kind: 'done' | 'failed' | 'unknown') {
     const now = this.current;
     const cls = { done: 'success', failed: 'error', unknown: 'warning' }[kind];
-    const lead = { done: this.doneLabel, failed: this.failedLabel, unknown: this.unknownLabel }[
-      kind
-    ];
+    const lead =
+      (this.listMode && this.summary) ||
+      { done: this.doneLabel, failed: this.failedLabel, unknown: this.unknownLabel }[kind];
     const msg = squash(this.message) || (kind === 'unknown' ? squash(this.unknownHint) : '');
     const textId = `${this.uid}-${kind}`;
     return html`<div
@@ -757,18 +1217,98 @@ export class UvalibConfirm extends UvalibElement {
     </div>`;
   }
 
+  /** List mode: the items (each with Remove while idle, and its result after Confirm). */
+  private renderList() {
+    const list = this.list;
+    const idle = this.current === 'idle';
+    const words = {
+      done: this.resultDoneLabel,
+      failed: this.resultFailedLabel,
+      unknown: this.resultUnknownLabel,
+    };
+    return html`<ul class="items" part="items" ?hidden=${!list.length}>
+        ${list.map(
+          // Unkeyed (no repeat directive): light DOM parks the app's status lines before the
+          // list changes, so an item's row may be reused for the next one.
+          (i) => {
+            const title = squash(i.title) || String(i.id);
+            const r = idle ? undefined : this.taken.get(String(i.id));
+            const slot =
+              i.statusSlot && !(REGIONS as readonly string[]).includes(i.statusSlot)
+                ? i.statusSlot
+                : '';
+            return html`<li class="item" part="item">
+              <div class="item-text">
+                <span class="item-title">${title}</span>
+                ${squash(i.detail) ? html`<span class="item-detail">${squash(i.detail)}</span>` : nothing}
+                ${squash(i.status) ? html`<span class="item-status">${squash(i.status)}</span>` : nothing}
+                ${
+                  slot
+                    ? this.lightDom
+                      ? html`<span class="item-status" data-status-host=${slot}></span>`
+                      : html`<span class="item-status"><slot name=${slot}></slot></span>`
+                    : nothing
+                }
+                ${
+                  r
+                    ? html`<span class="result result-${r.status}" part="result"
+                        >${ICONS[r.status]}<span
+                          ><strong>${squash(words[r.status])}</strong>${
+                            squash(r.message) ? ` ${squash(r.message)}` : nothing
+                          }</span
+                        ></span
+                      >`
+                    : nothing
+                }
+              </div>
+              ${
+                idle
+                  ? html`<button
+                      type="button"
+                      class="remove"
+                      part="remove"
+                      @click=${() => this.onRemove(i)}
+                      @keydown=${this.onPrimaryKey}
+                    >
+                      ${squash(this.removeLabel) || 'Remove'}<span class="uvalib-visually-hidden">
+                        ${title}</span
+                      >
+                    </button>`
+                  : nothing
+              }
+            </li>`;
+          },
+        )}
+      </ul>
+      <p class="empty" ?hidden=${!!list.length}>${squash(this.emptyLabel)}</p>
+      ${this.lightDom ? html`<div hidden data-region="held"></div>` : nothing}`;
+  }
+
   private renderPanel(modal: boolean) {
     const now = this.current;
     const busy = now === 'busy';
-    const ended = now === 'done' || now === 'unknown';
+    const listMode = this.listMode;
+    // List mode: after failed or unknown with nothing left to try again, Close.
+    const ended =
+      now === 'done' ||
+      (!listMode && now === 'unknown') ||
+      (listMode && OUTCOMES.has(now) && !this.retryIds.length);
+    const empty = listMode && now === 'idle' && !this.list.length;
     const headingId = `${this.uid}-heading`;
     const level = Math.min(6, Math.max(1, Math.trunc(this.headingLevel) || 2));
     const h = unsafeStatic(`h${level}`);
-    const primary = ended
+    const retrying = now === 'failed' || (listMode && now === 'unknown');
+    let primary = ended
       ? squash(this.closeLabel) || 'Close'
-      : now === 'failed'
+      : retrying
         ? squash(this.retryLabel) || 'Try again'
         : squash(this.confirmLabel) || 'Confirm';
+    if (listMode && !ended) {
+      // "{count}" filled; Confirm names the count even when its label does not ask for it.
+      const count = this.countText(retrying ? this.retryIds.length : this.list.length);
+      primary =
+        retrying || primary.includes('{count}') ? fill(primary, { count }) : `${primary} ${count}`;
+    }
     const anyRow = ROWS.some(([slot]) => this.filled[slot]);
     const [polite, assertive] = this.live.inner;
     return staticHtml`<section
@@ -780,8 +1320,9 @@ export class UvalibConfirm extends UvalibElement {
       ${
         modal
           ? nothing
-          : staticHtml`<${h} class="heading" part="heading" id=${headingId} tabindex="-1">${squash(this.heading) || 'Review and confirm'}</${h}>`
+          : staticHtml`<${h} class="heading" part="heading" id=${headingId} tabindex="-1">${this.headingText}</${h}>`
       }
+      ${listMode ? this.renderList() : nothing}
       <dl class="summary" part="summary" ?hidden=${!anyRow}>
         ${ROWS.map(
           ([slot, label]) =>
@@ -801,7 +1342,7 @@ export class UvalibConfirm extends UvalibElement {
           type="button"
           class="btn primary"
           part="confirm"
-          aria-disabled=${busy ? 'true' : 'false'}
+          aria-disabled=${busy || empty ? 'true' : 'false'}
           @click=${this.onPrimary}
           @keydown=${this.onPrimaryKey}
         >${primary}</button>
@@ -812,7 +1353,7 @@ export class UvalibConfirm extends UvalibElement {
           aria-disabled=${busy ? 'true' : 'false'}
           ?hidden=${ended}
           @click=${this.onCancel}
-        >${squash(this.cancelLabel) || 'Cancel'}</button>
+        >${listMode && this.closes ? squash(this.closeLabel) || 'Close' : squash(this.cancelLabel) || 'Cancel'}</button>
         <span class="busy" ?hidden=${!busy}><span class="spinner" aria-hidden="true"></span>${squash(this.busyLabel) || 'Working…'}</span>
       </div>
     </section>`;
@@ -829,7 +1370,7 @@ export class UvalibConfirm extends UvalibElement {
     return html`${outer}<uvalib-dialog
         no-analytics
         size="small"
-        label=${squash(this.heading) || 'Review and confirm'}
+        label=${this.headingText}
         heading-level=${Math.min(6, Math.max(1, Math.trunc(this.headingLevel) || 2))}
         ?persistent=${this.current === 'busy'}
         ?no-style=${this.noStyle}

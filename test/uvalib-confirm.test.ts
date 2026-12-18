@@ -5,6 +5,9 @@ import '../src/components/uvalib-confirm/uvalib-confirm.js';
 import type {
   ConfirmDetail,
   ConfirmDismissDetail,
+  ConfirmItem,
+  ConfirmRemoveDetail,
+  ConfirmResults,
   UvalibConfirm,
 } from '../src/components/uvalib-confirm/UvalibConfirm.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
@@ -556,3 +559,590 @@ describe('uvalib-confirm outcome contrast', () => {
       });
     });
 });
+
+// List mode (issue #114): several items at once, with a result per item.
+const LOANS = (): ConfirmItem[] => [
+  { id: 'l1', title: 'The Lost World', detail: 'Arthur Conan Doyle', status: 'Due 2 January' },
+  { id: 'l2', title: 'Middlemarch', detail: 'George Eliot', status: 'Due 4 January' },
+  { id: 'l3', title: 'Beloved', detail: 'Toni Morrison', statusSlot: 'loan-l3' },
+];
+const RENEW = `heading="Renew {count}" noun="book" confirm-label="Renew" result-done-label="Renewed." result-failed-label="Not renewed." done-count-label="{count} renewed" failed-count-label="{count} couldn't be renewed" unknown-count-label="{count} not known"`;
+
+/** Every text the live regions were given, in order (each write once). */
+function liveLog(el: Element): string[] {
+  const log: string[] = [];
+  new MutationObserver(() => {
+    for (const r of root(el).querySelectorAll('[role="status"], [role="alert"]')) {
+      const t = text(r);
+      if (t && r.getAttribute('data-logged') !== t) log.push(t);
+      r.setAttribute('data-logged', t);
+    }
+  }).observe(root(el), { subtree: true, childList: true, characterData: true });
+  return log;
+}
+
+for (const mode of ['shadow', 'no-shadow-dom'] as const) {
+  const attr = mode === 'no-shadow-dom' ? 'no-shadow-dom' : '';
+
+  describe(`uvalib-confirm list (${mode})`, () => {
+    const make = async (attrs = RENEW, items: ConfirmItem[] | null = LOANS()) => {
+      const wrap = await fixture<HTMLDivElement>(
+        `<div><button id="opener" type="button">Renew</button><uvalib-confirm ${attr} ${attrs}><span slot="loan-l3">Overdue since 1 December</span><span slot="for">Jane Doe</span></uvalib-confirm><button id="other" type="button">Other</button></div>`,
+      );
+      const el = wrap.querySelector<UvalibConfirm>('uvalib-confirm')!;
+      el.items = items;
+      await el.updateComplete;
+      await nextFrame();
+      return el;
+    };
+    const items = (el: Element) => [...root(el).querySelectorAll<HTMLElement>('.item')];
+    const removes = (el: Element) => [...root(el).querySelectorAll<HTMLButtonElement>('.remove')];
+    /** An item's status line, slotted content included. */
+    const statusOf = (item: Element) =>
+      text(item.querySelector('slot')?.assignedElements()[0] ?? item.querySelector('.item-status'));
+    const results = (el: Element) => items(el).map((i) => text(i.querySelector('.result')));
+    /** Confirm, then answer with `res` (a new object, as the app would). */
+    const answer = async (el: UvalibConfirm, res: ConfirmResults) => {
+      el.results = { ...el.results, ...res };
+      await el.updateComplete;
+    };
+    afterEach(() => setViewport({ width: 800, height: 600 }));
+
+    it('lists the items with their lines; the count is in the heading and on Confirm', async () => {
+      const el = await make();
+      expect(text(q(el, '.heading'))).to.equal('Renew 3 books');
+      expect(text(primary(el))).to.equal('Renew 3 books');
+      expect(items(el).map((i) => text(i.querySelector('.item-title')))).to.deep.equal([
+        'The Lost World',
+        'Middlemarch',
+        'Beloved',
+      ]);
+      expect(text(items(el)[0]!.querySelector('.item-detail'))).to.equal('Arthur Conan Doyle');
+      expect(text(items(el)[0]!.querySelector('.item-status'))).to.equal('Due 2 January');
+      // The app's own status line, in its item (slotted, or moved there in light DOM).
+      const status = el.querySelector('[slot="loan-l3"]')!;
+      expect(status.getBoundingClientRect().height).to.be.above(0);
+      const third = items(el)[2]!;
+      if (mode === 'shadow')
+        expect(third.querySelector('slot')!.assignedElements()).to.deep.equal([status]);
+      else expect(third.contains(status)).to.equal(true);
+      expect(removes(el).map((b) => text(b))).to.deep.equal([
+        'Remove The Lost World',
+        'Remove Middlemarch',
+        'Remove Beloved',
+      ]);
+      for (const b of removes(el)) {
+        const r = b.getBoundingClientRect();
+        expect(r.height).to.be.at.least(44);
+        expect(r.width).to.be.at.least(44);
+      }
+      // The other slots still work.
+      const rows = [...root(el).querySelectorAll<HTMLElement>('.row')].filter((r) => !r.hidden);
+      expect(rows.map((r) => text(r.querySelector('dt')))).to.deep.equal(['For']);
+    });
+
+    it('Remove: the event, focus to the next item, a polite announcement, the counts', async () => {
+      const el = await make();
+      const log = liveLog(el);
+      const seen: ConfirmRemoveDetail[] = [];
+      el.addEventListener('uvalib-confirm-remove', (e) =>
+        seen.push((e as CustomEvent<ConfirmRemoveDetail>).detail),
+      );
+      removes(el)[1]!.focus();
+      removes(el)[1]!.click();
+      await el.updateComplete;
+      expect(seen).to.deep.equal([{ id: 'l2', remaining: ['l1', 'l3'] }]);
+      expect(deepActive() === removes(el)[1]).to.equal(true);
+      expect(text(deepActive())).to.equal('Remove Beloved');
+      expect((await live(el)).polite).to.equal('Removed Middlemarch. 2 books left.');
+      expect(text(q(el, '.heading'))).to.equal('Renew 2 books');
+      expect(text(primary(el))).to.equal('Renew 2 books');
+      expect(el.items!.length).to.equal(3); // the panel never writes items
+      // The app's status line stays with its item.
+      expect(statusOf(items(el)[1]!)).to.equal('Overdue since 1 December');
+      // The last item: focus goes to the previous one's Remove.
+      removes(el)[1]!.click();
+      await el.updateComplete;
+      expect(text(deepActive())).to.equal('Remove The Lost World');
+      expect((await live(el)).polite).to.equal('Removed Beloved. 1 book left.');
+      expect(log).to.deep.equal([
+        'Removed Middlemarch. 2 books left.',
+        'Removed Beloved. 1 book left.',
+      ]);
+    });
+
+    it('an empty list: a message, Confirm cannot be pressed, focus on Confirm', async () => {
+      const el = await make();
+      let fired = 0;
+      el.addEventListener('uvalib-confirm', () => fired++);
+      for (let i = 0; i < 3; i++) {
+        removes(el)[0]!.click();
+        await el.updateComplete;
+      }
+      expect(items(el).length).to.equal(0);
+      expect(q(el, '.items').hidden).to.equal(true);
+      expect(q(el, '.empty').hidden).to.equal(false);
+      expect(text(q(el, '.empty'))).to.equal('Nothing left to confirm.');
+      expect(text(primary(el))).to.equal('Renew 0 books');
+      expect(primary(el).getAttribute('aria-disabled')).to.equal('true');
+      expect(deepActive() === primary(el)).to.equal(true);
+      expect((await live(el)).polite).to.equal('Removed Beloved. Nothing left to confirm.');
+      primary(el).click();
+      expect(fired).to.equal(0);
+      expect(el.state).to.equal('idle');
+      // A new array shows every item in it again.
+      el.items = LOANS();
+      await el.updateComplete;
+      expect(items(el).length).to.equal(3);
+    });
+
+    it('a canceled remove event keeps the item', async () => {
+      const el = await make();
+      el.addEventListener('uvalib-confirm-remove', (e) => e.preventDefault());
+      removes(el)[0]!.click();
+      await el.updateComplete;
+      expect(items(el).length).to.equal(3);
+    });
+
+    it('Confirm fires the ids left; busy; no Remove buttons', async () => {
+      const el = await make();
+      removes(el)[0]!.click();
+      await el.updateComplete;
+      const seen: ConfirmDetail[] = [];
+      el.addEventListener('uvalib-confirm', (e) =>
+        seen.push((e as CustomEvent<ConfirmDetail>).detail),
+      );
+      primary(el).click();
+      primary(el).click();
+      await el.updateComplete;
+      expect(seen).to.deep.equal([{ attempt: 1, retry: false, ids: ['l2', 'l3'] }]);
+      expect(el.state).to.equal('busy');
+      expect(removes(el).length).to.equal(0);
+      expect(primary(el).getAttribute('aria-disabled')).to.equal('true');
+      expect((await live(el)).polite).to.equal('Working…');
+    });
+
+    it('results show in place in words with an icon; the summary is announced once, politely', async () => {
+      const el = await make();
+      const log = liveLog(el);
+      primary(el).focus();
+      primary(el).click();
+      await el.updateComplete;
+      // One result in: shown, still busy, nothing announced for it.
+      await answer(el, { l1: { status: 'done', message: 'Now due 15 January.' } });
+      expect(el.state).to.equal('busy');
+      expect(results(el)).to.deep.equal(['Renewed. Now due 15 January.', '', '']);
+      await answer(el, {
+        l2: { status: 'failed', message: 'Recalled by another reader.' },
+        l3: { status: 'unknown' },
+      });
+      expect(el.state).to.equal('failed');
+      expect(results(el)).to.deep.equal([
+        'Renewed. Now due 15 January.',
+        'Not renewed. Recalled by another reader.',
+        'May have gone through.',
+      ]);
+      for (const [i, k] of (['done', 'failed', 'unknown'] as const).entries()) {
+        const r = items(el)[i]!.querySelector('.result')!;
+        expect(r.classList.contains(`result-${k}`)).to.equal(true);
+        const icon = r.querySelector('svg')!;
+        expect(icon.getAttribute('aria-hidden')).to.equal('true');
+      }
+      // The three icons are different shapes, not one shape in three colours.
+      const shapes = items(el).map((i) => i.querySelector('.result svg')!.innerHTML);
+      expect(new Set(shapes).size).to.equal(3);
+      const summary = "1 renewed, 1 couldn't be renewed, 1 not known.";
+      expect(text(q(el, '.outcome-failed p'))).to.equal(summary);
+      expect(deepActive() === primary(el)).to.equal(true);
+      expect(text(primary(el))).to.equal('Try again');
+      expect(text(cancelBtn(el))).to.equal('Close'); // one may have gone through
+      expect(await live(el)).to.deep.equal({ polite: summary, assertive: '' });
+      // The same results again, and more renders: no second announcement.
+      el.results = { ...el.results };
+      await el.updateComplete;
+      el.requestUpdate();
+      await el.updateComplete;
+      await live(el);
+      expect(log.filter((t) => t === summary)).to.deep.equal([summary]);
+      // Busy's "Working…" may be cut short by the answer; nothing else is said.
+      expect(log.filter((t) => t !== 'Working…')).to.deep.equal([summary]);
+    });
+
+    it('Try again sends only the failed and unknown ids, with retry; done ones stay done', async () => {
+      const el = await make('heading="Renew {count}" noun="book" retry-label="Try {count} again"');
+      const seen: ConfirmDetail[] = [];
+      el.addEventListener('uvalib-confirm', (e) =>
+        seen.push((e as CustomEvent<ConfirmDetail>).detail),
+      );
+      primary(el).focus();
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'failed', message: 'Recalled.' },
+        l3: { status: 'unknown' },
+      });
+      expect(text(primary(el))).to.equal('Try 2 books again');
+      primary(el).click(); // within the guard: a held Enter
+      expect(seen.length).to.equal(1);
+      await pastGuard();
+      primary(el).click();
+      await el.updateComplete;
+      expect(seen[1]).to.deep.equal({ attempt: 2, retry: true, ids: ['l2', 'l3'] });
+      expect(el.state).to.equal('busy');
+      expect(results(el)).to.deep.equal(['Done.', '', '']);
+      // The old results for the ids sent do not count: still busy.
+      el.results = { ...el.results };
+      await el.updateComplete;
+      expect(el.state).to.equal('busy');
+      await answer(el, { l2: { status: 'done' }, l3: { status: 'done' } });
+      expect(el.state).to.equal('done');
+      expect(text(q(el, '.outcome-done p'))).to.equal('3 done.');
+      expect(deepActive() === q(el, '.outcome-done')).to.equal(true);
+      expect(text(primary(el))).to.equal('Close');
+      expect(cancelBtn(el).hidden).to.equal(true);
+    });
+
+    it('the state follows the results', async () => {
+      const cases: [ConfirmResults, string, string][] = [
+        [{ l1: { status: 'done' }, l2: { status: 'done' }, l3: { status: 'done' } }, 'done', ''],
+        [
+          { l1: { status: 'failed' }, l2: { status: 'failed' }, l3: { status: 'failed' } },
+          'failed',
+          'Cancel',
+        ],
+        [
+          { l1: { status: 'done' }, l2: { status: 'failed' }, l3: { status: 'done' } },
+          'failed',
+          'Close',
+        ],
+        [
+          { l1: { status: 'done' }, l2: { status: 'unknown' }, l3: { status: 'done' } },
+          'unknown',
+          'Close',
+        ],
+      ];
+      for (const [res, state, secondary] of cases) {
+        const el = await make('');
+        primary(el).click();
+        await el.updateComplete;
+        await answer(el, res);
+        expect(el.state, state).to.equal(state);
+        expect(cancelBtn(el).hidden).to.equal(!secondary);
+        if (secondary) {
+          expect(text(cancelBtn(el))).to.equal(secondary);
+          expect(text(primary(el))).to.equal('Try again');
+        }
+        expect(q(el, `.outcome-${state}`).hidden).to.equal(false);
+      }
+    });
+
+    it('Close after partial success fires close; Cancel after all failed fires cancel', async () => {
+      const el = await make('');
+      const fired: string[] = [];
+      el.addEventListener('uvalib-confirm-close', () => fired.push('close'));
+      el.addEventListener('uvalib-confirm-cancel', () => fired.push('cancel'));
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'failed' },
+        l3: { status: 'failed' },
+      });
+      cancelBtn(el).click();
+      expect(fired).to.deep.equal(['close']);
+    });
+
+    it("the app's own outcome state: ids without a result take it, and it stands", async () => {
+      const el = await make('');
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, { l1: { status: 'done' } });
+      el.message = 'The library system did not answer.';
+      el.state = 'unknown'; // the call timed out
+      await el.updateComplete;
+      expect(el.state).to.equal('unknown');
+      expect(results(el)).to.deep.equal([
+        'Done.',
+        'May have gone through.',
+        'May have gone through.',
+      ]);
+      expect(text(q(el, '.outcome-unknown p'))).to.equal(
+        '1 done, 2 may have gone through. The library system did not answer.',
+      );
+      // A late result for the attempt that is over does not count.
+      await answer(el, { l2: { status: 'failed' } });
+      expect(el.state).to.equal('unknown');
+      expect(results(el)[1]).to.equal('May have gone through.');
+    });
+
+    it('a canceled confirm or retry goes back with nothing changed', async () => {
+      const el = await make('');
+      el.addEventListener('uvalib-confirm', (e) => e.preventDefault(), { once: true });
+      primary(el).click();
+      await el.updateComplete;
+      expect(el.state).to.equal('idle');
+      const seen: ConfirmDetail[] = [];
+      el.addEventListener('uvalib-confirm', (e) => {
+        if (!e.defaultPrevented) seen.push((e as CustomEvent<ConfirmDetail>).detail);
+      });
+      primary(el).click();
+      await el.updateComplete;
+      expect(seen[0]!.attempt).to.equal(1);
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'failed' },
+        l3: { status: 'done' },
+      });
+      await pastGuard();
+      el.addEventListener('uvalib-confirm', (e) => e.preventDefault(), { once: true });
+      primary(el).click();
+      await el.updateComplete;
+      expect(el.state).to.equal('failed');
+      expect(results(el)).to.deep.equal(['Done.', 'Not done.', 'Done.']);
+    });
+
+    it('a panel restored from saved data shows its results, announces and reports nothing', async () => {
+      const rec = recordAnalytics();
+      try {
+        const wrap = await fixture<HTMLDivElement>(`<div></div>`);
+        const el = document.createElement('uvalib-confirm') as UvalibConfirm;
+        if (attr) el.setAttribute(attr, '');
+        el.items = LOANS();
+        el.results = { l1: { status: 'done' }, l2: { status: 'failed', message: 'Recalled.' } };
+        el.state = 'failed';
+        wrap.append(el);
+        await el.updateComplete;
+        expect(results(el)).to.deep.equal(['Done.', 'Not done. Recalled.', '']);
+        expect(text(q(el, '.outcome-failed p'))).to.equal('1 done, 1 not done.');
+        expect(await live(el)).to.deep.equal({ polite: '', assertive: '' });
+        expect(rec.of('uvalib-analytics-event')).to.deep.equal([]);
+        const seen: ConfirmDetail[] = [];
+        el.addEventListener('uvalib-confirm', (e) =>
+          seen.push((e as CustomEvent<ConfirmDetail>).detail),
+        );
+        primary(el).click();
+        expect(seen[0]!.ids).to.deep.equal(['l2', 'l3']);
+      } finally {
+        rec.restore();
+      }
+    });
+
+    it('reports counts only: confirm, results, retry; never titles or ids', async () => {
+      const rec = recordAnalytics();
+      try {
+        const el = await make();
+        removes(el)[2]!.click(); // not reported
+        await el.updateComplete;
+        primary(el).click();
+        await el.updateComplete;
+        await answer(el, {
+          l1: { status: 'done' },
+          l2: { status: 'failed', message: 'Recalled.' },
+        });
+        await pastGuard();
+        primary(el).click();
+        await el.updateComplete;
+        await answer(el, { l2: { status: 'unknown' } });
+        expect(rec.of('uvalib-analytics-event').map((d) => d.event)).to.deep.equal([
+          ['uvalib-confirm', 'confirm', 'items', 2],
+          ['uvalib-confirm', 'results', 'done', 1],
+          ['uvalib-confirm', 'results', 'failed', 1],
+          ['uvalib-confirm', 'retry', 'items', 1],
+          ['uvalib-confirm', 'results', 'unknown', 1],
+        ]);
+        expect(JSON.stringify(rec.events)).to.not.match(
+          /Lost World|Middlemarch|Beloved|l1|l2|l3|Recalled/,
+        );
+      } finally {
+        rec.restore();
+      }
+    });
+
+    it('keyboard: Tab from the heading reaches each Remove, then Confirm; Enter removes and confirms', async () => {
+      const el = await make();
+      el.show();
+      await el.updateComplete;
+      await nextFrame();
+      for (const name of ['Remove The Lost World', 'Remove Middlemarch', 'Remove Beloved']) {
+        await sendKeys({ press: TAB });
+        expect(text(deepActive())).to.equal(name);
+      }
+      await sendKeys({ press: TAB });
+      expect(deepActive() === primary(el)).to.equal(true);
+      await sendKeys({ press: SHIFT_TAB });
+      await sendKeys({ press: 'Enter' }); // removes Beloved; focus to the previous item's Remove
+      await el.updateComplete;
+      expect(text(deepActive())).to.equal('Remove Middlemarch');
+      let ids: string[] = [];
+      el.addEventListener(
+        'uvalib-confirm',
+        (e) => (ids = (e as CustomEvent<ConfirmDetail>).detail.ids!),
+      );
+      await sendKeys({ press: TAB });
+      await sendKeys({ press: 'Enter' });
+      expect(ids).to.deep.equal(['l1', 'l2']);
+    });
+
+    it('a held Enter on Remove removes one item, not each next one', async () => {
+      const el = await make();
+      const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+      removes(el)[0]!.dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).to.equal(true);
+    });
+
+    it('a restored busy panel whose items all have results shows its outcome at once', async () => {
+      const wrap = await fixture<HTMLDivElement>(`<div></div>`);
+      const el = document.createElement('uvalib-confirm') as UvalibConfirm;
+      if (attr) el.setAttribute(attr, '');
+      el.items = LOANS();
+      el.results = { l1: { status: 'done' }, l2: { status: 'done' }, l3: { status: 'done' } };
+      el.state = 'busy';
+      wrap.append(el);
+      await el.updateComplete;
+      expect(el.state).to.equal('done');
+      expect(text(primary(el))).to.equal('Close');
+      expect(await live(el)).to.deep.equal({ polite: '', assertive: '' });
+    });
+
+    it('a result whose status is not one counts as unknown (the panel never stalls)', async () => {
+      const el = await make('');
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'error' as never, message: 'Timed out.' },
+        l3: { status: 'done' },
+      });
+      expect(el.state).to.equal('unknown');
+      expect(results(el)[1]).to.equal('May have gone through. Timed out.');
+    });
+
+    it('failed with nothing left to try again (the app dropped those items): Close', async () => {
+      const el = await make('');
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'failed' },
+        l3: { status: 'done' },
+      });
+      el.items = LOANS().filter((i) => i.id !== 'l2');
+      await el.updateComplete;
+      expect(text(primary(el))).to.equal('Close');
+      expect(cancelBtn(el).hidden).to.equal(true);
+      let closed = 0;
+      el.addEventListener('uvalib-confirm-close', () => closed++);
+      primary(el).click();
+      expect(closed).to.equal(1);
+    });
+
+    it("back to single mode and to a list again: the app's status line is kept", async () => {
+      const el = await make();
+      const status = el.querySelector('[slot="loan-l3"]')!;
+      el.items = null;
+      await el.updateComplete;
+      expect(status.isConnected).to.equal(true);
+      el.items = LOANS();
+      await el.updateComplete;
+      expect(statusOf(items(el)[2]!)).to.equal('Overdue since 1 December');
+    });
+
+    it('a repeated id is listed once, with one warning', async () => {
+      const orig = console.warn;
+      const warns: string[] = [];
+      console.warn = (...a: unknown[]) => void warns.push(a.join(' '));
+      try {
+        const el = await make('', [...LOANS(), { id: 'l1', title: 'Again' }]);
+        expect(items(el).length).to.equal(3);
+        el.requestUpdate();
+        await el.updateComplete;
+      } finally {
+        console.warn = orig;
+      }
+      expect(warns.length).to.equal(1);
+    });
+
+    it('modal: the dialog is named with the count', async () => {
+      const el = await make(`modal ${RENEW}`);
+      el.show();
+      await el.updateComplete;
+      expect(q(el, 'uvalib-dialog').getAttribute('label')).to.equal('Renew 3 books');
+      el.hide();
+    });
+
+    const shots = {
+      before: async () => make(),
+      removed: async () => {
+        const el = await make();
+        removes(el)[1]!.click();
+        await el.updateComplete;
+        return el;
+      },
+      results: async () => {
+        const el = await make();
+        primary(el).click();
+        await el.updateComplete;
+        await answer(el, {
+          l1: { status: 'done', message: 'Now due 15 January.' },
+          l2: { status: 'failed', message: 'Recalled by another reader.' },
+          l3: { status: 'unknown' },
+        });
+        return el;
+      },
+    };
+    for (const [name, build] of Object.entries(shots)) {
+      it(`at 320px (${name}): strict axe in light, dark and forced colours; no sideways scroll`, async () => {
+        await setViewport({ width: 320, height: 800 });
+        const el = await build();
+        await nextFrame();
+        const p = panel(el);
+        expect(p.scrollWidth).to.be.at.most(p.clientWidth + 1);
+        expect(p.getBoundingClientRect().right).to.be.at.most(320);
+        for (const b of [...removes(el), primary(el)])
+          expect(b.getBoundingClientRect().height).to.be.at.least(44);
+        await expectNoAxeViolations(el.parentElement!);
+        await inDarkMode(async () => {
+          await nextFrame();
+          await expectNoAxeViolations(el.parentElement!);
+        });
+        await emulateMedia({ forcedColors: 'active' });
+        try {
+          await nextFrame();
+          await expectNoAxeViolations(el.parentElement!);
+          for (const b of removes(el)) expect(getComputedStyle(b).borderTopStyle).to.equal('solid');
+        } finally {
+          await emulateMedia({ forcedColors: 'none' });
+        }
+      });
+    }
+  });
+
+  describe(`uvalib-confirm single mode is unchanged by list mode (${mode})`, () => {
+    /** The markup, without Lit's comment markers. */
+    const markup = (el: Element) =>
+      (el.shadowRoot ?? el).innerHTML.replace(/<!--[^]*?-->/g, '').replace(/\s+/g, ' ');
+    it('the same markup without items, and again after items are set then cleared', async () => {
+      const wrap = await fixture<HTMLDivElement>(
+        `<div><uvalib-confirm ${attr} heading="Book this room">${SUMMARY}</uvalib-confirm></div>`,
+      );
+      const el = wrap.querySelector<UvalibConfirm>('uvalib-confirm')!;
+      await el.updateComplete;
+      const before = markup(el);
+      expect(before).to.not.match(/class="items|class="empty|data-region="held"|class="remove/);
+      el.items = LOANS();
+      await el.updateComplete;
+      expect(markup(el)).to.not.equal(before);
+      el.items = null;
+      await el.updateComplete;
+      expect(markup(el)).to.equal(before);
+      const seen: ConfirmDetail[] = [];
+      el.addEventListener('uvalib-confirm', (e) =>
+        seen.push((e as CustomEvent<ConfirmDetail>).detail),
+      );
+      primary(el).click();
+      expect(seen).to.deep.equal([{ attempt: 1, retry: false }]);
+      expect(Object.keys(seen[0]!)).to.deep.equal(['attempt', 'retry']);
+    });
+  });
+}

@@ -115,6 +115,7 @@ describe('playground presets', function () {
       'dialog',
       'confirm',
       'confirm-modal',
+      'confirm-list',
       'list-filter',
       'todays-hours',
       'weekly-hours',
@@ -219,6 +220,7 @@ describe('playground presets', function () {
         'dialog',
         'confirm',
         'confirm-modal',
+        'confirm-list',
         'list-filter',
         'uvalib-filter-shadow',
         'uvalib-filter-light',
@@ -809,6 +811,52 @@ describe('playground presets', function () {
       iframe.remove();
     }
   }).timeout(10000);
+
+  it('confirm-list: remove, renew, mixed results, then Try again renews only the rest; axe passes', async () => {
+    const p = presets.find((x) => x.id === 'confirm-list')!;
+    const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
+    iframe.style.width = '320px';
+    iframe.style.height = '1200px';
+    try {
+      const doc = iframe.contentDocument!;
+      await whenAllDefined(iframe.contentWindow!, ['site-page', 'uvalib-confirm']);
+      type Confirm = HTMLElement & { updateComplete: Promise<unknown>; state: string };
+      const el = doc.querySelector('#renew') as Confirm;
+      await el.updateComplete;
+      const sr = el.shadowRoot!;
+      const words = (sel: string) =>
+        [...sr.querySelectorAll(sel)].map((n) => n.textContent!.replace(/\s+/g, ' ').trim());
+      expect(words('.heading')).to.deep.equal(['Renew 4 books']);
+      await auditPage(doc);
+      sr.querySelectorAll<HTMLButtonElement>('.remove')[3]!.click();
+      await el.updateComplete;
+      expect(words('.btn.primary')).to.deep.equal(['Renew 3 books']);
+      const ids: string[][] = [];
+      el.addEventListener('uvalib-confirm', (e) => ids.push((e as CustomEvent).detail.ids));
+      sr.querySelector<HTMLButtonElement>('.btn.primary')!.click();
+      await waitUntil(() => el.state === 'failed', 'no results', { timeout: 4000 });
+      await el.updateComplete;
+      expect(words('.result')).to.deep.equal([
+        'Renewed. Now due 15 January.',
+        'Not renewed. Recalled by another reader: return it by 5 January.',
+        'No answer yet.',
+      ]);
+      expect(words('.outcome-failed p')).to.deep.equal([
+        '1 renewed, 1 could not be renewed, 1 not known.',
+      ]);
+      await auditPage(doc);
+      await new Promise((r) => setTimeout(r, 550)); // past the guard on Try again
+      sr.querySelector<HTMLButtonElement>('.btn.primary')!.click();
+      await waitUntil(() => el.state === 'done', 'no retry results', { timeout: 4000 });
+      expect(ids).to.deep.equal([
+        ['l1', 'l2', 'l3'],
+        ['l2', 'l3'],
+      ]);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      iframe.remove();
+    }
+  }).timeout(15000);
 
   it('back-to-top: shown after scrolling, back to the h1, and axe passes', async () => {
     const p = presets.find((x) => x.id === 'back-to-top')!;

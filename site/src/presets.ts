@@ -5076,6 +5076,75 @@ uvalib-filter-drawer uvalib-filter {
     },
   },
   {
+    id: 'confirm-list',
+    group: 'Search',
+    title: 'Confirm: renew several loans',
+    description:
+      'uvalib-confirm in list mode (items): three loans to renew, each with its title, a secondary line and a status line (plain text here; an app can put its own element there by slot), and a Remove button named with the title. The heading and Renew name the count and follow removals; removing moves focus to the next item and is announced. Renew fires uvalib-confirm with the ids left; this page answers after 1.5s with mixed results (renewed, recalled, no answer), shown in place in words with an icon, and a summary announced once. Try again sends only the ones not renewed (retry: true); this time they all renew.',
+    files: {
+      'index.html': {
+        content: page({
+          title: 'Renew several loans',
+          components: ['uvalib-confirm'],
+          body: `    <site-page>
+      <h1>Your loans</h1>
+      <uvalib-confirm
+        id="renew"
+        heading="Renew {count}"
+        noun="book"
+        confirm-label="Renew"
+        result-done-label="Renewed."
+        result-failed-label="Not renewed."
+        result-unknown-label="No answer yet."
+        done-count-label="{count} renewed"
+        failed-count-label="{count} could not be renewed"
+        unknown-count-label="{count} not known"
+      >
+        <p slot="unknown"><a href="#my-account">Check your loans</a> before you try again.</p>
+      </uvalib-confirm>
+      <p id="log" role="status"></p>
+    </site-page>
+    <script type="module">
+      // A stand-in for the app's own renewals: mixed results, then all renewed on Try again.
+      const panel = document.querySelector('#renew');
+      const loans = [
+        { id: 'l1', title: 'The Lost World', detail: 'Arthur Conan Doyle · PR4622 .L6 1912', status: 'Due 2 January' },
+        { id: 'l2', title: 'Middlemarch', detail: 'George Eliot · PR4662 .A1 1994', status: 'Due 4 January' },
+        { id: 'l3', title: 'Beloved', detail: 'Toni Morrison · PS3563 .O8749 B4 1987', status: 'Overdue since 1 December' },
+        { id: 'l4', title: 'Invisible Man', detail: 'Ralph Ellison · PS3555 .L625 I5 1952', status: 'Due 9 January' },
+      ];
+      panel.items = loans;
+      // Keep the app's own list in step with the panel's.
+      let list = loans;
+      panel.addEventListener('uvalib-confirm-remove', (e) => (list = list.filter((l) => l.id !== e.detail.id)));
+      const first = {
+        l1: { status: 'done', message: 'Now due 15 January.' },
+        l2: { status: 'failed', message: 'Recalled by another reader: return it by 5 January.' },
+        l3: { status: 'unknown' },
+        l4: { status: 'done', message: 'Now due 22 January.' },
+      };
+      panel.addEventListener('uvalib-confirm', (e) => {
+        const { ids, retry } = e.detail;
+        setTimeout(() => {
+          const fresh = {};
+          for (const id of ids) fresh[id] = retry ? { status: 'done', message: 'Now due 15 January.' } : first[id];
+          panel.results = { ...panel.results, ...fresh };
+        }, 1500);
+      });
+      const reset = (text) => {
+        document.querySelector('#log').textContent = text;
+        panel.results = {};
+        panel.state = 'idle';
+        panel.items = list = loans;
+      };
+      panel.addEventListener('uvalib-confirm-cancel', () => reset('Cancelled. The list is back for another try.'));
+      panel.addEventListener('uvalib-confirm-close', () => reset('Closed. The list is back for another try.'));
+    </script>`,
+        }),
+      },
+    },
+  },
+  {
     id: 'list-filter',
     group: 'Search',
     title: 'List filter: a collection’s texts',
