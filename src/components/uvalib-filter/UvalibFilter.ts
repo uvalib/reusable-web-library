@@ -556,10 +556,16 @@ export class UvalibFilter extends UvalibElement {
 
   /** The buckets in display order: the data's order unless sorted (stable on ties). */
   private get ordered(): FilterBucket[] {
-    const b = this.buckets;
-    if (this.sort === 'name') return [...b].sort((x, y) => collator.compare(x.key, y.key));
-    if (this.sortable) return [...b].sort((x, y) => y.doc_count - x.doc_count);
-    return b;
+    const buckets = this.buckets;
+    const byName = this.sort === 'name';
+    if (!byName && !this.sortable) return buckets;
+
+    const compare: (a: FilterBucket, b: FilterBucket) => number = byName
+      ? (a, b) => collator.compare(a.key, b.key)
+      : (a, b) => b.doc_count - a.doc_count;
+    return typeof buckets.toSorted === 'function'
+      ? buckets.toSorted(compare)
+      : [...buckets].sort(compare);
   }
 
   /** Whether `key` is applied (in `value`). */

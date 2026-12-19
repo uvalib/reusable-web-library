@@ -35,6 +35,16 @@ const FLAG_OFF = new Set(['0', 'false', 'no', 'off']);
 export const flagSet = (values: string[]): boolean =>
   values.some((v) => !FLAG_OFF.has(v.trim().toLowerCase()));
 
+/** Both UI readiness and filter arrival can be signalled outside the promise. */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  if (typeof Promise.withResolvers === 'function') return Promise.withResolvers<T>();
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 /** Each script URL is loaded once, however many elements ask for it. */
 const scripts = new Map<string, Promise<PagefindUIConstructor>>();
 function loadPagefindUI(src: string): Promise<PagefindUIConstructor> {
@@ -199,8 +209,7 @@ export class UvalibPagefindSearch extends HTMLElement {
   private generation = 0;
   private started = false;
   private _ui?: PagefindUIInstance;
-  private resolveReady!: (ui: PagefindUIInstance) => void;
-  private _ready: Promise<PagefindUIInstance> = this.newReady();
+  private readiness = deferred<PagefindUIInstance>();
   private readonly uid = `${TAG}-${++instanceCounter}`;
   private container = document.createElement('div');
   private readonly status = document.createElement('p');
@@ -223,18 +232,12 @@ export class UvalibPagefindSearch extends HTMLElement {
   /** The page's own inline min-block-size, while the element keeps the fold after a hold. */
   private ownMinSize?: string;
 
-  private newReady(): Promise<PagefindUIInstance> {
-    const { promise, resolve } = Promise.withResolvers<PagefindUIInstance>();
-    this.resolveReady = resolve;
-    return promise;
-  }
-
   /**
    * Resolves with the `PagefindUI` instance once it is created (a new promise after the
    * element is removed and inserted again).
    */
   get ready(): Promise<PagefindUIInstance> {
-    return this._ready;
+    return this.readiness.promise;
   }
 
   /** The `PagefindUI` instance (for `triggerSearch` / `triggerFilters`), once created. */
@@ -321,6 +324,9 @@ export class UvalibPagefindSearch extends HTMLElement {
   private teardown(): void {
     this.generation++;
     this.started = false;
+    // Release the old wait so its timer is cleared even if no filters ever arrive.
+    this.filtersDrawn?.();
+    this.filtersDrawn = undefined;
     clearTimeout(this.settleTimer);
     this.release();
     this.unkeep();
@@ -332,7 +338,7 @@ export class UvalibPagefindSearch extends HTMLElement {
     } catch {
       // Pagefind's own teardown failing must not stop ours.
     }
-    if (this._ui) this._ready = this.newReady();
+    if (this._ui) this.readiness = deferred<PagefindUIInstance>();
     this._ui = undefined;
     this.container.remove();
     this.container = document.createElement('div');
@@ -363,7 +369,6 @@ export class UvalibPagefindSearch extends HTMLElement {
     if (this.urlQuery() && this.hasAttribute('searching')) this.hold();
     else this.removeAttribute('searching');
 
-    const fromUrl = this.urlFilters();
     const num = (name: string, fallback?: number) => {
       const n = Number.parseInt(this.getAttribute(name) ?? '', 10);
       return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -419,6 +424,7 @@ export class UvalibPagefindSearch extends HTMLElement {
       return;
     }
     if (generation !== this.generation) return; // removed while the script loaded
+    const fromUrl = this.urlFilters();
     // The URL's filter groups start open, so the narrowed results explain themselves.
     const open = Object.keys(fromUrl);
     if (open.length) {
@@ -443,22 +449,24 @@ export class UvalibPagefindSearch extends HTMLElement {
     window.addEventListener('popstate', this.onPopState);
     const q = this.urlQuery();
     if (Object.keys(fromUrl).length) {
-      this.resolveReady(ui);
+      this.readiness.resolve(ui);
       // Load the index (as focusing the field does) and wait for its filter list, so values
       // it lacks can be dropped before the one search.
-      const drawn = new Promise<void>((r) => (this.filtersDrawn = r));
+      const drawn = deferred<void>();
+      this.filtersDrawn = drawn.resolve;
+      const timer = setTimeout(drawn.resolve, FILTER_WAIT_MS);
       input?.dispatchEvent(new Event('focus'));
       this.onMutation();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([drawn, new Promise((r) => (timer = setTimeout(r, FILTER_WAIT_MS)))]);
+      await drawn.promise;
       clearTimeout(timer);
-      this.filtersDrawn = undefined;
       if (generation !== this.generation) return;
-      this.applyUrl(fromUrl, q, !this.input?.value);
+      this.filtersDrawn = undefined;
+      // Back/Forward may have changed the URL while the index was loading.
+      this.applyUrl(this.urlFilters(), this.urlQuery(), !this.input?.value);
       return;
     }
     if (q) ui.triggerSearch(q);
-    this.resolveReady(ui);
+    this.readiness.resolve(ui);
   }
 
   /**
@@ -536,7 +544,8 @@ export class UvalibPagefindSearch extends HTMLElement {
 
   /** Back and Forward: search for the URL's query, or clear the field when it has none. */
   private followUrl(): void {
-    if (!this._ui) return;
+    // Until the checkboxes exist, applyUrl would discard valid filter values.
+    if (!this._ui || this.filtersDrawn) return;
     const q = this.urlQuery();
     const input = this.input;
     if (!input) return;

@@ -310,6 +310,31 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         expect(radios(el).map((r) => r.checked)).to.deep.equal([false, true]);
       });
 
+      for (const hasToSorted of [true, false]) {
+        it(`preserves the caller's order and stable ties ${hasToSorted ? 'with' : 'without'} toSorted`, async () => {
+          const filter = subject([
+            ['Poetry 10', 8],
+            ['Écologie', 2],
+            ['Poetry 2', 8],
+            ['Ecologie', 3],
+          ]);
+          if (!hasToSorted) Object.defineProperty(filter.buckets, 'toSorted', { value: undefined });
+          Object.freeze(filter.buckets);
+
+          const el = await make('sortable', { filter });
+          expect(keys(el)).to.deep.equal(['Poetry 10', 'Poetry 2', 'Ecologie', 'Écologie']);
+
+          el.sort = 'name';
+          await el.updateComplete;
+          expect(keys(el)).to.deep.equal(['Écologie', 'Ecologie', 'Poetry 2', 'Poetry 10']);
+
+          el.sort = 'count';
+          el.sortable = false;
+          await el.updateComplete;
+          expect(keys(el)).to.deep.equal(['Poetry 10', 'Écologie', 'Poetry 2', 'Ecologie']);
+        });
+      }
+
       it('shows the current sort the same way on every group (filled and ticked)', async () => {
         const wrap = await fixture<HTMLDivElement>(`<div>
           <uvalib-filter ${attr} sortable></uvalib-filter>

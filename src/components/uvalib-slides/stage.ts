@@ -227,7 +227,8 @@ export async function createStage(options: StageOptions): Promise<Stage> {
   // WebGL 2 (three.js needs it). Create the context ourselves so a missing one rejects
   // quietly instead of three logging an error.
   const canvas = document.createElement('canvas');
-  let gl: WebGL2RenderingContext | null = null;
+  const unavailable = 'uvalib-slides stage: WebGL 2 is unavailable (or runs in software)';
+  let gl: WebGL2RenderingContext | null;
   try {
     gl = canvas.getContext('webgl2', {
       alpha: true,
@@ -236,18 +237,18 @@ export async function createStage(options: StageOptions): Promise<Stage> {
       powerPreference: 'low-power',
       failIfMajorPerformanceCaveat: !options.allowSoftware,
     });
-  } catch {
-    gl = null;
+  } catch (cause) {
+    throw new Error(unavailable, { cause });
   }
   if (!gl || (!options.allowSoftware && isSoftwareRenderer(gl))) {
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    throw new Error('uvalib-slides stage: WebGL 2 is unavailable (or runs in software)');
+    throw new Error(unavailable);
   }
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true });
-  } catch (e) {
-    throw new Error(`uvalib-slides stage: WebGL failed (${(e as Error).message})`);
+  } catch (cause) {
+    throw new Error(`uvalib-slides stage: WebGL failed (${(cause as Error)?.message})`, { cause });
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 

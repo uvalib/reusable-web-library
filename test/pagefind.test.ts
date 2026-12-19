@@ -7,6 +7,7 @@ import { emulateMedia, sendKeys } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { TAB } from './helpers/engine.js';
 import {
+  FILTER_WAIT_MS,
   SETTLE_MS,
   countFromMessage,
   withSlash,
@@ -1022,7 +1023,8 @@ describe('<uvalib-pagefind-search>', function () {
       );
 
     /** A stand-in PagefindUI that draws two filter groups and records every call in order. */
-    function filterRecorder() {
+    function filterRecorder(autoDraw = true) {
+      let draw: () => void;
       const calls: unknown[] = [];
       let options: Record<string, unknown> = {};
       class FakeUI {
@@ -1034,7 +1036,7 @@ describe('<uvalib-pagefind-search>', function () {
           // Pagefind loads its index on focus; the filters are drawn once it has.
           input.addEventListener('focus', () => {
             calls.push(['load']);
-            setTimeout(() => {
+            draw = () => {
               c.insertAdjacentHTML(
                 'beforeend',
                 `<details><summary>Collection</summary>
@@ -1044,7 +1046,8 @@ describe('<uvalib-pagefind-search>', function () {
                   <input type="checkbox" class="pagefind-ui__filter-checkbox" name="author" value="Poe, Edgar Allan">
                 </details>`,
               );
-            }, 20);
+            };
+            if (autoDraw) setTimeout(draw, 20);
           });
           c.append(input);
         }
@@ -1056,7 +1059,88 @@ describe('<uvalib-pagefind-search>', function () {
         }
         destroy() {}
       }
-      return { FakeUI, calls, options: () => options };
+      return { FakeUI, calls, options: () => options, draw: () => draw() };
+    }
+
+    for (const fallback of [false, true]) {
+      const mode = fallback ? 'without Promise.withResolvers' : 'with browser defaults';
+      // Only change the disposable frame. Keep control of the filter timeout so
+      // no test waits ten seconds or depends on a race against the clock.
+      function controlledWait() {
+        const timeouts: (() => void)[] = [];
+        const setup = (frame: Window) => {
+          const win = frame as Window & { Promise: PromiseConstructor };
+          if (fallback) Object.defineProperty(win.Promise, 'withResolvers', { value: undefined });
+          const schedule = win.setTimeout.bind(win);
+          win.setTimeout = (fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+            if (ms === FILTER_WAIT_MS && typeof fn === 'function') {
+              timeouts.push(() => fn());
+              return -timeouts.length;
+            }
+            return schedule(fn, ms, ...args);
+          };
+        };
+        return { setup, timeouts };
+      }
+
+      it(`resolves ready and restores the latest filters after reconnect ${mode}`, async () => {
+        const { setup, timeouts } = controlledWait();
+        const { FakeUI, calls, draw } = filterRecorder(false);
+        const { el, win } = await element(
+          FP,
+          '?collection=Modern+English&q=first',
+          true,
+          FakeUI,
+          undefined,
+          setup,
+        );
+        const first = el.ready;
+        expect(await first).to.be.instanceOf(FakeUI);
+        expect(calls).to.deep.equal([['load']]);
+        const parent = el.parentElement!;
+        el.remove();
+        await new Promise((r) => setTimeout(r, 0));
+        parent.append(el);
+        expect(el.ready).not.to.equal(first);
+        expect(await el.ready).not.to.equal(await first);
+        expect(timeouts).to.have.length(2);
+        // Even a callback already queued by the old UI must not clear the new wait.
+        timeouts[0]!();
+        await new Promise((r) => setTimeout(r, 0));
+        win.history.pushState(null, '', '?collection=early+american+fiction&q=latest&keep=1');
+        win.dispatchEvent(new PopStateEvent('popstate'));
+        expect(calls).to.deep.equal([['load'], ['load']]);
+        draw();
+        await until(() => calls.length >= 4, 'the new UI to apply the latest URL');
+        expect(calls.slice(2)).to.deep.equal([
+          ['filters', { collection: ['Early American Fiction'] }],
+          ['search', 'latest'],
+        ]);
+        expect(new URLSearchParams(win.location.search).get('collection')).to.equal(
+          'Early American Fiction',
+        );
+        expect(new URLSearchParams(win.location.search).get('keep')).to.equal('1');
+      });
+
+      it(`searches once on filter timeout ${mode}`, async () => {
+        const { setup, timeouts } = controlledWait();
+        const { FakeUI, calls, draw } = filterRecorder(false);
+        const { win } = await element(
+          FP,
+          '?collection=Unknown&q=rivers&keep=1',
+          true,
+          FakeUI,
+          undefined,
+          setup,
+        );
+        expect(timeouts).to.have.length(1);
+        timeouts[0]!();
+        await until(() => calls.length > 1, 'search after timeout');
+        draw();
+        await new Promise((r) => setTimeout(r, 0));
+        expect(calls).to.deep.equal([['load'], ['search', 'rivers']]);
+        expect(win.location.search).to.equal('?q=rivers&keep=1');
+      });
     }
 
     it('applies repeated URL filters with the query in one go, dropping unknown values', async () => {
