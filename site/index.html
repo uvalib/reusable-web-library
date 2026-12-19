@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Examples · UVA Library web components</title>
+    <title>Component playground · UVA Library web components</title>
     <meta
       name="description"
       content="Every UVA Library web component and mode, live and editable, with shareable links."
@@ -19,19 +19,16 @@
     <script type="module" src="./src/examples.ts"></script>
   </head>
   <body>
-    <site-page
-      site-links-label="Web components"
-      main-nav-label="Examples"
-      color-scheme-switch
-      no-footer
-    >
+    <site-page site-links-label="Web components" no-main-nav color-scheme-switch no-footer>
       <a slot="site-links" href="./" aria-current="page">Examples</a>
       <a slot="site-links" href="./report/">Test results</a>
       <a slot="site-links" href="https://github.com/uvalib/reusable-web-library#readme">README</a>
-      <!-- The examples menu is the header's main navigation: one group per component, one
-           #<id> link per example. The build writes it here from presets.ts (main-nav.ts). -->
-      <!--examples-main-nav-->
-      <div class="example">
+      <!--catalog-->
+      <div class="example" hidden>
+        <nav aria-label="Browse examples">
+          <a href="#all">All examples</a>
+          <a href="#mcp">MCP Apps</a>
+        </nav>
         <div class="example-head">
           <h1 id="example-title" tabindex="-1">Examples</h1>
           <p id="example-description" class="description"></p>
