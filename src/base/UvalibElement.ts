@@ -57,10 +57,7 @@ export class UvalibElement extends LitElement {
    * Such a host carries `data-uvalib-styled-light`, which the component's shared light-DOM
    * sheet requires, so a `no-style` instance of the same tag in the same root stays unstyled.
    */
-  private _styledLight?: boolean;
-  protected get styledLight(): boolean {
-    return this._styledLight ?? false;
-  }
+  protected styledLight?: boolean;
 
   protected override createRenderRoot(): HTMLElement | DocumentFragment {
     this._lightDom ??= this.hasAttribute('no-shadow-dom') || this.noShadowDom;
@@ -73,7 +70,7 @@ export class UvalibElement extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback(); // creates the render root
     // Components with their own light render root (tabs, lightbox, slides) skip createRenderRoot.
-    this._styledLight ??=
+    this.styledLight ??=
       (this._lightDom ?? (this.hasAttribute('no-shadow-dom') || this.noShadowDom)) &&
       !(this.hasAttribute('no-style') || this.noStyle);
     // Set or cleared every time: a clone carries the attribute of the element it copied.

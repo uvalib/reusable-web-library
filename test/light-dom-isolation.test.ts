@@ -506,3 +506,39 @@ describe('#119 re-adopting the shared sheet', () => {
     }
   });
 });
+
+describe('#117 the styled rewrite', () => {
+  it('marks the host at zero specificity and stops descendants at an unmarked instance', () => {
+    const { root, done } = shadowRoot();
+    try {
+      installLightDomStyles(
+        'x-mark::look',
+        css`
+          :host,
+          :host([open]) .a,
+          :host::before {
+            a: b;
+          }
+          .t::after,
+          .u > [data-x='a b'] {
+            c: d;
+          }
+          @media (min-width: 1px) {
+            :host(:not([hidden])) .v {
+              e: f;
+            }
+          }
+        `,
+        { root, styled: true },
+      );
+      const text = root.adoptedStyleSheets.at(-1)!.cssRules[0].cssText;
+      const H = `x-mark:where([${MARK}])`;
+      const stop = `:where(:not(${H} x-mark:not([${MARK}]) *))`;
+      expect(text).to.contain(`${H}, ${H}[open] .a${stop}, ${H}::before {`);
+      expect(text).to.contain(`${H} .t${stop}::after, ${H} .u > [data-x="a b"]${stop} {`);
+      expect(text).to.contain(`${H}:not([hidden]) .v${stop} {`);
+    } finally {
+      done();
+    }
+  });
+});

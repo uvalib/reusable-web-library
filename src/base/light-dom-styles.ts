@@ -78,27 +78,15 @@ function splitSelectors(list: string): string[] {
 }
 
 /**
- * Index of the start of the last compound selector of `sel` (0 when `sel` is one compound), and
- * of its first top-level pseudo-element (or `sel.length`). Brackets, parentheses and quoted
- * strings are skipped.
+ * `r` with `inner` added to its subject (before a pseudo-element, which can only end it), if
+ * it has a combinator outside parentheses and brackets; else `r`.
  */
-function subject(sel: string): [number, number] {
-  let depth = 0;
-  let last = 0;
-  let pseudo = -1;
-  for (let i = 0; i < sel.length; i++) {
-    const c = sel[i];
-    if (c === '"' || c === "'") {
-      for (i++; i < sel.length && sel[i] !== c; i++) if (sel[i] === '\\') i++;
-    } else if (c === '\\') i++;
-    else if (c === '(' || c === '[') depth++;
-    else if (c === ')' || c === ']') depth--;
-    else if (depth === 0 && /[\s>+~]/.test(c)) {
-      last = i + 1;
-      pseudo = -1;
-    } else if (depth === 0 && c === ':' && sel[i + 1] === ':' && pseudo < 0) pseudo = i;
-  }
-  return [last, pseudo < 0 ? sel.length : pseudo];
+function toSubject(r: string, inner: string): string {
+  let m = r;
+  // Blank out (…) and […], innermost first, keeping the indices.
+  while (m !== (m = m.replace(/\([^()]*\)|\[[^[\]]*\]/g, (x) => '_'.repeat(x.length))));
+  const at = m.lastIndexOf('::');
+  return !/[\s>+~]/.test(m) ? r : at < 0 ? r + inner : r.slice(0, at) + inner + r.slice(at);
 }
 
 /**
@@ -116,8 +104,7 @@ function scopeRules(rules: CSSRuleList, host: string, inner: string): string {
       const scoped = splitSelectors(sel)
         .map((s) => {
           const r = s.startsWith(HOST) ? rewriteHost(s, host) : `${host} ${s}`;
-          const [start, at] = subject(r);
-          return inner && start ? r.slice(0, at) + inner + r.slice(at) : r;
+          return inner ? toSubject(r, inner) : r;
         })
         .join(', ');
       out += scoped + text.slice(text.indexOf('{'));
