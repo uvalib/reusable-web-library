@@ -49,9 +49,9 @@ test("dependencies list every entry's whole module graph, and only dist-cdn file
   // Any relative .js string in a module is one of its imports: each must be in the graph of
   // every entry that reaches the module (a superset check on the build's own regex).
   const specifiers = (file) =>
-    [...readFileSync(join(cdn, file), 'utf8').matchAll(/["'](\.{1,2}\/[^"'\s]+\.js)["']/g)].map(
-      (m) => posix.normalize(posix.join(posix.dirname(file), m[1])),
-    );
+    [...readFileSync(join(cdn, file), 'utf8').matchAll(/["'`](\.{1,2}\/[^"'`\s]+\.js)["'`]/g)]
+      .filter((m) => !m[1].includes('${'))
+      .map((m) => posix.normalize(posix.join(posix.dirname(file), m[1])));
   for (const [entry, deps] of Object.entries(manifest.dependencies)) {
     assert.deepEqual(deps, [...deps].sort(), entry);
     const graph = new Set([entry, ...deps]);

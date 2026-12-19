@@ -3,9 +3,10 @@
 // each JS entry's module graph (`dependencies`) and a Subresource Integrity hash (`integrity`,
 // sha384) of every other file in dist-cdn (issue #51). It must run last in `build:cdn`: every
 // file it hashes has to be final, and nothing may change dist-cdn after it.
+import { importsOf } from './bundle-sizes.mjs';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,16 +102,6 @@ const files = readdirSync(cdn, { recursive: true, withFileTypes: true })
   .filter((f) => f !== 'manifest.json')
   .sort();
 
-/**
- * The files a module imports, statically or with import(), as dist-cdn paths. Rollup writes
- * every import of another dist-cdn file as a relative string literal after `from`, `import`
- * or `import(`; test/sri.test.mjs checks that no relative .js string is missed.
- */
-const IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}\/[^"'\s]+\.js)["']/g;
-const importsOf = (file) =>
-  [...readFileSync(join(cdn, file), 'utf8').matchAll(IMPORT)].map((m) =>
-    posix.normalize(posix.join(posix.dirname(file), m[1])),
-  );
 /** A JS entry's whole graph (static and dynamic imports, transitively), sorted. */
 function dependencies(entry) {
   const seen = new Set();

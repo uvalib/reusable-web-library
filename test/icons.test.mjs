@@ -97,7 +97,7 @@ test('site-page.js itself resolves ./icons/ (so the icon is beside it, not under
   const cdn = join(root, 'dist-cdn');
   assert.match(
     readFileSync(join(cdn, 'site-page.js'), 'utf8'),
-    /["']\.\/icons\/(favicon\.ico)?["']/,
+    /["'`]\.\/icons\/(favicon\.ico)?["'`]/,
   );
   for (const f of readdirSync(join(cdn, 'chunks')).filter((n) => n.endsWith('.js')))
     assert.doesNotMatch(readFileSync(join(cdn, 'chunks', f), 'utf8'), /\.\/icons\//, f);

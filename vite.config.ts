@@ -125,6 +125,9 @@ export default defineConfig({
     rollupOptions: {
       external: [],
       output: {
+        // Compact CDN whitespace too. The npm modules are emitted separately by tsc.
+        minify: { codegen: true },
+        comments: { legal: true },
         entryFileNames: '[name].js',
         chunkFileNames: 'chunks/[name]-[hash].js',
       },

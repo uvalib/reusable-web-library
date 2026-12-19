@@ -1,3 +1,4 @@
+import { moduleGraph } from '../scripts/bundle-sizes.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -157,16 +158,7 @@ test('site-page entry statically imports the header define (not tree-shaken away
 
 test('site-header entry statically imports the site-main-nav define', () => {
   // The entry may reach it through its own chunk: follow static imports from the entry.
-  const seen = new Set();
-  const visit = (file) => {
-    if (seen.has(file)) return;
-    seen.add(file);
-    const text = readFileSync(join(cdn, file), 'utf8');
-    for (const m of text.matchAll(/(?:^|[;\s])(?:import|from)\s*["']\.\/([^"']+)["']/g)) {
-      visit(join(dirname(file), m[1]));
-    }
-  };
-  visit('site-header.js');
+  const seen = moduleGraph('site-header.js', { staticOnly: true });
   assert.ok(
     [...seen].some((f) => /(^|\/)(chunks\/site-main-nav-[^/]+|site-main-nav)\.js$/.test(f)),
     `site-header.js does not import the site-main-nav module (reached ${[...seen].join(', ')})`,
@@ -196,8 +188,7 @@ test('the agent skill is copied into dist-cdn/skills', () => {
 // <uvalib-slides> and slides.css are their own import: not in the package index, not in
 // base.css, not installed by <site-page> or <site-style>; its 3D stage (three.js) is a lazy
 // chunk of uvalib-slides.js alone.
-test('uvalib-slides is a separate import, and only its lazy chunk holds three.js', async () => {
-  const { moduleGraph } = await import('../scripts/bundle-sizes.mjs');
+test('uvalib-slides is a separate import, and only its lazy chunk holds three.js', () => {
   const read = (f) => readFileSync(join(cdn, f), 'utf8');
   const core = moduleGraph('uvalib-slides.js', { staticOnly: true });
   const lazy = moduleGraph('uvalib-slides.js').filter((f) => !core.includes(f));
@@ -225,4 +216,58 @@ test('uvalib-slides is a separate import, and only its lazy chunk holds three.js
     !readFileSync(join(root, 'src/index.ts'), 'utf8').includes('uvalib-slides'),
     'src/index.ts exports uvalib-slides',
   );
+});
+
+test('CDN maps trace the footer diagnostic to TypeScript and retain dependency notices', async () => {
+  const { SourceMap } = await import('node:module');
+  const js = readFileSync(join(cdn, 'site-page.js'), 'utf8');
+  const marker = 'site-page: failed to load site-footer';
+  const pos = js.indexOf(marker);
+  assert.ok(pos > 0);
+  const lines = js.slice(0, pos).split('\n');
+  const map = JSON.parse(readFileSync(join(cdn, 'site-page.js.map'), 'utf8'));
+  const entry = new SourceMap(map).findEntry(lines.length - 1, lines.at(-1).length);
+  assert.match(entry.originalSource, /components\/site-page\/site-page\.ts$/);
+  const source = readFileSync(join(root, 'src/components/site-page/site-page.ts'), 'utf8');
+  assert.ok(source.split('\n')[entry.originalLine].includes(marker));
+  for (const [entry, license] of [
+    ['site-page.js', 'BSD-3-Clause'],
+    ['uvalib-slides.js', 'MIT'],
+  ]) {
+    assert.ok(
+      moduleGraph(entry).some((file) =>
+        readFileSync(join(cdn, file), 'utf8').includes('SPDX-License-Identifier: ' + license),
+      ),
+      license,
+    );
+  }
+});
+
+test('npm consumers retain registration side effects and can shake unused classes', async () => {
+  const { build } = await import('vite');
+  const input = join(root, 'consumer.js');
+  const [result] = await build({
+    configFile: false,
+    logLevel: 'error',
+    plugins: [
+      {
+        name: 'test-consumer',
+        resolveId(id) {
+          if (id === input) return input;
+        },
+        load(id) {
+          if (id === input)
+            return "import '@uvalib/web-components/uvalib-copy.js'; export { UvalibCard } from '@uvalib/web-components';";
+        },
+      },
+    ],
+    build: { write: false, lib: { entry: input, formats: ['es'] } },
+  });
+  const ids = result.output.flatMap((chunk) => Object.keys(chunk.modules ?? {}));
+  for (const file of ['UvalibCard.js', 'uvalib-copy.js', 'UvalibCopy.js'])
+    assert.ok(
+      ids.some((id) => id.endsWith('/' + file)),
+      file,
+    );
+  assert.ok(!ids.some((id) => id.endsWith('/UvalibFloorplan.js')));
 });

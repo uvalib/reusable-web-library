@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compact CDN modules and check byte and request budgets for common page combinations. Footerless pages can opt into `site-page.js#defer-footer` to skip the footer download until needed (#126, #128, #129).
+- Avoid follow-up renders for custom header links, confirmation content and focused outcomes, and lightbox comparisons with the module already loaded (#131).
+
 - Floorplans now prioritize readable labels, distinguish synced places by outline, and show floor highlights and estimate ages. Keyboard users can move from the directory to booking and directions. Routes have step controls and a collapsible list. The examples cover patron tasks and shareable destinations (#115, #135–142).
 
 ## v1.31.0 — 2026-12-18

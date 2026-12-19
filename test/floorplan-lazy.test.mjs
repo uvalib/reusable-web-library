@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { moduleGraph } from '../scripts/bundle-sizes.mjs';
+import { importsOf, moduleGraph } from '../scripts/bundle-sizes.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cdn = join(root, 'dist-cdn');
@@ -21,8 +21,7 @@ test('the floorplan entry reaches routing only through import(); catalog.js is i
   assert.ok(core.includes('catalog.js'), `static: ${core.join()}`);
   // The call-number lookups are in the entry itself, not a chunk of their own.
   assert.ok(!moduleGraph('uvalib-floorplan.js').some((f) => /call-number/.test(f)));
-  const entry = readFileSync(join(cdn, 'uvalib-floorplan.js'), 'utf8');
-  assert.ok(entry.includes(`import("./${lazy[0]}")`), `import("./${lazy[0]}")`);
+  assert.ok(importsOf('uvalib-floorplan.js').includes(lazy[0]), 'direct routing import');
   assert.doesNotMatch(readFileSync(join(cdn, 'catalog.js'), 'utf8'), /\bimport\b/);
 });
 

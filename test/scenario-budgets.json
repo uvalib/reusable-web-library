@@ -1,0 +1,49 @@
+{
+  "$comment": "CDN load limits for unique dist-cdn files. Bytes sum each file compressed separately at gzip level 9. Byte ceilings start about 5% above the measured loads, rounded up, and request ceilings match the measured counts. Update a limit with the reason for the change.",
+  "budgets": {
+    "site-page static": {
+      "bytes": 41700,
+      "requests": 12
+    },
+    "site-page deferred without footer": {
+      "bytes": 51100,
+      "requests": 17
+    },
+    "site-page with footer": {
+      "bytes": 48800,
+      "requests": 13
+    },
+    "site-page default": {
+      "bytes": 58100,
+      "requests": 18
+    },
+    "site-page with analytics": {
+      "bytes": 61500,
+      "requests": 20
+    },
+    "site-page with analytics and base.css": {
+      "bytes": 75500,
+      "requests": 21
+    },
+    "site-page static with card and copy": {
+      "bytes": 54700,
+      "requests": 21
+    },
+    "site-page default with card and copy": {
+      "bytes": 69700,
+      "requests": 24
+    },
+    "floorplan initial": {
+      "bytes": 57400,
+      "requests": 11
+    },
+    "slides initial": {
+      "bytes": 28900,
+      "requests": 4
+    },
+    "slides stage incremental": {
+      "bytes": 142400,
+      "requests": 1
+    }
+  }
+}
