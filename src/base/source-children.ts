@@ -104,17 +104,9 @@ export class SourceChildren implements ReactiveController {
   }
 }
 
-/** Schemes a component may link to; anything else (javascript:, data:, …) is shown as text. */
-const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
-
-/** Whether `href` may be a link: relative, hash, http(s), mailto and tel. */
-export function safeHref(href: string, base: string): boolean {
-  try {
-    return SAFE_SCHEMES.has(new URL(href, base).protocol);
-  } catch {
-    return false;
-  }
-}
+// The link policy lives in its own module, so elements that need only it (the page chrome)
+// do not bundle SourceChildren.
+export { safeHref } from './safe-href.js';
 
 /** Collapse whitespace and trim. */
 export const normalize = (s: unknown): string =>

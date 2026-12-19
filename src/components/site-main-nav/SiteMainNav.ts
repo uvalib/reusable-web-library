@@ -5,10 +5,12 @@ import { trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
 import { installLightDomStyles } from '../../base/light-dom-styles.js';
 import { accessible } from '../../styles/accessible.js';
-import { siteLink } from '../link.js';
+import { linkRoot } from '../link.js';
 import { MAIN_NAV_SNAPSHOT } from './main-nav-data.js';
 import {
   loadMainNavItems,
+  mainNavHref,
+  navHrefOk,
   normalizeItems,
   readItemsMarkup,
   type MainNavItem,
@@ -83,7 +85,11 @@ const hashOf = (href: string, base: string): string => {
  * and the snapshot of the live menu bundled with the component (see `pnpm sync:main-nav`).
  * Invalid entries are skipped and levels deeper than two are flattened, each with one console
  * warning. Relative hrefs are joined to `root-link-domain`; absolute ones are kept, and
- * fragment-only ones (`#…`, a hash route) stay on this page. A plain click on a link closes
+ * fragment-only ones (`#…`, a hash route) stay on this page. A link whose destination,
+ * resolved against the document's base URI, is not http(s), mailto, tel, relative or a
+ * fragment (`javascript:`, `data:`, …) is invalid, and a group left with no links is
+ * skipped; links that pass are kept as written. A `root-link-domain` that is not an http(s)
+ * URL or a path on this site is ignored, with a warning, for the library site. A plain click on a link closes
  * the open group.
  *
  * The link for the current page (`current`, default the page location, followed through
@@ -373,9 +379,15 @@ export class SiteMainNav extends UvalibElement {
     this.warned.add(kind);
     console.warn(
       kind === 'invalid'
-        ? `${this.localName}: ignoring invalid ${what} entries (each needs a label, and an href or links).`
+        ? `${this.localName}: ignoring invalid ${what} entries (each needs a label, and a safe href or links).`
         : `${this.localName}: ${what} nests deeper than two levels; the deeper links are shown in their group.`,
     );
+  }
+
+  /** Only links whose destination is safe (navHrefOk); the rest count as invalid. */
+  private check(raw: unknown): NormalizeResult {
+    const base = this.ownerDocument.baseURI;
+    return normalizeItems(raw, (href) => navHrefOk(href, base));
   }
 
   private use(result: NormalizeResult, what: string): MainNavItem[] | null {
@@ -405,7 +417,7 @@ export class SiteMainNav extends UvalibElement {
     let next: MainNavItem[] | null = null;
     if (sources.length) {
       const raw = sources.flatMap((s, i) => (i === 0 ? readItemsMarkup(s) : [{}]));
-      next = this.use(normalizeItems(raw), 'slot="main-nav"');
+      next = this.use(this.check(raw), 'slot="main-nav"');
     }
     // Only a real change re-renders.
     if (JSON.stringify(next) !== JSON.stringify(this.slotItems)) this.slotItems = next;
@@ -429,7 +441,7 @@ export class SiteMainNav extends UvalibElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('items')) {
-      this.propItems = this.items == null ? null : this.use(normalizeItems(this.items), 'items');
+      this.propItems = this.items == null ? null : this.use(this.check(this.items), 'items');
     }
     if (changed.has('itemsSrc') && this.fetchedFor !== this.itemsSrc) {
       this.fetched = null;
@@ -612,11 +624,6 @@ export class SiteMainNav extends UvalibElement {
     );
   }
 
-  /** A link's href: fragment-only (`#…`) stays on this page; others go through siteLink. */
-  private resolve(href: string): string {
-    return href.startsWith('#') ? href : siteLink(this.rootLinkDomain, href);
-  }
-
   /**
    * A plain click on a link closes the open group, so a single-page app that handles the
    * navigation in place does not leave the panel open. Modified clicks (a new tab or
@@ -642,10 +649,12 @@ export class SiteMainNav extends UvalibElement {
   }
 
   render() {
+    const root = linkRoot(this, this.rootLinkDomain);
+    const resolve = (href: string) => mainNavHref(href, root);
     const items = this.shown.map((item) => ({
       label: item.label,
-      href: item.items ? undefined : this.resolve(item.href!),
-      items: item.items?.map((l) => ({ label: l.label, href: this.resolve(l.href) })),
+      href: item.items ? undefined : resolve(item.href!),
+      items: item.items?.map((l) => ({ label: l.label, href: resolve(l.href) })),
     }));
     const all = items.flatMap((i) => (i.items ? i.items.map((l) => l.href) : [i.href!]));
     const current = this.currentHref(all);
