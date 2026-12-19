@@ -213,7 +213,9 @@ describe('site-header component styles stay layered (light)', () => {
   it('installs the component sheet inside @layer uvalib', async () => {
     await fixture<SiteHeader>('<site-header no-shadow-dom></site-header>');
     const texts = document.adoptedStyleSheets.map((s) => s.cssRules[0]?.cssText ?? '');
-    const mine = texts.find((t) => t.includes('site-header header'));
+    const mine = texts.find((t) =>
+      /site-header:where\(\[data-uvalib-styled-light]\) header/.test(t),
+    );
     expect(mine).to.match(/^@layer uvalib/);
   });
 });
