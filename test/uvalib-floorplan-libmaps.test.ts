@@ -73,6 +73,9 @@ describe('uvalib-floorplan with LibCal LibMaps data', function () {
         // Hotspot shapes are kept by name, never as ids (they repeat on every floor).
         expect(drawing.querySelector('[data-shape="e-col4b-04-shannon"]')).to.not.equal(null);
         expect(drawing.querySelectorAll('[id]').length).to.equal(0);
+        expect(drawing.querySelector('[data-role="stacks"]')).not.to.equal(null);
+        const stack = root(el).querySelector('.on-drawing .fp-footprint.kind-stacks')!;
+        expect(getComputedStyle(stack).fill).to.equal('rgba(0, 0, 0, 0)');
         const floor = shannon.floors.find((f) => f.id === 'fourth-floor')!;
         const pins = [...root(el).querySelectorAll<HTMLButtonElement>('.fp-pin')];
         expect(pins.length).to.equal(floor.locations.length);

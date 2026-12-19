@@ -1,3 +1,4 @@
+import { placeLabels } from './labels.js';
 import { css, html, nothing, svg, unsafeCSS, type PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
@@ -23,7 +24,8 @@ import {
   longDate,
   parseInstant,
 } from '../uvalib-time-slots/slot-time.js';
-import { drawingFor } from './drawing.js';
+import { drawingFor, markDrawingRoles } from './drawing.js';
+import { drawingTheme } from './drawing-theme.js';
 import { floorplanRouting, loadFloorplanRouting } from './lazy.js';
 import type {
   CallNumberMatch,
@@ -716,27 +718,29 @@ const structuralRules = (host: string) => {
       inset-block-start: calc(100% - 6px);
       inset-inline-start: 50%;
       transform: translateX(-50%);
-      display: none;
+      visibility: hidden;
+      display: block;
+      inline-size: max-content;
       max-inline-size: 9rem;
+      max-block-size: 2.6em;
       padding: 0 0.25rem;
       border-radius: 3px;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 0.75rem;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font-size: max(12px, 0.75rem);
       font-weight: 700;
       line-height: 1.3;
       color: var(--uva-color-text, #2b2b2b);
       background: var(--uva-color-surface, #ffffff);
       pointer-events: none;
     }
-    ${host} .fp-pin:is(.has-caption, .is-selected, .is-hover, :focus-visible) .fp-pin-caption {
-      display: block;
+    ${host} .fp-pin:disabled .fp-pin-caption { display: none; }
+    ${host} .fp-pin.is-zone:not(:has(.fp-avail-badge)) .fp-pin-caption {
+      inset-block-start: 50%; transform: translate(-50%, -50%);
     }
-    ${host} .fp-pins.is-small .fp-pin.has-caption:not(.is-selected, .is-hover, :focus-visible) .fp-pin-caption,
-    ${host} .fp-pin:disabled .fp-pin-caption {
-      display: none;
-    }
+
     /* The SVG map's own paint: kept with no-style (a map without it is blank). */
     ${host} .fp-arch-shell { fill: var(--uva-color-surface, #ffffff); stroke: var(--uva-color-text, #2b2b2b); stroke-width: 2.5; }
     ${host} .fp-arch-corridor { fill: var(--uva-color-surface-raised, #ffffff); stroke: var(--uva-color-border, #dadada); stroke-width: 1.5; }
@@ -745,7 +749,8 @@ const structuralRules = (host: string) => {
     ${host} .fp-arch-entry { fill: none; stroke: var(--uva-color-text-muted, #4b5563); stroke-width: 2; stroke-dasharray: 6 5; }
     ${host} .fp-arch-label {
       fill: var(--uva-color-text-muted, #4b5563);
-      font-size: 14px;
+      visibility: hidden;
+      font-size: calc(max(12px, .875rem) * var(--fp-label-scale, 1));
       font-weight: 700;
       letter-spacing: 0.04em;
       text-anchor: middle;
@@ -762,22 +767,10 @@ const structuralRules = (host: string) => {
     }
     ${host} .fp-footprint.is-selected { stroke-dasharray: none; stroke-width: 5; }
     ${host} .fp-footprint.is-dimmed { opacity: 0.28; }
-    ${host} .fp-footprint-label {
-      fill: var(--uva-color-text, #2b2b2b);
-      font-size: 13px;
-      font-weight: 700;
-      text-anchor: middle;
-      dominant-baseline: central;
-      paint-order: stroke;
-      stroke: var(--uva-color-surface, #ffffff);
-      stroke-width: 3.5px;
-      stroke-linejoin: round;
-      pointer-events: none;
-    }
-    /* LibCal's drawing: a picture on its own light paper, in any colour scheme. */
-    ${host} .fp-paper { fill: #ffffff; }
-    ${host} :is(.fp-paper, .fp-drawing) { forced-color-adjust: none; pointer-events: none; }
-    ${host} .on-drawing .fp-footprint { fill: transparent; stroke: none; }
+    ${drawingTheme(host)}
+    /* In light DOM the later kind fills would otherwise win on specificity. Keep the drawing
+       visible under the hit area in both roots, including forced colors. */
+    ${host} .fp-footprints-layer.on-drawing .fp-footprint { fill: transparent; stroke: none; }
     ${host} .on-drawing .fp-footprint.is-dimmed { fill: #ffffff; fill-opacity: 0.7; opacity: 1; }
     ${host} .fp-ring { fill: none; stroke: none; pointer-events: none; }
     /* A dark ring under the outline: 3:1 over every fill of the drawing, and around the orange. */
@@ -939,6 +932,17 @@ const structuralRules = (host: string) => {
     ${host} .fp-panel { min-inline-size: 0; display: grid; align-content: start; gap: 0.75rem; }
     ${host} .fp-tabs { display: flex; flex-wrap: wrap; gap: 0.375rem; }
     ${host} .fp-directory { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.375rem; }
+    ${host} .fp-step-btn, ${host} .fp-progress button, ${host} .fp-all-steps > summary { min-block-size: 44px; }
+    ${host} .fp-all-steps > summary { cursor: pointer; padding-block: .5rem; }
+    ${host} .fp-progress { display: flex; flex-wrap: wrap; gap: .5rem; }
+    ${host} .fp-progress button { flex: auto; }
+    ${host} .fp-progress [aria-disabled="true"] { cursor: default; border-style: dashed; color: var(--uva-color-text-muted, #4b5563); }
+    ${host} .fp-route-position {
+      position: absolute; top: 0; left: 0; pointer-events: none;
+      width: 20px; height: 20px; margin: -10px; border-radius: 50%;
+      background: var(--uva-color-link, #232d4b); border: 3px solid var(--uva-color-surface, #fff);
+      outline: 2px solid var(--uva-color-link, #232d4b);
+    }
     ${host} .fp-steps { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 0.5rem; }
     ${host} button, ${host} .fp-action-link {
       min-block-size: 44px;
@@ -1141,6 +1145,7 @@ function accessibleName(
 ): string {
   const parts = [loc.name];
   if (loc.roomNumber) parts.push(`Room ${loc.roomNumber}`);
+  if (loc.mapLabel && !parts.join(' ').includes(loc.mapLabel)) parts.push(loc.mapLabel);
   parts.push(KIND_NAME[loc.kind]);
   if (availability) {
     parts.push(AVAILABILITY_LABEL[availability.status]);
@@ -1224,6 +1229,10 @@ function footprintShape(
  * @tagname uvalib-floorplan
  * @slot - Optional fallback HTML markup (`<section data-floor>` or `<ul>`/`<ol>` of locations) used when `data` is not set.
  * @csspart header - The title and floor-switcher bar.
+ * @cssprop --uvalib-floorplan-paper - Background behind the synced drawing.
+ * @cssprop --uvalib-floorplan-drawing-opacity - Opacity of the drawing behind the places.
+ * @cssprop --uvalib-floorplan-drawing-filter - Optional CSS filter for the synced drawing.
+ * @cssprop --uvalib-floorplan-drawing-line - Outline for classified hotspots.
  * @csspart stage - The interactive floorplan viewport and zoom controls.
  * @csspart panel - The companion directory, details, and directions panel.
  * @csspart directory - The list of matching spaces and rooms.
@@ -1490,7 +1499,7 @@ export class UvalibFloorplan extends UvalibElement {
       .fp-stack-row {
         border: 1px solid var(--uva-color-control-border, #808080);
         border-radius: 8px;
-        background: color-mix(in srgb, var(--uva-color-surface-raised, #ffffff) 92%, transparent);
+        background: var(--uva-color-surface-raised, #ffffff);
         color: var(--uva-color-text, #2b2b2b);
         font: inherit;
         cursor: pointer;
@@ -1561,6 +1570,12 @@ export class UvalibFloorplan extends UvalibElement {
 
       .fp-menu-list {
         box-shadow: 0 4px 12px var(--uva-color-shadow, rgba(0, 0, 0, 0.25));
+      }
+
+      .fp-slab-badges .fp-busy-note,
+      .fp-slab-badges time,
+      .fp-slab-summary {
+        background-color: var(--uva-color-surface-raised, #ffffff);
       }
 
       .fp-slab-summary {
@@ -2156,13 +2171,23 @@ export class UvalibFloorplan extends UvalibElement {
   /** The map's open list: the libraries or the floors (one at a time). */
   @state() private openMenu: '' | 'library' | 'floor' = '';
   /** Where focus goes once the map's controls are drawn again (after a choice in them). */
-  private pendingFocus: '' | 'library' | 'floor' | 'stack' = '';
+  private pendingFocus: 'from' | 'to' | '' | 'library' | 'floor' | 'stack' = '';
   /** The document whose pointerdown closes an open list. */
   private listenedDocument?: Document;
 
   // The map view is not reactive: panning, zooming and hovering write the SVG's viewBox and the
   // place buttons' positions directly (applyViewport), and never re-render the floor.
   private zoom = 1;
+  private detailed = false;
+  private labelFrame = 0;
+  private scheduleLabels = (): void => {
+    if (this.labelFrame || !this.isConnected) return;
+    this.labelFrame = requestAnimationFrame(() => {
+      this.labelFrame = 0;
+      const view = this.renderRoot.querySelector<HTMLElement>('.fp-viewport');
+      if (view) placeLabels(view, this.detailed);
+    });
+  };
   private panX = 0;
   private panY = 0;
   private hoveredId = '';
@@ -2316,13 +2341,14 @@ export class UvalibFloorplan extends UvalibElement {
     this.ownerDocument.addEventListener('pointerdown', this.onDocumentPointerDown, true);
     this.ownerDocument.addEventListener('visibilitychange', this.onVisibility);
     this.listenedDocument = this.ownerDocument;
+    this.listenedDocument.fonts?.addEventListener('loadingdone', this.scheduleLabels);
     if (!Number.isNaN(this.busyAt)) {
       this.now = Date.now();
       this.syncBusyTick();
     }
     this.syncDefaults();
     // Reconnected: updated() observes the answer view (and the map) again.
-    if (this.hasUpdated && this.answer) this.requestUpdate();
+    if (this.hasUpdated) this.requestUpdate();
     // Reconnected after a disconnect aborted the load: start it again.
     if (this.hasUpdated && this.wantsFetch && !this.fetchedData && !this.fetchController) {
       void this.loadFromSrc(this.src);
@@ -2333,6 +2359,9 @@ export class UvalibFloorplan extends UvalibElement {
     super.disconnectedCallback();
     this.listenedDocument?.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
     this.listenedDocument?.removeEventListener('visibilitychange', this.onVisibility);
+    this.listenedDocument?.fonts?.removeEventListener('loadingdone', this.scheduleLabels);
+    cancelAnimationFrame(this.labelFrame);
+    this.labelFrame = 0;
     this.listenedDocument = undefined;
     this.stopBusyTick();
     clearTimeout(this.zoomTimer);
@@ -2582,14 +2611,16 @@ export class UvalibFloorplan extends UvalibElement {
     if (!want) return;
     const r = this.renderRoot;
     const target =
-      want === 'stack'
-        ? (r.querySelector<HTMLElement>('.fp-slab-title[aria-current="true"]') ??
-          r.querySelector<HTMLElement>('.fp-slab-title'))
-        : (r.querySelector<HTMLElement>(`.fp-menu[data-menu="${want}"] > .fp-menu-toggle`) ??
-          (this.libraryLoading
-            ? null
-            : (r.querySelector<HTMLElement>('.fp-library-btn[aria-pressed="true"]') ??
-              r.querySelector<HTMLElement>('.fp-library-btn'))));
+      want === 'from' || want === 'to'
+        ? r.querySelector<HTMLElement>(`#${this.uid}-${want}`)
+        : want === 'stack'
+          ? (r.querySelector<HTMLElement>('.fp-slab-title[aria-current="true"]') ??
+            r.querySelector<HTMLElement>('.fp-slab-title'))
+          : (r.querySelector<HTMLElement>(`.fp-menu[data-menu="${want}"] > .fp-menu-toggle`) ??
+            (this.libraryLoading
+              ? null
+              : (r.querySelector<HTMLElement>('.fp-library-btn[aria-pressed="true"]') ??
+                r.querySelector<HTMLElement>('.fp-library-btn'))));
     if (!target && this.libraryLoading) return;
     this.pendingFocus = '';
     // Only when focus went nowhere (the control the visitor used was redrawn or removed): focus
@@ -3410,6 +3441,7 @@ export class UvalibFloorplan extends UvalibElement {
     matchedRange?: CallNumberRange,
     openDetails = true,
   ): void {
+    clearTimeout(this.filterTimer);
     this.goToFloor(found.floor.id);
     this.setView('floor');
     this.selectingInternally = true;
@@ -3605,7 +3637,9 @@ export class UvalibFloorplan extends UvalibElement {
     const scale = Math.min(cw / vw, ch / vh);
     const ox = (cw - vw * scale) / 2;
     const oy = (ch - vh * scale) / 2;
-    vp.querySelector('.fp-pins')?.classList.toggle('is-small', scale < 0.6);
+    if (scale) vp.style.setProperty('--fp-label-scale', String(1 / scale));
+    this.detailed = scale >= 0.6 || this.zoom > 1;
+    this.scheduleLabels();
     const order: HTMLButtonElement[] = [];
     for (const pin of vp.querySelectorAll<HTMLButtonElement>('.fp-pin')) {
       const sx = ox + (Number(pin.dataset.x) - vx) * scale;
@@ -3615,6 +3649,10 @@ export class UvalibFloorplan extends UvalibElement {
       pin.hidden = !inView;
       if (inView && !pin.classList.contains('is-dimmed')) order.push(pin);
     }
+    const marker = vp.querySelector<HTMLElement>('.fp-route-position');
+    const step = this.activeRoute?.steps[this.activeStepIndex];
+    if (marker && step)
+      marker.style.transform = `translate(${ox + (step.x - vx) * scale}px, ${oy + (step.y - vy) * scale}px)`;
     this.pinOrder = order;
     this.syncRoving();
 
@@ -3645,6 +3683,7 @@ export class UvalibFloorplan extends UvalibElement {
   private setHover(id: string): void {
     if (this.hoveredId === id) return;
     this.hoveredId = id;
+    this.scheduleLabels();
     this.applyHover();
   }
 
@@ -3996,7 +4035,13 @@ export class UvalibFloorplan extends UvalibElement {
         ? this.findLocationById(step.locationId)
         : null;
     if (found && this.selected !== found.location.id) this.choose(found, undefined, false);
-    this.announcement = step.instruction;
+    // Transition coordinates describe the departure, never the arrival floor.
+    if (targetFloor === step.floorId && step.kind !== 'note') {
+      this.panX = step.x - (this.activeFloor?.width ?? DEFAULT_WIDTH) / 2;
+      this.panY = step.y - (this.activeFloor?.height ?? DEFAULT_HEIGHT) / 2;
+      this.setZoom(2);
+    } else this.resetViewState();
+    this.announcement = `Step ${idx + 1}. ${step.instruction}`;
   }
 
   /** The `book-action` button: when nobody takes the event, it says so, seen and heard. */
@@ -4305,6 +4350,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (entry[which] === undefined) {
       const g = drawingFor(markup, this.ownerDocument);
       if (g) {
+        markDrawingRoles(g, floor.locations);
         g.setAttribute('class', 'fp-drawing');
         g.setAttribute('aria-hidden', 'true');
       }
@@ -4437,11 +4483,7 @@ export class UvalibFloorplan extends UvalibElement {
                     ? svg`<circle class="fp-preview-dot" cx=${loc.x} cy=${loc.y} r="10" />`
                     : nothing,
                 )
-              : footprintLocs.map((loc) =>
-                  loc.mapLabel
-                    ? svg`<text class="fp-footprint-label" x=${loc.x} y=${loc.y}>${loc.mapLabel}</text>`
-                    : nothing,
-                )
+              : nothing
           }
         </g>
 
@@ -4498,7 +4540,14 @@ export class UvalibFloorplan extends UvalibElement {
     const pin = (loc: FloorplanLocation, zone: boolean) => {
       const isSel = loc.id === this.selected;
       const isDim = filtering && !ids.has(loc.id) && !isSel;
-      const caption = !zone && !loc.mapLabel && KIND_TO_GROUP[loc.kind] !== 'amenity';
+      const priority = filtering
+        ? 3
+        : loc.mapLabel ||
+            loc.kind === 'service' ||
+            loc.kind === 'entrance' ||
+            loc.kind === 'elevator'
+          ? 2
+          : 1;
       const info = this.availabilityInfoOf(loc);
       const avail = info?.status;
       const busy = readBusy(this.spaceBusy(loc))?.level;
@@ -4506,7 +4555,7 @@ export class UvalibFloorplan extends UvalibElement {
         type="button"
         class="fp-pin kind-${loc.kind} ${zone ? 'is-zone' : ''} ${isSel ? 'is-selected' : ''} ${
           isDim ? 'is-dimmed' : ''
-        } ${caption ? 'has-caption' : ''}"
+        }"
         tabindex="-1"
         ?disabled=${isDim}
         data-loc=${loc.id}
@@ -4533,13 +4582,9 @@ export class UvalibFloorplan extends UvalibElement {
                 </svg></span
               >`
         }
-        ${
-          zone
-            ? nothing
-            : html`<span class="fp-pin-caption" aria-hidden="true"
-                >${loc.roomNumber || loc.name}</span
-              >`
-        }
+        <span class="fp-pin-caption" data-priority=${priority} aria-hidden="true"
+          >${loc.mapLabel || loc.roomNumber || loc.name}</span
+        >
         ${
           avail
             ? html`<span class="fp-avail-badge avail-${avail}" aria-hidden="true"
@@ -4582,15 +4627,22 @@ export class UvalibFloorplan extends UvalibElement {
         </div>
         <ul class="fp-stack-list" aria-label="Floors">
           ${ordered.map(({ f, index }) => {
-            const matchCount = f.locations.filter((l) => ids.has(l.id)).length;
+            const shown = filtering ? f.locations.filter((l) => ids.has(l.id)) : f.locations;
+            const matchCount = shown.length;
             const isDim = filtering && matchCount === 0;
             const isCurrent = f.id === this.floor;
             const hasCn = cnFloorIds.has(f.id);
             const hasRoute = routeFloorIds.has(f.id);
-            const summaryLines = f.summary?.length ? f.summary.slice(0, 3) : f.note ? [f.note] : [];
+            // Synced floors often lack a curated summary. Use only categories present on this floor.
+            const summaryLines =
+              !filtering && f.summary?.length
+                ? f.summary.slice(0, 3)
+                : !filtering && f.note
+                  ? [f.note]
+                  : [...new Set(shown.map((l) => KIND_NAME[l.kind]))].slice(0, 3);
             const badges = [
-              hasCn ? html`<span class="fp-badge status-available">Call number match</span>` : null,
-              !hasCn && filtering
+              hasCn ? html`<span class="fp-badge">Call number match</span>` : null,
+              filtering
                 ? html`<span class="fp-badge">${matchesText(matchCount, false)}</span>`
                 : null,
               hasRoute ? html`<span class="fp-badge">On the route</span>` : null,
@@ -4819,6 +4871,9 @@ export class UvalibFloorplan extends UvalibElement {
     if (timed && (library || Number.isNaN(this.busyAt))) this.busyAt = b.at;
     const limit = this.busynessStaleAfter > 0 ? this.busynessStaleAfter : 120;
     const stale = timed && now - b.at > limit * 60000;
+    const age = timed
+      ? html`<time datetime=${new Date(b.at).toISOString()}>${ageText(now - b.at)}</time>`
+      : nothing;
     const badge = (pre: unknown, post: unknown = '', words: unknown = b.words) =>
       html`<span class="fp-badge fp-busy lvl-${b.level}"
         >${busyIcon(b.level)}${pre}${words}${post}</span
@@ -4848,11 +4903,8 @@ export class UvalibFloorplan extends UvalibElement {
                   ><span class="visually-hidden">. </span>${b.note}</span
                 >`
               : nothing
-          }`;
+          }${timed ? html`<span class=${small ? 'visually-hidden' : 'fp-busy-note'}>Updated ${age}</span>` : nothing}`;
     }
-    const age = timed
-      ? html`<time datetime=${new Date(b.at).toISOString()}>${ageText(now - b.at)}</time>`
-      : nothing;
     if (mode === 'part') {
       const own = pre === HOW_BUSY;
       return html`${badge(pre)}${b.compared}${
@@ -4979,7 +5031,12 @@ export class UvalibFloorplan extends UvalibElement {
       !(bookButton && loc.reservable)
         ? loc.href
         : null;
-    const accessibleOk = loc.accessible !== false && loc.kind !== 'stairs';
+    const access =
+      loc.kind === 'stairs' || loc.accessible === false
+        ? 'No step-free access'
+        : loc.accessible === true
+          ? 'Step-free access'
+          : '';
     const info = this.availabilityInfoOf(loc);
     const avail = info?.status;
     const routable = this.routable;
@@ -5011,12 +5068,13 @@ export class UvalibFloorplan extends UvalibElement {
           ${loc.name}
         </div>
         <div class="fp-muted">
-          ${floor.label}${loc.zone ? ` • ${loc.zone}` : ''}${
+          ${this.effectiveData?.building ? `${this.effectiveData.building} • ` : ''}${floor.label}${loc.zone ? ` • ${loc.zone}` : ''}${
             loc.libcal?.category ? ` • ${loc.libcal.category}` : ''
           }${loc.capacity ? ` • Seats ${loc.capacity}` : ''}${
-            routable ? ` • ${accessibleOk ? 'Step-free accessible' : 'Stairs only'}` : ''
+            routable && access ? ` • ${access}` : ''
           }
         </div>
+        ${avail && this.windowLabel ? html`<p class="fp-muted">Availability: ${this.windowLabel}</p>` : nothing}
         ${busy ? html`<p class="fp-busy-line">${this.renderBusy(busy, 'part', HOW_BUSY)}</p>` : nothing}
         ${loc.description ? html`<p style="margin:0">${loc.description}</p>` : nothing}
         ${this.renderFreeTimes(info)}
@@ -5085,6 +5143,7 @@ export class UvalibFloorplan extends UvalibElement {
                     type="button"
                     class="fp-btn"
                     @click=${() => {
+                      this.pendingFocus = 'from';
                       this.toId = loc.id;
                       this.activeTab = 'directions';
                       if (this.fromId) this.recomputeDirections(true);
@@ -5096,6 +5155,7 @@ export class UvalibFloorplan extends UvalibElement {
                     type="button"
                     class="fp-btn"
                     @click=${() => {
+                      this.pendingFocus = 'to';
                       this.fromId = loc.id;
                       this.activeTab = 'directions';
                       if (this.toId) this.recomputeDirections(true);
@@ -5178,7 +5238,7 @@ export class UvalibFloorplan extends UvalibElement {
                     }
                   </span>
                   <span class="fp-muted">
-                    ${floor.shortLabel || floor.label} •
+                    ${floor.label} •
                     ${KIND_NAME[loc.kind]}${
                       matchedRange
                         ? ` • Matches ${matchedRange.to ? `${matchedRange.from}–${matchedRange.to}` : matchedRange.from}`
@@ -5246,6 +5306,8 @@ export class UvalibFloorplan extends UvalibElement {
     const toSelectId = `${this.uid}-to`;
     const tourSelectId = `${this.uid}-tour`;
     const route = this.activeRoute;
+    const index = this.activeStepIndex;
+    const step = route?.steps[index];
     const options = (current: string) =>
       data.floors.map(
         (f) => html`
@@ -5357,35 +5419,70 @@ export class UvalibFloorplan extends UvalibElement {
                         </p>`
                       : nothing
                   }
-                  <ol class="fp-steps">
-                    ${route.steps.map(
-                      (step, idx) => html`
-                        <li>
-                          <button
-                            type="button"
-                            class="fp-step-btn ${idx === this.activeStepIndex ? 'is-active' : ''} ${
-                              step.kind === 'note' ? 'is-note' : ''
-                            }"
-                            aria-current=${idx === this.activeStepIndex ? 'step' : nothing}
-                            @click=${() => this.onStepClick(step, idx)}
-                          >
-                            ${step.instruction}
-                            ${
-                              step.kind === 'transition' && step.toFloorId
-                                ? html`<span class="fp-muted">
-                                    Switch to
-                                    ${
-                                      data.floors.find((f) => f.id === step.toFloorId)?.label ??
-                                      step.toFloorId
-                                    }
-                                  </span>`
-                                : nothing
-                            }
-                          </button>
-                        </li>
-                      `,
-                    )}
-                  </ol>
+                  ${
+                    step
+                      ? html` <p>
+                            <strong
+                              >Step ${index + 1} of ${route.steps.length} ·
+                              ${step.floorLabel}</strong
+                            ><br />${step.instruction}
+                          </p>
+                          <div class="fp-progress">
+                            ${([-1, 0, 1] as const).map((delta) => {
+                              const next = route.steps[index + delta];
+                              return html`<button
+                                type="button"
+                                class="fp-btn"
+                                aria-disabled=${String(!next)}
+                                @click=${() => {
+                                  if (!next) return;
+                                  this.onStepClick(next, index + delta);
+                                  if (!delta)
+                                    void this.updateComplete.then(() =>
+                                      this.renderRoot
+                                        .querySelector<HTMLElement>('.fp-viewport')
+                                        ?.focus(),
+                                    );
+                                }}
+                              >
+                                ${delta < 0 ? 'Previous step' : delta ? 'Next step' : 'Show on map'}
+                              </button>`;
+                            })}
+                          </div>`
+                      : nothing
+                  }
+                  <details class="fp-all-steps" open>
+                    <summary>All steps</summary>
+                    <ol class="fp-steps">
+                      ${route.steps.map(
+                        (step, idx) => html`
+                          <li>
+                            <button
+                              type="button"
+                              class="fp-step-btn ${idx === this.activeStepIndex ? 'is-active' : ''} ${
+                                step.kind === 'note' ? 'is-note' : ''
+                              }"
+                              aria-current=${idx === this.activeStepIndex ? 'step' : nothing}
+                              @click=${() => this.onStepClick(step, idx)}
+                            >
+                              ${step.instruction}
+                              ${
+                                step.kind === 'transition' && step.toFloorId
+                                  ? html`<span class="fp-muted">
+                                      Switch to
+                                      ${
+                                        data.floors.find((f) => f.id === step.toFloorId)?.label ??
+                                        step.toFloorId
+                                      }
+                                    </span>`
+                                  : nothing
+                              }
+                            </button>
+                          </li>
+                        `,
+                      )}
+                    </ol>
+                  </details>
                 </div>
               `
             : nothing
@@ -5410,6 +5507,7 @@ export class UvalibFloorplan extends UvalibElement {
     const imageKey = this.remoteImagesAllowed;
     const floors = this.effectiveData?.floors ?? [];
     const bar = controls && this.hasMapBar;
+    const step = this.activeRoute?.steps[this.activeStepIndex];
     return html`
       <div class="fp-stage-top ${bar ? 'is-bar' : ''}">
         ${
@@ -5468,6 +5566,8 @@ export class UvalibFloorplan extends UvalibElement {
         role="region"
         aria-label=${`${titleText}, ${activeFloor.label} map. Plus and minus zoom; arrow keys pan when zoomed.`}
         aria-describedby=${describedBy || nothing}
+        @focusin=${this.scheduleLabels}
+        @focusout=${this.scheduleLabels}
         @keydown=${this.onViewportKeyDown}
         @wheel=${this.onViewportWheel}
         @pointerdown=${this.onPointerDown}
@@ -5492,6 +5592,11 @@ export class UvalibFloorplan extends UvalibElement {
           ],
           () => html`${this.renderSvg(activeFloor)}${this.renderPins(activeFloor)}`,
         )}
+        ${
+          step?.floorId === activeFloor.id && (step.kind === 'walk' || step.kind === 'turn')
+            ? html`<span aria-hidden="true" class="fp-route-position"></span>`
+            : nothing
+        }
       </div>
 
       <div class="fp-zoom" role="group" aria-label="Map zoom controls">
@@ -5945,7 +6050,7 @@ export class UvalibFloorplan extends UvalibElement {
             });
           }}
         >
-          ${compactBusyness ? 'Skip floorplan map, go to details and directions' : 'Skip floorplan map, go to directory'}
+          ${this.hideDirectory ? 'Skip floorplan map, go to details and directions' : 'Skip floorplan map, go to directory'}
         </button>
 
         <div class="fp-header" part="header">
