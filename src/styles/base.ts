@@ -546,10 +546,13 @@ export const base = css`
     color: var(--uva-color-text-muted, #4b5563);
   }
   /* The map's height once it upgrades (16rem, 21rem from a 30rem width, 26rem from 48rem unless
-     compact), held by a zero-width float so child markup still lays out as before. */
+     compact), held by a zero-width float so child markup still lays out as before; a page that
+     knows its plan's whole height holds it with --uvalib-floorplan-min-height, which the element
+     keeps while its library loads. Keep in step with UvalibFloorplan's .fp-shell.is-loading. */
   uvalib-floorplan:not(:defined) {
     display: flow-root;
     container-type: inline-size;
+    min-block-size: var(--uvalib-floorplan-min-height, 0);
   }
   uvalib-floorplan:not(:defined)::before {
     content: '';

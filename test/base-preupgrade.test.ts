@@ -1379,7 +1379,8 @@ describe('base.css before <uvalib-copy> is defined', function () {
 /**
  * base.css before <uvalib-floorplan> is defined: holds the height its map will have once it
  * upgrades (16rem in a narrow frame, 26rem from 48rem wide; `--uvalib-floorplan-height` when
- * set), so the page does not jump by the difference, and a hidden one stays hidden.
+ * set), or `--uvalib-floorplan-min-height` when set, so the page does not jump by the
+ * difference, and a hidden one stays hidden.
  */
 describe('base.css before <uvalib-floorplan> is defined', function () {
   this.timeout(15000);
@@ -1393,6 +1394,8 @@ describe('base.css before <uvalib-floorplan> is defined', function () {
         <uvalib-floorplan id="d" hide-search></uvalib-floorplan>
         <uvalib-floorplan id="a" style="--uvalib-floorplan-height: 20rem"></uvalib-floorplan>
         <uvalib-floorplan id="h" hidden></uvalib-floorplan>
+        <uvalib-floorplan id="m" style="--uvalib-floorplan-min-height: 40rem"></uvalib-floorplan>
+        <uvalib-floorplan id="mh" hidden style="--uvalib-floorplan-min-height: 40rem"></uvalib-floorplan>
         <p id="after">After</p></body></html>`;
       document.body.append(iframe);
       await new Promise((r) => iframe.addEventListener('load', r, { once: true }));
@@ -1405,6 +1408,11 @@ describe('base.css before <uvalib-floorplan> is defined', function () {
           Math.round(20 * rem),
         );
         expect(win.getComputedStyle(doc.getElementById('h')!).display).to.equal('none');
+        // --uvalib-floorplan-min-height: a page's own height for the whole plan, held as well.
+        expect(Math.round(doc.getElementById('m')!.getBoundingClientRect().height)).to.equal(
+          Math.round(40 * rem),
+        );
+        expect(win.getComputedStyle(doc.getElementById('mh')!).display).to.equal('none');
         const s = doc.createElement('script');
         s.type = 'module';
         s.src = `${location.origin}/dist-cdn/uvalib-floorplan.js`;

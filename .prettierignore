@@ -12,3 +12,5 @@ test/fixtures/main-header
 # saved LibCal pages its tests read (kept as LibCal served them)
 src/data/libmaps
 test/fixtures/libmaps
+# Written by scripts/libmaps-sync.mjs with the synced data (one library a line)
+src/components/uvalib-floorplan/shapes.ts
