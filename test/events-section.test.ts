@@ -648,22 +648,50 @@ describe('events-section', () => {
 
   describe('layout stability', () => {
     /**
-     * Enough of the Drupal theme (uvalib-drupal-theme scss/base/_spacing.scss and
-     * layouts/_event-container.scss) to lay out light no-style cards as library.virginia.edu
-     * does: its 17px root, heading margins (h3 3rem, h4 1rem; .event-title extends .h6,
-     * which sets no top margin), paragraph padding and the event grid.
+     * The rules of the Drupal theme's compiled stylesheet that reach the light no-style cards
+     * on library.virginia.edu, copied from
+     * https://www.library.virginia.edu/themes/uvalib-drupal-theme/css/main.css (read
+     * 2026-12-18), selectors shortened to the ones that match here: the 17px root; the reset
+     * and heading margins (h3 3rem, h4 and h5 1rem); the type scale, where `.event-title` is in
+     * the `h6, .h6` group (1rem !important, line-height 1.15, whatever its tag), `.event--day`
+     * in the h3 group and `.event--month`, `.event--wkday` in the h5 group; paragraphs; and the
+     * event grid (`.event-container`, `.event-url` with its 9rem minimum, the date column, the
+     * title and time areas, inline-block paragraphs).
      */
     const DRUPAL_CSS = `
-      html { font-size: 17px; }
-      h1, h2, h3 { margin-top: 3rem; margin-bottom: 1rem; }
-      h4, h5 { margin-top: 1rem; margin-bottom: 0.5rem; }
+      html, body { font-size: 17px !important; }
+      body, h1, h2, h3, h4, h5, h6, p { margin: 0; }
+      p { font-size: 1rem; font-weight: 400; line-height: 1.5; }
+      h3, .event-container .event-url .event-date .event--day {
+        font-size: 1.728rem !important; font-weight: 500; line-height: 1.15; }
+      h4 { font-size: 1.44rem !important; font-weight: 500; line-height: 1.15; }
+      h5, .event-container .event-url .event-date .event--month,
+      .event-container .event-url .event-date .event--wkday {
+        font-size: 1.2rem !important; font-weight: 500; line-height: 1.15; }
+      h6, .event-container .event-url .event-title {
+        font-size: 1rem !important; font-weight: 500; line-height: 1.15; }
+      h1, h2, h3, .event-container .event-url .event-date .event--day {
+        margin-top: 3rem; margin-bottom: 1rem; }
+      h4, h5, .event-container .event-url .event-date .event--month,
+      .event-container .event-url .event-date .event--wkday {
+        margin-top: 1rem; margin-bottom: 0.5rem; }
+      h6, .event-container .event-url .event-title { margin-bottom: 0; }
       p { padding-block-end: 1rem; }
-      .event-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
-      .event-container .event-url { display: grid; grid-template-columns: .25fr 1fr;
-        grid-template-rows: 1fr .5fr; gap: 1rem; min-height: 9rem; }
-      .event-container .event-date { grid-area: 1 / 1 / 3 / 2; display: flex; flex-direction: column; }
-      .event-container .event-title { grid-area: 1 / 2 / 2 / 3; padding: 1rem 1rem 0 0; margin-bottom: 0; }
-      .event-container .event-time { grid-area: 2 / 2 / 3 / 3; padding: 0 1rem 1rem 0; }
+      .event-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem;
+        align-items: stretch; }
+      .event-container .event-url { display: grid; grid-template-columns: 0.25fr 1fr;
+        grid-template-rows: 1fr 0.5fr; gap: 1rem; outline: 1px solid #dadada;
+        text-decoration: none; min-height: 9rem; }
+      .event-container .event-url .event-date { grid-area: 1/1/3/2; display: flex;
+        flex-direction: column; flex-wrap: nowrap; justify-content: start; align-content: start;
+        align-items: center; text-align: center; padding-left: 0.25rem; padding-right: 0.25rem; }
+      .event-container .event-url .event-date .event--month { padding-top: 1rem; }
+      .event-container .event-url .event-date .event--month,
+      .event-container .event-url .event-date .event--wkday,
+      .event-container .event-url .event-date .event--day { margin-top: 0; margin-bottom: 0; }
+      .event-container .event-url .event-title { grid-area: 1/2/2/3; padding: 1rem 1rem 0 0; }
+      .event-container .event-url .event-time { grid-area: 2/2/3/3; padding: 0 1rem 1rem 0; }
+      .event-container p { display: inline-block; }
       @media (max-width: 992px) { .event-container { grid-template-columns: 1fr; } }`;
 
     /**
@@ -721,9 +749,12 @@ describe('events-section', () => {
         { css: DRUPAL_CSS, width: 1320, viewport: 1400 },
       ],
     ] as const) {
-      // Drupal 4 columns: these passed only while an earlier styled light-DOM instance's look
-      // (title font size and min-heights) reached the no-style cards (#117). Without it this
-      // fixture shifts; skipped until the Drupal case is settled (see the #117 report).
+      // Drupal, 4 columns: a real shift with the theme's own rules (#117 follow-up). A title
+      // that wraps to its three-line clamp needs 17 + 3 x 19.55 = 75.65px, more than the title
+      // row's share of the card's 9rem (153px) minimum in the theme's 1fr / 0.5fr rows (73.7px),
+      // so that card and its row grow about 3px (340px of placeholders, 342.95px loaded with
+      // the fixture's events). It passed before only because a styled light-DOM instance's look
+      // (title min-height and font size) leaked into the no-style cards. Kept as the expectation.
       const test = name === 'Drupal light no-style, 4 columns' ? it.skip : it;
       test(`keeps its height when the events replace the placeholders (${name})`, async () => {
         const { el, placeholder, loaded } = await heights(attrs, opts);
@@ -737,9 +768,7 @@ describe('events-section', () => {
       ['1 column', { css: DRUPAL_CSS }],
       ['4 columns', { css: DRUPAL_CSS, width: 1320, viewport: 1400 }],
     ] as const) {
-      // 4 columns: see the note above (#117).
-      const test = name === '4 columns' ? it.skip : it;
-      test(`keeps the Drupal card geometry whatever heading-level is (${name})`, async () => {
+      it(`keeps the Drupal card geometry whatever heading-level is (${name})`, async () => {
         const h3 = await heights('limit="8" no-shadow-dom no-style', opts);
         const h4 = await heights('limit="8" no-shadow-dom no-style heading-level="4"', opts);
         console.log(`Drupal fixture, ${name}: h3 ${h3.loaded}px, h4 ${h4.loaded}px`);
