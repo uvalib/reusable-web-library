@@ -48,9 +48,6 @@ const FOCUS_RULES = `
   }
 `;
 const focusRules = unsafeCSS(FOCUS_RULES);
-/** The focus rules scoped to `tag`, for the unlayered light-mode sheet. */
-const lightFocusRules = (tag: string) =>
-  unsafeCSS(FOCUS_RULES.replace(/(^|,)\s*\./gm, `$1 ${tag} .`));
 
 /** A URL reduced to what "the same page" means here: host (without `www.`) and path. */
 function pageKey(href: string, base: string): string | null {
@@ -165,7 +162,6 @@ export class SiteMainNav extends UvalibElement {
         text-decoration: none;
         cursor: pointer;
       }
-      /* Chevron: a rotated border box, turned over when expanded. */
       .toggle::after {
         content: '';
         flex: none;
@@ -199,7 +195,6 @@ export class SiteMainNav extends UvalibElement {
         text-decoration: none;
       }
       ${focusRules}
-      /* Current page, and the group holding it: bold with a thick underline, not colour alone. */
       [aria-current]:not([aria-current='false']),
       .panel a[aria-current]:not([aria-current='false']):hover {
         font-weight: 700;
@@ -209,7 +204,6 @@ export class SiteMainNav extends UvalibElement {
         text-underline-offset: 0.3em;
       }
 
-      /* Bar: a full-width row with the brand-blue rule, content capped at 1600px. */
       .bar {
         border-bottom: 5px solid var(--uva-color-accent-bg, var(--uva-brand-blue, #232d4b));
         background: var(--uva-color-surface-raised, #ffffff);
@@ -249,7 +243,6 @@ export class SiteMainNav extends UvalibElement {
         padding: 8.5px 17px;
       }
 
-      /* Accordion (the header's narrow-screen Menu popover): full-width rows, panels in flow. */
       .accordion .toggle,
       .accordion .top-link {
         inline-size: 100%;
@@ -267,8 +260,6 @@ export class SiteMainNav extends UvalibElement {
         padding: 0.375rem 0.5rem;
       }
 
-      /* Forced colors drop backgrounds and shadows: outline the open group and hovered
-         controls instead. */
       @media (forced-colors: active) {
         .toggle[aria-expanded='true']:not(:focus-visible),
         .toggle:hover:not(:focus-visible),
@@ -287,9 +278,9 @@ export class SiteMainNav extends UvalibElement {
    */
   protected override installLightStyles(root?: Document | ShadowRoot): void {
     super.installLightStyles(root);
-    installLightDomStyles(`${this.localName}-focus`, [lightFocusRules(this.localName)], {
+    installLightDomStyles(`${this.localName}::focus`, [focusRules], {
       root,
-      scope: false,
+      styled: true,
       layer: false,
     });
   }

@@ -303,7 +303,8 @@ export class UvalibConfirm extends UvalibElement {
         outline: 3px solid var(--uva-color-focus, var(--uva-brand-orange, #e57200));
         outline-offset: 2px;
       }
-      .summary {
+      .summary,
+      .extra {
         margin: 0 0 1rem;
       }
       .row {
@@ -317,7 +318,6 @@ export class UvalibConfirm extends UvalibElement {
       .row dd {
         margin: 0;
       }
-      /* Wide enough: each term beside its value. */
       @container (width >= 28rem) {
         .row {
           display: grid;
@@ -325,9 +325,6 @@ export class UvalibConfirm extends UvalibElement {
           gap: 1rem;
           align-items: baseline;
         }
-      }
-      .extra {
-        margin: 0 0 1rem;
       }
       .rules {
         margin: 0 0 1rem;
@@ -640,8 +637,13 @@ export class UvalibConfirm extends UvalibElement {
   /** Whether focus was in the panel just before the state changed (and the buttons with it). */
   private focusWasIn = false;
   private retryGuardUntil = 0;
-  private warnedState = false;
-  private warnedRetry = false;
+  private readonly warned = new Set<string>();
+
+  private warnOnce(message: string) {
+    if (this.warned.has(message)) return;
+    this.warned.add(message);
+    console.warn(TAG + ': ' + message);
+  }
   private liveTimer?: ReturnType<typeof setTimeout>;
   private modalAtRender = false;
   /** Light DOM: author nodes captured before the first render, and nodes this element rendered. */
@@ -659,7 +661,6 @@ export class UvalibConfirm extends UvalibElement {
   /** List mode: set while the panel itself sets `state`; and counts to report once updated. */
   private deriving = false;
   private report: Partial<Record<Kind, number>> | null = null;
-  private warnedDup = false;
   /** List mode, light DOM: the list changed, so park the status children first. */
   private moved = false;
 
@@ -691,10 +692,7 @@ export class UvalibConfirm extends UvalibElement {
       const id = it && typeof it === 'object' ? String(it.id ?? '') : '';
       if (!id) continue;
       if (seen.has(id)) {
-        if (!this.warnedDup) {
-          this.warnedDup = true;
-          console.warn(`${TAG}: item id "${id}" is listed twice; the second is left out.`);
-        }
+        this.warnOnce('Duplicate item id ignored.');
         continue;
       }
       seen.add(id);
@@ -1032,18 +1030,12 @@ export class UvalibConfirm extends UvalibElement {
     if (changed.has('state')) {
       if (!STATES.includes(this.state)) {
         // Not a state: keep the one before, so a typo can never re-enable Confirm mid-request.
-        if (!this.warnedState) {
-          this.warnedState = true;
-          console.warn(
-            `${TAG}: state "${String(this.state)}" is not idle, busy, done, failed or unknown; ignored.`,
-          );
-        }
+        this.warnOnce('Invalid state ignored.');
         this.state = (changed.get('state') as ConfirmState | undefined) ?? 'idle';
       }
     }
-    if (changed.has('retry') && !['all', 'failed'].includes(this.retry) && !this.warnedRetry) {
-      this.warnedRetry = true;
-      console.warn(`${TAG}: retry "${String(this.retry)}" is not all or failed; all is used.`);
+    if (changed.has('retry') && !['all', 'failed'].includes(this.retry)) {
+      this.warnOnce('Invalid retry. Using all.');
     }
     if (this.listMode) this.listUpdate(changed);
     else if (this.lightDom && Array.isArray(changed.get('items'))) {

@@ -99,6 +99,29 @@ const CASES: Array<[string, string, string]> = [
 ];
 
 describe('#117 no-style light DOM next to styled light DOM', () => {
+  it('confines the unlayered navigation focus ring to styled instances', async () => {
+    const { root, done } = shadowRoot();
+    try {
+      const plain = await add(root, '<site-main-nav no-shadow-dom no-style></site-main-nav>');
+      const styled = await add(root, '<site-main-nav no-shadow-dom></site-main-nav>');
+      // Check the unlayered selectors independently of the browser's current input modality.
+      const rules = root.adoptedStyleSheets
+        .flatMap((sheet) => [...sheet.cssRules])
+        .filter(
+          (rule): rule is CSSStyleRule =>
+            rule instanceof CSSStyleRule && rule.selectorText.includes('.toggle:focus-visible'),
+        );
+      expect(rules.length).to.be.greaterThan(0);
+      for (const rule of rules) {
+        const selector = rule.selectorText.replaceAll(':focus-visible', '');
+        expect(styled.querySelector('.toggle')!.matches(selector)).to.equal(true);
+        expect(plain.querySelector('.toggle')!.matches(selector)).to.equal(false);
+      }
+    } finally {
+      done();
+    }
+  });
+
   it('card in the document (the issue’s case): connect, add styled, remove styled', async () => {
     const wrap = await fixture<HTMLElement>('<div></div>');
     const plain = await add<UvalibCard>(wrap, cardHtml('no-shadow-dom no-style'));
