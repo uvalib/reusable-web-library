@@ -16,7 +16,7 @@ export function siteColors(doc: Document): Colors {
   const out: Colors = {};
   const header = doc.querySelector('site-page')!.shadowRoot!.querySelector('site-header')!;
   read(out, 'body', doc.body, ['color', 'background-color']);
-  read(out, 'heading', doc.querySelector('h1')!, ['color']);
+  read(out, 'heading', doc.querySelector('#example-title')!, ['color']);
   read(out, 'description', doc.querySelector('#example-description')!, ['color']);
   read(out, 'status', doc.querySelector('.status')!, ['color']);
   read(out, 'button', doc.querySelector('#reset')!, [

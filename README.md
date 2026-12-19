@@ -1,5 +1,7 @@
 # @uvalib/web-components
 
+**[Open the component playground](https://uvalib.github.io/reusable-web-library/)** · **[Browse MCP App components](https://uvalib.github.io/reusable-web-library/#mcp)**
+
 [![Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fuvalib.github.io%2Freusable-web-library%2Freport%2Fbadges%2Ftests.json)](https://uvalib.github.io/reusable-web-library/report/) [![Accessibility](https://img.shields.io/endpoint?url=https%3A%2F%2Fuvalib.github.io%2Freusable-web-library%2Freport%2Fbadges%2Faccessibility.json)](https://uvalib.github.io/reusable-web-library/report/) [![Lighthouse](https://img.shields.io/endpoint?url=https%3A%2F%2Fuvalib.github.io%2Freusable-web-library%2Freport%2Fbadges%2Flighthouse.json)](https://uvalib.github.io/reusable-web-library/report/#lighthouse)
 
 Reusable web components for UVA Library sites, built with Lit and TypeScript:
@@ -192,7 +194,7 @@ The badges above read the same report ([`report/results.json`](https://uvalib.gi
 
 Try every component and mode, edit the code, and share a link: <https://uvalib.github.io/reusable-web-library/>
 
-The page is built with the library itself. Its header's main navigation is the examples menu: one group per component (Page, Header, Alerts, Search, Hours, Events), above one editor with a live preview; on phones the groups are accordions in the header's Menu. Each example has its own link, such as [`#weekly-hours`](https://uvalib.github.io/reusable-web-library/#weekly-hours). Copy link puts your edited files in the URL (`#files=…`), so the link opens with your changes; Reset goes back to the example. Old `playground.html` links, share links included, redirect to the page. The page also has [dark mode](#dark-mode): Light, Dark or System in the header (in the Menu on phones) switches the page and the editor; the previews run on another origin, so they keep their own scheme.
+Search by name, tag or task, or choose a category. [MCP Apps](https://uvalib.github.io/reusable-web-library/#mcp) lets you filter components by app (Busy Now, Item Details or My Account). Use the links above the editor to return to either collection. Each example has its own link, such as [`#weekly-hours`](https://uvalib.github.io/reusable-web-library/#weekly-hours). Copy link puts your edited files in the URL (`#files=…`), so the link opens with your changes; Reset goes back to the example. Old `playground.html` links, share links included, redirect to the page. The page also has [dark mode](#dark-mode): Light, Dark or System in the header (in the Menu on phones) switches the page and the editor; the previews run on another origin, so they keep their own scheme.
 
 ## Install
 
@@ -357,7 +359,7 @@ Every full header shows the UVA Library main navigation, as on library.virginia.
   3. `main-nav-src` on `<site-page>` or `<site-header>` (`items-src` on `<site-main-nav>`): a URL of JSON in the same shape, which needs CORS. The bundled menu shows until it loads. It is tried twice, a second apart, and each attempt times out after 10 seconds. If both fail (network errors, timeouts, or no valid entries), after about 21 seconds at worst, the bundled menu stays and `site-main-nav-error` is fired once, with `detail` `{ src, message }`.
   4. Otherwise: the bundled snapshot of the live menu.
 
-  The [examples page](https://uvalib.github.io/reusable-web-library/) is a working example: its main navigation is a slotted `<nav>` of `#<id>` links, one group per component, generated from its presets at build time (`site/src/main-nav.ts`).
+  Try the [main navigation example](https://uvalib.github.io/reusable-web-library/#main-navigation) to compare the default menu with a custom list of links.
 
   ```html
   <site-page>
