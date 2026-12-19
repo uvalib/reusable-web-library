@@ -20,7 +20,7 @@ export interface ConfirmDetail {
   attempt: number;
   /** Whether this is Try again after `failed` (list mode: after `failed` or `unknown`; see `retry`). */
   retry: boolean;
-  /** List mode only: the ids to act on (all the items left, or, on Try again, those not done). */
+  /** List mode only: the ids to act on (all the items left, or, on Try again, those not done; with `retry="failed"`, those that failed). */
   ids?: string[];
 }
 
@@ -1317,8 +1317,8 @@ export class UvalibConfirm extends UvalibElement {
   private renderList() {
     const list = this.list;
     const idle = this.current === 'idle';
-    // An unknown item left out of Try again while others are in it: say to check it first.
-    const mixed = this.retryIds.length > 0;
+    // An unknown item left out of Try again while others are in it (or being sent): say to check it first.
+    const mixed = this.current === 'busy' || this.retryIds.length > 0;
     const words = {
       done: this.resultDoneLabel,
       failed: this.resultFailedLabel,

@@ -1220,7 +1220,7 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await el.updateComplete;
       expect(seen[1]).to.deep.equal({ attempt: 2, retry: true, ids: ['l2'] });
       // While busy the unknown one keeps its line.
-      expect(results(el)[2]).to.match(/^May have gone through\./);
+      expect(results(el)[2]).to.equal('May have gone through. Check before trying again.');
     });
 
     it('retry="failed": all left unknown: no Try again, Close with focus on the outcome, why said once', async () => {
