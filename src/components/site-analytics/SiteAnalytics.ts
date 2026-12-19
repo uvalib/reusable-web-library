@@ -1,3 +1,4 @@
+import { runtimeUrl } from '../../base/runtime-url.js';
 import { css } from 'lit';
 import { property } from 'lit/decorators.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
@@ -336,10 +337,27 @@ export class SiteAnalytics extends UvalibElement {
     const state = shared();
     if (this.spa === 'auto') state.pageUrl ??= location.href;
     if (state.booted) return;
-    state.booted = true;
     const paq = this.paq;
-    if (matomoOnPage(paq)) return;
-    paq.push(['setTrackerUrl', `${this.matomoURL}matomo.php`]);
+    if (matomoOnPage(paq)) {
+      state.booted = true;
+      return;
+    }
+    const src = runtimeUrl(document, 'matomo', `${this.matomoURL}matomo.js`);
+    const tracker = runtimeUrl(document, 'matomo', `${this.matomoURL}matomo.php`);
+    if (!src || !tracker) {
+      this.tracker.off = true;
+      return;
+    }
+    const script = document.createElement('script');
+    script.async = true;
+    try {
+      script.src = src;
+    } catch {
+      this.tracker.off = true;
+      return;
+    }
+    state.booted = true;
+    paq.push(['setTrackerUrl', tracker]);
     paq.push(['setSiteId', String(id)]);
     for (const [key, value] of Object.entries(this.variables ?? {}))
       paq.push(['setCustomDimension', key, value]);
@@ -355,9 +373,6 @@ export class SiteAnalytics extends UvalibElement {
       if (events) state.outlinks = true;
       else paq.push(['enableLinkTracking']);
     }
-    const script = document.createElement('script');
-    script.async = true;
-    script.src = `${this.matomoURL}matomo.js`;
     document.head.append(script);
   }
 

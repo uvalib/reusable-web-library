@@ -1,3 +1,4 @@
+import { runtimeUrl } from '../../base/runtime-url.js';
 import { trackError, trackEvent, trackSearch } from '../../base/analytics.js';
 
 /** The part of Pagefind's `PagefindUI` this element uses (pagefind-ui.js, 1.x). */
@@ -60,13 +61,24 @@ function loadPagefindUI(src: string): Promise<PagefindUIConstructor> {
  * and two sections with `show-sub-results`), drawn with base.css's `.uvalib-skeleton-text`.
  */
 function skeleton(rows: number, subResults: boolean): HTMLElement {
-  const bar = (c: string) => `<span class="uvalib-skeleton-text ${TAG}__skeleton-${c}"></span>`;
-  const sub = `<div class="${TAG}__skeleton-sub">${bar('title')}${bar('line')}${bar('short')}</div>`;
-  const row = `<div class="${TAG}__skeleton-result">${bar('title')}${bar('line')}${bar('line')}${bar('short')}${subResults ? sub + sub : ''}</div>`;
-  const el = document.createElement('div');
-  el.className = `${TAG}__skeleton`;
+  const part = (kind: string, bar = false) => {
+    const el = document.createElement(bar ? 'span' : 'div');
+    el.className = `${TAG}__skeleton${kind ? '-' + kind : ''}`;
+    if (bar) el.classList.add('uvalib-skeleton-text');
+    return el;
+  };
+  const bar = (kind: string) => part(kind, true);
+  const row = part('result');
+  row.append(bar('title'), bar('line'), bar('line'), bar('short'));
+  if (subResults) {
+    const sub = part('sub');
+    sub.append(bar('title'), bar('line'), bar('short'));
+    row.append(sub, sub.cloneNode(true));
+  }
+  const el = part('');
   el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = bar('message') + row.repeat(rows);
+  el.append(bar('message'));
+  for (let i = 0; i < rows; i++) el.append(row.cloneNode(true));
   return el;
 }
 
@@ -158,7 +170,7 @@ export function countFromMessage(
  * bottom of the window until the visitor uses the search, so a short list does not pull the
  * footer up. It does the same on Back and Forward to a new query. The
  * `ui` property is the `PagefindUI` instance (for `triggerFilters`), and `ready` resolves
- * with it. Attributes are read once, when the element is first connected.
+ * with it. Pagefind UI options are read when the element first connects.
  *
  * @tagname uvalib-pagefind-search
  * @attr {string} [bundle-path=/pagefind/] - The Pagefind bundle's URL path, ending in `/`.
@@ -177,9 +189,10 @@ export function countFromMessage(
  * @attr {boolean} no-skeleton - Never hold space or show placeholder results (`searching` is ignored).
  * @attr {string} filter-params - Space-separated Pagefind filter names read from and written to URL parameters of the same name (`collection author`: `?collection=A&collection=B`). URL filters are applied with the query as one search, their filter groups open; values not in the index are ignored. Empty (the default) turns it off.
  * @attr {string} filter-flags - Space-separated names of one-value Pagefind filters ("has an audiobook": its one value is `Available`), read from and written to the URL as on/off flags (issue #40). The parameter with any value, or none (`?audiobook`, `?audiobook=1`, `?audiobook=yes`), checks the filter's one value, whatever its spelling in the index; `0`, `false`, `no` and `off` leave it unchecked. Checking it writes `?audiobook=1`; unchecking removes it. Otherwise as `filter-params` (one search with the query, Back and Forward); a name need not be repeated there, and a name in both is a flag. If the index has more or fewer than one value for it, a console warning says so once and the filter is read as `filter-params` (exact values).
+ * @attr {boolean} analytics-count-only - Report only the result count for each settled search and omit filter-change analytics. Read when reporting. URL options are independent: use `query-param=""` and omit `filter-params` and `filter-flags` to keep search state out of the URL.
  * @fires search-results - Results settled: `detail` is `{ query, count }`; `{ query: '', count: 0 }` when the field is emptied after a search. Does not bubble.
- * @fires uvalib-analytics-search - For `<site-analytics>`: the settled query, category `Pagefind` and its result count, once per query and filter set. Bubbles and is composed.
- * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-pagefind-search', 'filter-change', '<filter>: <value>', 1 | 0]` (checked or unchecked), and `['uvalib-pagefind-search', 'error', 'load']` if Pagefind cannot be loaded. Bubbles and is composed.
+ * @fires uvalib-analytics-search - For `<site-analytics>` by default: the settled query, category `Pagefind` and its result count, once per query and filter set. Bubbles and is composed.
+ * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-pagefind-search', 'result-count', 'results', count]` once per settled query and filter set with `analytics-count-only`, or `['uvalib-pagefind-search', 'filter-change', '<filter>: <value>', 1 | 0]` (checked or unchecked) by default. Errors still report their fixed codes. Bubbles and is composed.
  */
 export class UvalibPagefindSearch extends HTMLElement {
   /** Bumped by each start and teardown, so a start still loading after removal stops. */
@@ -350,21 +363,6 @@ export class UvalibPagefindSearch extends HTMLElement {
     if (this.urlQuery() && this.hasAttribute('searching')) this.hold();
     else this.removeAttribute('searching');
 
-    let PagefindUI: PagefindUIConstructor;
-    try {
-      PagefindUI = await loadPagefindUI(`${bundlePath}pagefind-ui.js`);
-    } catch {
-      if (generation !== this.generation) return;
-      this.release();
-      trackError(this, TAG, 'load');
-      label.remove();
-      const p = document.createElement('p');
-      p.className = `${TAG}__error`;
-      p.textContent = 'Search is not available right now. Please try again later.';
-      this.container.append(p);
-      return;
-    }
-    if (generation !== this.generation) return; // removed while the script loaded
     const fromUrl = this.urlFilters();
     const num = (name: string, fallback?: number) => {
       const n = Number.parseInt(this.getAttribute(name) ?? '', 10);
@@ -390,6 +388,37 @@ export class UvalibPagefindSearch extends HTMLElement {
       element: this.container,
     };
     if (typeof options.bundlePath === 'string') options.bundlePath = withSlash(options.bundlePath);
+    let PagefindUI: PagefindUIConstructor;
+    try {
+      const src = runtimeUrl(document, 'pagefind', `${bundlePath}pagefind-ui.js`);
+      if (!src) throw new Error('Invalid Pagefind source');
+      // Even a preloaded UI can import code from the index paths. Pin the
+      // effective options after merging overrides, before starting the UI.
+      if (document.documentElement.hasAttribute('data-uvalib-pagefind-origins')) {
+        for (const index of [
+          options,
+          ...(Array.isArray(options.mergeIndex) ? options.mergeIndex : []),
+        ]) {
+          const path =
+            typeof index?.bundlePath === 'string' &&
+            runtimeUrl(document, 'pagefind', index.bundlePath);
+          if (!path) throw new Error('Invalid Pagefind index');
+          index.bundlePath = path;
+        }
+      }
+      PagefindUI = await loadPagefindUI(src);
+    } catch {
+      if (generation !== this.generation) return;
+      this.release();
+      trackError(this, TAG, 'load');
+      label.remove();
+      const p = document.createElement('p');
+      p.className = `${TAG}__error`;
+      p.textContent = 'Search is not available right now. Please try again later.';
+      this.container.append(p);
+      return;
+    }
+    if (generation !== this.generation) return; // removed while the script loaded
     // The URL's filter groups start open, so the narrowed results explain themselves.
     const open = Object.keys(fromUrl);
     if (open.length) {
@@ -599,7 +628,8 @@ export class UvalibPagefindSearch extends HTMLElement {
     c.addEventListener('change', (e) => {
       const box = e.target as HTMLInputElement;
       if (!box.matches('.pagefind-ui__filter-checkbox')) return;
-      trackEvent(this, [TAG, 'filter-change', `${box.name}: ${box.value}`, +box.checked]);
+      if (!this.hasAttribute('analytics-count-only'))
+        trackEvent(this, [TAG, 'filter-change', `${box.name}: ${box.value}`, +box.checked]);
       if (this.filterParams.includes(box.name)) this.writeFilters(this.checked());
     });
     this.observer = new MutationObserver(() => this.onMutation());
@@ -670,7 +700,9 @@ export class UvalibPagefindSearch extends HTMLElement {
     if (s.key === this.lastTracked) return;
     this.lastTracked = s.key;
     this.writeQuery(s.query);
-    trackSearch(this, s.query, 'Pagefind', s.count);
+    if (this.hasAttribute('analytics-count-only'))
+      trackEvent(this, [TAG, 'result-count', 'results', s.count]);
+    else trackSearch(this, s.query, 'Pagefind', s.count);
     this.dispatchEvent(
       new CustomEvent('search-results', { detail: { query: s.query, count: s.count } }),
     );

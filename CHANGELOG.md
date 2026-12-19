@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Limit runtime alerts, Pagefind and Matomo requests with opt-in origin lists. The loaders reject URLs with credentials and non-HTTP(S) schemes (#123).
+- Build Pagefind placeholders with DOM methods and use safe citation parsing with a plain-text fallback under Trusted Types (#124).
+- Add `analytics-count-only` to Pagefind search. Sites can disable URL syncing independently with `query-param=""` and no filter URL attributes (#125).
+
 - Compact CDN modules and check byte and request budgets for common page combinations. Footerless pages can opt into `site-page.js#defer-footer` to skip the footer download until needed (#126, #128, #129).
 - Avoid follow-up renders for custom header links, confirmation content and focused outcomes, and lightbox comparisons with the module already loaded (#131).
 

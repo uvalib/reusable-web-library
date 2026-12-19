@@ -7,6 +7,7 @@ import { emulateMedia, sendKeys } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { TAB } from './helpers/engine.js';
 import {
+  SETTLE_MS,
   countFromMessage,
   withSlash,
 } from '../src/components/uvalib-pagefind-search/UvalibPagefindSearch.js';
@@ -429,27 +430,174 @@ describe('<uvalib-pagefind-search>', function () {
     await until(() => doc.activeElement === third, 'focus on the third result');
   });
 
-  it('reports the settled search once, and filter changes', async () => {
-    const { doc, el, analytics } = await element();
-    const settled = () =>
-      new Promise((r) => el.addEventListener('search-results', r, { once: true }));
-    let s = settled();
-    type(doc, 'virginia');
-    await s;
-    await results(doc);
-    const box = [...doc.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox')].find(
+  async function matomoQueue(doc: Document, win: Window) {
+    doc.body.insertAdjacentHTML(
+      'beforeend',
+      '<site-analytics spa="auto" matomoid="1" matomourl="https://matomo.test/"></site-analytics>',
+    );
+    const script = doc.createElement('script');
+    script.type = 'module';
+    script.src = '/dist-cdn/site-analytics.js';
+    const loaded = new Promise<void>((resolve, reject) => {
+      script.addEventListener('load', () => resolve(), { once: true });
+      script.addEventListener('error', () => reject(new Error('site-analytics failed to load')), {
+        once: true,
+      });
+    });
+    doc.head.append(script);
+    await loaded;
+    return (win as Window & { _paq?: unknown[][] })._paq;
+  }
+
+  function nextSearch(el: HTMLElement) {
+    return new Promise<CustomEvent<{ query: string; count: number }>>((resolve) =>
+      el.addEventListener('search-results', (e) => resolve(e as CustomEvent), { once: true }),
+    );
+  }
+
+  const jefferson = (doc: Document) =>
+    [...doc.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox')].find(
       (b) => b.name === 'author' && b.value === 'Jefferson, Thomas',
     )!;
-    s = settled();
-    box.click();
-    await s;
+
+  it('reports the settled search once, and filter changes', async () => {
+    const { doc, win, el, analytics } = await element();
+    const queue = (await matomoQueue(doc, win))!;
+    const queued = queue.length;
+    let settled = nextSearch(el);
+    type(doc, 'virginia');
+    await settled;
+    await results(doc);
+    settled = nextSearch(el);
+    jefferson(doc).click();
+    await settled;
     expect(analytics).to.deep.equal([
       ['search', { searchQuery: 'virginia', searchCategory: 'Pagefind', resultCount: 7 }],
       ['uvalib-pagefind-search', 'filter-change', 'author: Jefferson, Thomas', 1],
       ['search', { searchQuery: 'virginia', searchCategory: 'Pagefind', resultCount: 2 }],
     ]);
     expect(status(doc).textContent).to.equal('2 results for virginia');
+    expect(queue.slice(queued)).to.deep.equal([
+      ['trackSiteSearch', 'virginia', 'Pagefind', 7],
+      ['trackEvent', 'uvalib-pagefind-search', 'filter-change', 'author: Jefferson, Thomas', 1],
+      ['trackSiteSearch', 'virginia', 'Pagefind', 2],
+    ]);
   });
+
+  const countEvent = (count: number) => [
+    'uvalib-pagefind-search',
+    'result-count',
+    'results',
+    count,
+  ];
+
+  for (const syncUrl of [false, true]) {
+    it(`reports only settled counts with ${syncUrl ? 'enabled' : 'disabled'} URL syncing`, async () => {
+      const { doc, win, el, analytics } = await element(
+        syncUrl ? 'filter-params="author"' : 'query-param=""',
+        '?keep=1',
+      );
+      const queue = (await matomoQueue(doc, win))!;
+      const queued = queue.length;
+      const details: unknown[] = [];
+      doc.addEventListener('uvalib-analytics-event', (e) =>
+        details.push((e as CustomEvent).detail),
+      );
+      // Apply the mode after the UI and analytics tracker have initialized.
+      el.setAttribute('analytics-count-only', '');
+      let settled = nextSearch(el);
+      type(doc, 'virginia');
+      expect((await settled).detail).to.deep.equal({ query: 'virginia', count: 7 });
+      expect(win.location.search).to.equal(syncUrl ? '?keep=1&q=virginia' : '?keep=1');
+
+      doc.querySelector<HTMLButtonElement>('.pagefind-ui__button')!.click();
+      await results(doc, 3);
+      await new Promise((r) => setTimeout(r, SETTLE_MS + 100));
+      expect(analytics).to.deep.equal([countEvent(7)]);
+
+      settled = nextSearch(el);
+      jefferson(doc).click();
+      expect((await settled).detail.count).to.equal(2);
+      const params = new URLSearchParams(win.location.search);
+      expect(params.get('author')).to.equal(syncUrl ? 'Jefferson, Thomas' : null);
+
+      settled = nextSearch(el);
+      jefferson(doc).click();
+      expect((await settled).detail.count).to.equal(7);
+
+      settled = nextSearch(el);
+      type(doc, 'no-such-pagefind-result');
+      expect((await settled).detail.count).to.equal(0);
+      expect(win.location.search).to.equal(
+        syncUrl ? '?keep=1&q=no-such-pagefind-result' : '?keep=1',
+      );
+
+      const events = [7, 2, 7, 0].map(countEvent);
+      expect(analytics).to.deep.equal(events);
+      expect(details).to.deep.equal(events.map((event) => ({ event })));
+      expect(queue.slice(queued)).to.deep.equal(events.map((event) => ['trackEvent', ...event]));
+      expect(queue.filter(([command]) => command === 'trackPageView')).to.deep.equal([
+        ['trackPageView'],
+      ]);
+
+      // A real route change still reports the page URL independently. Count-only
+      // deployments must disable URL syncing too if the terms are sensitive.
+      win.history.pushState({}, '', '#next');
+      await until(() => queue.some(([command]) => command === 'setCustomUrl'), 'SPA page URL');
+      const url = new URL(String(queue.find(([command]) => command === 'setCustomUrl')![1]));
+      expect(url.searchParams.get('q')).to.equal(syncUrl ? 'no-such-pagefind-result' : null);
+      expect(url.searchParams.get('keep')).to.equal('1');
+
+      el.removeAttribute('analytics-count-only');
+      settled = nextSearch(el);
+      type(doc, 'virginia');
+      await settled;
+      expect(queue.at(-1)).to.deep.equal(['trackSiteSearch', 'virginia', 'Pagefind', 7]);
+    });
+  }
+
+  for (const signal of [
+    'no-analytics',
+    'page opt-out',
+    'doNotTrack',
+    'globalPrivacyControl',
+  ] as const) {
+    it(`respects ${signal} for count-only analytics`, async () => {
+      const { doc, win, el, analytics } = await element(
+        'analytics-count-only',
+        '',
+        true,
+        undefined,
+        undefined,
+        (frame) => {
+          if (signal === 'no-analytics') {
+            frame.document.querySelector('main')!.setAttribute(signal, '');
+          } else if (signal === 'page opt-out') {
+            frame.document.documentElement.dataset.uvalibAnalytics = 'off';
+          } else {
+            Object.defineProperty(frame.navigator, signal, {
+              value: signal === 'doNotTrack' ? '1' : true,
+            });
+          }
+        },
+      );
+      const queue = await matomoQueue(doc, win);
+      let settled = nextSearch(el);
+      type(doc, 'virginia');
+      expect((await settled).detail.count).to.equal(7);
+      settled = nextSearch(el);
+      jefferson(doc).click();
+      expect((await settled).detail.count).to.equal(2);
+      expect(analytics).to.deep.equal([]);
+      if (signal === 'no-analytics') {
+        expect(queue?.filter(([command]) => String(command).startsWith('track'))).to.deep.equal([
+          ['trackPageView'],
+        ]);
+      } else {
+        expect(queue).to.equal(undefined);
+      }
+    });
+  }
 
   /** A stand-in PagefindUI that records its options and whether it was destroyed. */
   function recorder() {

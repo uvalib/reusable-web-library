@@ -17,7 +17,8 @@ export interface CitationItem {
   /**
    * The citation with inline markup such as `<i>` for a title. Only inline elements (`i`,
    * `em`, `b`, `strong`, `span`, `cite`…) are kept, without attributes other than `lang` and
-   * `dir`; anything else is reduced to its text. Wins over `text`.
+   * `dir`. Wins over `text` unless the browser blocks HTML parsing. In that
+   * case the fallback is `text` or, if omitted, the markup as literal text.
    */
   html?: string;
 }
@@ -399,10 +400,25 @@ export class UvalibCitation extends UvalibElement {
       }
       let source: Node[];
       if (typeof i.html === 'string') {
-        // A template's content is inert: nothing in it runs or loads.
-        const t = doc.createElement('template');
-        t.innerHTML = i.html;
-        source = [...t.content.childNodes];
+        // Parse in an inert document so discarded resources never load. Only
+        // inlineCopy's allowlisted nodes can reach the page or clipboard.
+        const template = doc.createElement('template');
+        const inert = template.content.ownerDocument;
+        const box = inert.createElement('div') as HTMLElement & { setHTML?: (s: string) => void };
+        if (box.setHTML) {
+          box.setHTML(i.html);
+          source = [...box.childNodes];
+        } else {
+          // Older browsers may expose Trusted Types even without enforcement.
+          // Preserve their existing formatting unless the host blocks parsing.
+          try {
+            template.innerHTML = i.html;
+            source = [...template.content.childNodes];
+          } catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            source = [doc.createTextNode(i.text ?? i.html)];
+          }
+        }
       } else source = [doc.createTextNode(i.text == null ? '' : String(i.text))];
       formats.push({ name, ...inlineCopy(source, doc) });
     }
