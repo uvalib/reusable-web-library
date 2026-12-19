@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.32.1 — 2026-12-19
+
+### Other
+
+- an unstyled bento-box's page has the Drupal theme's button rules
+
 ## v1.32.0 — 2026-12-19
 
 - Sort filter buckets with `toSorted` where available, preserving caller arrays and the existing order of ties (#132).
