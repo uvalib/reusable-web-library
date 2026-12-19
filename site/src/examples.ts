@@ -1,14 +1,6 @@
-import 'playground-elements/playground-ide.js';
 import type { PlaygroundIde } from 'playground-elements/playground-ide.js';
 import { cdnBase, examples, withCdnBase, type Preset } from './presets.js';
 import { decode, encode, type Files } from './share.js';
-
-// One page, one IDE: the examples menu is the header's main navigation (the build writes it
-// into index.html, see main-nav.ts), above a single full-height playground-ide whose config
-// is swapped on selection. The URL hash says what is shown: `#files=…` is a share link
-// (share.ts), `#<id>` an example, anything else the first example. Example ids cannot
-// contain "=", so they never read as a share link. The main nav marks the current example
-// itself, from the URL: a share link matches none of its links, so it marks none.
 
 const SHARE = '#files=';
 const SITE_TITLE = 'UVA Library web components';
@@ -17,7 +9,87 @@ const ide = document.querySelector<PlaygroundIde>('playground-ide')!;
 const title = document.querySelector<HTMLElement>('#example-title')!;
 const description = document.querySelector('#example-description')!;
 const status = document.querySelector('.copy [role="status"]')!;
-const ids = new Set(examples.map((p) => p.id));
+const catalog = document.querySelector<HTMLElement>('#catalog')!;
+const editor = document.querySelector<HTMLElement>('.example')!;
+const search = catalog.querySelector('input')!;
+const category = catalog.querySelector('select')!;
+const appFilter = catalog.querySelector<HTMLSelectElement>('select[aria-label="MCP App"]')!;
+const appList = catalog.querySelector<HTMLUListElement>('.apps')!;
+const count = catalog.querySelector('[role="status"]')!;
+const choices = [...catalog.querySelectorAll('li')].map((item, i) => {
+  const preset = examples[i]!;
+  const apps = item.querySelector('small')?.dataset.apps?.split('|');
+  return {
+    item,
+    group: preset.group,
+    apps,
+    parent: item.parentElement!,
+    terms: [preset.id, preset.group, item.textContent, item.dataset.tags, preset.description]
+      .join(' ')
+      .toLowerCase(),
+  };
+});
+let collection = '#all';
+
+function filter() {
+  const words = search.value.trim().toLowerCase().split(/\s+/);
+  let total = 0;
+  for (const { item, group, apps, terms } of choices) {
+    item.hidden =
+      (collection === '#mcp' &&
+        (!apps || (!!appFilter.value && !apps.includes(appFilter.value)))) ||
+      (!!category.value && category.value !== group) ||
+      !words.every((word) => terms.includes(word));
+    if (!item.hidden) total++;
+  }
+  for (const section of catalog.querySelectorAll('section')) {
+    section.hidden = !section.querySelector('li:not([hidden])');
+  }
+  const unit = collection === '#mcp' ? 'MCP App component' : 'example';
+  count.textContent = total
+    ? `${total} ${unit}${total === 1 ? '' : 's'}`
+    : 'No matches. Try a different search or clear the filters.';
+}
+
+function clearFilters() {
+  search.value = '';
+  category.value = '';
+  appFilter.value = '';
+  filter();
+}
+search.addEventListener('input', filter);
+category.addEventListener('change', filter);
+appFilter.addEventListener('change', filter);
+catalog.querySelector('button')!.addEventListener('click', () => {
+  clearFilters();
+  search.focus();
+});
+
+function showCatalog(hash: string) {
+  const next = hash === '#mcp' ? '#mcp' : '#all';
+  if (collection !== next) {
+    collection = next;
+    const mcp = next === '#mcp';
+    category.hidden = mcp;
+    appFilter.hidden = !mcp;
+    appList.hidden = !mcp;
+    // Reuse the original links and restore preset order when leaving the app grid.
+    for (const { item, apps, parent } of choices) {
+      if (mcp && apps) appList.append(item);
+      else if (!mcp) parent.append(item);
+    }
+    catalog.querySelector('h1')!.textContent = mcp ? 'MCP App components' : 'Component playground';
+    clearFilters();
+  }
+  for (const link of catalog.querySelectorAll('nav a')) {
+    if (link.getAttribute('href') === next) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  editor.hidden = true;
+  catalog.hidden = false;
+  document.title = `${next === '#mcp' ? 'MCP Apps' : 'Component playground'} · ${SITE_TITLE}`;
+  filter();
+}
 
 // The full-height IDE fills the viewport below its own top edge (see site.css). Its top
 // moves when site-page's header renders or the example's description wraps, so it is
@@ -54,27 +126,27 @@ function announce(message: string) {
 /** The hash route() last handled, so an event for the same URL does not reload the IDE. */
 let routed: string | undefined;
 
-/**
- * After pushState or replaceState: the main nav follows those through the Navigation API's
- * currententrychange; in a browser without it, a popstate tells it (route() ignores it,
- * since the hash is already routed or about to be).
- */
-function urlChanged() {
-  if (!('navigation' in window)) dispatchEvent(new PopStateEvent('popstate'));
-}
-
 /** Replace the hash (no history entry): `#<id>`, `#files=…`, or none at all. */
 function replaceHash(hash = '') {
   history.replaceState(null, '', location.pathname + location.search + hash);
   routed = location.hash;
-  urlChanged();
 }
 
-/** Show what the URL hash names. Share links win; unknown ids fall back to the first example. */
+/** Show what the URL hash names. Load the editor only when opening a demo or share link. */
 async function route() {
   const hash = location.hash;
   if (hash === routed) return;
+  const initial = routed === undefined;
   routed = hash;
+  if (!hash || hash === '#all' || hash === '#mcp') {
+    showCatalog(hash);
+    if (!initial) search.focus();
+    return;
+  }
+  if (!customElements.get('playground-ide')) await import('playground-elements/playground-ide.js');
+  if (location.hash !== hash) return;
+  catalog.hidden = true;
+  editor.hidden = false;
   if (hash.startsWith(SHARE)) {
     try {
       const files = await decode(hash.slice(SHARE.length));
@@ -85,16 +157,20 @@ async function route() {
       document.title = `Shared example · Examples · ${SITE_TITLE}`;
       ide.config = { files };
     } catch {
+      if (location.hash !== hash) return;
       announce('That link could not be read, so the first example is shown instead.');
-      replaceHash();
+      replaceHash(`#${examples[0]!.id}`);
       showExample(examples[0]!);
     }
-    return;
+  } else {
+    const example = examples.find((p) => '#' + p.id === hash);
+    if (!example) replaceHash(`#${examples[0]!.id}`);
+    showExample(example ?? examples[0]!);
   }
-  const id = decodeURIComponent(hash.slice(1));
-  const example = examples.find((p) => p.id === id);
-  if (!example && hash) replaceHash();
-  showExample(example ?? examples[0]!);
+  if (!initial) {
+    window.scrollTo(0, 0);
+    title.focus({ preventScroll: true });
+  }
 }
 
 async function copyLink() {
@@ -102,7 +178,10 @@ async function copyLink() {
   for (const [name, f] of Object.entries(ide.config?.files ?? {})) {
     files[name] = { content: f.content ?? '' };
   }
-  replaceHash(SHARE + (await encode(files)));
+  const before = routed;
+  const encoded = await encode(files);
+  if (before !== routed) return;
+  replaceHash(SHARE + encoded);
   try {
     await navigator.clipboard.writeText(location.href);
     announce('Link copied');
@@ -111,36 +190,27 @@ async function copyLink() {
   }
 }
 
-/**
- * Open example `id` as a new history entry. pushState, not a plain fragment navigation:
- * until the page has completely loaded (the IDE's sandbox frame delays that), browsers
- * turn fragment navigations into replacements, and back would skip the example.
- */
-function go(id: string) {
-  if (location.hash !== `#${id}`) {
-    history.pushState(null, '', `#${id}`);
-    urlChanged();
-  }
-  void route();
+// Preserve native modified clicks. Use pushState even while the sandbox is loading,
+// when browsers may otherwise replace the previous fragment history entry.
+for (const container of [catalog, editor]) {
+  container.addEventListener('click', (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    const link =
+      event.target instanceof Element && event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!link || !link.hash || link.hash === location.hash) return;
+    event.preventDefault();
+    history.pushState(null, '', link.hash);
+    void route();
+  });
 }
-
-// The main nav's links keep their #<id> hrefs (open in a new tab, copy link address); a plain
-// click opens the example in place. The links are in the header's shadow DOM, so the click
-// is read from its composed path. By the time it reaches the document the main nav has
-// closed its open group and the header its Menu popover (both close on a plain link click),
-// so focus, which was on the now hidden link, moves to the example's heading.
-document.addEventListener('click', (event) => {
-  const modified = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey;
-  if (modified || event.altKey || event.defaultPrevented) return;
-  const path = event.composedPath();
-  if (!path.some((n) => n instanceof Element && n.localName === 'site-main-nav')) return;
-  const a = path.find((n): n is HTMLAnchorElement => n instanceof HTMLAnchorElement);
-  const id = a?.getAttribute('href')?.match(/^#(.+)$/)?.[1];
-  if (!id || !ids.has(id)) return;
-  event.preventDefault();
-  go(id);
-  title.focus();
-});
 // Back and forward fire popstate; editing the hash in the address bar fires hashchange too.
 addEventListener('popstate', () => void route());
 addEventListener('hashchange', () => void route());
@@ -150,4 +220,5 @@ document.querySelector('#reset')!.addEventListener('click', () => {
 });
 document.querySelector('#copy-link')!.addEventListener('click', copyLink);
 
-await route();
+void route();
+catalog.dataset.ready = 'true';

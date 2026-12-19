@@ -1,9 +1,9 @@
-// The site's examples, grouped by component for its menu. Pages follow the snippets in
+// The site's examples, grouped by category for the catalog. Pages follow the snippets in
 // skills/uvalib-web-components (SKILL.md and reference/snippets.md), so the playground
 // teaches the same patterns as the agent skill. `{{CDN}}` is replaced at runtime with the
 // absolute URL of the site's own copy of the CDN build (see withCdnBase).
 
-/** The menu's groups, in order: one per component. */
+/** Catalog categories in display order. */
 export const GROUPS = [
   'Page',
   'Header',
@@ -31,7 +31,7 @@ export interface Preset {
   id: string;
   title: string;
   description: string;
-  /** The menu group the example is listed under. */
+  /** The catalog category for this example. */
   group: Group;
   files: Record<string, { content: string; hidden?: boolean }>;
 }
