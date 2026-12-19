@@ -789,6 +789,40 @@ describe('uvalib-tree from a nested list', () => {
     }
   });
 
+  it('a scheme hidden by control characters, tabs or line breaks is never a link (#118)', async () => {
+    const payloads = [
+      '\u0001javascript:alert(1)',
+      '\u0000javascript:alert(1)',
+      ' \u001fjavascript:alert(1)',
+      'java\tscript:alert(1)',
+      'java\nscript:alert(1)',
+      'jav\rascript:alert(1)',
+      'javascript\t:alert(1)',
+      '\u0001data:text/html,x',
+    ];
+    for (const base of [null, 'about:srcdoc']) {
+      if (base) Object.defineProperty(document, 'baseURI', { configurable: true, get: () => base });
+      const el = document.createElement('uvalib-tree') as UvalibTree;
+      try {
+        el.nodes = [
+          ...payloads.map((href, i) => ({ id: `p${i}`, label: `Payload ${i}`, href })),
+          { id: 'ok', label: 'Relative', href: 'records/a' },
+        ];
+        document.body.append(el);
+        await el.updateComplete;
+        payloads.forEach((p, i) =>
+          expect(item(el, `Payload ${i}`).localName, `${base} ${JSON.stringify(p)}`).to.equal(
+            'div',
+          ),
+        );
+        expect(item(el, 'Relative').getAttribute('href')).to.equal('records/a');
+      } finally {
+        if (base) delete (document as unknown as Record<string, unknown>).baseURI;
+        el.remove();
+      }
+    }
+  });
+
   it('no-style: only the structure (unmarked lists, nested indent)', async () => {
     const el = await fixture<UvalibTree>('<uvalib-tree no-style></uvalib-tree>');
     el.nodes = data();

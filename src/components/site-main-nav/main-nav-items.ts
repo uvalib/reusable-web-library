@@ -25,25 +25,56 @@ export interface NormalizeResult {
   flattened: boolean;
 }
 
+import { safeHref } from '../../base/safe-href.js';
+import { LIBRARY_ROOT, siteLink } from '../link.js';
+
 const str = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+
+/** A menu href as shown: fragment-only (`#…`, a hash route) stays on this page; others go through siteLink. */
+export function mainNavHref(href: string, root: string): string {
+  return href.startsWith('#') ? href : siteLink(root, href);
+}
+
+/**
+ * Whether a menu href (as normalized) may be a link: its final destination, once joined to a
+ * root and resolved against `base` (the document's base URI), is http(s), mailto, tel, or a
+ * relative or fragment link (safeHref). The root a component uses is always http(s) or
+ * site-relative (see linkRoot), so the answer does not depend on which root it is.
+ */
+export function navHrefOk(href: string, base: string): boolean {
+  return safeHref(mainNavHref(href, LIBRARY_ROOT), base);
+}
 
 /**
  * Reduce untrusted items (a property, JSON or parsed markup) to the two levels the nav
- * shows. Entries without a label, links without an href, and groups with no valid links
- * are skipped (`invalid`); links nested deeper than a group are lifted into it
- * (`flattened`), and a deeper level's own label is dropped unless it has an href.
+ * shows. Entries without a label, links without an href (or whose href `accept` refuses),
+ * and groups with no valid links are skipped (`invalid`); links nested deeper than a group
+ * are lifted into it (`flattened`), and a deeper level's own label is dropped unless it has
+ * an href. `accept` sees the href as it will be stored (whitespace collapsed and trimmed).
  */
-export function normalizeItems(raw: unknown): NormalizeResult {
+export function normalizeItems(
+  raw: unknown,
+  accept: (href: string) => boolean = () => true,
+): NormalizeResult {
   const out: NormalizeResult = { items: [], invalid: false, flattened: false };
   if (!Array.isArray(raw)) {
     out.invalid = raw != null;
     return out;
   }
+  /** The href, or '' when it is missing or refused (an unsafe destination counts as none). */
+  const hrefOf = (o: Record<string, unknown>): string => {
+    const href = str(o.href);
+    if (href && !accept(href)) {
+      out.invalid = true;
+      return '';
+    }
+    return href;
+  };
   const collect = (nodes: unknown[], into: MainNavLink[], depth: number): void => {
     for (const n of nodes) {
       const o = (n ?? {}) as Record<string, unknown>;
       const label = str(o.label);
-      const href = str(o.href);
+      const href = hrefOf(o);
       const kids = Array.isArray(o.items) && o.items.length ? o.items : null;
       if (kids) {
         out.flattened = true;
@@ -59,7 +90,7 @@ export function normalizeItems(raw: unknown): NormalizeResult {
   for (const n of raw) {
     const o = (n ?? {}) as Record<string, unknown>;
     const label = str(o.label);
-    const href = str(o.href);
+    const href = hrefOf(o);
     const kids = Array.isArray(o.items) && o.items.length ? o.items : null;
     if (!label) {
       out.invalid = true;
@@ -131,14 +162,16 @@ const cache = new Map<string, Promise<NormalizeResult>>();
 
 /**
  * The items at `url` (JSON in the `MainNavItem[]` shape), fetched once per URL and shared by
- * every nav on the page. A response with no valid entries is an error. Failures are not
+ * every nav on the page; links to an unsafe destination (navHrefOk) are skipped. A response
+ * with no valid entries is an error. Failures are not
  * cached, so a later load tries again.
  */
 export function loadMainNavItems(url: string): Promise<NormalizeResult> {
   let p = cache.get(url);
   if (!p) {
+    const base = document.baseURI;
     const promise = fetchJson(url).then((json) => {
-      const result = normalizeItems(json);
+      const result = normalizeItems(json, (href) => navHrefOk(href, base));
       if (!result.items.length) throw new Error(`no valid main navigation entries in ${url}`);
       return result;
     });

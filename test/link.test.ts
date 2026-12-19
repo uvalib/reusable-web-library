@@ -1,5 +1,5 @@
 import { expect } from '@open-wc/testing';
-import { siteLink } from '../src/components/link.js';
+import { safeRoot, siteLink } from '../src/components/link.js';
 
 describe('siteLink', () => {
   it('joins with exactly one slash', () => {
@@ -23,5 +23,31 @@ describe('siteLink', () => {
   });
   it('still joins relative paths that merely look like a scheme prefix', () => {
     expect(siteLink('https://a.edu', 'https-faq')).to.equal('https://a.edu/https-faq');
+  });
+});
+
+describe('safeRoot (#118)', () => {
+  const base = 'https://example.edu/dir/page';
+  it('keeps http(s) roots and paths on this site', () => {
+    for (const r of [
+      'https://www.library.virginia.edu',
+      'http://localhost:8000/',
+      '',
+      '/lib',
+      'lib',
+    ])
+      expect(safeRoot(r, base), r).to.equal(r);
+  });
+  it('rejects roots that turn joined links into other schemes', () => {
+    for (const r of [
+      'javascript:alert(1)//',
+      'JaVaScRiPt:alert(1)//',
+      ' javascript:alert(1)//',
+      'data:text/html,x#',
+      'vbscript:x//',
+      'mailto:a@b.c',
+      'http://[',
+    ])
+      expect(safeRoot(r, base), r).to.equal(null);
   });
 });

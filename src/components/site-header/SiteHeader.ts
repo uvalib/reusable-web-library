@@ -3,10 +3,12 @@ import { property, state } from 'lit/decorators.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
-import { siteLink } from '../link.js';
+import { linkRoot, siteLink } from '../link.js';
+import { safeHref } from '../../base/safe-href.js';
 import { accessible } from '../../styles/accessible.js';
 import { ColorSchemeController, type ColorSchemePreference } from '../../base/color-scheme.js';
 import {
+  navHrefOk,
   normalizeItems,
   readItemsMarkup,
   type MainNavItem,
@@ -73,8 +75,11 @@ const stopEvent = (e: Event) => e.stopPropagation();
  * They are shown, in order, in the inline nav and the Menu popover, with `href` as written
  * (not joined to `root-link-domain`) and their `aria-current`, `target`, `rel` and
  * `hreflang`. The source anchors themselves stay hidden. Children that are not `<a href>`
- * with text (empty or whitespace-only text counts as none) are ignored with one console
- * warning. The `vendor` variant ignores site links and keeps
+ * with text (empty or whitespace-only text counts as none), or whose href, resolved against
+ * the document's base URI, is not http(s), mailto, tel, relative or a fragment
+ * (`javascript:`, `data:`, …), are ignored with one console warning. An unsafe
+ * `site-name-href` links to `/` instead, and a `root-link-domain` that is not an http(s) URL
+ * or a path on this site is ignored for the library site; each with one console warning. The `vendor` variant ignores site links and keeps
  * its own reduced link set.
  *
  * The full header also shows the UVA Library main navigation (`<site-main-nav>`): a row
@@ -626,23 +631,42 @@ export class SiteHeader extends UvalibElement {
    * Library home", "<name> home"), and each starts with its visible text, for voice control.
    */
   private brand() {
-    const logo = html`<a class="logo" href=${siteLink(this.rootLinkDomain, '/')}
+    const logo = html`<a class="logo" href=${siteLink(this.root, '/')}
       ><img src=${this.logoSrc()} alt="UVA Library home" width="304" height="69"
     /></a>`;
     const name = this.name;
     if (!name) return logo;
     return html`<div class="brand">
-      ${logo}<a class="site-name" href=${this.siteNameHref || '/'} aria-label=${`${name} home`}
+      ${logo}<a class="site-name" href=${this.siteNameLink()} aria-label=${`${name} home`}
         >${name}</a
       >
     </div>`;
+  }
+
+  /** `root-link-domain`, or the library site when it is not an http(s) URL or a path (with a warning). */
+  private get root(): string {
+    return linkRoot(this, this.rootLinkDomain);
+  }
+
+  private warnedSiteNameHref = false;
+  /** `site-name-href` when it is a safe destination (safeHref, as written), else `/`. */
+  private siteNameLink(): string {
+    const href = this.siteNameHref || '/';
+    if (safeHref(href, this.ownerDocument.baseURI)) return href;
+    if (!this.warnedSiteNameHref) {
+      this.warnedSiteNameHref = true;
+      console.warn(
+        `${this.localName}: ignoring site-name-href, not an http(s), mailto, tel or relative URL.`,
+      );
+    }
+    return '/';
   }
 
   /** The navy logo, or the reversed (white) one while the page shows dark mode. */
   private logoSrc(): string {
     return this.scheme.logoDark
       ? DARK_LOGO_URL
-      : siteLink(this.rootLinkDomain, '/sites/default/files/2022-09/library_rgb.png');
+      : siteLink(this.root, '/sites/default/files/2022-09/library_rgb.png');
   }
 
   private onSchemeChange(e: Event): void {
@@ -732,11 +756,12 @@ export class SiteHeader extends UvalibElement {
       return sources;
     }
     const raw = sources.flatMap((s, i) => (i === 0 ? readItemsMarkup(s) : [{}]));
-    const result = normalizeItems(raw);
+    const base = this.ownerDocument.baseURI;
+    const result = normalizeItems(raw, (href) => navHrefOk(href, base));
     if ((result.invalid || result.flattened) && !this.warnedMainNav) {
       this.warnedMainNav = true;
       console.warn(
-        `${this.localName}: ignoring invalid slot="${MAIN_NAV}" entries (each needs a label, and an href or links; deeper levels are shown in their group).`,
+        `${this.localName}: ignoring invalid slot="${MAIN_NAV}" entries (each needs a label, and a safe href or links; deeper levels are shown in their group).`,
       );
     }
     const next = result.items.length ? result.items : null;
@@ -786,10 +811,17 @@ export class SiteHeader extends UvalibElement {
     const sources = this.lightDom ? this.adoptSiteLinks() : this.slotted;
     const items: SiteLinkItem[] = [];
     let invalid = false;
+    const base = this.ownerDocument.baseURI;
     for (const el of sources) {
       const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
-      // A link with no text would have no accessible name.
-      if (!(el instanceof HTMLAnchorElement) || !el.hasAttribute('href') || !text) {
+      // A link with no text would have no accessible name; an unsafe href (javascript:,
+      // data:, …, checked as written, which is what is rendered) is never copied.
+      if (
+        !(el instanceof HTMLAnchorElement) ||
+        !el.hasAttribute('href') ||
+        !safeHref(el.getAttribute('href')!, base) ||
+        !text
+      ) {
         invalid = true;
         continue;
       }
@@ -806,7 +838,7 @@ export class SiteHeader extends UvalibElement {
     if (invalid && !this.warnedInvalid) {
       this.warnedInvalid = true;
       console.warn(
-        `${this.localName}: ignoring slot="${SITE_LINKS}" children that are not <a href> elements with text.`,
+        `${this.localName}: ignoring slot="${SITE_LINKS}" children that are not <a href> elements with text and a safe href.`,
       );
     }
     this.siteLinks = items.length ? items : null;
@@ -924,7 +956,7 @@ export class SiteHeader extends UvalibElement {
   }
 
   render() {
-    const root = this.rootLinkDomain;
+    const root = this.root;
     const vendor = this.variant === 'vendor';
     const own = vendor ? null : this.siteLinks;
     const items = own

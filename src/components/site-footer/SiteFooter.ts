@@ -2,7 +2,7 @@ import { html, css } from 'lit';
 import { property } from 'lit/decorators.js';
 import { trackEvent } from '../../base/analytics.js';
 import { UvalibElement } from '../../base/UvalibElement.js';
-import { siteLink } from '../link.js';
+import { linkRoot, siteLink } from '../link.js';
 import { accessible } from '../../styles/accessible.js';
 import { facebookIcon, instagramIcon, fdlpLogo } from './icons.js';
 
@@ -231,12 +231,17 @@ export class SiteFooter extends UvalibElement {
 
   private links(links: FooterLink[]) {
     return html`<ul>
-      ${links.map((l) => html`<li><a href=${siteLink(this.rootLinkDomain, l.path)}>${l.label}</a></li>`)}
+      ${links.map((l) => html`<li><a href=${siteLink(this.root, l.path)}>${l.label}</a></li>`)}
     </ul>`;
   }
 
+  /** `root-link-domain`, or the library site when it is not an http(s) URL or a path (with a warning). */
+  private get root(): string {
+    return linkRoot(this, this.rootLinkDomain);
+  }
+
   protected override render() {
-    const root = this.rootLinkDomain;
+    const root = this.root;
     return html`
       <footer part="footer">
         <div class="footer--pre">
