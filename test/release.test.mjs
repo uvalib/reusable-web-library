@@ -48,6 +48,30 @@ test('prependChangelog inserts under the header, newest first', () => {
   assert.ok(second.startsWith('# Changelog\n'));
 });
 
+test('prependChangelog carries Unreleased notes into one release and preserves older sections', () => {
+  const older = '## v1.0.0 — d\n\n- Older\n';
+  const notes = '- Floorplans (#115)\n  continued\n\n### Migration\n\n- Keep this too';
+  const existing = '# Changelog\n\n## Unreleased\n\n' + notes + '\n\n' + older;
+  const next = prependChangelog(existing, renderChangelog('1.1.0', 'e', ['fix: links']));
+  assert.equal(
+    next,
+    '# Changelog\n\n## v1.1.0 — e\n\n' + notes + '\n\n### Fixes\n\n- links\n\n' + older,
+  );
+  const again = prependChangelog(next, '## v1.2.0 — f\n');
+  assert.equal(again.split('Floorplans').length, 2);
+  assert.ok(again.endsWith(next.slice('# Changelog\n\n'.length)));
+});
+
+test('prependChangelog handles empty and first-release Unreleased sections', () => {
+  const version = '## v1.0.0 — d\n';
+  const existing = '# Changelog\n\n## Unreleased\n\n';
+  assert.equal(prependChangelog(existing, version), '# Changelog\n\n' + version);
+  assert.equal(
+    prependChangelog(existing + '- First', version),
+    '# Changelog\n\n' + version + '\n- First\n',
+  );
+});
+
 import {
   planRelease,
   localDate,

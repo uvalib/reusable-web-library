@@ -43,8 +43,20 @@ export function renderChangelog(version, date, subjects) {
 
 export function prependChangelog(existing, section) {
   const header = '# Changelog\n';
-  const body = existing.startsWith(header) ? existing.slice(header.length) : existing;
-  return `${header}\n${section}${body.trim() ? `\n${body.replace(/^\n+/, '')}` : ''}`;
+  let body = (existing.startsWith(header) ? existing.slice(header.length) : existing).trimStart();
+  // Keep hand-written notes under the version heading, before generated subsections.
+  const pending = /^## Unreleased[ \t]*(?:\r?\n|$)/i.exec(body);
+  if (pending) {
+    const rest = body.slice(pending[0].length);
+    const next = rest.search(/^## /m);
+    const notes = (next < 0 ? rest : rest.slice(0, next)).trim();
+    body = next < 0 ? '' : rest.slice(next);
+    if (notes) {
+      const [heading, ...lines] = section.split('\n');
+      section = [heading, '', notes, ...lines].join('\n');
+    }
+  }
+  return header + '\n' + section + (body ? '\n' + body : '');
 }
 
 export function localDate(d = new Date()) {
