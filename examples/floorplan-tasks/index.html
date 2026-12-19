@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shannon Library floorplan tasks</title>
+    <link rel="icon" href="../../src/icons/favicon.ico" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <site-page no-alerts no-main-nav>
+      <div class="task-page">
+        <div class="intro">
+          <p class="building">Shannon Library</p>
+          <h1>Find your place in Shannon</h1>
+          <p>Find a room, a study spot, a book on the shelf, or your way to a destination.</p>
+        </div>
+        <nav class="task-nav" aria-label="Floorplan tasks">
+          <button type="button" data-task="booking" aria-pressed="true">Book a room</button>
+          <button type="button" data-task="study" aria-pressed="false">Quiet study</button>
+          <button type="button" data-task="shelf" aria-pressed="false">Find a shelf</button>
+          <button type="button" data-task="directions" aria-pressed="false">Directions</button>
+          <button type="button" data-task="explore" aria-pressed="false">Explore all floors</button>
+        </nav>
+        <div class="workspace">
+          <div class="task-tools">
+            <section data-panel="booking" aria-labelledby="booking-title">
+              <h2 id="booking-title">Find a room to book</h2>
+              <p>
+                Sample times and equipment. Check current availability in LibCal before reserving.
+              </p>
+              <form id="booking">
+                <label
+                  >Time (Eastern)
+                  <select name="time">
+                    <option value="10">10–11 a.m.</option>
+                    <option value="14">2–3 p.m.</option>
+                    <option value="16">4–5 p.m.</option>
+                  </select>
+                </label>
+                <label
+                  >Group size
+                  <select name="people">
+                    <option value="2">2 people</option>
+                    <option value="6">6 people</option>
+                    <option value="10">10 people</option>
+                  </select>
+                </label>
+                <label
+                  >Equipment
+                  <select name="equipment">
+                    <option value="">Any equipment</option>
+                    <option value="Display">Display</option>
+                    <option value="Whiteboard">Whiteboard</option>
+                  </select>
+                </label>
+                <button type="submit" class="primary">Find available rooms</button>
+              </form>
+              <div class="results" id="booking-results" aria-live="polite"></div>
+            </section>
+            <section data-panel="study" aria-labelledby="study-title" hidden>
+              <h2 id="study-title">Find a study spot</h2>
+              <p>Sample amenity and occupancy readings are shown separately for each study area.</p>
+              <form id="study">
+                <label
+                  >Amenity
+                  <select name="amenity">
+                    <option value="">Any amenity</option>
+                    <option value="Carrels">Carrels</option>
+                    <option value="Power outlets">Power outlets</option>
+                    <option value="Daylight">Daylight</option>
+                  </select>
+                </label>
+                <label class="check"
+                  ><input name="quiet" type="checkbox" checked /> Less busy areas only</label
+                >
+                <button type="submit" class="primary">Find study spots</button>
+              </form>
+              <div class="results" id="study-results" aria-live="polite"></div>
+            </section>
+            <section data-panel="shelf" aria-labelledby="shelf-title" hidden>
+              <h2 id="shelf-title">Find a book on the shelf</h2>
+              <p>Enter a Library of Congress call number from the catalog record.</p>
+              <form id="shelf">
+                <label
+                  >Call number
+                  <input name="callNumber" value="PR 6019 .O9 U4 1993" required />
+                </label>
+                <label
+                  >Collection
+                  <select name="collection">
+                    <option value="">General stacks</option>
+                    <option>Graphic Novels</option>
+                    <option>Graphic Novels Oversize</option>
+                  </select>
+                </label>
+                <button type="submit" class="primary">Find shelf</button>
+              </form>
+              <p class="results" id="shelf-results" role="status"></p>
+            </section>
+            <section data-panel="directions" aria-labelledby="directions-title" hidden>
+              <h2 id="directions-title">Get oriented</h2>
+              <p>
+                Use a starting landmark, the floor transition, and a reference point on the
+                destination floor.
+              </p>
+              <form id="directions">
+                <label
+                  >Starting landmark
+                  <select name="start"></select
+                ></label>
+                <label
+                  >Destination
+                  <select name="destination"></select
+                ></label>
+                <button type="submit" class="primary">Show directions</button>
+              </form>
+              <div class="results" id="directions-results" aria-live="polite"></div>
+            </section>
+          </div>
+          <div class="map-card" role="region" aria-label="Map results" tabindex="-1">
+            <uvalib-floorplan
+              no-fetch
+              view="floor"
+              label="Shannon Library floorplan"
+              heading-level="2"
+              floor="third-floor"
+            ></uvalib-floorplan>
+          </div>
+        </div>
+      </div>
+    </site-page>
+  </body>
+</html>
