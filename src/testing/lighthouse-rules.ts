@@ -1,5 +1,5 @@
 /**
- * The axe rules Lighthouse 12's accessibility audit turns on, on top of its `wcag2a` and
+ * The axe rules Lighthouse 13's accessibility audit turns on, on top of its `wcag2a` and
  * `wcag2aa` tags (`core/gather/gatherers/accessibility.js`); some of them (`target-size`,
  * `identical-links-same-purpose`, `table-fake-caption`, `td-has-header`) are off in a default
  * axe run. Turning them all on makes an axe run at least as strict as Lighthouse.
@@ -14,7 +14,9 @@ export const LIGHTHOUSE_RULES: readonly string[] = Object.freeze([
   'aria-prohibited-attr',
   'aria-text',
   'aria-treeitem-name',
+  'autocomplete-valid',
   'empty-heading',
+  'frame-title-unique',
   'heading-order',
   'html-xml-lang-mismatch',
   'identical-links-same-purpose',
@@ -24,8 +26,10 @@ export const LIGHTHOUSE_RULES: readonly string[] = Object.freeze([
   'landmark-one-main',
   'link-in-text-block',
   'meta-viewport',
+  'presentation-role-conflict',
   'select-name',
   'skip-link',
+  'svg-img-alt',
   'tabindex',
   'table-duplicate-name',
   'table-fake-caption',

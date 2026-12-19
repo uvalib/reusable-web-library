@@ -53,7 +53,7 @@ yourself):
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Lighthouse 12's axe rules on top of the wcag2a/wcag2aa tags (some are off in a default axe run).
+// Lighthouse 13's axe rules on top of the wcag2a/wcag2aa tags (some are off in a default axe run).
 const LIGHTHOUSE_RULES = [
   'accesskeys',
   'aria-allowed-role',
@@ -63,7 +63,9 @@ const LIGHTHOUSE_RULES = [
   'aria-prohibited-attr',
   'aria-text',
   'aria-treeitem-name',
+  'autocomplete-valid',
   'empty-heading',
+  'frame-title-unique',
   'heading-order',
   'html-xml-lang-mismatch',
   'identical-links-same-purpose',
@@ -73,8 +75,10 @@ const LIGHTHOUSE_RULES = [
   'landmark-one-main',
   'link-in-text-block',
   'meta-viewport',
+  'presentation-role-conflict',
   'select-name',
   'skip-link',
+  'svg-img-alt',
   'tabindex',
   'table-duplicate-name',
   'table-fake-caption',
