@@ -17,12 +17,26 @@ const MARKUP = (attrs: string) => `
   <bento-box limit="3" ${attrs}></bento-box>
   <div><a href="https://search.lib.virginia.edu/">Search Virgo</a> | <a href="https://search.lib.virginia.edu/search?mode=advanced">Advanced Virgo search</a></div>`;
 
+// The Drupal theme's base .uvalib-button rule, which styles the buttons of an unstyled
+// (`no-style`) bento-box on library.virginia.edu (www.library.virginia.edu/themes/
+// uvalib-drupal-theme/css/main.css, the `.uvalib-button, …` rule). Without it the buttons fell
+// back to the engine's own (WebKit on Linux: #c0c0c0 under white text); the test only passed
+// before because styled instances' look leaked into the unstyled one (#117).
+const DRUPAL_BUTTON_CSS = `.uvalib-button { font-size: 1rem; appearance: none; border: 0;
+  cursor: pointer; display: inline-block; margin: 0.8rem 0.4rem; padding: 0.6rem 1.25rem;
+  text-align: center; text-decoration: none; width: auto; background-color: #007bac;
+  color: #fff; border-radius: 5px; font-weight: normal; }
+.uvalib-button:hover { background-color: #005679; }
+.uvalib-button:active { background-color: #232d4b; }`;
+
 const START = location.href;
 
 async function mount(attrs: string, scheme: 'light' | 'dark'): Promise<BentoBox> {
   localStorage.setItem(COLOR_SCHEME_STORAGE_KEY, scheme);
+  // An unstyled bento-box sits in the Drupal theme, which styles its buttons.
+  const theme = attrs.includes('no-style') ? `<style>${DRUPAL_BUTTON_CSS}</style>` : '';
   const page = await fixture<HTMLElement>(
-    `<site-page color-scheme-switch alerts-src="https://alerts.test/">${MARKUP(attrs)}</site-page>`,
+    `<site-page color-scheme-switch alerts-src="https://alerts.test/">${theme}${MARKUP(attrs)}</site-page>`,
   );
   await customElements.whenDefined('site-footer');
   const box = page.querySelector('bento-box') as BentoBox;
