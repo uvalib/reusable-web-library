@@ -27,6 +27,7 @@ import {
 import { drawingFor, markDrawingRoles } from './drawing.js';
 import { drawingTheme } from './drawing-theme.js';
 import { floorplanRouting, loadFloorplanRouting } from './lazy.js';
+import { LIBRARY_SHAPES, shapeKinds, type FloorShape } from './shapes.js';
 import type {
   CallNumberMatch,
   CallNumberRange,
@@ -99,6 +100,12 @@ export { buildDrawing } from './drawing.js';
 
 const TAG = 'uvalib-floorplan';
 const DEFAULT_LABEL = 'Library floorplan';
+// Said in the panel, and laid out (unread) while a library loads.
+const CHOOSE_A_PLACE =
+  'Select a room, study space, resource, or stack area on the floorplan or from Spaces to view details, call-number ranges, and directions.';
+const NO_MATCHES = 'No rooms, spaces, or resources match your filter.';
+const NO_ROUTES =
+  "These maps don't have walking routes, so step-free routes can't be shown here. Library staff can help with an accessible way to any floor.";
 const DEFAULT_WIDTH = 1000;
 const DEFAULT_HEIGHT = 640;
 const MIN_ZOOM = 1;
@@ -495,6 +502,27 @@ const structuralRules = (host: string) => {
       padding: 0.5rem 0.75rem;
     }
     ${host} .fp-shell { display: grid; gap: 0.75rem; min-inline-size: 0; }
+    /* Loading a library (renderLoadingPlan()): the status text over a hidden copy of the plan's
+       boxes (the same classes, so the same sizes), with the map's and the directory's areas
+       drawn as plain fills. Nothing animates. --uvalib-floorplan-min-height holds a page's own
+       height meanwhile. */
+    ${host} .fp-shell.is-loading {
+      position: relative;
+      align-content: start;
+      min-block-size: var(--uvalib-floorplan-min-height, auto);
+    }
+    ${host} .fp-loading-note {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 0;
+      z-index: 1;
+      margin: 0;
+      max-inline-size: 100%;
+    }
+    ${host} .fp-skeleton { display: grid; gap: 0.75rem; min-inline-size: 0; visibility: hidden; }
+    ${host} .fp-sk-words::before { content: attr(data-words); }
+    ${host} .fp-skeleton :is(.fp-stage, .fp-sk-directory) { visibility: visible; }
+    ${host} .fp-skeleton .fp-stage > * { visibility: hidden; }
     ${host} .fp-header {
       display: flex;
       flex-wrap: wrap;
@@ -584,7 +612,7 @@ const structuralRules = (host: string) => {
       min-inline-size: 0;
     }
     ${host} .fp-stage.has-bar { block-size: auto; display: grid; grid-template-rows: auto auto; }
-    ${host} .fp-stage.has-bar .fp-viewport { block-size: var(--uvalib-floorplan-height, 16rem); }
+    ${host} .fp-stage.has-bar :is(.fp-viewport, .fp-sk-viewport) { block-size: var(--uvalib-floorplan-height, 16rem); }
     ${host} .fp-stage-top.is-bar {
       position: relative;
       inset: auto;
@@ -958,7 +986,7 @@ const structuralRules = (host: string) => {
       }
     }
     @container (width < 30rem) {
-      ${host} .fp-shell.has-compact-busyness :is(.fp-stage:not(.is-overview, .has-bar), .fp-stage.has-bar .fp-viewport) {
+      ${host} .fp-shell.has-compact-busyness :is(.fp-stage:not(.is-overview, .has-bar), .fp-stage.has-bar :is(.fp-viewport, .fp-sk-viewport)) {
         block-size: var(--uvalib-floorplan-height, max(204px, 12rem));
       }
     }
@@ -969,7 +997,7 @@ const structuralRules = (host: string) => {
         min-block-size: var(--uvalib-floorplan-height, 22rem);
       }
       ${host} .fp-stage.has-bar { block-size: auto; }
-      ${host} .fp-stage.has-bar .fp-viewport { block-size: var(--uvalib-floorplan-height, 21rem); }
+      ${host} .fp-stage.has-bar :is(.fp-viewport, .fp-sk-viewport) { block-size: var(--uvalib-floorplan-height, 21rem); }
     }
     @container (width >= 30rem) {
       ${host} .fp-card.is-answer-loading {
@@ -999,13 +1027,13 @@ const structuralRules = (host: string) => {
         min-block-size: var(--uvalib-floorplan-height, 26rem);
       }
       ${hostIs(':not([compact])')} .fp-stage.has-bar { block-size: auto; }
-      ${hostIs(':not([compact])')} .fp-stage.has-bar .fp-viewport {
+      ${hostIs(':not([compact])')} .fp-stage.has-bar :is(.fp-viewport, .fp-sk-viewport) {
         block-size: var(--uvalib-floorplan-height, 26rem);
       }
     }
     @media (forced-colors: active) {
       ${host} .fp-stage,
-      ${host} .fp-card,
+      ${host} :is(.fp-card, .fp-sk-card),
       ${host} .fp-dir-btn,
       ${host} .fp-stack-row,
       ${host} .fp-slab-3d,
@@ -1248,6 +1276,7 @@ function footprintShape(
  * @fires uvalib-floorplan-navigate - A location action link was clicked: `detail` is `{ location, floor, href }`. Cancelable. Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`, fixed names and numbers only (never the label, building, a place or search text): `floor` (`floors`, from the floor buttons or the map's floor list, or `overview`, a floor's title or slab; the floor's position), `select` (`map`, `directory` or `search`, the place's position), `route` (`directions` or `tour`, its step count), `filter` (`search` once typing pauses, or `category`, the match count) and `zoom` (`map`, the zoom %, 1 s after the last change), `library` (`picker`, the picker or the map's library list; its position), `call-number` (the visitor's search: `found`, `not-mapped` or `not-found`, the match count), `filter` `available` or `quiet` (the count), `sort` `quieter` (the count), `book` (`button` or `link`, the place's position) and `answer` (`directions`, `whole-floor` or `show-map`, 1). Bubbles and is composed.
  * @cssprop [--uvalib-floorplan-height] - Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). Below 30rem, with a small library busyness summary and `compact hide-directory hide-search`, the floor viewport defaults to 204px (12rem if larger).
+ * @cssprop [--uvalib-floorplan-min-height] - Height held while `library` loads (the full view; not set by default) and, with base.css, before the element upgrades. Without it the loading view already takes the plan's room, drawn from the library's shape (its floors, the 3D stack, the search and chips, the map, the key and the directory, at every width); set it where the plan will be taller than that (a chosen place's details or a call number's banner below 48rem) or for an exact height before upgrade. Once the plan shows it takes its own height (unlike `--uvalib-popular-times-min-height`, not kept as a minimum).
  * @cssprop [--uvalib-floorplan-answer-height] - The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`.
  * @cssprop [--uvalib-floorplan-answer-max-height=500px] - The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels. Its least height, with the 6rem map, is about 330px at 320px wide for a call number (more with free times, Book and the App's buttons): for less, use `answer-size="small"`.
  * @cssprop [--uvalib-floorplan-answer-small-height=9rem] - The small answer's map strip: its preferred (and largest) height (`answer-size="small"`). It shrinks, to 6rem at least, when the small answer would pass `--uvalib-floorplan-answer-small-max-height`.
@@ -1648,7 +1677,8 @@ export class UvalibFloorplan extends UvalibElement {
       }
 
       /* Panel, cards & directory */
-      .fp-card {
+      .fp-card,
+      .fp-sk-card {
         border: 1px solid var(--uva-color-control-border, #808080);
         border-radius: 6px;
         padding: 0.75rem;
@@ -1818,6 +1848,13 @@ export class UvalibFloorplan extends UvalibElement {
         max-block-size: 20rem;
         overflow-y: auto;
         padding-inline-end: 0.125rem;
+      }
+
+      /* Loading: the directory's room (every synced library has enough places to fill it). */
+      .fp-sk-directory {
+        block-size: 20rem;
+        border-radius: 6px;
+        background: var(--uva-color-track, #e5e7eb);
       }
 
       .fp-dir-btn {
@@ -2609,6 +2646,8 @@ export class UvalibFloorplan extends UvalibElement {
   private applyPendingFocus(): void {
     const want = this.pendingFocus;
     if (!want) return;
+    // The loading copy's controls (renderLoadingPlan()) are no target: wait for the plan.
+    if (this.libraryLoading && !this.effectiveData?.floors.length) return;
     const r = this.renderRoot;
     const target =
       want === 'from' || want === 'to'
@@ -5000,10 +5039,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (!found) {
       return html`
         <div class="fp-card">
-          <p class="fp-muted" style="margin:0">
-            Select a room, study space, resource, or stack area on the floorplan or from Spaces to
-            view details, call-number ranges, and directions.
-          </p>
+          <p class="fp-muted" style="margin:0">${CHOOSE_A_PLACE}</p>
         </div>
       `;
     }
@@ -5191,7 +5227,7 @@ export class UvalibFloorplan extends UvalibElement {
     if (!items.length) {
       return html`
         <div class="fp-card" id=${listId}>
-          <p class="fp-muted" style="margin:0">No rooms, spaces, or resources match your filter.</p>
+          <p class="fp-muted" style="margin:0">${NO_MATCHES}</p>
         </div>
       `;
     }
@@ -5292,10 +5328,7 @@ export class UvalibFloorplan extends UvalibElement {
               </div>`
             : nothing
         }
-        <p class="fp-muted" style="margin:0">
-          These maps don't have walking routes, so step-free routes can't be shown here. Library
-          staff can help with an accessible way to any floor.
-        </p>
+        <p class="fp-muted" style="margin:0">${NO_ROUTES}</p>
       </div>
     `;
   }
@@ -5941,7 +5974,8 @@ export class UvalibFloorplan extends UvalibElement {
     // The picker and the live region stay put whatever the plan below shows, so focus and
     // announcements survive a library loading or failing.
     // With hide-floor-buttons the map's own controls choose, unless the plan cannot show.
-    const planShows = !error && Boolean(data?.floors.length);
+    // A library still loading shows its plan's room (renderLoadingPlan()), map bar and all.
+    const planShows = !error && (Boolean(data?.floors.length) || Boolean(this.libraryLoading));
     this.busyAt = NaN;
     return html`${
         this.answer || (this.hideFloorButtons && planShows) ? nothing : this.renderPicker()
@@ -5949,9 +5983,284 @@ export class UvalibFloorplan extends UvalibElement {
       <div class="visually-hidden" role="status" aria-live="polite">${this.announcement}</div>`;
   }
 
+  /**
+   * The full view while its library loads: the status text over an empty, `inert` and
+   * `aria-hidden` copy of the plan's own boxes (header and floor buttons, search and chips, the
+   * map or the 3D stack, the key, the directory), with the same classes, so the same rules and
+   * container queries size them and nothing below moves when the plan arrives. The counts and
+   * the words that wrap (floors, labels, kinds of places) come from the library's shape
+   * (shapes.ts, written with the synced data); the words are drawn from attributes, so they are
+   * in no one's text. `--uvalib-floorplan-min-height` holds a page's own height meanwhile.
+   */
+  private renderLoadingPlan() {
+    const shape = LIBRARY_SHAPES[this.library.trim()];
+    const floors: FloorShape[] = shape?.[1] ?? [];
+    const n = floors.length;
+    // The view the plan will open in (useLibrary(), syncDefaults()).
+    const view =
+      !this.viewGiven && !this.callNumber && !this.selected && n > 1 ? 'overview' : this.view;
+    const overview = view === 'overview' && n > 1;
+    const current = floors.find((f) => f[0] === this.floor)?.[0] ?? floors[0]?.[0];
+    const bar = this.hideFloorButtons && (n > 1 || (n === 1 && this.mapLibraries.length > 1));
+    const words = (t: string) => html`<span class="fp-sk-words" data-words=${t}></span>`;
+    const kinds = floors.flatMap(shapeKinds);
+    const present = new Set(kinds.map((k) => KIND_TO_GROUP[k]));
+    const groups = FILTER_LABELS.filter((g) => g.id === 'all' || present.has(g.id));
+    const avail = this.availability;
+    const hasAvail = Boolean(avail && typeof avail === 'object' && Object.keys(avail).length);
+    const spaces = this.busyness?.spaces;
+    const hasSpaceBusy = Boolean(
+      spaces &&
+      typeof spaces === 'object' &&
+      Object.values(spaces).some((v) => QUIET.includes(readBusy(v)?.level as never)),
+    );
+    const library = this.busyness?.library;
+    const smallBusyness = this.busynessSize === 'small' ? this.renderBusy(library, 'small') : null;
+    const tucked = Boolean(smallBusyness) && this.companionTucked;
+    const places = floors.reduce((sum, f) => sum + f[4], 0);
+    // The panel the plan opens with (syncDefaults()): a place's details when one is chosen,
+    // else, without the directory, the floor in words (LibCal's maps have no routes); with a
+    // call number, the directory is filtered (often to nothing).
+    const details = Boolean(this.selected) || (!this.hideDirectory && this.activeTab === 'details');
+    const directions = !details && (this.hideDirectory || this.activeTab === 'directions');
+    const cn = this.query.trim() && isCallNumberQuery(this.query);
+    const caret = (d: string, size = 12) =>
+      html`<svg width=${size} height=${size} viewBox="0 0 ${size} ${size}" aria-hidden="true">
+        <path d=${d} fill="none" stroke="currentColor" stroke-width="2" />
+      </svg>`;
+    const shown = floors.find((f) => f[0] === current);
+
+    const stage = overview
+      ? html`<div class="fp-stage-3d">
+          <div class="fp-overview-bar">
+            ${this.mapLibraries.length ? this.renderSkeletonMenu('Choose a library') : nothing}
+            <p class="fp-overview-hint fp-pill">${words('Choose a floor to open its map.')}</p>
+          </div>
+          <ul class="fp-stack-list">
+            ${floors
+              .map((f, index) => ({ f, order: f[3] ?? n - index }))
+              .sort((a, b) => b.order - a.order)
+              .map(({ f }) => {
+                const names = shapeKinds(f).map((k) => KIND_NAME[k]);
+                const lines = f[6] ?? [...new Set(names)].slice(0, 3);
+                const busy = this.renderBusy(this.floorBusy(f[0]), 'badge');
+                return html`<li class="fp-stack-row ${f[0] === current ? 'is-current' : ''}">
+                  <span class="fp-slab-perspective"><span class="fp-slab-3d"></span></span>
+                  <span class="fp-slab-info">
+                    <span class="fp-slab-head">
+                      <button type="button" class="fp-slab-title" tabindex="-1">
+                        ${words(f[1])}${caret('M4 2l4 4-4 4')}
+                      </button>
+                      ${f[0] === current ? html`<span class="fp-badge">${words('Current floor')}</span>` : nothing}
+                      ${busy ? html`<span class="fp-slab-badges">${busy}</span>` : nothing}
+                    </span>
+                    ${
+                      lines.length
+                        ? html`<span class="fp-slab-summary">
+                            ${lines.map((l) => html`<span>${words(`• ${l}`)}</span>`)}
+                          </span>`
+                        : nothing
+                    }
+                  </span>
+                </li>`;
+              })}
+          </ul>
+          <div class="fp-orbit">
+            ${ORBIT_BUTTONS.map(
+              () => html`<button type="button" tabindex="-1">${caret('M4 9h10', 18)}</button>`,
+            )}
+          </div>
+        </div>`
+      : bar
+        ? html`<div class="fp-stage-top is-bar">
+              ${
+                n > 1
+                  ? html`<button type="button" class="fp-btn fp-all-floors" tabindex="-1">
+                        ${caret('M9 2l7 3.5-7 3.5z', 18)}${words('All floors')}
+                      </button>
+                      ${this.renderSkeletonMenu(shown?.[1] ?? '')}`
+                  : html`${this.renderSkeletonMenu('Choose a library')}<span class="fp-pill"
+                        >${words(shown?.[1] ?? '')}</span
+                      >`
+              }
+              ${this.renderBusy(this.floorBusy(current ?? ''), 'pill')}
+            </div>
+            <div class="fp-sk-viewport"></div>`
+        : nothing;
+
+    const panel = html`<div class="fp-panel">
+      <div class="fp-tabs">
+        ${
+          this.hideDirectory
+            ? nothing
+            : html`<button type="button" class="fp-tab-btn" tabindex="-1">
+                ${words(`Spaces (${places})`)}
+              </button>`
+        }
+        <button type="button" class="fp-tab-btn" tabindex="-1">${words('Details')}</button>
+        <button type="button" class="fp-tab-btn" tabindex="-1">${words('Directions')}</button>
+      </div>
+      ${
+        directions
+          ? html`<div class="fp-sk-card">
+              <p style="margin:0">
+                ${words(
+                  `Showing ${shown?.[1] ?? ''}${shape ? ` of ${shape[0]}` : ''}: 1 of ${n} floors, counting from the lowest.`,
+                )}
+              </p>
+              <p class="fp-muted" style="margin:0">${words(NO_ROUTES)}</p>
+            </div>`
+          : details || cn
+            ? html`<div class="fp-sk-card">
+                <p class="fp-muted" style="margin:0">
+                  ${words(details ? CHOOSE_A_PLACE : NO_MATCHES)}
+                </p>
+              </div>`
+            : html`<div class="fp-sk-directory"></div>`
+      }
+    </div>`;
+
+    return html`
+      <div
+        class="fp-shell is-loading ${tucked ? 'has-compact-busyness' : ''}"
+        aria-busy=${this.libraryLoading ? 'true' : 'false'}
+      >
+        <p class="fp-muted fp-loading-note">Loading the floor plans…</p>
+        <div class="fp-skeleton" aria-hidden="true" inert>
+          <div class="fp-header">
+            <div class="fp-title-group">
+              <div class="fp-heading">
+                ${words(normalize(this.label || shape?.[0]) || DEFAULT_LABEL)}
+              </div>
+              ${smallBusyness}
+            </div>
+            ${
+              n > 1 && !this.hideFloorButtons
+                ? html`<div class="fp-floors">
+                    <button type="button" class="fp-view-btn" tabindex="-1">
+                      ${words('3D Stack')}
+                    </button>
+                    ${floors.map(
+                      (f) =>
+                        html`<button type="button" class="fp-floor-btn" tabindex="-1">
+                          ${words(f[2] || f[1])}
+                        </button>`,
+                    )}
+                  </div>`
+                : nothing
+            }
+            ${this.busynessSize === 'small' ? nothing : this.renderBusy(library, 'box')}
+          </div>
+          ${
+            this.hideSearch
+              ? nothing
+              : html`<div class="fp-search-row">
+                    <div class="fp-search-field">
+                      <span class="fp-search-label">
+                        ${words('Find room, space, resource, or call number')}
+                      </span>
+                      <div class="fp-search-input-wrap">
+                        <input class="fp-search-input" type="search" tabindex="-1" readonly />
+                      </div>
+                    </div>
+                  </div>
+                  ${
+                    groups.length > 2
+                      ? html`<div class="fp-chips">
+                          ${groups.map(
+                            (g) =>
+                              html`<button type="button" class="fp-chip" tabindex="-1">
+                                ${words(g.label)}
+                              </button>`,
+                          )}
+                        </div>`
+                      : nothing
+                  }
+                  ${
+                    hasAvail
+                      ? html`<div class="fp-chips">
+                          <button type="button" class="fp-chip" tabindex="-1">
+                            ${availabilityIcon('available')}
+                            ${words(this.windowLabel ? `${this.windowLabel} only` : 'Available now only')}
+                          </button>
+                        </div>`
+                      : nothing
+                  }
+                  ${
+                    hasSpaceBusy
+                      ? html`<div class="fp-chips">
+                          <button type="button" class="fp-chip" tabindex="-1">
+                            ${busyIcon('not-busy')} ${words('Not busy only')}
+                          </button>
+                          <button type="button" class="fp-chip" tabindex="-1">
+                            ${words('Quieter first')}
+                          </button>
+                        </div>`
+                      : nothing
+                  }
+                  ${
+                    cn
+                      ? html`<div class="fp-callout">
+                          <span
+                            >${words(
+                              // About the length of what it will say (callMessage()), unknown yet.
+                              `Call number ${this.query.trim()} is on a floor of ${shape?.[0] ?? 'the library'}, in its stacks. The floor plan doesn't mark that shelf: ask at the desk.`,
+                            )}</span
+                          >
+                        </div>`
+                      : nothing
+                  }`
+          }
+          <div class="fp-body">
+            <div class="fp-stage-col">
+              <div class="fp-stage ${overview ? 'is-overview' : bar ? 'has-bar' : ''}">
+                ${stage}
+              </div>
+              ${
+                hasAvail
+                  ? html`${
+                        this.windowLabel
+                          ? html`<p class="fp-legend-caption">${words(`${this.windowLabel}:`)}</p>`
+                          : nothing
+                      }
+                      <ul class="fp-legend">
+                        ${AVAILABILITY_STATES.map((st) => html`<li>${this.renderAvailability(st)}</li>`)}
+                      </ul>`
+                  : nothing
+              }
+            </div>
+            ${
+              tucked
+                ? html`<details class="fp-compact-panel">
+                    <summary tabindex="-1">${words('Details and directions')}</summary>
+                  </details>`
+                : panel
+            }
+          </div>
+        </div>
+        ${this.lightDom ? nothing : html`<slot hidden></slot>`}
+      </div>
+    `;
+  }
+
+  /** A menu's toggle in the loading copy (renderMenu()'s box, for its height). */
+  private renderSkeletonMenu(current: string) {
+    return html`<div class="fp-menu">
+      <button type="button" class="fp-menu-toggle" tabindex="-1">
+        <span data-words=${current} class="fp-sk-words"></span>
+        <svg class="fp-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" />
+        </svg>
+      </button>
+    </div>`;
+  }
+
   private renderBody(data: FloorplanData | null, error: string) {
     if (error) {
       return html`<div class="fp-error" role="alert">Could not load floorplan: ${error}</div>`;
+    }
+    if (!data?.floors.length && this.libraryLoading && !this.answer) {
+      return this.renderLoadingPlan();
     }
     if (!data?.floors.length) {
       return html`

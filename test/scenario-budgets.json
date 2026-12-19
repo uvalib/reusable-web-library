@@ -1,5 +1,5 @@
 {
-  "$comment": "CDN load limits for unique dist-cdn files. Bytes sum each file compressed separately at gzip level 9. Byte ceilings start about 5% above the measured loads, rounded up, and request ceilings match the measured counts. Update a limit with the reason for the change.",
+  "$comment": "CDN load limits for unique dist-cdn files. Bytes sum each file compressed separately at gzip level 9. Byte ceilings start about 5% above the measured loads, rounded up, and request ceilings match the measured counts. Update a limit with the reason for the change. floorplan initial: 54,641 B to 57,128 B (+2,487 B) for the loading layout (the libraries’ shapes, about 640 B, and the hidden copy of the plan that holds its room while a library loads, so nothing below moves), so 60,000, about 5% above.",
   "budgets": {
     "site-page static": {
       "bytes": 41700,
@@ -34,7 +34,7 @@
       "requests": 24
     },
     "floorplan initial": {
-      "bytes": 57400,
+      "bytes": 60000,
       "requests": 11
     },
     "slides initial": {
