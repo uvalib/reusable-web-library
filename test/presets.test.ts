@@ -687,6 +687,11 @@ describe('playground presets', function () {
           new Set(narrowKey.map((i) => Math.round(i.getBoundingClientRect().top))).size,
         ).to.equal(charted ? 1 : 0);
         await auditPage(doc);
+        // A change event requires a different day, even when today is Saturday.
+        if (days[5]!.getAttribute('aria-pressed') === 'true') {
+          days[1]!.click();
+          await el.updateComplete;
+        }
         // Saturday: closed, in words.
         days[5]!.click();
         await el.updateComplete;
