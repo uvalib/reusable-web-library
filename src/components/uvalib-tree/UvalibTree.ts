@@ -102,7 +102,12 @@ const shadowStructure = unsafeCSS(structuralRules(':host'));
  * decide what it opens.
  */
 const linkable = (href: string): boolean =>
-  safeHref(href, document.baseURI) || !/^\s*([a-z][\w+.-]*:|\/\/)/i.test(href);
+  safeHref(href, document.baseURI) ||
+  // Read as the URL parser does: leading spaces and control characters dropped, and tabs and
+  // line breaks removed anywhere, so "\u0001javascript:" and "java\tscript:" name a scheme.
+  !/^([a-z][\w+.-]*:|[\\/]{2})/i.test(
+    href.replace(/^[\u0000-\u0020]+/, '').replace(/[\t\n\r]/g, ''),
+  );
 
 const isElement = (n: Node, ...names: string[]): n is HTMLElement =>
   n.nodeType === Node.ELEMENT_NODE && names.includes((n as Element).localName);
