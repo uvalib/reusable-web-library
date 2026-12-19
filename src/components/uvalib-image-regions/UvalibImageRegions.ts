@@ -137,6 +137,12 @@ const entryRules = (p: string) => `
   }
 `;
 const entryStyles = unsafeCSS(entryRules(''));
+/**
+ * On a styled shadow-mode host, or on the outside list of a styled host: the page's entry
+ * sheets apply under it only, not to a `no-style` sibling's entries.
+ */
+const ENTRIES_MARK = 'data-uvalib-styled-entries';
+const outsideEntryStyles = unsafeCSS(entryRules(`:where([${ENTRIES_MARK}]) `));
 
 /**
  * An image with numbered region outlines (people, objects, inscriptions) and a list of the
@@ -286,14 +292,17 @@ export class UvalibImageRegions extends UvalibElement {
         unsafeCSS(structuralRules(this.localName)),
         { root, scope: false },
       );
-    } else if (!this.lightDom && !this.noStyle) {
-      // The author's list items are page content: their highlight is styled in the page.
+    }
+    // The author's list items are page content: their highlight is styled in the page, for
+    // styled shadow-mode hosts only (marked), not a `no-style` or light-DOM sibling's entries.
+    const entries = !this.lightDom && !this.noStyle;
+    this.toggleAttribute(ENTRIES_MARK, entries);
+    if (entries)
       installLightDomStyles(
         `${this.localName}::entries`,
-        unsafeCSS(entryRules(`${this.localName} `)),
+        unsafeCSS(entryRules(`${this.localName}:where([${ENTRIES_MARK}]) `)),
         { root, scope: false },
       );
-    }
     const above = precedingHeadingLevel(this);
     this.inferredLevel = above === null ? 2 : Math.min(Math.max(above + 1, 2), 6);
     this.slottedList = null;
@@ -415,13 +424,15 @@ export class UvalibImageRegions extends UvalibElement {
     const list = this.sourceList();
     const outside = list && !this.contains(list) ? list : null;
     if (outside !== this.slottedList) {
+      this.slottedList?.removeAttribute(ENTRIES_MARK);
       this.slottedList = outside;
       if (this.isConnected) this.observe();
       if (outside && !this.noStyle) {
         // Its entries are styled where the list is (the page), not under this tag.
+        outside.setAttribute(ENTRIES_MARK, '');
         const root = outside.getRootNode();
         if (root instanceof Document || root instanceof ShadowRoot)
-          installLightDomStyles(`${this.localName}::slotted-entries`, entryStyles, {
+          installLightDomStyles(`${this.localName}::slotted-entries`, outsideEntryStyles, {
             root,
             scope: false,
           });

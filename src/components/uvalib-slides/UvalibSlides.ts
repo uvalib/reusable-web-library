@@ -790,10 +790,11 @@ export class UvalibSlides extends UvalibElement {
       installLightDomStyles(`${TAG}::structure`, slidesStructure, { root: node, scope: false });
     if (this.isLight) {
       const root = node instanceof Document || node instanceof ShadowRoot ? node : undefined;
+      const styled = this.styledLight;
       installLightDomStyles(
-        this.noStyle ? `${TAG}::chrome` : TAG,
-        this.noStyle ? chromeStructure : (this.constructor as typeof UvalibSlides).elementStyles,
-        { root },
+        styled ? TAG : `${TAG}::chrome`,
+        styled ? (this.constructor as typeof UvalibSlides).elementStyles : chromeStructure,
+        { root, styled },
       );
     }
     if (!this.booted) {

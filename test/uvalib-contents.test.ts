@@ -746,7 +746,9 @@ describe('uvalib-contents light DOM styles', () => {
     const texts = document.adoptedStyleSheets.map((s) =>
       [...s.cssRules].map((r) => r.cssText).join('\n'),
     );
-    const own = texts.filter((t) => t.includes('uvalib-contents .toggle'));
+    const own = texts.filter((t) =>
+      /uvalib-contents:where\(\[data-uvalib-styled-light]\) \.toggle/.test(t),
+    );
     expect(own.length).to.be.greaterThan(0);
     for (const t of own) expect(t.startsWith('@layer uvalib')).to.equal(true);
   });

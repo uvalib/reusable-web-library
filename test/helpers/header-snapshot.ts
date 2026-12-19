@@ -32,6 +32,7 @@ export function normalizeMarkup(html: string): string {
     .replace(/<!--[^>]*-->/g, '')
     .replace(/utility-menu-\d+/g, 'utility-menu-N')
     .replace(/main-nav-\d+-/g, 'main-nav-N-')
+    .replace(/ data-uvalib-styled-light=""/g, '') // a styling marker (#117), not markup
     .replace(/\s+/g, ' ')
     .replace(/>\s+/g, '>')
     .replace(/\s+</g, '<')
