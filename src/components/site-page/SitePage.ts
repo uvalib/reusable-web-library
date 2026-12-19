@@ -339,10 +339,8 @@ export class SitePage extends UvalibElement {
       });
     }
     this.ownerDocument.defaultView?.addEventListener('beforeprint', this.syncPrintSource);
-    if (!this.noGlobalStyles && !this.globalsInstalled) {
-      this.globalsInstalled = true;
-      this.installGlobalStyles(this.ownerDocument);
-    }
+    // Every connect: the sheets are re-adopted if the page replaced the document's list.
+    if (!this.noGlobalStyles) this.installGlobalStyles(this.ownerDocument);
     // Reconnect after a disconnect; the first connect starts routing in update().
     if (this.lightDom && this.hasUpdated) {
       this.route(this.childNodes);
@@ -387,6 +385,8 @@ export class SitePage extends UvalibElement {
       scope: false,
       layer: false,
     });
+    if (this.globalsInstalled) return;
+    this.globalsInstalled = true;
     loadFontFallback(doc);
     if (!doc.head.querySelector(`link[href="${TYPEKIT_URL}"]`)) {
       const link = doc.createElement('link');

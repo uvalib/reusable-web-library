@@ -365,7 +365,7 @@ export class UvalibTabs extends UvalibElement {
     if (!light) return;
     const node = this.getRootNode();
     const root = node instanceof Document || node instanceof ShadowRoot ? node : undefined;
-    if (this.noStyle) {
+    if (!this.styledLight) {
       installLightDomStyles(
         `${this.localName}::structure`,
         unsafeCSS(structuralRules(this.localName)),
@@ -376,9 +376,7 @@ export class UvalibTabs extends UvalibElement {
     installLightDomStyles(
       this.localName,
       (this.constructor as typeof UvalibElement).elementStyles,
-      {
-        root,
-      },
+      { root, styled: true },
     );
   }
 

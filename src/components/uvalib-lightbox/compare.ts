@@ -268,7 +268,11 @@ function install(host: CompareHost): void {
       opts,
     );
     if (!host.noStyle)
-      installLightDomStyles('uvalib-lightbox::compare', unsafeCSS(look('uvalib-lightbox')), opts);
+      // Rewritten from `:host` so it, like the lightbox's look, needs the styled-light marker.
+      installLightDomStyles('uvalib-lightbox::compare', unsafeCSS(look(':host')), {
+        root: opts.root,
+        styled: true,
+      });
     return;
   }
   if (!(root instanceof ShadowRoot) || styled.has(root)) return;

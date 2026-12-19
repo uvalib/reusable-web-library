@@ -1,6 +1,6 @@
 import { LitElement, css, type CSSResultGroup, type CSSResultOrNative } from 'lit';
 import { property } from 'lit/decorators.js';
-import { installHiddenRule, installLightDomStyles } from './light-dom-styles.js';
+import { STYLED_LIGHT, installHiddenRule, installLightDomStyles } from './light-dom-styles.js';
 import { listenForLinks, registerLinkOwner } from './navigate.js';
 
 /**
@@ -52,6 +52,16 @@ export class UvalibElement extends LitElement {
     return this._lightDom ?? false;
   }
 
+  /**
+   * Light DOM with styles (no `no-style`), fixed at the first connect like the render root.
+   * Such a host carries `data-uvalib-styled-light`, which the component's shared light-DOM
+   * sheet requires, so a `no-style` instance of the same tag in the same root stays unstyled.
+   */
+  private _styledLight?: boolean;
+  protected get styledLight(): boolean {
+    return this._styledLight ?? false;
+  }
+
   protected override createRenderRoot(): HTMLElement | DocumentFragment {
     this._lightDom ??= this.hasAttribute('no-shadow-dom') || this.noShadowDom;
     if (this.lightDom) return this;
@@ -62,12 +72,18 @@ export class UvalibElement extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback(); // creates the render root
+    // Components with their own light render root (tabs, lightbox, slides) skip createRenderRoot.
+    this._styledLight ??=
+      (this._lightDom ?? (this.hasAttribute('no-shadow-dom') || this.noShadowDom)) &&
+      !(this.hasAttribute('no-style') || this.noStyle);
+    // Set or cleared every time: a clone carries the attribute of the element it copied.
+    this.toggleAttribute(STYLED_LIGHT, this.styledLight);
     listenForLinks(this.ownerDocument); // adopted into another document
     const node = this.getRootNode();
     const root = node instanceof ShadowRoot || node instanceof Document ? node : undefined;
     // `hidden` hides the host in every mode, `no-style` included (see installHiddenRule).
     if (root) installHiddenRule(this.localName, root);
-    if (this.lightDom && !this.noStyle) this.installLightStyles(root);
+    if (this.lightDom && this.styledLight) this.installLightStyles(root);
   }
 
   /** Light mode: install `static styles` into `root`, scoped to the tag. Subclasses may override. */
@@ -75,7 +91,7 @@ export class UvalibElement extends LitElement {
     installLightDomStyles(
       this.localName,
       (this.constructor as typeof LitElement).elementStyles as CSSResultGroup,
-      { root },
+      { root, styled: true },
     );
   }
 }

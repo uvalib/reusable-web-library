@@ -137,6 +137,8 @@ const entryRules = (p: string) => `
   }
 `;
 const entryStyles = unsafeCSS(entryRules(''));
+/** On a styled shadow-mode host: the page's entry sheet applies to its list. */
+const ENTRIES_MARK = 'data-uvalib-styled-entries';
 
 /**
  * An image with numbered region outlines (people, objects, inscriptions) and a list of the
@@ -286,14 +288,17 @@ export class UvalibImageRegions extends UvalibElement {
         unsafeCSS(structuralRules(this.localName)),
         { root, scope: false },
       );
-    } else if (!this.lightDom && !this.noStyle) {
-      // The author's list items are page content: their highlight is styled in the page.
+    }
+    // The author's list items are page content: their highlight is styled in the page, for
+    // styled shadow-mode hosts only (marked), not a `no-style` or light-DOM sibling's entries.
+    const entries = !this.lightDom && !this.noStyle;
+    this.toggleAttribute(ENTRIES_MARK, entries);
+    if (entries)
       installLightDomStyles(
         `${this.localName}::entries`,
-        unsafeCSS(entryRules(`${this.localName} `)),
+        unsafeCSS(entryRules(`${this.localName}:where([${ENTRIES_MARK}]) `)),
         { root, scope: false },
       );
-    }
     const above = precedingHeadingLevel(this);
     this.inferredLevel = above === null ? 2 : Math.min(Math.max(above + 1, 2), 6);
     this.slottedList = null;
