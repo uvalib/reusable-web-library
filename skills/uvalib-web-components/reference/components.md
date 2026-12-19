@@ -1530,6 +1530,10 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 
 | Property | Default | Description |
 |---|---|---|
+| `--uvalib-floorplan-paper` |  | Background behind the synced drawing. |
+| `--uvalib-floorplan-drawing-opacity` |  | Opacity of the drawing behind the places. |
+| `--uvalib-floorplan-drawing-filter` |  | Optional CSS filter for the synced drawing. |
+| `--uvalib-floorplan-drawing-line` |  | Outline for classified hotspots. |
 | `--uvalib-floorplan-height` |  | Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). Below 30rem, with a small library busyness summary and `compact hide-directory hide-search`, the floor viewport defaults to 204px (12rem if larger). |
 | `--uvalib-floorplan-answer-height` |  | The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`. |
 | `--uvalib-floorplan-answer-max-height` | `500px` | The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels. Its least height, with the 6rem map, is about 330px at 320px wide for a call number (more with free times, Book and the App's buttons): for less, use `answer-size="small"`. |

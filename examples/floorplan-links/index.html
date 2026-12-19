@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Library floorplan links</title>
+    <style>
+      main {
+        max-width: 70rem;
+        margin-inline: auto;
+        padding: 1rem;
+      }
+
+      #share-url {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Library floorplan links</h1>
+      <nav aria-label="Example destinations">
+        <ul>
+          <li><a id="room">Classroom 223, Shannon Library</a></li>
+          <li><a id="shelf">East Center shelves, Shannon Library</a></li>
+          <li><a id="unmapped">West Central South shelves, Shannon Library</a></li>
+          <li><a id="clemons">Classroom 407, Clemons Library</a></li>
+        </ul>
+      </nav>
+      <p id="map-status" role="status"></p>
+      <section id="directions" aria-labelledby="directions-heading" hidden>
+        <h2 id="directions-heading">Starting point</h2>
+        <form id="confirm-origin">
+          <label for="origin">Where are you starting?</label>
+          <select id="origin" class="uvalib-input" required></select>
+          <button type="submit" class="uvalib-button">Show directions from here</button>
+        </form>
+      </section>
+
+      <uvalib-floorplan view="floor" no-fetch hidden></uvalib-floorplan>
+      <section id="share" aria-labelledby="share-heading" hidden>
+        <h2 id="share-heading">Share this view</h2>
+        <p><a id="share-url"></a></p>
+      </section>
+
+      <section aria-labelledby="entrance-heading">
+        <h2 id="entrance-heading">Connector entrance QR code</h2>
+        <p>Scan at the second-floor connector entrance for Classroom 223.</p>
+        <uvalib-qr
+          id="entrance"
+          size="160"
+          label="Floorplan link from Shannon Library’s second-floor connector entrance"
+          show-link
+          link-label="Open the Classroom 223 map with the connector entrance as the starting point"
+        ></uvalib-qr>
+      </section>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

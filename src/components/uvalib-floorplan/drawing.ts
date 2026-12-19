@@ -9,7 +9,11 @@
  * presentation attributes), so nothing else reaches the page. The drawing's `id`s (LibCal's
  * hotspot shapes, the same on every floor) become `data-shape`: no id from a drawing is ever in
  * the page, so a floor drawn twice (the 3D overview and the floor view) clashes with nothing.
+ * A hotspot's `data-role` (for the theme, drawing-theme.ts) comes only from the floor's places,
+ * never from the drawing.
  */
+
+import type { FloorplanLocation } from './types.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -184,4 +188,61 @@ export function drawingFor(markup: string, doc: Document): SVGGElement | null {
   if (!perDoc.has(doc)) perDoc.set(doc, buildDrawing(markup, doc));
   const master = perDoc.get(doc);
   return master ? (master.cloneNode(true) as SVGGElement) : null;
+}
+
+/** A hotspot's role in the theme (drawing-theme.ts). */
+export type DrawingRole =
+  'bookable' | 'stacks' | 'place' | 'study' | 'service' | 'resource' | 'entrance';
+
+/** By LibCal's own hotspot type. */
+const BY_TYPE = new Map<string, DrawingRole>([
+  ['space', 'bookable'],
+  ['holdings', 'stacks'],
+  ['place', 'place'],
+]);
+/**
+ * An `other` hotspot by its kind: only the kinds the sync's named rules give
+ * (scripts/libmaps/convert.mjs). Its fallbacks, a room by its number and a point of interest,
+ * are guesses, so a `room` or `amenity` has no role.
+ */
+const BY_KIND = new Map<string, DrawingRole>([
+  ['space', 'study'],
+  ['service', 'service'],
+  ['resource', 'resource'],
+  ['entrance', 'entrance'],
+]);
+
+/** A place's role, from its LibCal hotspot; `undefined` for a place without one, or unsure. */
+export function drawingRole(loc: FloorplanLocation): DrawingRole | undefined {
+  const type = loc.libcal?.type;
+  return type === 'other' ? BY_KIND.get(loc.kind) : type ? BY_TYPE.get(type) : undefined;
+}
+
+/**
+ * Marks the hotspot shapes of `g` (a copy from `drawingFor`) with their place's role, as
+ * `data-role`. A shape with no place, in the drawing more than once, or claimed by places with
+ * different roles (or one without) is left plain. Returns how many were marked.
+ */
+export function markDrawingRoles(g: Element, locations: readonly FloorplanLocation[]): number {
+  const roles = new Map<string, DrawingRole | null>();
+  for (const loc of locations) {
+    const shape = loc.libcal?.shape;
+    if (typeof shape !== 'string') continue;
+    const role = drawingRole(loc) ?? null;
+    roles.set(shape, roles.has(shape) && roles.get(shape) !== role ? null : role);
+  }
+  const shapes = new Map<string, Element | null>();
+  for (const el of g.querySelectorAll('[data-shape]')) {
+    const shape = el.getAttribute('data-shape')!;
+    shapes.set(shape, shapes.has(shape) ? null : el);
+  }
+  let marked = 0;
+  for (const [shape, el] of shapes) {
+    const role = roles.get(shape);
+    if (role && el) {
+      el.setAttribute('data-role', role);
+      marked += 1;
+    }
+  }
+  return marked;
 }
