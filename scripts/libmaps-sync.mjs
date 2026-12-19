@@ -143,8 +143,20 @@ export default drawing;
  * `<uvalib-floorplan library="…">` lays out while that library's directory loads (issue: the
  * loading state's layout shift), so it holds the plan's room: per library its building name and
  * its floors in data order, each as [id, label, short label, level, how many places, the kinds of
- * its places in order of first appearance, its summary lines when it has any].
+ * its places in order of first appearance, its desks and wayfinding places as "name|kind" (the
+ * Directions panel lists them), its summary lines when it has any].
  */
+/** The kinds the Directions panel lists as "On this floor" (UvalibFloorplan's renderGettingThere()). */
+const WAYFINDING = new Set([
+  'service',
+  'amenity',
+  'entrance',
+  'stairs',
+  'elevator',
+  'ramp',
+  'restroom',
+]);
+
 export function shapesModule(libraries) {
   const shapes = {};
   for (const lib of [...libraries].sort((a, b) => a.slug.localeCompare(b.slug))) {
@@ -153,7 +165,18 @@ export function shapesModule(libraries) {
       lib.floors.map((f) => {
         const kinds = [...new Set(f.locations.map((l) => l.kind))].join(' ');
         const summary = f.summary?.length ? f.summary.slice(0, 3) : f.note ? [f.note] : null;
-        const row = [f.id, f.label, f.shortLabel ?? '', f.level ?? null, f.locations.length, kinds];
+        const helpful = f.locations
+          .filter((l) => WAYFINDING.has(l.kind))
+          .map((l) => `${l.name}|${l.kind}`);
+        const row = [
+          f.id,
+          f.label,
+          f.shortLabel ?? '',
+          f.level ?? null,
+          f.locations.length,
+          kinds,
+          helpful,
+        ];
         return summary ? [...row, summary] : row;
       }),
     ];
@@ -166,7 +189,8 @@ import type { FloorplanLocationKind } from './types.js';
 
 /**
  * A floor's shape: [id, label, short label, level, how many places, the kinds of its places
- * (space-separated, in order of first appearance), its summary lines (when it has any)].
+ * (space-separated, in order of first appearance), its desks and wayfinding places
+ * ("name|kind"), its summary lines (when it has any)].
  */
 export type FloorShape = [
   id: string,
@@ -175,6 +199,7 @@ export type FloorShape = [
   level: number | null,
   places: number,
   kinds: string,
+  wayfinding: string[],
   summary?: string[],
 ];
 

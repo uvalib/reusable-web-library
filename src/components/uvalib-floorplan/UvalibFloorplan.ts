@@ -4961,7 +4961,10 @@ export class UvalibFloorplan extends UvalibElement {
       </p>`;
     }
     const id = `${this.uid}-busy`;
-    const name = normalize(this.effectiveData?.building) || 'The library';
+    // (While a library loads, its name from its shape: the loading copy is the same size.)
+    const name =
+      normalize(this.effectiveData?.building ?? LIBRARY_SHAPES[this.library.trim()]?.[0]) ||
+      'The library';
     if (mode === 'small') {
       // Two short rows at most, stale or not: the level and age, then the details' summary
       // (which says when the estimate may be out of date) or, without details, that warning.
@@ -6001,7 +6004,6 @@ export class UvalibFloorplan extends UvalibElement {
       !this.viewGiven && !this.callNumber && !this.selected && n > 1 ? 'overview' : this.view;
     const overview = view === 'overview' && n > 1;
     const current = floors.find((f) => f[0] === this.floor)?.[0] ?? floors[0]?.[0];
-    const bar = this.hideFloorButtons && (n > 1 || (n === 1 && this.mapLibraries.length > 1));
     const words = (t: string) => html`<span class="fp-sk-words" data-words=${t}></span>`;
     const kinds = floors.flatMap(shapeKinds);
     const present = new Set(kinds.map((k) => KIND_TO_GROUP[k]));
@@ -6029,11 +6031,20 @@ export class UvalibFloorplan extends UvalibElement {
         <path d=${d} fill="none" stroke="currentColor" stroke-width="2" />
       </svg>`;
     const shown = floors.find((f) => f[0] === current);
+    const wayfinding = shown?.[6] ?? [];
+    const byLevel = [...floors].sort((a, b) => (a[3] ?? 0) - (b[3] ?? 0));
+    // The map's library list: drawn once the index is in, named before then too.
+    const listed = typeof this.libraries === 'string' ? this.libraries.trim() : '';
+    const manyLibraries =
+      this.mapLibraries.length > 1 || listed === 'all' || listed.split(/[\s,]+/).length > 1;
+    const libraryName =
+      this.mapLibraries.find((l) => l.slug === this.library.trim())?.name ?? shape?.[0] ?? '';
+    const bar = this.hideFloorButtons && (n > 1 || (n === 1 && manyLibraries));
 
     const stage = overview
       ? html`<div class="fp-stage-3d">
           <div class="fp-overview-bar">
-            ${this.mapLibraries.length ? this.renderSkeletonMenu('Choose a library') : nothing}
+            ${manyLibraries ? this.renderSkeletonMenu(libraryName) : nothing}
             <p class="fp-overview-hint fp-pill">${words('Choose a floor to open its map.')}</p>
           </div>
           <ul class="fp-stack-list">
@@ -6042,7 +6053,7 @@ export class UvalibFloorplan extends UvalibElement {
               .sort((a, b) => b.order - a.order)
               .map(({ f }) => {
                 const names = shapeKinds(f).map((k) => KIND_NAME[k]);
-                const lines = f[6] ?? [...new Set(names)].slice(0, 3);
+                const lines = f[7] ?? [...new Set(names)].slice(0, 3);
                 const busy = this.renderBusy(this.floorBusy(f[0]), 'badge');
                 return html`<li class="fp-stack-row ${f[0] === current ? 'is-current' : ''}">
                   <span class="fp-slab-perspective"><span class="fp-slab-3d"></span></span>
@@ -6079,7 +6090,7 @@ export class UvalibFloorplan extends UvalibElement {
                         ${caret('M9 2l7 3.5-7 3.5z', 18)}${words('All floors')}
                       </button>
                       ${this.renderSkeletonMenu(shown?.[1] ?? '')}`
-                  : html`${this.renderSkeletonMenu('Choose a library')}<span class="fp-pill"
+                  : html`${this.renderSkeletonMenu(libraryName)}<span class="fp-pill"
                         >${words(shown?.[1] ?? '')}</span
                       >`
               }
@@ -6105,9 +6116,25 @@ export class UvalibFloorplan extends UvalibElement {
           ? html`<div class="fp-sk-card">
               <p style="margin:0">
                 ${words(
-                  `Showing ${shown?.[1] ?? ''}${shape ? ` of ${shape[0]}` : ''}: 1 of ${n} floors, counting from the lowest.`,
+                  `Showing ${shown?.[1] ?? ''}${shape ? ` of ${shape[0]}` : ''}: ${byLevel.indexOf(shown!) + 1} of ${n} floors, counting from the lowest.`,
                 )}
               </p>
+              ${
+                wayfinding.length
+                  ? html`<div>
+                      <strong style="font-size:0.875rem">${words('On this floor')}</strong>
+                      <ul class="fp-ranges">
+                        ${wayfinding.map((p) => {
+                          const [place, kind] = p.split('|') as [string, FloorplanLocationKind];
+                          return html`<li>
+                            ${words(place)}
+                            <span class="fp-muted">${words(`(${KIND_NAME[kind]})`)}</span>
+                          </li>`;
+                        })}
+                      </ul>
+                    </div>`
+                  : nothing
+              }
               <p class="fp-muted" style="margin:0">${words(NO_ROUTES)}</p>
             </div>`
           : details || cn

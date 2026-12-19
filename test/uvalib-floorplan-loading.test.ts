@@ -33,7 +33,8 @@ function holdLoads(): void {
     URL.createObjectURL(
       new Blob(
         [
-          `await window.__fpHold;\nexport { default } from '${location.origin}/src/floorplans/${name}.ts';`,
+          // The index (libraries="all") has named exports; a library and a floor, a default.
+          `await window.__fpHold;\nexport ${name === 'index' ? '*' : '{ default }'} from '${location.origin}/src/floorplans/${name}.ts';`,
         ],
         { type: 'text/javascript' },
       ),
@@ -94,6 +95,14 @@ const CASES: [string, Partial<UvalibFloorplan>?][] = [
     } as Partial<UvalibFloorplan>,
   ],
   ...Object.keys(LIBRARY_SHAPES).map((slug): [string] => [`library="${slug}"`]),
+  // The Directions panel's "On this floor" list (desks, entrances, exhibitions).
+  ['library="fine-arts" hide-directory'],
+  ['library="harrison-small" hide-directory compact'],
+  ['library="shannon" view="floor" floor="second-floor" hide-directory'],
+  // A long name in the busyness box, and in the map's library list.
+  ['library="brown"', { busyness: PRESET.busyness && { library: PRESET.busyness.library } }],
+  ['library="brown" libraries="all" hide-floor-buttons'],
+  ['library="brown" libraries="all" view="floor" hide-floor-buttons'],
 ];
 
 describe('uvalib-floorplan while its library loads', function () {
@@ -190,8 +199,16 @@ describe('uvalib-floorplan while its library loads', function () {
         const copy = shell.querySelector<HTMLElement>('.fp-skeleton')!;
         expect(copy.getAttribute('aria-hidden')).to.equal('true');
         expect(copy.inert).to.equal(true);
-        // No words of the plan in its text (they are drawn from attributes): only the status.
-        expect(shell.textContent!.replace(/\s+/g, ' ').trim()).to.not.include('Clemons');
+        // No words of the plan in its text (they are drawn from attributes): the status, and
+        // only the busyness given (the library's box, the floors' badges, the key).
+        const said = shell.textContent!.replace(/\s+/g, ' ');
+        for (const words of [
+          'First Floor - Clemons',
+          'Georges Student Center',
+          'Study spaces',
+          '3D Stack',
+        ])
+          expect(said).to.not.include(words);
         // Nothing takes focus, by script or Tab order.
         const outside = document.createElement('button');
         outside.textContent = 'Before';
