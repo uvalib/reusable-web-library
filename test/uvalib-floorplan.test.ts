@@ -313,6 +313,44 @@ describe('<uvalib-floorplan>', function () {
   afterEach(() => setViewport({ width: 900, height: 700 }));
 
   for (const mode of MODES) {
+    it(`follows a step-free route one step at a time and recovers the map (${mode})`, async () => {
+      await setViewport({ width: 320, height: 700 });
+      const el = await fixture<UvalibFloorplan>(
+        `<uvalib-floorplan ${attr(mode)}></uvalib-floorplan>`,
+      );
+      el.data = SAMPLE_DATA;
+      await el.updateComplete;
+      el.showDirections('f1-entry', 'f2-room-214', { accessibleOnly: true });
+      const r = root(el);
+      await waitUntil(() => !!r.querySelector('.fp-progress'));
+      const controls = () => r.querySelectorAll<HTMLButtonElement>('.fp-progress button');
+      const all = r.querySelector<HTMLDetailsElement>('.fp-all-steps')!;
+      expect(all.textContent).to.match(/elevator/i);
+      expect(all.textContent).not.to.match(/stairs/i);
+      all.open = false;
+      expect(controls()[0]!.getAttribute('aria-disabled')).to.equal('true');
+      const count = all.querySelectorAll('li').length;
+      for (let i = 1; i < count; i++) {
+        controls()[2]!.click();
+        await el.updateComplete;
+        expect(all.open).to.equal(false);
+        expect(all.querySelectorAll('button')[i]!.getAttribute('aria-current')).to.equal('step');
+      }
+      expect(el.floor).to.equal('second');
+      expect(controls()[2]!.getAttribute('aria-disabled')).to.equal('true');
+      el.resetView();
+      controls()[1]!.click();
+      await el.updateComplete;
+      expect((el.shadowRoot ?? document).activeElement).to.equal(r.querySelector('.fp-viewport'));
+      expect(r.querySelector('.fp-viewport.is-zoomed')).not.to.equal(null);
+      controls()[0]!.click();
+      await el.updateComplete;
+      expect(all.querySelectorAll('button')[count - 2]!.getAttribute('aria-current')).to.equal(
+        'step',
+      );
+      await expectNoAxeViolations(el);
+    });
+
     it(`renders floors, switches floors, searches call numbers, and computes directions (${mode})`, async () => {
       const el = await fixture<UvalibFloorplan>(
         `<uvalib-floorplan ${attr(mode)} label="Test Library"></uvalib-floorplan>`,
@@ -432,7 +470,9 @@ describe('<uvalib-floorplan>', function () {
       search.value = 'HQ 796';
       search.dispatchEvent(new Event('input', { bubbles: true }));
       await el.updateComplete;
-      expect(slabs[1]!.textContent).to.include('match');
+      expect(slabs[1]!.textContent).to.include('Call number match');
+      expect(slabs[1]!.querySelector('.fp-badge.status-available')).to.equal(null);
+      expect(slabs[1]!.querySelector('.fp-slab-summary')?.textContent).to.include('Book stacks');
 
       const events: Array<{ view: string }> = [];
       el.addEventListener('uvalib-floorplan-view-change', (e) => {

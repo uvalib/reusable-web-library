@@ -1,5 +1,7 @@
 # @uvalib/web-components
 
+**[Open the component playground](https://uvalib.github.io/reusable-web-library/)** · **[Browse MCP App components](https://uvalib.github.io/reusable-web-library/#mcp)**
+
 [![Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fuvalib.github.io%2Freusable-web-library%2Freport%2Fbadges%2Ftests.json)](https://uvalib.github.io/reusable-web-library/report/) [![Accessibility](https://img.shields.io/endpoint?url=https%3A%2F%2Fuvalib.github.io%2Freusable-web-library%2Freport%2Fbadges%2Faccessibility.json)](https://uvalib.github.io/reusable-web-library/report/) [![Lighthouse](https://img.shields.io/endpoint?url=https%3A%2F%2Fuvalib.github.io%2Freusable-web-library%2Freport%2Fbadges%2Flighthouse.json)](https://uvalib.github.io/reusable-web-library/report/#lighthouse)
 
 Reusable web components for UVA Library sites, built with Lit and TypeScript:
@@ -192,7 +194,7 @@ The badges above read the same report ([`report/results.json`](https://uvalib.gi
 
 Try every component and mode, edit the code, and share a link: <https://uvalib.github.io/reusable-web-library/>
 
-The page is built with the library itself. Its header's main navigation is the examples menu: one group per component (Page, Header, Alerts, Search, Hours, Events), above one editor with a live preview; on phones the groups are accordions in the header's Menu. Each example has its own link, such as [`#weekly-hours`](https://uvalib.github.io/reusable-web-library/#weekly-hours). Copy link puts your edited files in the URL (`#files=…`), so the link opens with your changes; Reset goes back to the example. Old `playground.html` links, share links included, redirect to the page. The page also has [dark mode](#dark-mode): Light, Dark or System in the header (in the Menu on phones) switches the page and the editor; the previews run on another origin, so they keep their own scheme.
+Search by name, tag or task, or choose a category. [MCP Apps](https://uvalib.github.io/reusable-web-library/#mcp) lets you filter components by app (Busy Now, Item Details or My Account). Use the links above the editor to return to either collection. Each example has its own link, such as [`#weekly-hours`](https://uvalib.github.io/reusable-web-library/#weekly-hours). Copy link puts your edited files in the URL (`#files=…`), so the link opens with your changes; Reset goes back to the example. Old `playground.html` links, share links included, redirect to the page. The page also has [dark mode](#dark-mode): Light, Dark or System in the header (in the Menu on phones) switches the page and the editor; the previews run on another origin, so they keep their own scheme.
 
 ## Install
 
@@ -357,7 +359,7 @@ Every full header shows the UVA Library main navigation, as on library.virginia.
   3. `main-nav-src` on `<site-page>` or `<site-header>` (`items-src` on `<site-main-nav>`): a URL of JSON in the same shape, which needs CORS. The bundled menu shows until it loads. It is tried twice, a second apart, and each attempt times out after 10 seconds. If both fail (network errors, timeouts, or no valid entries), after about 21 seconds at worst, the bundled menu stays and `site-main-nav-error` is fired once, with `detail` `{ src, message }`.
   4. Otherwise: the bundled snapshot of the live menu.
 
-  The [examples page](https://uvalib.github.io/reusable-web-library/) is a working example: its main navigation is a slotted `<nav>` of `#<id>` links, one group per component, generated from its presets at build time (`site/src/main-nav.ts`).
+  Try the [main navigation example](https://uvalib.github.io/reusable-web-library/#main-navigation) to compare the default menu with a custom list of links.
 
   ```html
   <site-page>
@@ -1132,6 +1134,12 @@ map.addEventListener('select', (e) => console.log(e.detail.item.id));
 ### Floorplan (`<uvalib-floorplan>`)
 
 `<uvalib-floorplan>` renders an accessible, responsive SVG building floorplan—with an optional interactive 3D tilted floor-stack overview (`view="overview"`) that transitions into detailed top-down floor views—for locating rooms, study spaces, printers/resources, and indexed Library of Congress call-number shelf ranges, with single-floor, multi-floor, and step-free accessible wayfinding as well as curated self-guided tours. Entry: `uvalib-floorplan.js` on the CDN, `@uvalib/web-components/uvalib-floorplan.js` on npm. See the [Shannon Library](https://uvalib.github.io/reusable-web-library/#floorplan), [Music Library](https://uvalib.github.io/reusable-web-library/#floorplan-music), and [Brown Science & Engineering Library](https://uvalib.github.io/reusable-web-library/#floorplan-brown) examples.
+
+**Try a patron task.** The [Shannon task example](examples/floorplan-tasks/) uses one plan for booking, quiet study, stacks and orientation. Its availability and occupancy readings are illustrative. The [shareable links example](examples/floorplan-links/) maps stable room, shelf and QR landmark identifiers to synced places without sharing patron search or booking data. The host owns history and confirms the starting point.
+
+**Reading the map.** Overview rows use the supplied highlights or a short list of place categories, with floor-specific estimates where available. Open a floor for detail. Labels use screen space and yield to controls, markers and higher-priority labels as room runs out. Keyboard focus, selection and matches take priority. Full place names remain in the directory. Text baked into a source drawing remains part of the artwork. Use the place data for accessible labels. In both DOM modes, the drawing accepts `--uvalib-floorplan-paper`, `--uvalib-floorplan-drawing-opacity`, `--uvalib-floorplan-drawing-filter` and `--uvalib-floorplan-drawing-line`. Forced colors use system colors.
+
+**Following a route.** On a mapped route, use Previous step and Next step, collapse All steps for a shorter view, or use Show on map to return to the current instruction. A floor transition opens the arrival floor. Use verified corridors and connections for step-free directions. Synced LibCal plans without a routing graph give floor and landmark context only.
 
 ```js
 import '@uvalib/web-components/uvalib-floorplan.js';
@@ -5151,6 +5159,10 @@ Interactive, accessible UVA Library floorplan component for finding rooms, study
 
 | Property | Default | Description |
 |---|---|---|
+| `--uvalib-floorplan-paper` |  | Background behind the synced drawing. |
+| `--uvalib-floorplan-drawing-opacity` |  | Opacity of the drawing behind the places. |
+| `--uvalib-floorplan-drawing-filter` |  | Optional CSS filter for the synced drawing. |
+| `--uvalib-floorplan-drawing-line` |  | Outline for classified hotspots. |
 | `--uvalib-floorplan-height` |  | Overrides the floorplan viewport height (responsive defaults: 16rem narrow, 21rem tablet, 26rem wide). Below 30rem, with a small library busyness summary and `compact hide-directory hide-search`, the floor viewport defaults to 204px (12rem if larger). |
 | `--uvalib-floorplan-answer-height` |  | The map's preferred (and largest) height in the answer view (`answer`; defaults 11rem narrow, 16rem from 30rem wide). The map shrinks below it, to 6rem at least, when the view would pass `--uvalib-floorplan-answer-max-height`. |
 | `--uvalib-floorplan-answer-max-height` | `500px` | The answer view's height budget (`answer`; Claude's limit for an inline App): the map takes what the title, sentence, free times and actions leave, between 6rem and `--uvalib-floorplan-answer-height`, so wider fonts or longer text shrink the map, not the budget. Open Directions add to it. If the text is so long that even the smallest map does not fit, the view grows past the budget (it never scrolls inside): shorten the App's labels. Its least height, with the 6rem map, is about 330px at 320px wide for a call number (more with free times, Book and the App's buttons): for less, use `answer-size="small"`. |
