@@ -106,10 +106,10 @@ An MCP App is a view an AI assistant shows in the conversation: one HTML file in
 
 11. **`<uvalib-confirm>` is not for a plain yes or no.** Ask that with MCP elicitation (no UI; where the host supports it); use the panel for a rich review (what, where, when, for whom, rules) and a visible outcome.
 
-    **Several items at once** (renew three loans, cancel two holds): set the panel's `items` and relay `detail.ids` to one tool call; the tool answers with a result per id, and the panel shows each in place, sets `state` from them and announces the summary once. Try again sends only the ids not done (`retry: true`). Let the tool return a per-item result for what it tried, `isError` only when it did nothing, and set `state = 'unknown'` yourself when the call throws (the ids without a result may have gone through):
+    **Several items at once** (renew three loans, cancel two holds): set the panel's `items` and relay `detail.ids` to one tool call; the tool answers with a result per id, and the panel shows each in place, sets `state` from them and announces the summary once. Try again sends only the ids not done (`retry: true`). For renewals, holds, bookings and payments, which are not safe to repeat, set `retry="failed"`: Try again then sends only the ids that failed, never one that may have gone through (`unknown`, or every id without a result after you set `state = 'unknown'`); with nothing left to retry it offers Close and the summary says to check first. A result's `retry: false` keeps one item out either way (a renewal limit reached). Let the tool return a per-item result for what it tried, `isError` only when it did nothing, and set `state = 'unknown'` yourself when the call throws (the ids without a result may have gone through):
 
     ```js
-    const renew = document.querySelector('uvalib-confirm#renew'); // heading="Renew {count}" noun="book" confirm-label="Renew"
+    const renew = document.querySelector('uvalib-confirm#renew'); // heading="Renew {count}" noun="book" confirm-label="Renew" retry="failed"
     renew.items = loans.map((l) => ({
       id: l.id,
       title: l.title,

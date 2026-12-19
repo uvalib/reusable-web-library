@@ -18,9 +18,9 @@ const OUTCOMES = new Set<ConfirmState>(['done', 'failed', 'unknown']);
 export interface ConfirmDetail {
   /** 1 for the first Confirm, 2 for the next (a retry), and so on. */
   attempt: number;
-  /** Whether this is Try again after `failed` (list mode: after `failed` or `unknown`). */
+  /** Whether this is Try again after `failed` (list mode: after `failed` or `unknown`; see `retry`). */
   retry: boolean;
-  /** List mode only: the ids to act on (all the items left, or, on Try again, those not done). */
+  /** List mode only: the ids to act on (all the items left, or, on Try again, those not done; with `retry="failed"`, those that failed). */
   ids?: string[];
 }
 
@@ -43,6 +43,11 @@ export interface ConfirmResult {
   status: 'done' | 'failed' | 'unknown';
   /** What was done, why not, or what to check. Plain text. */
   message?: string;
+  /**
+   * Whether Try again may send this item again. When a boolean it decides for the item (`false`:
+   * never resend it); otherwise the panel's `retry` does. A done item is never resent.
+   */
+  retry?: boolean;
 }
 
 /** List mode: results by item id. Set a new object (and a new object per fresh result). */
@@ -196,6 +201,15 @@ function isInert(el: Element): boolean {
  * `unknown`) sends only the ids not done, with `retry: true`; the done ones stay shown. The
  * secondary button is then Close (`uvalib-confirm-close`) when anything may have gone through,
  * else Cancel. The panel never writes `items` or `results`. Without `items`, nothing changes.
+ *
+ * Not safe to repeat (issue #116): `retry="failed"` makes Try again send only the items that
+ * failed, never one that may have gone through (`unknown`), for renewals, holds, bookings and
+ * payments. A result's own boolean `retry` decides for its item either way (`false`: never resend
+ * it); an item without a result has the panel's outcome state. While others are in Try again, an
+ * unknown item left out of it says "Check before trying again." (`result-unknown-hint`) when it has
+ * no `message`; with nothing left to try again, Close replaces Try again (focus goes to the
+ * outcome) and the summary ends "Check what went through before trying again." (`no-retry-label`,
+ * said once, in place of `unknown-hint`). Such items can still be removed.
  *
  * @tagname uvalib-confirm
  * @slot item - What it is: the room, the item, the event.
@@ -589,6 +603,20 @@ export class UvalibConfirm extends UvalibElement {
   /** List mode: an unknown item's word. */
   @property({ type: String, attribute: 'result-unknown-label' }) resultUnknownLabel =
     'May have gone through.';
+  /** List mode: an unknown item's second line, when it has no `message` and Try again leaves it out (others are in it). */
+  @property({ type: String, attribute: 'result-unknown-hint' }) resultUnknownHint =
+    'Check before trying again.';
+  /**
+   * List mode: which items Try again sends. `all` (the default): every item not done. `failed`:
+   * only those that failed, never one that may have gone through (`unknown`): for an action that
+   * is not safe to repeat (a renewal, a hold, a booking, a payment). A result's own boolean
+   * `retry` decides for that item either way. Set it before Confirm. Single mode never offers Try
+   * again after `unknown`, so it changes nothing there.
+   */
+  @property({ type: String }) retry: 'all' | 'failed' = 'all';
+  /** List mode: added to the summary when nothing is left to try again and an item may have gone through. */
+  @property({ type: String, attribute: 'no-retry-label' }) noRetryLabel =
+    'Check what went through before trying again.';
   /** List mode: the summary's part for done items (`{count}`, a number). */
   @property({ type: String, attribute: 'done-count-label' }) doneCountLabel = '{count} done';
   /** List mode: the summary's part for failed items. */
@@ -613,6 +641,7 @@ export class UvalibConfirm extends UvalibElement {
   private focusWasIn = false;
   private retryGuardUntil = 0;
   private warnedState = false;
+  private warnedRetry = false;
   private liveTimer?: ReturnType<typeof setTimeout>;
   private modalAtRender = false;
   /** Light DOM: author nodes captured before the first render, and nodes this element rendered. */
@@ -690,9 +719,44 @@ export class UvalibConfirm extends UvalibElement {
     return this.listMode ? fill(h, { count: this.countText(this.list.length) }) : h;
   }
 
-  /** List mode: the ids Try again sends (those not done). */
+  /** List mode: an item's status (one without a result has the panel's outcome, if any). */
+  private kindOf(id: string): Kind | undefined {
+    const now = this.current;
+    return this.taken.get(id)?.status ?? (OUTCOMES.has(now) ? (now as Kind) : undefined);
+  }
+
+  /** List mode: whether Try again sends an item: not done, and its `retry`, else the panel's. */
+  private canRetry(id: string): boolean {
+    const r = this.taken.get(id);
+    const k = this.kindOf(id);
+    if (k === 'done') return false;
+    return typeof r?.retry === 'boolean' ? r.retry : this.retry !== 'failed' || k === 'failed';
+  }
+
+  /** List mode: the ids Try again sends. */
   private get retryIds(): string[] {
-    return this.ids.filter((id) => this.taken.get(id)?.status !== 'done');
+    return this.ids.filter((id) => this.canRetry(id));
+  }
+
+  /** List mode: nothing to try again while an item left may have gone through (say to check). */
+  private get held(): boolean {
+    const now = this.current;
+    return (
+      this.listMode &&
+      (now === 'failed' || now === 'unknown') &&
+      !this.retryIds.length &&
+      this.ids.some((id) => this.kindOf(id) === 'unknown')
+    );
+  }
+
+  /** Whether the primary button is Close: done; single mode unknown; list mode nothing to try again. */
+  private get ended(): boolean {
+    const now = this.current;
+    return (
+      now === 'done' ||
+      (!this.listMode && now === 'unknown') ||
+      (this.listMode && OUTCOMES.has(now) && !this.retryIds.length)
+    );
   }
 
   /** Whether the secondary button closes (something may have gone through) rather than cancels. */
@@ -815,7 +879,7 @@ export class UvalibConfirm extends UvalibElement {
     const list = this.listMode;
     // List mode: all the items, or on Try again those not done.
     const ids = !list ? [] : now === 'idle' ? this.ids : this.retryIds;
-    if (now === 'done' || (now === 'unknown' && !list) || (list && now !== 'idle' && !ids.length)) {
+    if (this.ended) {
       this.dismiss('uvalib-confirm-close', 'button');
       return;
     }
@@ -874,6 +938,7 @@ export class UvalibConfirm extends UvalibElement {
     // Its place among the Remove buttons (after an outcome, done items have none).
     const at = ids.filter((x) => this.removable(x)).indexOf(id);
     const remaining = ids.filter((x) => x !== id);
+    const had = this.retryIds.length;
     const ok = this.dispatchEvent(
       new CustomEvent<ConfirmRemoveDetail>('uvalib-confirm-remove', {
         detail: { id, remaining },
@@ -903,7 +968,9 @@ export class UvalibConfirm extends UvalibElement {
           : squash(this.emptyLabel)
         : retry
           ? fill(this.retryLeftLabel, { count: this.countText(retry) })
-          : '';
+          : had && this.held
+            ? squash(this.noRetryLabel)
+            : '';
       this.say(
         squash(`${fill(this.removedLabel, { title: squash(item.title) || id })} ${left}`),
         false,
@@ -974,6 +1041,10 @@ export class UvalibConfirm extends UvalibElement {
         this.state = (changed.get('state') as ConfirmState | undefined) ?? 'idle';
       }
     }
+    if (changed.has('retry') && !['all', 'failed'].includes(this.retry) && !this.warnedRetry) {
+      this.warnedRetry = true;
+      console.warn(`${TAG}: retry "${String(this.retry)}" is not all or failed; all is used.`);
+    }
     if (this.listMode) this.listUpdate(changed);
     else if (this.lightDom && Array.isArray(changed.get('items'))) {
       // Back to single mode: the app's status lines leave the list before it goes (into the
@@ -1034,6 +1105,7 @@ export class UvalibConfirm extends UvalibElement {
       this.taken.set(id, {
         status: KINDS.includes(r.status) ? r.status : 'unknown',
         message: r.message,
+        retry: r.retry,
       });
     }
   }
@@ -1094,23 +1166,29 @@ export class UvalibConfirm extends UvalibElement {
     const box = this.root.querySelector<HTMLElement>(`.outcome-${now}`);
     if (now === 'failed' || (list && now === 'unknown'))
       this.retryGuardUntil = performance.now() + RETRY_GUARD_MS;
-    if (this.visible && this.focusWasIn && now !== 'failed' && box) {
+    if (this.visible && this.focusWasIn && (now !== 'failed' || this.ended) && box) {
       // Read on focus; a live copy as well would be read twice.
       this.say('', false);
       box.focus(VISIBLE);
       return;
     }
     // List mode: the summary, once, politely.
-    this.say(this.outcomeText(now), !list && now !== 'done');
+    this.say(this.outcomeText(now as Kind), !list && now !== 'done');
   }
 
-  /** The plain text of an outcome: its first line and the message (or the unknown hint). */
-  private outcomeText(now: ConfirmState): string {
-    const msg = squash(this.message);
-    const sum = this.listMode && this.summary;
-    if (now === 'done') return squash(`${sum || this.doneLabel} ${msg}`);
-    if (now === 'failed') return squash(`${sum || this.failedLabel} ${msg}`);
-    return squash(`${sum || this.unknownLabel} ${msg || this.unknownHint}`);
+  /** An outcome's lines: its first (the summary in list mode), then why not retried, the message or the unknown hint. */
+  private outcomeLines(kind: Kind): [string, string] {
+    const held = kind === this.current && this.held;
+    const lead =
+      (this.listMode && this.summary) ||
+      { done: this.doneLabel, failed: this.failedLabel, unknown: this.unknownLabel }[kind];
+    const msg = squash(this.message) || (kind === 'unknown' && !held ? this.unknownHint : '');
+    return [squash(lead), squash(`${held ? this.noRetryLabel : ''} ${msg}`)];
+  }
+
+  /** The plain text of an outcome. */
+  private outcomeText(now: Kind): string {
+    return this.outcomeLines(now).join(' ').trim();
   }
 
   /** Write `text` to the polite or assertive region where it will be heard: in the panel, or on the host when the panel is hidden. */
@@ -1218,10 +1296,7 @@ export class UvalibConfirm extends UvalibElement {
   private renderOutcome(kind: 'done' | 'failed' | 'unknown') {
     const now = this.current;
     const cls = { done: 'success', failed: 'error', unknown: 'warning' }[kind];
-    const lead =
-      (this.listMode && this.summary) ||
-      { done: this.doneLabel, failed: this.failedLabel, unknown: this.unknownLabel }[kind];
-    const msg = squash(this.message) || (kind === 'unknown' ? squash(this.unknownHint) : '');
+    const [lead, msg] = this.outcomeLines(kind);
     const textId = `${this.uid}-${kind}`;
     return html`<div
       class="outcome outcome-${kind} uvalib-message uvalib-message--${cls}"
@@ -1232,8 +1307,7 @@ export class UvalibConfirm extends UvalibElement {
       ?hidden=${now !== kind}
     >
       <p id=${textId}>
-        <strong class="uvalib-message__label">${squash(lead)}</strong
-        >${msg ? html` ${msg}` : nothing}
+        <strong class="uvalib-message__label">${lead}</strong>${msg ? html` ${msg}` : nothing}
       </p>
       <div data-region=${kind} ?hidden=${!this.filled[kind]}>${this.slotEl(kind)}</div>
     </div>`;
@@ -1243,6 +1317,8 @@ export class UvalibConfirm extends UvalibElement {
   private renderList() {
     const list = this.list;
     const idle = this.current === 'idle';
+    // An unknown item left out of Try again while others are in it (or being sent): say to check it first.
+    const mixed = this.current === 'busy' || this.retryIds.length > 0;
     const words = {
       done: this.resultDoneLabel,
       failed: this.resultFailedLabel,
@@ -1275,9 +1351,13 @@ export class UvalibConfirm extends UvalibElement {
                   r
                     ? html`<span class="result result-${r.status}" part="result"
                         >${ICONS[r.status]}<span
-                          ><strong>${squash(words[r.status])}</strong>${
-                            squash(r.message) ? ` ${squash(r.message)}` : nothing
-                          }</span
+                          ><strong>${squash(words[r.status])}</strong>${((m) =>
+                            m ? ` ${m}` : nothing)(
+                            squash(r.message) ||
+                              (mixed && r.status === 'unknown' && !this.canRetry(String(i.id))
+                                ? squash(this.resultUnknownHint)
+                                : ''),
+                          )}</span
                         ></span
                       >`
                     : nothing
@@ -1311,10 +1391,7 @@ export class UvalibConfirm extends UvalibElement {
     const busy = now === 'busy';
     const listMode = this.listMode;
     // List mode: after failed or unknown with nothing left to try again, Close.
-    const ended =
-      now === 'done' ||
-      (!listMode && now === 'unknown') ||
-      (listMode && OUTCOMES.has(now) && !this.retryIds.length);
+    const ended = this.ended;
     const empty = listMode && now === 'idle' && !this.list.length;
     const headingId = `${this.uid}-heading`;
     const level = Math.min(6, Math.max(1, Math.trunc(this.headingLevel) || 2));

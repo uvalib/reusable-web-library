@@ -1176,6 +1176,243 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       el.hide();
     });
 
+    // Issue #116: retry="failed" for actions that are not safe to repeat.
+    const SAFE = `${RENEW} retry="failed" retry-label="Try {count} again"`;
+    const MIXED: ConfirmResults = {
+      l1: { status: 'done', message: 'Now due 15 January.' },
+      l2: { status: 'failed', message: 'Recalled.' },
+      l3: { status: 'unknown' },
+    };
+    const confirmed = async (el: UvalibConfirm, res: ConfirmResults) => {
+      primary(el).focus();
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, res);
+    };
+    const NO_RETRY = 'Check what went through before trying again.';
+
+    it('retry="failed": Try again sends and counts only the failed items; an unknown one says to check', async () => {
+      const el = await make(SAFE);
+      const seen: ConfirmDetail[] = [];
+      el.addEventListener('uvalib-confirm', (e) =>
+        seen.push((e as CustomEvent<ConfirmDetail>).detail),
+      );
+      await confirmed(el, MIXED);
+      expect(el.state).to.equal('failed');
+      expect(text(primary(el))).to.equal('Try 1 book again');
+      expect(text(cancelBtn(el))).to.equal('Close');
+      expect(results(el)).to.deep.equal([
+        'Renewed. Now due 15 January.',
+        'Not renewed. Recalled.',
+        'May have gone through. Check before trying again.',
+      ]);
+      // Try again is offered: the summary says nothing more.
+      expect(text(q(el, '.outcome-failed p'))).to.equal(
+        "1 renewed, 1 couldn't be renewed, 1 not known.",
+      );
+      // Both left can still be removed.
+      expect(removes(el).map((b) => text(b))).to.deep.equal([
+        'Remove Middlemarch',
+        'Remove Beloved',
+      ]);
+      await pastGuard();
+      primary(el).click();
+      await el.updateComplete;
+      expect(seen[1]).to.deep.equal({ attempt: 2, retry: true, ids: ['l2'] });
+      // While busy the unknown one keeps its line.
+      expect(results(el)[2]).to.equal('May have gone through. Check before trying again.');
+    });
+
+    it('retry="failed": all left unknown: no Try again, Close with focus on the outcome, why said once', async () => {
+      const el = await make(SAFE);
+      const log = liveLog(el);
+      let closed = 0;
+      el.addEventListener('uvalib-confirm-close', () => closed++);
+      await confirmed(el, {
+        l1: { status: 'done' },
+        l2: { status: 'unknown', message: 'The library system timed out.' },
+        l3: { status: 'unknown' },
+      });
+      expect(el.state).to.equal('unknown');
+      expect(text(primary(el))).to.equal('Close');
+      expect(cancelBtn(el).hidden).to.equal(true);
+      const box = q(el, '.outcome-unknown');
+      expect(deepActive() === box).to.equal(true);
+      const said = `1 renewed, 2 not known. ${NO_RETRY}`;
+      // In place of the unknown hint; each item keeps its message, without the item hint.
+      expect(text(box.querySelector('p'))).to.equal(said);
+      expect(results(el)).to.deep.equal([
+        'Renewed.',
+        'May have gone through. The library system timed out.',
+        'May have gone through.',
+      ]);
+      await live(el);
+      el.requestUpdate();
+      await el.updateComplete;
+      await live(el);
+      // Read where focus went (the box), not again by a live region.
+      expect(log.filter((t) => t.includes(NO_RETRY))).to.deep.equal([]);
+      // Removable still; the last removal leaves Close with focus.
+      expect(removes(el).length).to.equal(2);
+      removes(el)[1]!.focus();
+      removes(el)[1]!.click();
+      await el.updateComplete;
+      expect(text(deepActive())).to.equal('Remove Middlemarch');
+      expect((await live(el)).polite).to.equal('Removed Beloved.');
+      removes(el)[0]!.click();
+      await el.updateComplete;
+      expect(deepActive() === primary(el)).to.equal(true);
+      expect((await live(el)).polite).to.equal('Removed Middlemarch.');
+      primary(el).click();
+      expect(closed).to.equal(1);
+    });
+
+    it('retry="failed" with focus elsewhere: the summary and why are announced once, politely', async () => {
+      const el = await make(SAFE);
+      const log = liveLog(el);
+      primary(el).click();
+      await el.updateComplete;
+      q(el.parentElement!, '#other').focus();
+      await answer(el, {
+        l1: { status: 'done' },
+        l2: { status: 'unknown' },
+        l3: { status: 'unknown' },
+      });
+      const said = `1 renewed, 2 not known. ${NO_RETRY}`;
+      expect(await live(el)).to.deep.equal({ polite: said, assertive: '' });
+      el.results = { ...el.results };
+      await el.updateComplete;
+      await live(el);
+      expect(log.filter((t) => t !== 'Working…')).to.deep.equal([said]);
+    });
+
+    it('retry="failed": removing the last failed item leaves Close, and says why', async () => {
+      const el = await make(SAFE);
+      await confirmed(el, MIXED);
+      removes(el)[0]!.focus();
+      removes(el)[0]!.click(); // Middlemarch, the failed one
+      await el.updateComplete;
+      expect(text(deepActive())).to.equal('Remove Beloved');
+      expect(text(primary(el))).to.equal('Close');
+      expect((await live(el)).polite).to.equal(`Removed Middlemarch. ${NO_RETRY}`);
+      expect(text(q(el, '.outcome-failed p'))).to.equal(`1 renewed, 1 not known. ${NO_RETRY}`);
+      // Nothing left to try again: the item hint goes (the summary says it).
+      expect(results(el)).to.deep.equal(['Renewed. Now due 15 January.', 'May have gone through.']);
+    });
+
+    it('retry="failed": the failed ones renew on Try again; the unknown one is still left out', async () => {
+      const el = await make(SAFE);
+      await confirmed(el, MIXED);
+      await pastGuard();
+      primary(el).focus();
+      primary(el).click();
+      await el.updateComplete;
+      await answer(el, { l2: { status: 'done' } });
+      expect(el.state).to.equal('unknown');
+      expect(text(primary(el))).to.equal('Close');
+      expect(deepActive() === q(el, '.outcome-unknown')).to.equal(true);
+      expect(text(q(el, '.outcome-unknown p'))).to.equal(`2 renewed, 1 not known. ${NO_RETRY}`);
+    });
+
+    it("a result's retry: false keeps it out of Try again (default retry); true puts an unknown one back", async () => {
+      const el = await make(RENEW);
+      const seen: ConfirmDetail[] = [];
+      el.addEventListener('uvalib-confirm', (e) =>
+        seen.push((e as CustomEvent<ConfirmDetail>).detail),
+      );
+      await confirmed(el, {
+        l1: { status: 'failed', retry: false, message: 'Renewal limit reached.' },
+        l2: { status: 'failed' },
+        l3: { status: 'unknown', retry: false },
+      });
+      expect(text(primary(el))).to.equal('Try again');
+      expect(results(el)[2]).to.equal('May have gone through. Check before trying again.');
+      await pastGuard();
+      primary(el).click();
+      expect(seen[1]!.ids).to.deep.equal(['l2']);
+      await el.updateComplete;
+      // l2 fails again, now not to be retried: only Close; failed, so focus moves to the outcome.
+      primary(el).focus();
+      await answer(el, { l2: { status: 'failed', retry: false } });
+      expect(el.state).to.equal('failed');
+      expect(text(primary(el))).to.equal('Close');
+      expect(deepActive() === q(el, '.outcome-failed')).to.equal(true);
+      expect(text(q(el, '.outcome-failed p'))).to.equal(
+        `2 couldn't be renewed, 1 not known. ${NO_RETRY}`,
+      );
+
+      const safe = await make(SAFE);
+      const ids: string[][] = [];
+      safe.addEventListener('uvalib-confirm', (e) =>
+        ids.push((e as CustomEvent<ConfirmDetail>).detail.ids!),
+      );
+      await confirmed(safe, { ...MIXED, l3: { status: 'unknown', retry: true } });
+      expect(text(primary(safe))).to.equal('Try 2 books again');
+      await pastGuard();
+      primary(safe).click();
+      expect(ids[1]).to.deep.equal(['l2', 'l3']);
+    });
+
+    it('retry="failed": a restored panel keeps retry: false; items without a result take its state', async () => {
+      const build = async (state: 'failed' | 'unknown', res: ConfirmResults) => {
+        const wrap = await fixture<HTMLDivElement>(`<div></div>`);
+        const el = document.createElement('uvalib-confirm') as UvalibConfirm;
+        if (attr) el.setAttribute(attr, '');
+        el.setAttribute('retry', 'failed');
+        el.items = LOANS();
+        el.results = res;
+        el.state = state;
+        wrap.append(el);
+        await el.updateComplete;
+        const seen: string[][] = [];
+        el.addEventListener('uvalib-confirm', (e) =>
+          seen.push((e as CustomEvent<ConfirmDetail>).detail.ids!),
+        );
+        return { el, seen };
+      };
+      let { el, seen } = await build('failed', { l1: { status: 'failed', retry: false } });
+      primary(el).click();
+      expect(seen).to.deep.equal([['l2', 'l3']]); // l2, l3: no result, so failed
+      ({ el, seen } = await build('unknown', { l1: { status: 'done' } }));
+      expect(text(primary(el))).to.equal('Close');
+      expect(text(q(el, '.outcome-unknown p'))).to.equal(`1 done. ${NO_RETRY}`);
+      expect(await live(el)).to.deep.equal({ polite: '', assertive: '' });
+    });
+
+    it('without retry, or retry="all": the same markup and ids as before; another value warns once', async () => {
+      const run = async (attrs: string) => {
+        const el = await make(`${RENEW} ${attrs}`);
+        const seen: string[][] = [];
+        el.addEventListener('uvalib-confirm', (e) =>
+          seen.push((e as CustomEvent<ConfirmDetail>).detail.ids!),
+        );
+        await confirmed(el, MIXED);
+        const html = root(el)
+          .querySelector('.panel')!
+          .innerHTML.replace(/<!--[^]*?-->/g, '')
+          .replace(/ id="[^"]*"| aria-labelledby="[^"]*"/g, '');
+        await pastGuard();
+        primary(el).click();
+        return { html, seen, el };
+      };
+      const orig = console.warn;
+      const warns: string[] = [];
+      console.warn = (...a: unknown[]) => void warns.push(a.join(' '));
+      try {
+        const none = await run('');
+        expect(none.html).to.not.match(/what went through|Check before trying again/);
+        expect(none.seen[1]).to.deep.equal(['l2', 'l3']);
+        for (const a of ['retry="all"', 'retry="fail"']) {
+          const other = await run(a);
+          expect(other.html, a).to.equal(none.html);
+          expect(other.seen, a).to.deep.equal(none.seen);
+        }
+      } finally {
+        console.warn = orig;
+      }
+      expect(warns.filter((w) => w.includes('retry'))).to.have.length(1);
+    });
+
     const shots = {
       before: async () => make(),
       removed: async () => {
@@ -1191,6 +1428,28 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         await answer(el, {
           l1: { status: 'done', message: 'Now due 15 January.' },
           l2: { status: 'failed', message: 'Recalled by another reader.' },
+          l3: { status: 'unknown' },
+        });
+        return el;
+      },
+      'retry failed, all unknown': async () => {
+        const el = await make(`${RENEW} retry="failed"`);
+        primary(el).click();
+        await el.updateComplete;
+        await answer(el, {
+          l1: { status: 'done' },
+          l2: { status: 'unknown', message: 'Timed out.' },
+          l3: { status: 'unknown' },
+        });
+        return el;
+      },
+      'retry failed, mixed': async () => {
+        const el = await make(`${RENEW} retry="failed"`);
+        primary(el).click();
+        await el.updateComplete;
+        await answer(el, {
+          l1: { status: 'done' },
+          l2: { status: 'failed', message: 'Recalled.' },
           l3: { status: 'unknown' },
         });
         return el;
@@ -1248,6 +1507,34 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       primary(el).click();
       expect(seen).to.deep.equal([{ attempt: 1, retry: false }]);
       expect(Object.keys(seen[0]!)).to.deep.equal(['attempt', 'retry']);
+    });
+
+    it('retry="failed" changes nothing: failed offers Try again, unknown only Close (#116)', async () => {
+      const outcome = async (attrs: string, state: 'failed' | 'unknown') => {
+        const wrap = await fixture<HTMLDivElement>(
+          `<div><uvalib-confirm ${attr} ${attrs} heading="Book this room">${SUMMARY}</uvalib-confirm></div>`,
+        );
+        const el = wrap.querySelector<UvalibConfirm>('uvalib-confirm')!;
+        await el.updateComplete;
+        primary(el).click();
+        await el.updateComplete;
+        el.state = state;
+        await el.updateComplete;
+        return el;
+      };
+      for (const state of ['failed', 'unknown'] as const) {
+        const plain = await outcome('', state);
+        const safe = await outcome('retry="failed"', state);
+        // Ids differ per instance; the live regions' timing is not markup.
+        const norm = (el: Element) =>
+          markup(el)
+            .replace(/uvalib-confirm-\d+/g, 'ID')
+            .replace(/(aria-atomic="true">)[^<]*</g, '$1<');
+        expect(norm(safe), state).to.equal(norm(plain));
+        expect(text(primary(safe))).to.equal(state === 'failed' ? 'Try again' : 'Close');
+        expect(cancelBtn(safe).hidden).to.equal(state === 'unknown');
+        expect(text(q(safe, `.outcome-${state} p`))).to.not.include('what went through');
+      }
     });
   });
 }

@@ -812,7 +812,7 @@ describe('playground presets', function () {
     }
   }).timeout(10000);
 
-  it('confirm-list: remove, renew, mixed results, then Try again renews only the rest; axe passes', async () => {
+  it('confirm-list: remove, renew, mixed results, then Try again (retry="failed") renews only the failed one; axe passes', async () => {
     const p = presets.find((x) => x.id === 'confirm-list')!;
     const { iframe, errors } = await mount(previewSource(withCdnBase(p, '/dist-site/cdn/')));
     iframe.style.width = '320px';
@@ -839,19 +839,23 @@ describe('playground presets', function () {
       expect(words('.result')).to.deep.equal([
         'Renewed. Now due 15 January.',
         'Not renewed. Recalled by another reader: return it by 5 January.',
-        'No answer yet.',
+        'No answer yet. Check before trying again.',
       ]);
       expect(words('.outcome-failed p')).to.deep.equal([
         '1 renewed, 1 could not be renewed, 1 not known.',
       ]);
+      expect(words('.btn.primary')).to.deep.equal(['Try again']);
       await auditPage(doc);
       await new Promise((r) => setTimeout(r, 550)); // past the guard on Try again
       sr.querySelector<HTMLButtonElement>('.btn.primary')!.click();
-      await waitUntil(() => el.state === 'done', 'no retry results', { timeout: 4000 });
-      expect(ids).to.deep.equal([
-        ['l1', 'l2', 'l3'],
-        ['l2', 'l3'],
+      await waitUntil(() => el.state === 'unknown', 'no retry results', { timeout: 4000 });
+      await el.updateComplete;
+      expect(ids).to.deep.equal([['l1', 'l2', 'l3'], ['l2']]);
+      expect(words('.btn.primary')).to.deep.equal(['Close']);
+      expect(words('.outcome-unknown p')).to.deep.equal([
+        '2 renewed, 1 not known. Check what went through before trying again.',
       ]);
+      await auditPage(doc);
       expect(errors).to.deep.equal([]);
     } finally {
       iframe.remove();

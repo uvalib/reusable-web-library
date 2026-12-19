@@ -5080,7 +5080,7 @@ uvalib-filter-drawer uvalib-filter {
     group: 'Search',
     title: 'Confirm: renew several loans',
     description:
-      'uvalib-confirm in list mode (items): three loans to renew, each with its title, a secondary line and a status line (plain text here; an app can put its own element there by slot), and a Remove button named with the title. The heading and Renew name the count and follow removals; removing moves focus to the next item and is announced. Renew fires uvalib-confirm with the ids left; this page answers after 1.5s with mixed results (renewed, recalled, no answer), shown in place in words with an icon, and a summary announced once. Try again sends only the ones not renewed (retry: true); this time they all renew.',
+      'uvalib-confirm in list mode (items): three loans to renew, each with its title, a secondary line and a status line (plain text here; an app can put its own element there by slot), and a Remove button named with the title. The heading and Renew name the count and follow removals; removing moves focus to the next item and is announced. Renew fires uvalib-confirm with the ids left; this page answers after 1.5s with mixed results (renewed, recalled, no answer), shown in place in words with an icon, and a summary announced once. With retry="failed" (a renewal is not safe to repeat), Try again sends only the one that failed (retry: true), never the one with no answer, which says to check first; this time it renews, and with only the unknown one left the panel offers Close and the summary says to check what went through.',
     files: {
       'index.html': {
         content: page({
@@ -5093,6 +5093,7 @@ uvalib-filter-drawer uvalib-filter {
         heading="Renew {count}"
         noun="book"
         confirm-label="Renew"
+        retry="failed"
         result-done-label="Renewed."
         result-failed-label="Not renewed."
         result-unknown-label="No answer yet."
@@ -5105,7 +5106,7 @@ uvalib-filter-drawer uvalib-filter {
       <p id="log" role="status"></p>
     </site-page>
     <script type="module">
-      // A stand-in for the app's own renewals: mixed results, then all renewed on Try again.
+      // A stand-in for the app's own renewals: mixed results, then the failed one renewed on Try again.
       const panel = document.querySelector('#renew');
       const loans = [
         { id: 'l1', title: 'The Lost World', detail: 'Arthur Conan Doyle · PR4622 .L6 1912', status: 'Due 2 January' },

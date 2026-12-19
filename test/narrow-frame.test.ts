@@ -94,8 +94,9 @@ const CASES: Record<string, string> = {
       <time slot="time" datetime="2026-12-14T14:00">Monday 14 December, 2–3 pm</time>
       <ul slot="rules"><li>Cancel by noon if you cannot come.</li></ul>
     </uvalib-confirm>`,
-  // List mode (#114): three loans with their results, as after a renewal with mixed outcomes.
-  'confirm-list': `<uvalib-confirm id="cl" heading="Renew {count}" noun="book" confirm-label="Renew"
+  // List mode (#114): three loans with their results, as after a renewal with mixed outcomes;
+  // retry="failed" (#116) adds the unknown item's "Check before trying again." line.
+  'confirm-list': `<uvalib-confirm id="cl" heading="Renew {count}" noun="book" confirm-label="Renew" retry="failed"
       result-done-label="Renewed." result-failed-label="Not renewed." done-count-label="{count} renewed"
       failed-count-label="{count} could not be renewed" unknown-count-label="{count} not known">
       <span slot="loan-3">Overdue since 1 December</span>
@@ -299,6 +300,7 @@ describe('narrow, auto-height frames (issue #66)', function () {
     const el = f.contentDocument!.querySelector('#cl')!;
     const panel = el.shadowRoot!.querySelector('.panel')!;
     expect(el.shadowRoot!.querySelectorAll('.result').length).to.equal(3);
+    expect(el.shadowRoot!.querySelectorAll('.result')[2]!.textContent).to.include('Check before');
     const rem = remOf(f);
     // The heading, three items (one with a two-line title) and their results, the summary
     // and the buttons: under 40rem (640px), whatever the fonts.
