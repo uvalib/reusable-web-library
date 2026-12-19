@@ -1,3 +1,4 @@
+import { runtimeUrl } from '../../base/runtime-url.js';
 import { trackEvent } from '../../base/analytics.js';
 
 // Live UVA Library alerts come from the alerts project (github.com/uvalib/uvalib-alerts): its
@@ -76,12 +77,19 @@ export function loadAlerts(doc: Document, base: string): void {
   if (!win || loading.has(doc) || win.customElements.get(ALERTS_TAG) || hasAlertsScript(doc)) {
     return;
   }
-  const src = alertsScriptUrl(base);
+  const allowed = runtimeUrl(doc, 'alerts', base);
+  if (!allowed) return;
+  const src = alertsScriptUrl(allowed);
   if (failed.get(doc)?.has(src)) return;
-  loading.add(doc);
   const script = doc.createElement('script');
   script.type = 'module';
-  script.src = src;
+  try {
+    script.src = src;
+  } catch {
+    // A host enforcing Trusted Types can preload its own pinned module.
+    return;
+  }
+  loading.add(doc);
   script.addEventListener(
     'error',
     () => {

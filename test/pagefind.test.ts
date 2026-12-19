@@ -7,6 +7,8 @@ import { emulateMedia, sendKeys } from '@web/test-runner-commands';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { TAB } from './helpers/engine.js';
 import {
+  FILTER_WAIT_MS,
+  SETTLE_MS,
   countFromMessage,
   withSlash,
 } from '../src/components/uvalib-pagefind-search/UvalibPagefindSearch.js';
@@ -429,27 +431,174 @@ describe('<uvalib-pagefind-search>', function () {
     await until(() => doc.activeElement === third, 'focus on the third result');
   });
 
-  it('reports the settled search once, and filter changes', async () => {
-    const { doc, el, analytics } = await element();
-    const settled = () =>
-      new Promise((r) => el.addEventListener('search-results', r, { once: true }));
-    let s = settled();
-    type(doc, 'virginia');
-    await s;
-    await results(doc);
-    const box = [...doc.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox')].find(
+  async function matomoQueue(doc: Document, win: Window) {
+    doc.body.insertAdjacentHTML(
+      'beforeend',
+      '<site-analytics spa="auto" matomoid="1" matomourl="https://matomo.test/"></site-analytics>',
+    );
+    const script = doc.createElement('script');
+    script.type = 'module';
+    script.src = '/dist-cdn/site-analytics.js';
+    const loaded = new Promise<void>((resolve, reject) => {
+      script.addEventListener('load', () => resolve(), { once: true });
+      script.addEventListener('error', () => reject(new Error('site-analytics failed to load')), {
+        once: true,
+      });
+    });
+    doc.head.append(script);
+    await loaded;
+    return (win as Window & { _paq?: unknown[][] })._paq;
+  }
+
+  function nextSearch(el: HTMLElement) {
+    return new Promise<CustomEvent<{ query: string; count: number }>>((resolve) =>
+      el.addEventListener('search-results', (e) => resolve(e as CustomEvent), { once: true }),
+    );
+  }
+
+  const jefferson = (doc: Document) =>
+    [...doc.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox')].find(
       (b) => b.name === 'author' && b.value === 'Jefferson, Thomas',
     )!;
-    s = settled();
-    box.click();
-    await s;
+
+  it('reports the settled search once, and filter changes', async () => {
+    const { doc, win, el, analytics } = await element();
+    const queue = (await matomoQueue(doc, win))!;
+    const queued = queue.length;
+    let settled = nextSearch(el);
+    type(doc, 'virginia');
+    await settled;
+    await results(doc);
+    settled = nextSearch(el);
+    jefferson(doc).click();
+    await settled;
     expect(analytics).to.deep.equal([
       ['search', { searchQuery: 'virginia', searchCategory: 'Pagefind', resultCount: 7 }],
       ['uvalib-pagefind-search', 'filter-change', 'author: Jefferson, Thomas', 1],
       ['search', { searchQuery: 'virginia', searchCategory: 'Pagefind', resultCount: 2 }],
     ]);
     expect(status(doc).textContent).to.equal('2 results for virginia');
+    expect(queue.slice(queued)).to.deep.equal([
+      ['trackSiteSearch', 'virginia', 'Pagefind', 7],
+      ['trackEvent', 'uvalib-pagefind-search', 'filter-change', 'author: Jefferson, Thomas', 1],
+      ['trackSiteSearch', 'virginia', 'Pagefind', 2],
+    ]);
   });
+
+  const countEvent = (count: number) => [
+    'uvalib-pagefind-search',
+    'result-count',
+    'results',
+    count,
+  ];
+
+  for (const syncUrl of [false, true]) {
+    it(`reports only settled counts with ${syncUrl ? 'enabled' : 'disabled'} URL syncing`, async () => {
+      const { doc, win, el, analytics } = await element(
+        syncUrl ? 'filter-params="author"' : 'query-param=""',
+        '?keep=1',
+      );
+      const queue = (await matomoQueue(doc, win))!;
+      const queued = queue.length;
+      const details: unknown[] = [];
+      doc.addEventListener('uvalib-analytics-event', (e) =>
+        details.push((e as CustomEvent).detail),
+      );
+      // Apply the mode after the UI and analytics tracker have initialized.
+      el.setAttribute('analytics-count-only', '');
+      let settled = nextSearch(el);
+      type(doc, 'virginia');
+      expect((await settled).detail).to.deep.equal({ query: 'virginia', count: 7 });
+      expect(win.location.search).to.equal(syncUrl ? '?keep=1&q=virginia' : '?keep=1');
+
+      doc.querySelector<HTMLButtonElement>('.pagefind-ui__button')!.click();
+      await results(doc, 3);
+      await new Promise((r) => setTimeout(r, SETTLE_MS + 100));
+      expect(analytics).to.deep.equal([countEvent(7)]);
+
+      settled = nextSearch(el);
+      jefferson(doc).click();
+      expect((await settled).detail.count).to.equal(2);
+      const params = new URLSearchParams(win.location.search);
+      expect(params.get('author')).to.equal(syncUrl ? 'Jefferson, Thomas' : null);
+
+      settled = nextSearch(el);
+      jefferson(doc).click();
+      expect((await settled).detail.count).to.equal(7);
+
+      settled = nextSearch(el);
+      type(doc, 'no-such-pagefind-result');
+      expect((await settled).detail.count).to.equal(0);
+      expect(win.location.search).to.equal(
+        syncUrl ? '?keep=1&q=no-such-pagefind-result' : '?keep=1',
+      );
+
+      const events = [7, 2, 7, 0].map(countEvent);
+      expect(analytics).to.deep.equal(events);
+      expect(details).to.deep.equal(events.map((event) => ({ event })));
+      expect(queue.slice(queued)).to.deep.equal(events.map((event) => ['trackEvent', ...event]));
+      expect(queue.filter(([command]) => command === 'trackPageView')).to.deep.equal([
+        ['trackPageView'],
+      ]);
+
+      // A real route change still reports the page URL independently. Count-only
+      // deployments must disable URL syncing too if the terms are sensitive.
+      win.history.pushState({}, '', '#next');
+      await until(() => queue.some(([command]) => command === 'setCustomUrl'), 'SPA page URL');
+      const url = new URL(String(queue.find(([command]) => command === 'setCustomUrl')![1]));
+      expect(url.searchParams.get('q')).to.equal(syncUrl ? 'no-such-pagefind-result' : null);
+      expect(url.searchParams.get('keep')).to.equal('1');
+
+      el.removeAttribute('analytics-count-only');
+      settled = nextSearch(el);
+      type(doc, 'virginia');
+      await settled;
+      expect(queue.at(-1)).to.deep.equal(['trackSiteSearch', 'virginia', 'Pagefind', 7]);
+    });
+  }
+
+  for (const signal of [
+    'no-analytics',
+    'page opt-out',
+    'doNotTrack',
+    'globalPrivacyControl',
+  ] as const) {
+    it(`respects ${signal} for count-only analytics`, async () => {
+      const { doc, win, el, analytics } = await element(
+        'analytics-count-only',
+        '',
+        true,
+        undefined,
+        undefined,
+        (frame) => {
+          if (signal === 'no-analytics') {
+            frame.document.querySelector('main')!.setAttribute(signal, '');
+          } else if (signal === 'page opt-out') {
+            frame.document.documentElement.dataset.uvalibAnalytics = 'off';
+          } else {
+            Object.defineProperty(frame.navigator, signal, {
+              value: signal === 'doNotTrack' ? '1' : true,
+            });
+          }
+        },
+      );
+      const queue = await matomoQueue(doc, win);
+      let settled = nextSearch(el);
+      type(doc, 'virginia');
+      expect((await settled).detail.count).to.equal(7);
+      settled = nextSearch(el);
+      jefferson(doc).click();
+      expect((await settled).detail.count).to.equal(2);
+      expect(analytics).to.deep.equal([]);
+      if (signal === 'no-analytics') {
+        expect(queue?.filter(([command]) => String(command).startsWith('track'))).to.deep.equal([
+          ['trackPageView'],
+        ]);
+      } else {
+        expect(queue).to.equal(undefined);
+      }
+    });
+  }
 
   /** A stand-in PagefindUI that records its options and whether it was destroyed. */
   function recorder() {
@@ -874,7 +1023,8 @@ describe('<uvalib-pagefind-search>', function () {
       );
 
     /** A stand-in PagefindUI that draws two filter groups and records every call in order. */
-    function filterRecorder() {
+    function filterRecorder(autoDraw = true) {
+      let draw: () => void;
       const calls: unknown[] = [];
       let options: Record<string, unknown> = {};
       class FakeUI {
@@ -886,7 +1036,7 @@ describe('<uvalib-pagefind-search>', function () {
           // Pagefind loads its index on focus; the filters are drawn once it has.
           input.addEventListener('focus', () => {
             calls.push(['load']);
-            setTimeout(() => {
+            draw = () => {
               c.insertAdjacentHTML(
                 'beforeend',
                 `<details><summary>Collection</summary>
@@ -896,7 +1046,8 @@ describe('<uvalib-pagefind-search>', function () {
                   <input type="checkbox" class="pagefind-ui__filter-checkbox" name="author" value="Poe, Edgar Allan">
                 </details>`,
               );
-            }, 20);
+            };
+            if (autoDraw) setTimeout(draw, 20);
           });
           c.append(input);
         }
@@ -908,7 +1059,88 @@ describe('<uvalib-pagefind-search>', function () {
         }
         destroy() {}
       }
-      return { FakeUI, calls, options: () => options };
+      return { FakeUI, calls, options: () => options, draw: () => draw() };
+    }
+
+    for (const fallback of [false, true]) {
+      const mode = fallback ? 'without Promise.withResolvers' : 'with browser defaults';
+      // Only change the disposable frame. Keep control of the filter timeout so
+      // no test waits ten seconds or depends on a race against the clock.
+      function controlledWait() {
+        const timeouts: (() => void)[] = [];
+        const setup = (frame: Window) => {
+          const win = frame as Window & { Promise: PromiseConstructor };
+          if (fallback) Object.defineProperty(win.Promise, 'withResolvers', { value: undefined });
+          const schedule = win.setTimeout.bind(win);
+          win.setTimeout = (fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+            if (ms === FILTER_WAIT_MS && typeof fn === 'function') {
+              timeouts.push(() => fn());
+              return -timeouts.length;
+            }
+            return schedule(fn, ms, ...args);
+          };
+        };
+        return { setup, timeouts };
+      }
+
+      it(`resolves ready and restores the latest filters after reconnect ${mode}`, async () => {
+        const { setup, timeouts } = controlledWait();
+        const { FakeUI, calls, draw } = filterRecorder(false);
+        const { el, win } = await element(
+          FP,
+          '?collection=Modern+English&q=first',
+          true,
+          FakeUI,
+          undefined,
+          setup,
+        );
+        const first = el.ready;
+        expect(await first).to.be.instanceOf(FakeUI);
+        expect(calls).to.deep.equal([['load']]);
+        const parent = el.parentElement!;
+        el.remove();
+        await new Promise((r) => setTimeout(r, 0));
+        parent.append(el);
+        expect(el.ready).not.to.equal(first);
+        expect(await el.ready).not.to.equal(await first);
+        expect(timeouts).to.have.length(2);
+        // Even a callback already queued by the old UI must not clear the new wait.
+        timeouts[0]!();
+        await new Promise((r) => setTimeout(r, 0));
+        win.history.pushState(null, '', '?collection=early+american+fiction&q=latest&keep=1');
+        win.dispatchEvent(new PopStateEvent('popstate'));
+        expect(calls).to.deep.equal([['load'], ['load']]);
+        draw();
+        await until(() => calls.length >= 4, 'the new UI to apply the latest URL');
+        expect(calls.slice(2)).to.deep.equal([
+          ['filters', { collection: ['Early American Fiction'] }],
+          ['search', 'latest'],
+        ]);
+        expect(new URLSearchParams(win.location.search).get('collection')).to.equal(
+          'Early American Fiction',
+        );
+        expect(new URLSearchParams(win.location.search).get('keep')).to.equal('1');
+      });
+
+      it(`searches once on filter timeout ${mode}`, async () => {
+        const { setup, timeouts } = controlledWait();
+        const { FakeUI, calls, draw } = filterRecorder(false);
+        const { win } = await element(
+          FP,
+          '?collection=Unknown&q=rivers&keep=1',
+          true,
+          FakeUI,
+          undefined,
+          setup,
+        );
+        expect(timeouts).to.have.length(1);
+        timeouts[0]!();
+        await until(() => calls.length > 1, 'search after timeout');
+        draw();
+        await new Promise((r) => setTimeout(r, 0));
+        expect(calls).to.deep.equal([['load'], ['search', 'rivers']]);
+        expect(win.location.search).to.equal('?q=rivers&keep=1');
+      });
     }
 
     it('applies repeated URL filters with the query in one go, dropping unknown values', async () => {

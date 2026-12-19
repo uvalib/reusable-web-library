@@ -592,6 +592,8 @@ A long list or table on the page shown as its first few items and a "Show all 24
 
 ### Static-site search (Pagefind)
 
+For sensitive collections use `analytics-count-only query-param=""` and omit `filter-params` and `filter-flags`. For no component reporting use `no-analytics` with the same URL controls. Page views can still include query strings already present in the URL. Treat script origins as deployment configuration. The document root accepts `data-uvalib-pagefind-origins="self"` or a space-separated list of exact origins, including every merged index. Strict Trusted Types requires a compatible preloaded UI. Pagefind 1.5.2's stock renderer uses HTML string assignments.
+
 A static site (11ty, Jekyll, a generated collection) that searches with [Pagefind](https://pagefind.app) keeps Pagefind's own index and `pagefind-ui.js`, and gets the library look and the accessibility fixes from this package:
 
 - Link `pagefind.css` (npm: `@uvalib/web-components/pagefind.css`) **instead of** Pagefind's `pagefind-ui.css`; never both (the stock rules out-rank the theme's). It styles Pagefind's default UI (`.pagefind-ui__*`): the field and Clear like `.uvalib-input`, the filters like `<uvalib-filter>`, link-coloured result titles, the library `<mark>`, Load more as a `.uvalib-button`, with dark mode and forced colors. Pagefind's `--pagefind-ui-*` properties still work for small changes.

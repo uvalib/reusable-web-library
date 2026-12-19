@@ -125,6 +125,13 @@ export default defineConfig({
     rollupOptions: {
       external: [],
       output: {
+        // All three runtime loaders already import the analytics helpers.
+        // Keep the small URL check in that chunk to avoid another page request.
+        codeSplitting: {
+          groups: [
+            { name: 'analytics', test: /[\\/]src[\\/]base[\\/](analytics|runtime-url)\.ts$/ },
+          ],
+        },
         // Compact CDN whitespace too. The npm modules are emitted separately by tsc.
         minify: { codegen: true },
         comments: { legal: true },

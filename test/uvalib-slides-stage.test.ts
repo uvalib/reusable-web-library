@@ -172,22 +172,54 @@ describe('uvalib-slides 3D stage (createStage)', () => {
     ).to.deep.equal([true, false]);
   });
 
-  it('rejects when WebGL is unavailable, leaving the DOM untouched', async () => {
-    const before = h.host.outerHTML;
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function () {
-      return null;
-    } as typeof original;
-    try {
+  const unavailable = 'uvalib-slides stage: WebGL 2 is unavailable (or runs in software)';
+  const contextError = new DOMException('WebGL context creation denied', 'SecurityError');
+  const rendererError = new Error('WebGL context attributes unavailable');
+
+  for (const { name, getContext, message, cause } of [
+    {
+      name: 'WebGL returns no context',
+      getContext: () => null,
+      message: unavailable,
+      cause: undefined,
+    },
+    {
+      name: 'getContext throws',
+      getContext() {
+        throw contextError;
+      },
+      message: unavailable,
+      cause: contextError,
+    },
+    {
+      name: 'the WebGL renderer constructor throws',
+      getContext: () => ({
+        getContextAttributes() {
+          throw rendererError;
+        },
+      }),
+      message: 'uvalib-slides stage: WebGL failed (WebGL context attributes unavailable)',
+      cause: rendererError,
+    },
+  ]) {
+    it(`rejects when ${name}, leaving the DOM untouched`, async () => {
+      const before = h.host.outerHTML;
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = getContext as typeof original;
       let error: unknown;
-      await createStage(h.options).catch((e) => (error = e));
+      try {
+        stage = await createStage(h.options);
+      } catch (rejection) {
+        error = rejection;
+      } finally {
+        HTMLCanvasElement.prototype.getContext = original;
+      }
       expect(error).to.be.instanceOf(Error);
-      expect((error as Error).message).to.match(/WebGL/);
-    } finally {
-      HTMLCanvasElement.prototype.getContext = original;
-    }
-    expect(h.host.outerHTML === before).to.equal(true);
-  });
+      expect((error as Error).message).to.equal(message);
+      expect((error as Error).cause).to.equal(cause);
+      expect(h.host.outerHTML).to.equal(before);
+    });
+  }
 
   itGL('adds one canvas behind the slides, hidden from assistive technology', async () => {
     stage = await createStage(h.options);
