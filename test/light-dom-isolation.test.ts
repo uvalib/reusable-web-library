@@ -26,6 +26,7 @@ import { resetHours, setClock, settled } from './helpers/hours.js';
  */
 
 const MARK = 'data-uvalib-styled-light';
+const LIST = `<ol><li data-xywh="percent:10,20,30,40">One</li><li data-xywh="percent:50,50,20,20">Two</li></ol>`;
 const IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 /** Decorative and structural properties of every element of an instance, host first. */
@@ -275,7 +276,7 @@ describe('#117 no-style light DOM next to styled light DOM', () => {
     const { root, done } = shadowRoot();
     const regions = (attrs: string) => `<uvalib-image-regions ${attrs}>
       <img src="${IMG}" alt="A photo" width="100" height="100">
-      <ol><li data-region="10,10,20,20">One</li><li data-region="40,40,20,20">Two</li></ol>
+      ${LIST}
     </uvalib-image-regions>`;
     try {
       const plain = await add(root, regions('no-style'));
@@ -287,11 +288,37 @@ describe('#117 no-style light DOM next to styled light DOM', () => {
       const lightPlain = await add(root, regions('no-shadow-dom no-style'));
       const light = snap(lightPlain);
       const entry = lightPlain.querySelector('li')!;
+      expect(entry.hasAttribute('data-uvalib-region')).to.equal(true);
       expect(getComputedStyle(entry).paddingTop).to.not.equal('8px');
       expect(snap(lightPlain)).to.deep.equal(light);
+      const styledEntry = styled.querySelector('li')!;
+      expect(getComputedStyle(styledEntry).paddingTop, 'styled host’s entries').to.equal('8px');
     } finally {
       done();
     }
+  });
+
+  it('image-regions: an outside (slotted) list’s entry sheet skips a no-style sibling’s list', async () => {
+    const wrap = await fixture<HTMLElement>('<div></div>');
+    const plain = await add(
+      wrap,
+      `<uvalib-image-regions no-shadow-dom no-style><img src="${IMG}" alt="A photo" width="100" height="100">${LIST}</uvalib-image-regions>`,
+    );
+    const alone = snap(plain);
+    const outer = document.createElement('div');
+    outer.innerHTML = LIST;
+    wrap.append(outer);
+    outer.attachShadow({ mode: 'open' }).innerHTML =
+      `<uvalib-image-regions><img src="${IMG}" alt="A photo" width="100" height="100"><slot></slot></uvalib-image-regions>`;
+    const styled = outer.shadowRoot!.querySelector<LitElement>('uvalib-image-regions')!;
+    await styled.updateComplete;
+    const outside = outer.querySelector('ol')!;
+    await waitUntil(
+      () => outside.hasAttribute('data-uvalib-styled-entries'),
+      'outside list marked',
+    );
+    expect(getComputedStyle(outside.querySelector('li')!).paddingTop).to.equal('8px');
+    expect(snap(plain)).to.deep.equal(alone);
   });
 });
 

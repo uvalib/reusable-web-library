@@ -137,8 +137,12 @@ const entryRules = (p: string) => `
   }
 `;
 const entryStyles = unsafeCSS(entryRules(''));
-/** On a styled shadow-mode host: the page's entry sheet applies to its list. */
+/**
+ * On a styled shadow-mode host, or on the outside list of a styled host: the page's entry
+ * sheets apply under it only, not to a `no-style` sibling's entries.
+ */
 const ENTRIES_MARK = 'data-uvalib-styled-entries';
+const outsideEntryStyles = unsafeCSS(entryRules(`:where([${ENTRIES_MARK}]) `));
 
 /**
  * An image with numbered region outlines (people, objects, inscriptions) and a list of the
@@ -420,13 +424,15 @@ export class UvalibImageRegions extends UvalibElement {
     const list = this.sourceList();
     const outside = list && !this.contains(list) ? list : null;
     if (outside !== this.slottedList) {
+      this.slottedList?.removeAttribute(ENTRIES_MARK);
       this.slottedList = outside;
       if (this.isConnected) this.observe();
       if (outside && !this.noStyle) {
         // Its entries are styled where the list is (the page), not under this tag.
+        outside.setAttribute(ENTRIES_MARK, '');
         const root = outside.getRootNode();
         if (root instanceof Document || root instanceof ShadowRoot)
-          installLightDomStyles(`${this.localName}::slotted-entries`, entryStyles, {
+          installLightDomStyles(`${this.localName}::slotted-entries`, outsideEntryStyles, {
             root,
             scope: false,
           });
