@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.32.0 — 2026-12-19
 
 - Sort filter buckets with `toSorted` where available, preserving caller arrays and the existing order of ties (#132).
 - Preserve the original WebGL error as the slides stage error’s `cause` while keeping the accessible fallback (#133).
@@ -15,6 +15,57 @@
 - `<uvalib-floorplan library="…">` holds the plan's room while its library loads, so nothing below it moves when the data arrives (an empty, hidden copy of the plan's boxes, sized from each library's shape, which the floor plan sync now writes). New `--uvalib-floorplan-min-height` holds an exact height while loading and, with base.css, before upgrade.
 
 - Floorplans now prioritize readable labels, distinguish synced places by outline, and show floor highlights and estimate ages. Keyboard users can move from the directory to booking and directions. Routes have step controls and a collapsible list. The examples cover patron tasks and shareable destinations (#115, #135–142).
+
+### Features
+
+- restrict runtime script origins and add private Pagefind reporting (#123–125)
+- the sync writes each library's shape for the loading layout
+- add searchable example catalog and MCP App collection
+- improve labels, accessible wayfinding and floor comparison, add task and link examples (#115, #135–#142)
+- retry="failed" and a result's retry, so Try again never resends what may have gone through (#116)
+
+### Fixes
+
+- modernize filter sorting, preserve WebGL causes and guard Pagefind waits (#132–134)
+- the loading layout after review: wayfinding list, names, library list
+- hold the plan's room while a library loads (no layout shift)
+- clear development advisories and match Lighthouse 13 accessibility checks (#120)
+- isolate the light DOM focus ring and keep combined bundles within budget
+- carry Unreleased notes into the next version
+- a scheme hidden by control characters, tabs or line breaks is never a link (#118)
+- validate navigation destinations from every menu source (#118)
+- an outside list's entry sheet needs the styled marker (#117)
+- scope a component's look to styled hosts; re-adopt sheets on reconnect (#117, #119)
+- an unknown item left out keeps its check line while Try again is busy; docs follow (#116)
+
+### Performance
+
+- compact modules, budget page loads and defer opted-in footers (#126–129)
+- derive header, confirm and lightbox state before render (#131)
+- budgets for the shared base's light-DOM isolation (#117, #119)
+
+### Other
+
+- Merge branch 'fix/floorplan-loading-cls': the floorplan holds the plan's room while a library loads (no layout shift)
+- the floorplan scenario's measured size after review
+- Merge remote-tracking branch 'origin/main' into fix/floorplan-loading-cls
+- check production and tooling advisories with expiring exceptions (#121)
+- pin release and CI actions to verified commits and track updates (#122)
+- exercise day changes even on Saturdays
+- Merge branch 'feat/confirm-retry-failed' into codex/audit-116-119
+- Merge branch 'fix/nav-link-validation' into codex/audit-116-119
+- Merge branch 'fix/light-dom-styles' into codex/audit-116-119
+- model the Drupal theme's real event rules; unskip the heading-level case (#117)
+- Merge remote-tracking branch 'origin/main' into feat/confirm-retry-failed
+- Merge remote-tracking branch 'origin/main' into fix/light-dom-styles
+- find the marked light-DOM sheets; skip two Drupal 4-column layout cases that relied on the leak (#117)
+- the header snapshot ignores the styled-light marker (#117)
+- Merge remote-tracking branch 'origin/main' into fix/nav-link-validation
+- Merge remote-tracking branch 'origin/main' into fix/light-dom-styles
+- a smaller subject rewrite; test the styled rewrite (#117)
+- Merge remote-tracking branch 'origin/main' into feat/confirm-retry-failed
+- unsafe destinations in markup, property, JSON, root and header links, shadow and light DOM (#118)
+- no-style next to styled light DOM, re-adoption on reconnect (#117, #119)
 
 ## v1.31.0 — 2026-12-18
 
