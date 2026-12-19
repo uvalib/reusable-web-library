@@ -6102,6 +6102,23 @@ The library website's first pages (pages, people, libraries, news) matching `que
 - `pnpm build` builds the npm output (`dist/`, which also regenerates this README's component section and the skill's `reference/components.md`) and the CDN output (`dist-cdn/`).
 - `pnpm lint` runs ESLint and Prettier.
 
+### Dependency and release checks
+
+Use Node 24 and the pnpm version in `package.json` for development. Run `pnpm install --frozen-lockfile` to reproduce CI. The [dependency workflow](.github/workflows/dependencies.yml) runs on dependency and audit-policy changes in pull requests and pushes to main, every Monday at 09:23 UTC, and on demand. It uses read-only repository access, disables install scripts and checks process launching on Windows and Linux.
+
+| Local command                            | Scope                            | Failure threshold                                     |
+| ---------------------------------------- | -------------------------------- | ----------------------------------------------------- |
+| `node scripts/dependency-audit.mjs prod` | Production graph                 | Any advisory, without exceptions                      |
+| `node scripts/dependency-audit.mjs full` | Production and development graph | High or critical. Review lower severities in the log. |
+
+The two checks run independently. Exit code 1 means a blocking finding or an expired exception. Code 2 means the audit could not be verified. Check the registry, network and pnpm output, then rerun. Code 3 means the policy configuration needs correction. For the underlying reports run `pnpm audit --prod --json` and `pnpm audit --json`. Counts can include multiple versions of the same package.
+
+Library web components maintainers triage failures. Update the nearest compatible parent dependency first and verify both reports, lint and tests. If a tooling fix must wait, request review of an entry in [audit-exceptions.json](.github/audit-exceptions.json) with the exact GitHub advisory ID (`id`), `package`, installed `version`, accountable `owner`, `reason` including exposure and mitigation, and `expires` (YYYY-MM-DD). Exceptions expire at the start of that UTC date, even if the dependency has disappeared. Remove resolved entries. The production check always runs separately.
+
+The #120 refresh cleared the reported development findings without overrides or exceptions. Lighthouse CI 0.18 removed the legacy download and temporary-file chains. The updated ESLint and test tooling resolve cross-spawn 7.1.2, minimatch 11 and patched ws 7 and 8. The published runtime dependency ranges are unchanged. Registry checks cover known advisories in the lockfile. They do not assess code reachability or separately installed tools.
+
+Dependabot proposes weekly GitHub Actions updates. Review each full commit SHA against the upstream release and check its version comment and requested permissions. The npm environment and tag checks still gate publication. Only the npm publish job and Pages deployment jobs can request an OIDC token. Validate workflow edits with `actionlint` and, from a clean main checkout synced with origin, use `pnpm release minor --dry-run` to inspect the local plan without publishing.
+
 ### Quality checks
 
 Three automated checks guard accessibility, best practice and performance. The first two run in `pnpm test`; Lighthouse is slower and runs on its own (`pnpm lhci`, the `lighthouse` job in the `CI` workflow on pull requests, and the `Pages` workflow on `main`). The results of the last build of `main` are in the [test report](#test-results).
