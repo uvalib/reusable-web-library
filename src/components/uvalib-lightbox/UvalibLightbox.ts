@@ -603,6 +603,8 @@ export class UvalibLightbox extends UvalibElement {
       return;
     }
     const slide = this.current;
+    if (slide?.versions && !this.cmp && compareModule)
+      this.cmp = new compareModule.Compare(this.compareHost());
     if (this.cmp && slide) {
       this.cmp.sync(slide, this.index, this.pendingVersion);
       this.pendingVersion = null;
@@ -633,7 +635,7 @@ export class UvalibLightbox extends UvalibElement {
     }
     if (changed.has('shown') || changed.has('index') || changed.has('slides')) this.placeDetails();
     if (this.current?.regions.length || this.current?.list) loadRegions();
-    if (this.current?.versions) this.loadCompare();
+    if (this.current?.versions && !compareModule) this.loadCompare();
     this.lendList(true);
     if (this.refocus) {
       this.refocus = false;
@@ -892,14 +894,8 @@ export class UvalibLightbox extends UvalibElement {
     }
   }
 
-  /** Load the comparison module (once per page), then make this viewer's controller. */
+  /** Load the comparison module once per page; its controller is prepared before render. */
   private loadCompare(): void {
-    if (this.cmp) return;
-    if (compareModule) {
-      this.cmp = new compareModule.Compare(this.compareHost());
-      this.requestUpdate();
-      return;
-    }
     compareLoading ??= import('./compare.js')
       .then((m) => {
         compareModule = m;
@@ -911,7 +907,8 @@ export class UvalibLightbox extends UvalibElement {
         console.warn('uvalib-lightbox: could not load the version comparison.', err);
       });
     void compareLoading.then(() => {
-      if (compareModule && this.isConnected) this.loadCompare();
+      if (compareModule && this.isConnected && this.shown && this.current?.versions && !this.cmp)
+        this.requestUpdate();
     });
   }
 

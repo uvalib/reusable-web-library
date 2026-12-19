@@ -540,10 +540,8 @@ export class SiteHeader extends UvalibElement {
     // `toggle` neither bubbles nor leaves the shadow root: capture it on the render root
     // (adding the same listener again on a reconnect does nothing).
     this.renderRoot.addEventListener('toggle', this.trackToggle, true);
-    // Reconnect after a disconnect; the first connect reads the links in firstUpdated().
+    // Reconnect after a disconnect; the first render reads utility links in willUpdate().
     if (this.hasUpdated) this.syncChildren();
-    // The main-nav markup is read before the first render too, so it costs no second update.
-    else this.syncMainNav();
   }
 
   override disconnectedCallback(): void {
@@ -560,6 +558,11 @@ export class SiteHeader extends UvalibElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('colorSchemeSwitch')) this.scheme.sync();
+    // A parent can forward markup after connection but before this first update.
+    if (!this.hasUpdated) {
+      this.syncSiteLinks();
+      this.syncMainNav();
+    }
     // Light mode: turning dark mode or the site name on or off swaps the header template, and
     // Lit clears everything after its start marker: the alerts moved into the old <header>
     // and the hidden source holders. Move them before the marker; updated() re-adopts the
@@ -723,14 +726,13 @@ export class SiteHeader extends UvalibElement {
     this.watch(sources);
   }
 
-  /**
-   * Shadow mode: the `slot="main-nav"` children, with a forwarded `<slot>` (from
-   * `<site-page>`) replaced by what is assigned to it. Needs no rendered slot.
-   */
-  private get slottedMainNav(): Element[] {
+  /** Read source children, including links forwarded through a slot from `<site-page>`. */
+  private slottedSources(matches: (node: Node) => node is Element): Element[] {
     return [...this.children]
-      .filter(isMainNavChild)
-      .flatMap((k) => (k instanceof HTMLSlotElement ? k.assignedElements({ flatten: true }) : [k]));
+      .filter(matches)
+      .flatMap((el) =>
+        el instanceof HTMLSlotElement ? el.assignedElements({ flatten: true }) : [el],
+      );
   }
 
   /** Light mode: move `slot="main-nav"` children into their own hidden holder. */
@@ -750,7 +752,7 @@ export class SiteHeader extends UvalibElement {
 
   /** Read the `slot="main-nav"` markup once, for both main-nav instances. */
   private syncMainNav(): Element[] {
-    const sources = this.lightDom ? this.adoptMainNav() : this.slottedMainNav;
+    const sources = this.lightDom ? this.adoptMainNav() : this.slottedSources(isMainNavChild);
     if (!sources.length) {
       if (this.mainNavItems) this.mainNavItems = null;
       return sources;
@@ -785,12 +787,6 @@ export class SiteHeader extends UvalibElement {
     for (const n of incoming) header.insertBefore(n, ref);
   }
 
-  /** Shadow mode: the elements assigned to the site-links slot, through forwarded slots. */
-  private get slotted(): Element[] {
-    const slot = this.renderRoot.querySelector<HTMLSlotElement>(`slot[name="${SITE_LINKS}"]`);
-    return slot?.assignedElements({ flatten: true }) ?? [];
-  }
-
   /** Light mode has no slots: move `slot="site-links"` children into the hidden holder. */
   private adoptSiteLinks(): Element[] {
     const moved = [...this.children].filter(isSiteLinksChild);
@@ -808,7 +804,13 @@ export class SiteHeader extends UvalibElement {
 
   /** Read the source links and render them; returns the sources to watch. */
   private syncSiteLinks(): Element[] {
-    const sources = this.lightDom ? this.adoptSiteLinks() : this.slotted;
+    // Read the links for the first render, then move them into their hidden holder
+    // after the header is in place. Its position is stable across later renders.
+    const sources = this.lightDom
+      ? this.hasUpdated
+        ? this.adoptSiteLinks()
+        : [...this.children].filter(isSiteLinksChild)
+      : this.slottedSources(isSiteLinksChild);
     const items: SiteLinkItem[] = [];
     let invalid = false;
     const base = this.ownerDocument.baseURI;
@@ -841,7 +843,8 @@ export class SiteHeader extends UvalibElement {
         `${this.localName}: ignoring slot="${SITE_LINKS}" children that are not <a href> elements with text and a safe href.`,
       );
     }
-    this.siteLinks = items.length ? items : null;
+    const next = items.length ? items : null;
+    if (JSON.stringify(next) !== JSON.stringify(this.siteLinks)) this.siteLinks = next;
     return sources;
   }
 

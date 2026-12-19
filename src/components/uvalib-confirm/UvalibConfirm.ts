@@ -75,8 +75,11 @@ const ROWS = [
 /** Every named region (light DOM moves the author's children into these). */
 const REGIONS = ['item', 'place', 'time', 'for', 'rules', 'done', 'failed', 'unknown'] as const;
 type Region = (typeof REGIONS)[number] | 'default';
+type FilledRegions = Partial<Record<Region, boolean>>;
 
 const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+const hasContent = (n: Node): boolean =>
+  n instanceof Element || (n.nodeType === Node.TEXT_NODE && !!squash(n.textContent));
 /** Each `{name}` in `template` replaced by its value. */
 const fill = (template: string, values: Record<string, string>) =>
   squash(template.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m));
@@ -626,7 +629,7 @@ export class UvalibConfirm extends UvalibElement {
   /** Inline: whether the panel is showing (it is until Cancel, Close or `hide()`). */
   @state() private shown = true;
   /** Which regions have content, to drop empty rows and boxes. */
-  @state() private filled: Partial<Record<Region, boolean>> = {};
+  @state() private filled: FilledRegions = {};
   /** Live text: [polite, assertive], inside the panel and on the host outside it. */
   @state() private live = { inner: ['', ''], outer: ['', ''] };
 
@@ -969,6 +972,7 @@ export class UvalibConfirm extends UvalibElement {
           : had && this.held
             ? squash(this.noRetryLabel)
             : '';
+      this.clearLive();
       this.say(
         squash(`${fill(this.removedLabel, { title: squash(item.title) || id })} ${left}`),
         false,
@@ -1026,7 +1030,10 @@ export class UvalibConfirm extends UvalibElement {
   // ------------------------------------------------------------------ state changes
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (!this.hasUpdated) this.modalAtRender = this.modal;
+    if (!this.hasUpdated) {
+      this.modalAtRender = this.modal;
+      this.filled = this.initialFilled();
+    }
     if (changed.has('state')) {
       if (!STATES.includes(this.state)) {
         // Not a state: keep the one before, so a typo can never re-enable Confirm mid-request.
@@ -1045,7 +1052,11 @@ export class UvalibConfirm extends UvalibElement {
       if (dest) for (const n of this.statusKids()) dest.appendChild(n);
     }
     // Anywhere in the component: the panel, slotted content, the modal's heading.
-    if (changed.has('state')) this.focusWasIn = within(this, deepActive());
+    if (changed.has('state')) {
+      this.focusWasIn = within(this, deepActive());
+      const before = changed.get('state');
+      if (before !== undefined && before !== this.current) this.clearLive();
+    }
   }
 
   /** List mode, before each render: take results, and set `state` when they are all in. */
@@ -1146,10 +1157,7 @@ export class UvalibConfirm extends UvalibElement {
 
   /** Announce a change of state, and move focus to an outcome that arrives while focus is in the panel. */
   private stateChanged(now: ConfirmState): void {
-    if (now === 'idle') {
-      this.say('', false);
-      return;
-    }
+    if (now === 'idle') return;
     if (now === 'busy') {
       this.say(squash(this.busyLabel) || 'Working…', false);
       return;
@@ -1160,7 +1168,6 @@ export class UvalibConfirm extends UvalibElement {
       this.retryGuardUntil = performance.now() + RETRY_GUARD_MS;
     if (this.visible && this.focusWasIn && (now !== 'failed' || this.ended) && box) {
       // Read on focus; a live copy as well would be read twice.
-      this.say('', false);
       box.focus(VISIBLE);
       return;
     }
@@ -1183,10 +1190,14 @@ export class UvalibConfirm extends UvalibElement {
     return this.outcomeLines(now).join(' ').trim();
   }
 
+  private clearLive(): void {
+    clearTimeout(this.liveTimer);
+    if (this.live.inner.some(Boolean) || this.live.outer.some(Boolean))
+      this.live = { inner: ['', ''], outer: ['', ''] };
+  }
+
   /** Write `text` to the polite or assertive region where it will be heard: in the panel, or on the host when the panel is hidden. */
   private say(text: string, assertive: boolean): void {
-    clearTimeout(this.liveTimer);
-    this.live = { inner: ['', ''], outer: ['', ''] };
     if (!text || isInert(this)) return; // an inert view is out of the accessibility tree
     // Cleared first, then written: the same words twice in a row are still read. Where is
     // decided when it is written, so a panel hidden meanwhile speaks from the host.
@@ -1257,15 +1268,30 @@ export class UvalibConfirm extends UvalibElement {
       this.observer.observe(r, { childList: true, characterData: true, subtree: true });
   }
 
+  /** Set row visibility for the first render from the original children, before slotting. */
+  private initialFilled(): FilledRegions {
+    const filled: FilledRegions = {};
+    const source = this.lightDom ? this.saved : this.childNodes;
+    for (const n of source) {
+      const slot = n instanceof Element ? n.getAttribute('slot') : null;
+      if (!this.lightDom && slot && !(REGIONS as readonly string[]).includes(slot)) continue;
+      const region = this.lightDom ? this.regionOf(n) : ((slot || 'default') as Region);
+      const nodes =
+        !this.lightDom && n instanceof HTMLSlotElement && n.getRootNode() instanceof ShadowRoot
+          ? n.assignedNodes({ flatten: true })
+          : [n];
+      if (region && nodes.some(hasContent)) filled[region] = true;
+    }
+    return filled;
+  }
+
   private syncFilled(): void {
-    const next: Partial<Record<Region, boolean>> = {};
+    const next: FilledRegions = {};
     for (const region of this.root.querySelectorAll<HTMLElement>('[data-region]')) {
       const name = region.dataset.region as Region;
       const slot = region.querySelector('slot');
       const nodes = slot ? slot.assignedNodes({ flatten: true }) : [...region.childNodes];
-      next[name] = nodes.some(
-        (n) => n instanceof Element || (n.nodeType === Node.TEXT_NODE && !!squash(n.textContent)),
-      );
+      next[name] = nodes.some(hasContent);
     }
     if (
       REGIONS.some((r) => !!next[r] !== !!this.filled[r]) ||
