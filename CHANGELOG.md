@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased
+## v1.34.1 — 2026-12-20
 
 - Keep focus on Review selection and the day buttons when `uvalib-time-slots` switches between list and grid, for example after being hidden and shown. A focused time the list hides still moves to the time that stands for it (#147).
+
+### Fixes
+
+- keep focus on controls when the layout switches (#147)
+
+### Other
+
+- poll the day picker's status instead of fixed waits
+- use past dates so free-time day names never become "today"
 
 ## v1.34.0 — 2026-12-19
 
