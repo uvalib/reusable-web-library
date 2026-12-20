@@ -74,9 +74,9 @@ describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
                 label: 'Free until 5pm',
                 freeTimes: [
                   // Out of order, a wall time without an offset, and one that is no window.
-                  { start: '2026-12-20T16:00', end: '2026-12-20T17:00' },
-                  { start: '2026-12-20T14:00:00-05:00', end: '2026-12-20T15:30:00-05:00' },
-                  { start: '2026-12-20T18:00', end: '2026-12-20T17:00' },
+                  { start: '2025-12-21T16:00', end: '2025-12-21T17:00' },
+                  { start: '2025-12-21T14:00:00-05:00', end: '2025-12-21T15:30:00-05:00' },
+                  { start: '2025-12-21T18:00', end: '2025-12-21T17:00' },
                   { start: 'soon', end: 'later' },
                 ],
               },
@@ -110,7 +110,7 @@ describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
         expect(text(badge)).to.equal('Available: Free until 5pm');
         expect(text(badge.querySelector('.visually-hidden'))).to.equal('Available:');
         expect(text(card.querySelector('.fp-free-times strong'))).to.equal(
-          'Free times Sunday, December 20',
+          'Free times Sunday, December 21',
         );
         expect([...card.querySelectorAll('.fp-free-list li')].map((li) => text(li))).to.deep.equal([
           '2pm–3:30pm',
@@ -170,8 +170,8 @@ describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
             [b!.libcal!.id]: {
               status: 'available',
               freeTimes: [
-                { start: '2026-12-21T09:00', end: '2026-12-21T10:00' },
-                { start: '2026-12-20T14:00', end: '2026-12-20T15:00' },
+                { start: '2025-12-22T09:00', end: '2025-12-22T10:00' },
+                { start: '2025-12-21T14:00', end: '2025-12-21T15:00' },
               ],
             },
           },
@@ -182,13 +182,13 @@ describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
         el.locate(b!.id);
         await el.updateComplete;
         expect(text(root(el).querySelector('.fp-answer-meta'))).to.include(
-          'Free times: 2pm–3pm Sunday, December 20, 9am–10am Monday, December 21.',
+          'Free times: 2pm–3pm Sunday, December 21, 9am–10am Monday, December 22.',
         );
         el.answer = false;
         await el.updateComplete;
         expect(
           [...root(el).querySelectorAll('.fp-card .fp-free-times strong')].map((n) => text(n)),
-        ).to.deep.equal(['Free times Sunday, December 20', 'Free times Monday, December 21']);
+        ).to.deep.equal(['Free times Sunday, December 21', 'Free times Monday, December 22']);
         el.locate(a!.id);
         await el.updateComplete;
         expect(root(el).querySelector('.fp-card .fp-free-times')).to.equal(null);
@@ -201,7 +201,7 @@ describe('uvalib-floorplan: availability for a chosen time (#92)', function () {
           availability: {
             [a!.libcal!.id]: {
               status: 'available',
-              freeTimes: [{ start: '2026-12-20T14:00', end: '2026-12-20T15:00' }],
+              freeTimes: [{ start: '2025-12-21T14:00', end: '2025-12-21T15:00' }],
             },
           },
         });
@@ -269,7 +269,7 @@ describe('uvalib-floorplan: a booking action the App handles (#91)', function ()
           availability: {
             [a!.libcal!.id]: {
               status: 'available',
-              freeTimes: [{ start: '2026-12-20T14:00', end: '2026-12-20T15:00' }],
+              freeTimes: [{ start: '2025-12-21T14:00', end: '2025-12-21T15:00' }],
             },
           },
         });
@@ -476,7 +476,7 @@ const scrollers = (el: Element) =>
 /** A study room's answer view: free times, Book and the App's own button (the tallest case). */
 async function spaceAnswer(mode: (typeof MODES)[number], extra = '') {
   const [a] = gsc();
-  const day = '2026-12-20';
+  const day = '2025-12-21';
   const freeTimes = [9, 10, 11, 13, 14, 15, 16, 18].map((h) => ({
     start: `${day}T${String(h).padStart(2, '0')}:00`,
     end: `${day}T${String(h).padStart(2, '0')}:30`,
@@ -622,7 +622,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
       it('a space with free times, Book and the App’s button: fits the 500px budget at 320px', async () => {
         await setViewport({ width: 320, height: 800 });
         const [a] = gsc();
-        const day = '2026-12-20';
+        const day = '2025-12-21';
         const freeTimes = [9, 10, 11, 13, 14, 15, 16, 18].map((h) => ({
           start: `${day}T${String(h).padStart(2, '0')}:00`,
           end: `${day}T${String(h).padStart(2, '0')}:30`,
@@ -651,7 +651,7 @@ describe('uvalib-floorplan: the answer view (#90)', function () {
         // Its state is said once, in the badge beside the sentence.
         expect(meta.startsWith('Available: Free until 5pm')).to.equal(true);
         expect(meta).to.include(
-          'Free times Sunday, December 20: 9am–9:30am, 10am–10:30am, 11am–11:30am, 1pm–1:30pm and 4 more.',
+          'Free times Sunday, December 21: 9am–9:30am, 10am–10:30am, 11am–11:30am, 1pm–1:30pm and 4 more.',
         );
         const actions = [
           ...root(el).querySelectorAll('.fp-answer-actions > button, .fp-answer-actions > a'),
