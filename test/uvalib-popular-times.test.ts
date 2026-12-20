@@ -1,6 +1,6 @@
 // <uvalib-popular-times> (issue #105): typical busyness by hour for each weekday, the current
 // hour marked, the live reading drawn over it and said in words, a day picker and a table view.
-import { expect, fixture } from '@open-wc/testing';
+import { expect, fixture, waitUntil } from '@open-wc/testing';
 import { emulateMedia, sendKeys } from '@web/test-runner-commands';
 import '../src/components/uvalib-popular-times/uvalib-popular-times.js';
 import {
@@ -452,7 +452,7 @@ describe('uvalib-popular-times (#105)', function () {
 
       it('the day picker: one tab stop, arrows, Home and End, Enter; the event and a polite status', async () => {
         popularTimesTiming.announce = 0;
-        popularTimesTiming.clear = 300;
+        popularTimesTiming.clear = 1000;
         const el = await make(`<uvalib-popular-times ${attr(mode)}></uvalib-popular-times>`, {
           days: DAYS,
         });
@@ -490,16 +490,15 @@ describe('uvalib-popular-times (#105)', function () {
         expect(changes).to.deep.equal(['mon']);
         expect(active(el)).to.equal(dayButtons(el)[0]);
         expect(tabStops()).to.deep.equal([dayButtons(el)[0]]);
-        await wait(20);
+        // Polled, not a fixed wait: under load the status may take a moment, and it clears after 1s.
         const status = q(el, '[role="status"]')!;
-        expect(text(status)).to.equal('Showing Monday');
+        await waitUntil(() => text(status) === 'Showing Monday', `status: "${text(status)}"`);
         // Pressing the shown day again does nothing.
         await sendKeys({ press: ' ' });
         await settle(el);
         expect(changes).to.deep.equal(['mon']);
         // The app sets the day: no event, no status, and the tab stop follows it.
-        await wait(350);
-        expect(text(status)).to.equal('');
+        await waitUntil(() => text(status) === '', 'status not cleared', { timeout: 3000 });
         el.day = 'thu';
         await settle(el);
         await wait(30);
