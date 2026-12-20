@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep focus on Review selection and the day buttons when `uvalib-time-slots` switches between list and grid, for example after being hidden and shown. A focused time the list hides still moves to the time that stands for it (#147).
+
 ## v1.34.0 — 2026-12-19
 
 - Distinguish unknown availability and convert free windows into New York day grids with the optional `time-slots.js` helper (#143, #145).

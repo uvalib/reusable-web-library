@@ -280,6 +280,64 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       });
     }
 
+    it('a layout change keeps focus on a control and remaps only a focused time (#147)', async () => {
+      const el = await make('review-action', ITEMS, '320px');
+      const wrap = el.parentElement as HTMLElement;
+      // A name, not the element: chai stalls formatting a mismatched element.
+      const focusName = () => {
+        const a = active() as HTMLElement | null;
+        return a?.matches('.ts-slot') ? `cell ${a.dataset.row},${a.dataset.col}` : words(a);
+      };
+      const listed = () => !visible(cell(el, 0, 1));
+      await waitUntil(listed, 'not list at 320px');
+      cell(el, 0, 2).focus();
+      await key(el, 'Enter');
+      const selected = el.selection;
+      expect(selected?.minutes).to.equal(60);
+      const review = button(el, 'Review selection')!;
+      const resized = async (width: string, list: boolean) => {
+        wrap.style.inlineSize = width;
+        await waitUntil(() => listed() === list, `layout at ${width}`);
+        await el.updateComplete;
+        await nextFrame();
+      };
+      // Review selection keeps focus through both resize directions.
+      review.focus();
+      await resized('760px', false);
+      expect(focusName(), 'grid').to.equal(words(review));
+      await resized('320px', true);
+      expect(focusName(), 'list').to.equal(words(review));
+      // Hidden and shown again (the detected view flips while hidden), then focus returns.
+      wrap.hidden = true;
+      await wait(150);
+      wrap.hidden = false;
+      review.focus();
+      await waitUntil(listed, 'list again');
+      await el.updateComplete;
+      await nextFrame();
+      await nextFrame();
+      expect(focusName(), 'after hide and show').to.equal(words(review));
+      expect(el.selection).to.deep.equal(selected);
+      // The day controls keep focus too.
+      const next = button(el, 'Next day')!;
+      next.focus();
+      await resized('760px', false);
+      expect(focusName(), 'day control').to.equal(words(next));
+      // A focused time the list hides still moves to the time that stands for it.
+      cell(el, 0, 1).focus();
+      await resized('320px', true);
+      expect(at()).to.deep.equal([0, 0]);
+      // Hiding the whole component drops focus; showing it again does not take focus back.
+      wrap.hidden = true;
+      await wait(150);
+      wrap.hidden = false;
+      await waitUntil(listed, 'list after showing');
+      await el.updateComplete;
+      await nextFrame();
+      await nextFrame();
+      expect(focusName(), 'shown again').to.not.match(/^cell /);
+    });
+
     it('44px targets, and state is never colour alone (a mark per state)', async () => {
       const el = await make();
       el.selection = { itemId: 'room-314', start: '2026-12-14T10:00', end: '2026-12-14T11:00' };

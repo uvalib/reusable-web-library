@@ -548,6 +548,8 @@ export class UvalibTimeSlots extends UvalibElement {
   private focusAfter = false;
   private focusHeading = false;
   private focusing = false;
+  /** A focused slot the layout hid: the browser dropped its focus (#147). */
+  private hiddenSlotLostFocus = false;
   private announceTimer?: ReturnType<typeof setTimeout>;
   /** The day's zone names in order: two on the days the clocks change. */
   private zones: string[] = [];
@@ -635,7 +637,13 @@ export class UvalibTimeSlots extends UvalibElement {
     if (list === this.listView) return;
     this.listView = list;
     // The focused slot may be one the list hides: keep focus on the one that stands for it.
-    if (this.focusedInside()) this.focusAfter = true;
+    // Focus on a control (Review selection, the day buttons) stays where it is (#147).
+    // A hidden slot has usually lost focus before this runs.
+    const lost =
+      this.hiddenSlotLostFocus &&
+      (!document.activeElement || document.activeElement === document.body);
+    this.hiddenSlotLostFocus = false;
+    if (this.focusedSlot() || lost) this.focusAfter = true;
   }
 
   // --- data ------------------------------------------------------------------------------
@@ -888,11 +896,25 @@ export class UvalibTimeSlots extends UvalibElement {
 
   /** The roving tab stop follows focus, however it got there. */
   private onFocusin(e: FocusEvent) {
+    this.hiddenSlotLostFocus = false;
     const target = (e.target as Element).closest?.('.ts-slot') as HTMLElement | null;
     if (!target || this.focusing) return;
     const row = Number(target.dataset.row);
     const col = Number(target.dataset.col);
     if (row !== this.active.row || col !== this.active.col) this.active = { row, col };
+  }
+
+  /**
+   * Focus leaving a slot to nowhere because the list view hid that slot. Not when the
+   * whole component was hidden: showing it again should not take focus.
+   */
+  private onFocusout(e: FocusEvent) {
+    const slot = (e.target as Element).closest?.('.ts-slot');
+    this.hiddenSlotLostFocus =
+      !!slot &&
+      !e.relatedTarget &&
+      !slot.getClientRects().length &&
+      !!slot.closest('.ts-grid')?.getClientRects().length;
   }
 
   private onClick(e: MouseEvent) {
@@ -1053,12 +1075,21 @@ export class UvalibTimeSlots extends UvalibElement {
     if (hadFocus) this.focusAfter = true;
   }
 
-  private focusedInside(): boolean {
+  private focusedElement(): Element | null {
     const a =
       this.renderRoot instanceof ShadowRoot
         ? this.renderRoot.activeElement
         : document.activeElement;
-    return !!a && (this.renderRoot as Node).contains(a) && a !== this;
+    return a && (this.renderRoot as Node).contains(a) && a !== this ? a : null;
+  }
+
+  private focusedInside(): boolean {
+    return !!this.focusedElement();
+  }
+
+  /** Whether a time slot has focus (not a control such as Review selection). */
+  private focusedSlot(): boolean {
+    return !!this.focusedElement()?.closest('.ts-slot');
   }
 
   private canReview(): boolean {
@@ -1253,6 +1284,7 @@ export class UvalibTimeSlots extends UvalibElement {
         @keydown=${this.onKeydown}
         @click=${this.onClick}
         @focusin=${this.onFocusin}
+        @focusout=${this.onFocusout}
       >
         <thead role="rowgroup">
           <tr role="row" aria-rowindex="1">
