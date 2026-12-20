@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Let hosts cancel time-slot day navigation before the date changes (#148).
+- Hide grid rows with their cards, move Load more focus into card controls, and offer compact layouts and a new-tab notice separate from the checkbox label (#149, #150, #152, #154).
+- Export inline RIS text through the host and load citation formats on demand without copying placeholder text (#151, #153).
+
 ## v1.34.1 — 2026-12-20
 
 - Keep focus on Review selection and the day buttons when `uvalib-time-slots` switches between list and grid, for example after being hidden and shown. A focused time the list hides still moves to the time that stands for it (#147).

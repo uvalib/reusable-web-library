@@ -588,7 +588,10 @@ export class UvalibPager extends UvalibElement {
   private entries(list: HTMLElement): HTMLElement[] {
     if (list.localName === 'uvalib-card-grid') {
       const ul = (list.shadowRoot ?? list).querySelector('ul');
-      if (ul) return [...ul.children].filter((n): n is HTMLElement => n instanceof HTMLElement);
+      if (ul)
+        return [...ul.children].filter(
+          (n): n is HTMLElement => n instanceof HTMLElement && !n.hidden,
+        );
     }
     return [...list.children].filter((n): n is HTMLElement => n instanceof HTMLElement);
   }
@@ -630,6 +633,14 @@ export class UvalibPager extends UvalibElement {
     else roots.push(el);
     for (const root of roots) {
       if (!(root instanceof HTMLElement)) continue;
+
+      // A grid can wrap a shadow card in a light-DOM list item, or slot it.
+      const card =
+        root.localName === 'uvalib-card' ? root : root.querySelector(':scope > uvalib-card');
+      const control = card?.shadowRoot?.querySelector<HTMLElement>(
+        'input.card-select-input:not([disabled]), a.title-link[href]',
+      );
+      if (control) return control;
       if (root !== el && this.canFocus(root)) return root;
       const inner = root.querySelector<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary',
@@ -649,7 +660,7 @@ export class UvalibPager extends UvalibElement {
     const given = firstNew instanceof HTMLElement && firstNew.isConnected ? firstNew : null;
     let target = given ?? this.firstNew();
     if (!(target instanceof HTMLElement)) return;
-    if (!given) target = this.focusIn(target) ?? target;
+    if (!given || given.localName === 'uvalib-card') target = this.focusIn(target) ?? target;
     if (this.isDisabled(target)) {
       target.tabIndex = -1;
       this.pendingCount = -1;

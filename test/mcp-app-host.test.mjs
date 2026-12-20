@@ -970,3 +970,117 @@ for (const [dir, query, expected] of [
       await context.close();
     }
   });
+
+test('inline RIS reaches the host as a named UTF-8 download', async (t) => {
+  if (skip(t)) return;
+  const { context, page, host } = await open({});
+  try {
+    await host.ready();
+    const ris = 'TY  - BOOK\r\nTI  - Café #1 & 2\r\nER  - ';
+    await host.frame.evaluate(async (text) => {
+      const el = document.querySelector('uvalib-citation');
+      el.risText = text;
+      await el.updateComplete;
+      el.shadowRoot.querySelector('a[download]').click();
+    }, ris);
+    await page.waitForFunction(() => window.__fakeMcpHost.downloads.length > 0, null, {
+      timeout: 5000,
+    });
+    const state = await host.state();
+    assert.deepEqual(state.badDownloads, []);
+    assert.deepEqual(state.downloads, [
+      {
+        contents: [
+          {
+            type: 'resource',
+            resource: {
+              uri: 'file:///citation.ris',
+              mimeType: 'application/x-research-info-systems',
+              text: ris,
+            },
+          },
+        ],
+      },
+    ]);
+    assert.deepEqual(await host.violations(), []);
+  } finally {
+    await context.close();
+  }
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`${theme}: compact selectable results fit a narrow frame with separate link and checkbox names`, async (t) => {
+    if (skip(t)) return;
+    const { context, page, host } = await open({ theme });
+    try {
+      await host.ready();
+      await host.frame.waitForFunction(
+        () => document.querySelector('site-alerts')?.data !== undefined,
+        null,
+      );
+      const frame = host.frame;
+      const sizes = await frame.evaluate(async () => {
+        const main = document.querySelector('main');
+        main.innerHTML = `<h1>Results</h1><uvalib-card-grid selectable no-selection-bar>
+    <uvalib-card heading-level="2" item-id="1" new-tab href="https://example.org/1"><span slot="heading">Climate policy</span>Jane Smith · Book · Available at Shannon Library</uvalib-card>
+    <uvalib-card heading-level="2" item-id="2" href="https://example.org/2"><span slot="heading">Climate science</span>Jane Smith · Book</uvalib-card>
+    </uvalib-card-grid><uvalib-pager mode="load-more" shown="2" total="5"></uvalib-pager>`;
+        const grid = main.querySelector('uvalib-card-grid');
+        const card = grid.querySelector('uvalib-card');
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const full = grid.offsetHeight;
+        grid.compact = true;
+        await grid.updateComplete;
+        const compact = grid.offsetHeight;
+        const height = main.offsetHeight;
+        const target = card.shadowRoot.querySelector('.card-select').offsetHeight;
+        grid.compact = false;
+        await grid.updateComplete;
+        const restored = grid.offsetHeight;
+        card.compact = true;
+        await card.updateComplete;
+        const single = grid.offsetHeight;
+        grid.compact = true;
+        await grid.updateComplete;
+        return {
+          width: innerWidth,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          full,
+          compact,
+          restored,
+          single,
+          height,
+          target,
+        };
+      }, null);
+      assert.equal(sizes.width, 320);
+      assert.equal(sizes.overflow, false);
+      assert.ok(sizes.compact < sizes.single && sizes.single < sizes.full, JSON.stringify(sizes));
+      assert.equal(sizes.full, sizes.restored);
+      assert.ok(sizes.height <= 500 && sizes.target >= 44, JSON.stringify(sizes));
+      const link = frame.getByRole('link', {
+        name: 'Climate policy (opens in a new tab)',
+        exact: true,
+      });
+      assert.equal(await link.count(), 1);
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.equal(
+        await frame.getByRole('checkbox', { name: 'Select Climate policy', exact: true }).count(),
+        1,
+      );
+      const { violations } = await strictAxe(page, { frame: 'iframe' });
+      assert.deepEqual(formatViolations(violations), []);
+      await frame.evaluate(() => {
+        document.querySelector('uvalib-card').hidden = true;
+      }, null);
+      await frame.waitForFunction(
+        () => document.querySelector('uvalib-card-grid').shadowRoot.querySelector('li').hidden,
+        null,
+        { timeout: 3000 },
+      );
+      assert.equal(await frame.getByRole('listitem').count(), 1);
+    } finally {
+      await context.close();
+    }
+  });
+}

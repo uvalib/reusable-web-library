@@ -723,6 +723,8 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `href` | `string \| undefined` |  | Makes the card one link: the heading stretches over the card. Empty is not a link. |
+| `compact` | `boolean` | `false` | Reduce padding and gaps without shrinking text or controls. |
+| `new-tab` | `boolean` | `false` | Open the heading link in a new tab and announce that on the link alone. |
 | `media-shape` | `string` | `''` | `circle` crops the media to a centered circle and keeps the image alt. Anything else is ignored, with one console warning. |
 | `heading-level` | `number \| undefined` |  | Heading level of the title, 1–6. Unset, it is one below the nearest heading before this card, or 3 when there is none. Any other value is ignored. |
 | `selectable` | `boolean` | `false` | Selectable mode: a labelled checkbox before the title, and the title link (with `href`) an ordinary link instead of the whole card. Off, the card is unchanged. Reflected. |
@@ -779,6 +781,7 @@ A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces h
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
+| `compact` | `boolean` | `false` | Reduce grid gaps and card padding for compact results. |
 | `min-card-width` | `string \| undefined` |  | When a length (`16rem`, `240px`, `20ch`, `40%`), the grid fills by that minimum instead of the fixed 4/2/1 columns. Any other value is ignored. |
 | `selectable` | `boolean` | `false` | Every card is selectable, and a selection bar shows the count with Clear. Reflected. |
 | `no-selection-bar` | `boolean` | `false` | With `selectable`: no selection bar (the app shows the count and Clear itself). |
@@ -2339,6 +2342,7 @@ A booking availability grid: rows are spaces, equipment or appointment types, co
 |---|---|
 | `uvalib-time-slots-review` | Explicit Review selection activation. Detail is `{ selection }` for the current valid range. Bubbles and is composed. The host handles review and booking. |
 | `change` | The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed. |
+| `uvalib-time-slots-before-day` | Before day navigation, with the proposed `{ date, direction, available }`. Cancel synchronously to keep the current grid and focus while loading. Set items and date on success. Bubbles and is composed. |
 | `uvalib-time-slots-day` | The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' \| 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' \| 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed. |
 

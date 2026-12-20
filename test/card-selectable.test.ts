@@ -80,6 +80,16 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(cardBox(el).getBoundingClientRect().height).to.be.greaterThan(label.height);
     });
 
+    it('announces a new tab only on the link, even with a selectable heading', async () => {
+      const el = await make('selectable item-id="b1" new-tab href="#r"');
+      expect(linkOf(el)!.textContent).to.include('(opens in a new tab)');
+      expect(labelledByText(boxOf(el)!)).to.equal('Select Rotunda');
+      el.href = undefined;
+      await el.updateComplete;
+      expect(linkOf(el)).to.equal(null);
+      expect(root(el).querySelector('.link-hint')).to.equal(null);
+    });
+
     it('a click on the card body does not select it; the checkbox does, with an event', async () => {
       const el = await make('selectable item-id="b1"');
       const seen: unknown[] = [];

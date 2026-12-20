@@ -26,6 +26,8 @@ const structuralRules = (host: string) => `
     container-type: inline-size;
     min-width: 0;
   }
+  ${hostFn(host, '[compact]')} { --uvalib-card-padding: 0.5rem 0.75rem; --uvalib-card-gap: 0.25rem; }
+  ${hostFn(host, '[compact]')} ul { gap: 0.5rem; }
   ${host} ul {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -160,6 +162,9 @@ export interface SelectionChangeDetail {
 export class UvalibCardGrid extends UvalibElement {
   static styles = [shadowStructure, barLook];
 
+  /** Reduce grid gaps and card padding for compact results. */
+  @property({ type: Boolean, reflect: true }) compact = false;
+
   /**
    * When a length (`16rem`, `240px`, `20ch`, `40%`), the grid fills by that minimum
    * instead of the fixed 4/2/1 columns. Any other value is ignored.
@@ -276,7 +281,7 @@ export class UvalibCardGrid extends UvalibElement {
   }
 
   /** Shadow DOM: one named slot per card, so each card is its own grid cell. */
-  private names: string[] = [];
+  private hiddenCards: boolean[] = [];
   private observer?: MutationObserver;
   private warnedOther = false;
   private warnedWidth = false;
@@ -375,9 +380,12 @@ export class UvalibCardGrid extends UvalibElement {
       card.setAttribute('data-grid-slot', '');
       if (card.getAttribute('slot') !== name) card.setAttribute('slot', name);
     });
-    const names = cards.map((_, i) => `card-${i}`);
-    if (names.join('|') !== this.names.join('|')) {
-      this.names = names;
+    const hidden = cards.map((card) => card.hasAttribute('hidden'));
+    if (
+      hidden.length !== this.hiddenCards.length ||
+      hidden.some((value, i) => value !== this.hiddenCards[i])
+    ) {
+      this.hiddenCards = hidden;
       if (!fromUpdate && this.hasUpdated) this.requestUpdate();
     }
   }
@@ -445,6 +453,9 @@ export class UvalibCardGrid extends UvalibElement {
           }),
         );
       }
+      cards.forEach((card, i) =>
+        ul.children[i]!.toggleAttribute('hidden', card.hasAttribute('hidden')),
+      );
     } finally {
       this.placing = false;
       this.arm();
@@ -453,15 +464,29 @@ export class UvalibCardGrid extends UvalibElement {
 
   private arm(): void {
     if (this.placing) return;
-    this.observer ??= new MutationObserver(() => {
-      if (this.placing) return;
+    this.observer ??= new MutationObserver((records) => {
+      if (
+        this.placing ||
+        !records.some((r) =>
+          r.type === 'attributes'
+            ? (r.target as Element).localName === 'uvalib-card'
+            : this.lightDom || r.target === this,
+        )
+      )
+        return;
       if (this.lightDom) this.layoutLight();
       else this.assignSlots(false);
     });
-    this.observer.observe(this, { childList: true });
+    this.observer.observe(
+      this,
+      this.lightDom
+        ? { childList: true }
+        : { childList: true, subtree: true, attributeFilter: ['hidden'] },
+    );
     // subtree: a card lives in an <li>, so removing it does not change the <ul>'s own children.
     const ul = this.lightDom ? this.renderRoot.querySelector('ul') : null;
-    if (ul) this.observer.observe(ul, { childList: true, subtree: true });
+    if (ul)
+      this.observer.observe(ul, { childList: true, subtree: true, attributeFilter: ['hidden'] });
   }
 
   protected override willUpdate(): void {
@@ -514,7 +539,7 @@ export class UvalibCardGrid extends UvalibElement {
         <ul role="list"></ul>`;
     return html`${this.renderBar()}
       <ul role="list">
-        ${this.names.map((name) => html`<li role="listitem"><slot name=${name}></slot></li>`)}
+        ${this.hiddenCards.map((hidden, i) => html`<li role="listitem" ?hidden=${hidden}><slot name=${`card-${i}`}></slot></li>`)}
       </ul>`;
   }
 }

@@ -396,6 +396,61 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       }
     });
 
+    it('exports inline RIS without allowing arbitrary data URLs', async () => {
+      const el = await make();
+      const link = () => root(el).querySelector<HTMLAnchorElement>('a[download]');
+      for (const href of ['data:text/html,unsafe', 'javascript:alert(1)']) {
+        el.risHref = href;
+        await settle(el);
+        expect(link()).to.equal(null);
+      }
+      el.risText = 'TY  - BOOK\nTI  - Café & #1';
+      await settle(el);
+      expect(link()!.download).to.equal('citation.ris');
+      expect(decodeURIComponent(link()!.href.split(',')[1]!)).to.equal(el.risText);
+    });
+
+    for (const dark of [true, false]) {
+      it(`keeps lazy formats navigable and copy safe in ${dark ? 'dark' : 'light'} mode`, async () => {
+        const check = async () => {
+          const el = await make();
+          const events: string[] = [];
+          el.addEventListener('uvalib-citation-format', (e) =>
+            events.push((e as CustomEvent).detail.format),
+          );
+          const first = { format: 'APA', text: 'Loaded' };
+          el.citations = [first, { format: 'MLA', state: 'unloaded' }];
+          await settle(el);
+          radios(el)[0]!.focus();
+          await sendKeys({ press: 'ArrowRight' });
+          await settle(el);
+          expect(events).to.deep.equal(['MLA']);
+          for (const state of ['unloaded', 'loading', 'error', undefined] as const) {
+            el.citations = [first, { format: 'MLA', state, text: state ? 'Placeholder' : 'Ready' }];
+            await settle(el);
+            expect(isFocused(radios(el)[1]!)).to.equal(true);
+            expect(copyButton(el).hidden).to.equal(!!state);
+            expect(status(el).textContent).to.include(
+              state === 'error'
+                ? 'Could not load'
+                : state === 'loading'
+                  ? 'Loading'
+                  : state
+                    ? 'not loaded'
+                    : '',
+            );
+            expect(region(el)?.textContent).to.equal(state ? undefined : 'Ready');
+            await expectNoAxeViolations(el);
+          }
+          await sendKeys({ press: 'ArrowLeft' });
+          await settle(el);
+          expect(events).to.deep.equal(['MLA', 'APA']);
+        };
+        if (dark) await inDarkMode(check);
+        else await check();
+      });
+    }
+
     it('ris-href adds a Download RIS link with download; actions slot after it', async () => {
       const el = await make(
         'ris-href="/record/u123.ris"',

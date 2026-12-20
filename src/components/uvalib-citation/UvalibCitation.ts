@@ -21,6 +21,8 @@ export interface CitationItem {
    * case the fallback is `text` or, if omitted, the markup as literal text.
    */
   html?: string;
+  /** On-demand formats stay selectable but cannot be copied until the host supplies content. */
+  state?: 'unloaded' | 'loading' | 'error';
 }
 
 /** A format as drawn: its name, the safe copy of its citation, and that copy's key. */
@@ -29,6 +31,7 @@ interface Format {
   nodes: Node[];
   key: string;
   rich: boolean;
+  status?: string;
 }
 
 const TAG = 'uvalib-citation';
@@ -287,13 +290,16 @@ export class UvalibCitation extends UvalibElement {
   @property({ type: Boolean }) remember = false;
 
   /**
-   * The citations as data, for apps: `{ format, text?, html? }`. Wins over the children while
+   * The citations as data: `{ format, text?, html?, state? }`. Use unloaded, loading or error until the format is ready. Wins over the children while
    * set; `undefined` goes back to them.
    */
   @property({ attribute: false }) citations?: CitationItem[];
 
   /** A RIS file for the record: adds a download link. */
   @property({ type: String, attribute: 'ris-href' }) risHref = '';
+
+  /** Inline RIS file contents. Takes precedence over ris-href. Property only. */
+  @property({ attribute: false }) risText = '';
 
   /** The RIS link's text. */
   @property({ type: String, attribute: 'ris-label' }) risLabel = 'Download RIS';
@@ -396,6 +402,16 @@ export class UvalibCitation extends UvalibElement {
       const name = normalize(i?.format);
       if (!name) {
         this.warnOnce('format', 'ignoring a citation with no format.');
+        continue;
+      }
+      if (i.state || (i.text == null && i.html == null)) {
+        const status =
+          i.state === 'error'
+            ? `Could not load the ${name} citation.`
+            : i.state === 'loading'
+              ? `Loading ${name} citation…`
+              : `${name} citation not loaded.`;
+        formats.push({ name, status, key: status, nodes: [], rich: false });
         continue;
       }
       let source: Node[];
@@ -510,7 +526,7 @@ export class UvalibCitation extends UvalibElement {
 
   private copy(): void {
     const f = this.selected;
-    if (!f) return;
+    if (!f || f.status) return;
     trackEvent(this, [TAG, 'copy', f.name]);
     // The safe copy itself, not the rendered region (which holds Lit's markers).
     const box = this.ownerDocument.createElement('div');
@@ -530,6 +546,17 @@ export class UvalibCitation extends UvalibElement {
   }
 
   private renderRis() {
+    if (typeof this.risText === 'string' && this.risText.trim()) {
+      // Replace unpaired surrogates before URI encoding, preserving Unicode pairs.
+      const data = encodeURIComponent(this.risText.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'));
+      return html`<a
+        class="uvalib-button"
+        href=${'data:application/x-research-info-systems;charset=utf-8,' + data}
+        download="citation.ris"
+        @click=${this.download}
+        >${normalize(this.risLabel) || 'Download RIS'}</a
+      >`;
+    }
     const href = normalize(this.risHref);
     if (!href) return nothing;
     if (!safeHref(href, this.ownerDocument.baseURI)) {
@@ -546,6 +573,9 @@ export class UvalibCitation extends UvalibElement {
     const f = this.selected;
     if (!f) return nothing;
     const labelId = `${this.uid}-label`;
+    const citation = f.status
+      ? nothing
+      : html`<div class="citation" role="region" aria-label="${f.name} citation">${f.nodes}</div>`;
     return html`<div class="wrap" role="group" aria-labelledby=${labelId}>
       <p class="label ${this.hideLabel ? 'visually-hidden' : ''}" id=${labelId}>
         ${normalize(this.label) || 'Cite this item'}
@@ -563,12 +593,16 @@ export class UvalibCitation extends UvalibElement {
             >`,
         )}
       </div>
-      <div class="citation" role="region" aria-label="${f.name} citation">${f.nodes}</div>
+      ${citation}
       <div class="actions">
-        <button type="button" class="uvalib-button" @click=${this.copy}>Copy citation</button>
+        <button type="button" ?hidden=${!!f.status} class="uvalib-button" @click=${this.copy}>
+          Copy citation
+        </button>
         ${this.renderRis()}
         <span class="extra">${this.lightDom ? nothing : html`<slot name="actions"></slot>`}</span>
-        <span class="status" role="status" aria-atomic="true">${this.copies.message()}</span>
+        <span class="status" role="status" aria-atomic="true"
+          >${f.status ?? this.copies.message()}</span
+        >
       </div>
     </div>`;
   }

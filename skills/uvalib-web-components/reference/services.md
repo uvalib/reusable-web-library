@@ -23,6 +23,8 @@ Use these only on library.virginia.edu (or with the data endpoints repointed): t
 
 ## Booking time slots
 
+An asynchronous host can intercept `uvalib-time-slots-before-day` for either a day button or Page Up/Down. Its detail contains the proposed `date`, `direction` and `available`. Call `preventDefault()` before awaiting the request to keep the current day, selection and focus. On failure, announce the error and let the visitor retry. On success set `items` and `date` together. Ignore stale responses. Without cancellation the usual synchronous navigation and `uvalib-time-slots-day` event continue unchanged.
+
 A grid of bookable times (study rooms, equipment, consultations; LibCal-style) is `<uvalib-time-slots>` (`uvalib-time-slots.js`), never a hand-built table of buttons or a grid of checkboxes.
 
 ```html

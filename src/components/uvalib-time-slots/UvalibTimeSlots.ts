@@ -272,6 +272,7 @@ const text = (s: unknown): string => (typeof s === 'string' ? s.replace(/\s+/g, 
  * @tagname uvalib-time-slots
  * @fires uvalib-time-slots-review - Explicit Review selection activation. Detail is `{ selection }` for the current valid range. Bubbles and is composed. The host handles review and booking.
  * @fires change - The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed.
+ * @fires uvalib-time-slots-before-day - Before day navigation, with the proposed `{ date, direction, available }`. Cancel synchronously to keep the current grid and focus while loading. Set items and date on success. Bubbles and is composed.
  * @fires uvalib-time-slots-day - The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' | 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' | 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed.
  * @csspart grid - The table (`role="grid"`).
@@ -1141,9 +1142,20 @@ export class UvalibTimeSlots extends UvalibElement {
   private changeDay(step: 1 | -1, fromGrid: boolean): boolean {
     const date = this.target(step);
     if (!date) return false;
+    const available = this.days.includes(date);
+    const direction = step > 0 ? 'next' : 'previous';
+    const proceed = this.dispatchEvent(
+      new CustomEvent<TimeSlotsDayDetail>('uvalib-time-slots-before-day', {
+        detail: { date, direction, available },
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    );
+    // Cancellation handled the key. Don't announce that the day doesn't exist.
+    if (!proceed) return true;
     this.flushAnalytics();
     this.date = date;
-    const available = this.days.includes(date);
     this.announceNext = true;
     this.message = `Showing ${fullDate(date)}.`;
     this.open = false;
@@ -1168,7 +1180,6 @@ export class UvalibTimeSlots extends UvalibElement {
         this.focusAfter = true;
       } else this.focusHeading = true;
     }
-    const direction = step > 0 ? 'next' : 'previous';
     this.dispatchEvent(
       new CustomEvent<TimeSlotsDayDetail>('uvalib-time-slots-day', {
         detail: { date, direction, available },

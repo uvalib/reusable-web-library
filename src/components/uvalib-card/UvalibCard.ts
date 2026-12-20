@@ -67,7 +67,9 @@ const structuralRules = (host: string) => `
   ${host} .arrow { flex: none; }
   ${hostFn(host, ':dir(rtl)')} .arrow,
   ${hostFn(host, '[dir="rtl"]')} .arrow { transform: scaleX(-1); }
-  ${host} .body { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+  ${hostFn(host, '[compact]')} { --uvalib-card-padding: 0.5rem 0.75rem; --uvalib-card-gap: 0.25rem; }
+  ${host} .link-hint { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path: inset(50%); white-space:nowrap; }
+  ${host} .body { display: flex; flex-direction: column; gap: var(--uvalib-card-gap, 0.5rem); min-width: 0; }
   ${host} .excerpt { margin: 0; overflow-wrap: anywhere; }
   ${host} .media { position: relative; }
   ${host} .media img, ${host} .media video {
@@ -298,7 +300,7 @@ export class UvalibCard extends UvalibElement {
         box-shadow: 0 0 0 2px var(--uva-color-button-bg, var(--uva-blue-alt, #007bac));
       }
       .body {
-        padding: 1rem 1.25rem;
+        padding: var(--uvalib-card-padding, 1rem 1.25rem);
         flex: 1 1 auto;
       }
       /* Short heading: balanced lines. Longer excerpt: no one-word last line. Both are
@@ -416,6 +418,12 @@ export class UvalibCard extends UvalibElement {
 
   /** Makes the card one link: the heading stretches over the card. Empty is not a link. */
   @property({ type: String }) href?: string;
+
+  /** Reduce padding and gaps without shrinking text or controls. */
+  @property({ type: Boolean, reflect: true }) compact = false;
+
+  /** Open the heading link in a new tab and announce that on the link alone. */
+  @property({ type: Boolean, attribute: 'new-tab' }) newTab = false;
 
   /**
    * `circle` crops the media to a centered circle and keeps the image alt. Anything else
@@ -892,7 +900,7 @@ export class UvalibCard extends UvalibElement {
     const tag = unsafeStatic(`h${this.level}`);
     const href = this.linkHref;
     if (href)
-      return staticHtml`<${tag} class="title"><a class="title-link" href=${href}>${inner}${this.selectable ? nothing : arrow}</a></${tag}>`;
+      return staticHtml`<${tag} class="title"><a class="title-link" href=${href} target=${this.newTab ? '_blank' : nothing} rel=${this.newTab ? 'noopener' : nothing}>${inner}${this.newTab ? html`<span class="link-hint"> (opens in a new tab)</span>` : nothing}${this.selectable ? nothing : arrow}</a></${tag}>`;
     return staticHtml`<${tag} class="title">${inner}</${tag}>`;
   }
 

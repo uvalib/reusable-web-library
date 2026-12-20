@@ -511,6 +511,10 @@ When a visitor prints a page (meeting minutes, a finding aid, an article), `<sit
 
 `<uvalib-card>` is one summary: a collection (title and “N texts”), a photo, or anything similar. `<uvalib-card-grid>` lays those cards out. `<uvalib-pager>` is the previous/next row on a reading page, or a numbered page list. Entries: `uvalib-card.js`, `uvalib-card-grid.js` and `uvalib-pager.js` on the CDN, and the same paths under `@uvalib/web-components/` on npm.
 
+For dense results, set `compact` on the grid to tighten its gaps and the padding inside cards, or on an individual card. Text size and checkbox targets stay the same. Measure the rendered content before choosing how many results to show in a short frame. Set `card.hidden` to remove its list item and gap while retaining its position and selection. After rendering more results call `pager.loaded()` with the grid linked by `for`, or pass the first new card. Focus moves to its checkbox or title link, including in shadow DOM.
+
+Use `<uvalib-card href="/record/1" new-tab>` for a title link that opens in a new tab. The notice belongs to the link alone. A selectable card's checkbox still reads “Select” followed by the title. Without a safe link the attribute has no effect.
+
 ```html
 <script
   type="module"
@@ -769,6 +773,32 @@ Both follow dark mode through the role tokens and reflow at 320px; `no-style` ke
 ## Citations
 
 `<uvalib-citation>` shows one record's citation in several formats, as Virgo's Cite dialog does (MLA, APA, Chicago, Bluebook), with a Copy citation button and an optional Download RIS link. Entry: `uvalib-citation.js` on the CDN, `@uvalib/web-components/uvalib-citation.js` on npm. See the [Citation](https://uvalib.github.io/reusable-web-library/#citation) example. For a single citation in a record's details, `<uvalib-metadata citation="…">` (How to cite, with its own Copy citation button) is still the simpler choice.
+
+For an inline file, set `citation.risText` to raw RIS text. It takes precedence over `ris-href` and creates a UTF-8 download named `citation.ris`. In an MCP App, `connectMcpApp` routes the file to the host. Keep `ris-href` for ordinary web URLs. It still rejects `data:` and `javascript:`.
+
+For on-demand citations, keep all formats in the array. Give the initial format content or load it explicitly. A visitor choosing another format emits `uvalib-citation-format`. While a format is unloaded, loading or in error, the radio group stays available, the status is announced politely and Copy citation is hidden. Replace the array to update a format. Omit `state` when supplying the result.
+
+```js
+// loadFormat returns plain citation text for this record.
+citation.citations = [
+  { format: 'APA', text: apa },
+  { format: 'MLA', state: 'unloaded' },
+];
+citation.addEventListener('uvalib-citation-format', async ({ detail }) => {
+  const entry = citation.citations.find((item) => item.format === detail.format);
+  if (!entry || !['unloaded', 'error'].includes(entry.state)) return;
+  const pending = { format: entry.format, state: 'loading' };
+  const replace = (old, next) => {
+    citation.citations = citation.citations.map((item) => (item === old ? next : item));
+  };
+  replace(entry, pending);
+  try {
+    replace(pending, { format: entry.format, text: await loadFormat(entry.format) });
+  } catch {
+    replace(pending, { format: entry.format, state: 'error' });
+  }
+});
+```
 
 ```html
 <script
@@ -2824,6 +2854,8 @@ Three elements show opening hours from the library's own data, for library.virgi
 
 `<uvalib-time-slots>` is a booking availability grid: rows are spaces, equipment or appointment types, columns the day's time slots, and each slot is free, unknown, taken or not available (outside opening hours, over the person's limits). The visitor chooses a run of consecutive free slots on one row, between the rules' minimum and maximum length; the element reports the choice and the app books it. It makes no requests: data comes in as properties. Made for LibCal-style space and equipment booking, including MCP Apps (a sandboxed frame 320–700px wide). Entry: `uvalib-time-slots.js` on the CDN, `@uvalib/web-components/uvalib-time-slots.js` on npm. See the [Time slots](https://uvalib.github.io/reusable-web-library/#time-slots) example.
 
+An asynchronous host can intercept `uvalib-time-slots-before-day` for either a day button or Page Up/Down. Its detail contains the proposed `date`, `direction` and `available`. Call `preventDefault()` before awaiting the request to keep the current day, selection and focus. On failure, announce the error and let the visitor retry. On success set `items` and `date` together. Ignore stale responses. Without cancellation the usual synchronous navigation and `uvalib-time-slots-day` event continue unchanged.
+
 ```html
 <script
   type="module"
@@ -4435,6 +4467,8 @@ One card: a collection (title and “N texts”), a photo (image, count, date, c
 | Attribute | Type | Default | Description |
 |---|---|---|---|
 | `href` | `string \| undefined` |  | Makes the card one link: the heading stretches over the card. Empty is not a link. |
+| `compact` | `boolean` | `false` | Reduce padding and gaps without shrinking text or controls. |
+| `new-tab` | `boolean` | `false` | Open the heading link in a new tab and announce that on the link alone. |
 | `media-shape` | `string` | `''` | `circle` crops the media to a centered circle and keeps the image alt. Anything else is ignored, with one console warning. |
 | `heading-level` | `number \| undefined` |  | Heading level of the title, 1–6. Unset, it is one below the nearest heading before this card, or 3 when there is none. Any other value is ignored. |
 | `selectable` | `boolean` | `false` | Selectable mode: a labelled checkbox before the title, and the title link (with `href`) an ordinary link instead of the whole card. Off, the card is unchanged. Reflected. |
@@ -4491,6 +4525,7 @@ A grid of `<uvalib-card>` elements. It is a list, so a screen reader announces h
 
 | Attribute | Type | Default | Description |
 |---|---|---|---|
+| `compact` | `boolean` | `false` | Reduce grid gaps and card padding for compact results. |
 | `min-card-width` | `string \| undefined` |  | When a length (`16rem`, `240px`, `20ch`, `40%`), the grid fills by that minimum instead of the fixed 4/2/1 columns. Any other value is ignored. |
 | `selectable` | `boolean` | `false` | Every card is selectable, and a selection bar shows the count with Clear. Reflected. |
 | `no-selection-bar` | `boolean` | `false` | With `selectable`: no selection bar (the app shows the count and Clear itself). |
@@ -6051,6 +6086,7 @@ A booking availability grid: rows are spaces, equipment or appointment types, co
 |---|---|
 | `uvalib-time-slots-review` | Explicit Review selection activation. Detail is `{ selection }` for the current valid range. Bubbles and is composed. The host handles review and booking. |
 | `change` | The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed. |
+| `uvalib-time-slots-before-day` | Before day navigation, with the proposed `{ date, direction, available }`. Cancel synchronously to keep the current grid and focus while loading. Set items and date on success. Bubbles and is composed. |
 | `uvalib-time-slots-day` | The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed. |
 | `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' \| 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' \| 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed. |
 

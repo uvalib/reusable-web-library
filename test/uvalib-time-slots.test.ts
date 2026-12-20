@@ -280,6 +280,41 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       });
     }
 
+    it('lets an async host decline a day and retry without moving focus, date or selection', async () => {
+      const el = await make('request-days', [{ ...ITEMS[0]!, slots: day('2097-01-12') }]);
+      el.date = '2097-01-12';
+      await el.updateComplete;
+      const slot = cell(el, 0, 0);
+      slot.focus();
+      slot.click();
+      await el.updateComplete;
+      const selection = el.selection;
+      const attempts: TimeSlotsDayDetail[] = [];
+      const committed: string[] = [];
+      el.addEventListener('uvalib-time-slots-day', () => committed.push(el.date));
+      el.addEventListener('uvalib-time-slots-before-day', (e) => {
+        expect(el.date).to.equal('2097-01-12');
+        attempts.push((e as CustomEvent<TimeSlotsDayDetail>).detail);
+        e.preventDefault();
+      });
+      await key(el, 'PageDown');
+      expect(active()).to.equal(slot);
+      const next = button(el, 'Next day')!;
+      next.focus();
+      next.click();
+      await el.updateComplete;
+      expect(active()).to.equal(next);
+      expect(el.selection).to.deep.equal(selection);
+      expect(el.date).to.equal('2097-01-12');
+      const request = { date: '2097-01-13', direction: 'next', available: false };
+      expect(attempts).to.deep.equal([request, request]);
+      expect(committed).to.deep.equal([]);
+      el.items = [{ ...ITEMS[0]!, slots: day(request.date) }];
+      el.date = request.date;
+      await el.updateComplete;
+      expect(heading(el).textContent).to.include('January 13');
+    });
+
     it('a layout change keeps focus on a control and remaps only a focused time (#147)', async () => {
       const el = await make('review-action', ITEMS, '320px');
       const wrap = el.parentElement as HTMLElement;

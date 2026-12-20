@@ -60,6 +60,33 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       });
     });
 
+    it('hides the list wrapper without leaving a gap and restores order', async () => {
+      const el = await make(3);
+      await columnCount(el, '320px');
+      const cards = [...el.querySelectorAll<HTMLElement>('uvalib-card')];
+      const visible = () =>
+        [...root(el).querySelectorAll('li')].filter((li) => li.getClientRects().length);
+      const original = visible();
+      const height = el.offsetHeight;
+      cards[1]!.hidden = true;
+      cards[2]!.hidden = true;
+      await settle(el);
+      expect(visible()).to.deep.equal([original[0]]);
+      expect(el.offsetHeight).to.be.closeTo(cards[0]!.offsetHeight, 1);
+      expect(original[1]!.hidden).to.equal(true);
+      cards[1]!.hidden = false;
+      cards[2]!.hidden = false;
+      await settle(el);
+      expect(visible()).to.deep.equal(original);
+      expect(el.offsetHeight).to.equal(height);
+      el.compact = true;
+      await settle(el);
+      expect(el.offsetHeight).to.be.lessThan(height);
+      el.compact = false;
+      await settle(el);
+      expect(el.offsetHeight).to.equal(height);
+    });
+
     it('is a list of cards', async () => {
       const el = await make();
       await settle(el);

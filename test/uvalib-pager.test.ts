@@ -613,6 +613,32 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       input.remove();
     });
 
+    for (const selectable of [true, false]) {
+      it(`loads into a shadow card's ${selectable ? 'checkbox' : 'link'}`, async () => {
+        const grid = await fixture<HTMLElement>(
+          `<uvalib-card-grid id="results" ${attr} ${selectable ? 'selectable' : ''}><uvalib-card item-id="a"><span slot="heading">Old</span></uvalib-card></uvalib-card-grid>`,
+        );
+        const pager = await make('mode="load-more" for="results" shown="1" total="4"');
+        root(pager).querySelector('button')!.focus();
+        await sendKeys({ press: 'Enter' });
+        const card = document.createElement('uvalib-card') as UvalibCard;
+        card.href = '#new';
+        card.itemId = 'b';
+        card.innerHTML = '<span slot="heading">New</span>';
+        grid.append(card);
+        await nextFrame();
+        await card.updateComplete;
+        await nextFrame();
+        const control = card.shadowRoot!.querySelector(selectable ? 'input' : 'a.title-link');
+        expect(control).not.to.equal(null);
+        pager.loaded();
+        expect(card.shadowRoot!.activeElement).to.equal(control);
+        root(pager).querySelector('button')!.focus();
+        pager.loaded(card);
+        expect(card.shadowRoot!.activeElement).to.equal(control);
+      });
+    }
+
     it('finds the list inside a shadow root and the new card in a light-DOM grid', async () => {
       const host = document.createElement('div');
       document.body.append(host);
