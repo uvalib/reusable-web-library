@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Finish list confirmations when the host removes skipped items during a request. Exclude them from retries and outcome counts (#155).
+- Mark free slots with a ring, filter the key, and group free ranges in read-only lists. Use `compact` when the host supplies the instructions and time zone (#156).
+- Compare several days with `view="summary"` on `uvalib-time-slots`. A space and day can open a detailed view through `uvalib-availability-select` (#157).
+
 ## v1.35.0 — 2026-12-20
 
 - Let hosts cancel time-slot day navigation before the date changes (#148).

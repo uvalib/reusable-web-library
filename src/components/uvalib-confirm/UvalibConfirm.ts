@@ -1061,8 +1061,15 @@ export class UvalibConfirm extends UvalibElement {
 
   /** List mode, before each render: take results, and set `state` when they are all in. */
   private listUpdate(changed: PropertyValues<this>): void {
+    const waiting = this.pending.length > 0;
     if (changed.has('items')) {
       this.removed.clear();
+      if (waiting) {
+        // A host may remove skipped items before or alongside the remaining results.
+        const listed = new Set(this.ids);
+        this.pending = this.pending.filter((id) => listed.has(id));
+        for (const id of this.taken.keys()) if (!listed.has(id)) this.taken.delete(id);
+      }
       this.moved = true;
     }
     if (this.moved && this.lightDom && this.hasUpdated) this.park();
@@ -1082,11 +1089,7 @@ export class UvalibConfirm extends UvalibElement {
     // Restored busy: wait for the items without a result (none: the outcome at once).
     const restored = now === 'busy' && !this.attempt && !this.pending.length;
     if (restored) this.pending = this.ids.filter((id) => !this.taken.has(id));
-    if (
-      now === 'busy' &&
-      (restored || this.pending.length) &&
-      this.pending.every((id) => this.taken.has(id))
-    ) {
+    if (now === 'busy' && (restored || waiting) && this.pending.every((id) => this.taken.has(id))) {
       const kinds = this.ids.map((id) => this.taken.get(id)?.status);
       this.state = kinds.includes('failed')
         ? 'failed'

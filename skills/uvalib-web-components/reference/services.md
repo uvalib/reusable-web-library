@@ -23,6 +23,21 @@ Use these only on library.virginia.edu (or with the data endpoints repointed): t
 
 ## Booking time slots
 
+For browsing a single day, use `readonly` (JavaScript `readOnly`) to disable selection and group consecutive free slots in list view. Free times have an open circle. The key shows the day's states and includes Selected when booking is enabled. Add `compact` when the host already explains Eastern Time and how to select a range.
+
+For comparing several days, set `view="summary"` on the same element and supply the same `items` and `rules`. A table compares spaces by day. Below 35rem, Left/Right, Home and End switch day tabs. Days with only unavailable slots are summarized above the results. Set `summaryDates` to an array of New York dates (`YYYY-MM-DD`) to include days with no records. Unknown times stay distinct from booked times. The cancelable `uvalib-availability-select` event requests details without selecting a booking.
+
+```js
+overview.addEventListener('uvalib-availability-select', (event) => {
+  if (event.defaultPrevented) return;
+  const { itemId, date } = event.detail;
+  details.rules = overview.rules;
+  details.items = overview.items.filter((item) => item.id === itemId);
+  details.date = date;
+  details.hidden = false;
+});
+```
+
 An asynchronous host can intercept `uvalib-time-slots-before-day` for either a day button or Page Up/Down. Its detail contains the proposed `date`, `direction` and `available`. Call `preventDefault()` before awaiting the request to keep the current day, selection and focus. On failure, announce the error and let the visitor retry. On success set `items` and `date` together. Ignore stale responses. Without cancellation the usual synchronous navigation and `uvalib-time-slots-day` event continue unchanged.
 
 A grid of bookable times (study rooms, equipment, consultations; LibCal-style) is `<uvalib-time-slots>` (`uvalib-time-slots.js`), never a hand-built table of buttons or a grid of checkboxes.

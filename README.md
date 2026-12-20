@@ -2481,6 +2481,7 @@ Set `items` (a property) and the same panel confirms several items at once, with
 - **Items.** `{ id, title, detail?, status?, statusSlot? }`, plain text only: the title, a short secondary line (`detail`) and a status line, as text (`status`) or as your own element (`statusSlot` names the slot your child uses, e.g. a `<uvalib-loan-status>`; keep the default shadow mode when a framework renders that child). Each id once (a repeat is left out, with a warning). Vue: `:items.prop` and `:results.prop`.
 - **The count.** `{count}` in `heading`, `confirm-label` and `retry-label` becomes “3 books” (`noun`, default “item”; `noun-plural`, default the noun and “s”): “Renew 3 books”. Confirm always names the count: without `{count}` in its label the count is added (“Confirm 3 items”). Both follow removals.
 - **Remove.** Each item has a 44px Remove button named “Remove <title>” (`remove-label`) until Confirm, and again after `failed` or `unknown` on the items not done (drop a recalled book, then try the rest again; done items have none). It fires `uvalib-confirm-remove` (`detail: { id, remaining }`, cancelable); the panel hides the item, moves focus to the next Remove (else the previous one), and announces “Removed Middlemarch. 2 books left.” (`removed-label`, `left-label`). With none left before Confirm it shows and announces “Nothing left to confirm.” (`empty-label`), Confirm cannot be pressed, and focus goes to Cancel (inside the dialog when modal). After an outcome it announces “Removed Middlemarch. 1 book to try again.” (`retry-left-label`), never the summary again; Try again then counts only those left. Removing the last item to try again leaves Close only, with focus on it. The panel never writes `items`: keep your own list in step with the event; a new array shows every item in it again. Do not add items while it is busy: only the ids sent are waited for.
+- If the server skips some items, replace `panel.items` with the remaining items while busy. The panel stops waiting for skipped IDs and excludes them from retries and result counts.
 - **Confirm** sets `busy` and fires `uvalib-confirm` with `detail: { attempt, retry, ids }`.
 - **Results.** Set `results` to `{ [id]: { status: 'done' | 'failed' | 'unknown', message } }`; each shows under its item as it arrives, in words with an icon (a tick, a cross, a question mark; never colour alone): `result-done-label` (“Done.”), `result-failed-label` (“Not done.”, with your reason in `message`), `result-unknown-label` (“May have gone through.”). After Confirm or Try again, a result already in `results` for an id sent does not count: give each fresh result a new object. A result whose `status` is none of these counts as unknown. When every id sent has one, the panel sets `state`: any failed, `failed`; else any unknown, `unknown`; else `done`. Setting an outcome `state` yourself (the call failed or timed out) gives the ids without a result that status, and your state stands.
 - **Summary.** The outcome box leads with “2 renewed, 1 could not be renewed.” (`done-count-label`, `failed-count-label`, `unknown-count-label`, each with `{count}`, the parts over 0), then `message` (or, for unknown, `unknown-hint`) and the outcome slot. It is announced once, politely, in every outcome (single mode announces failed and unknown assertively); focus moves as in single mode (to the box after done or unknown when focus was in the panel; failed keeps it on Try again, unless nothing is left to try again: see `retry="failed"`).
@@ -2853,6 +2854,21 @@ Three elements show opening hours from the library's own data, for library.virgi
 ## Time slots (booking)
 
 `<uvalib-time-slots>` is a booking availability grid: rows are spaces, equipment or appointment types, columns the day's time slots, and each slot is free, unknown, taken or not available (outside opening hours, over the person's limits). The visitor chooses a run of consecutive free slots on one row, between the rules' minimum and maximum length; the element reports the choice and the app books it. It makes no requests: data comes in as properties. Made for LibCal-style space and equipment booking, including MCP Apps (a sandboxed frame 320–700px wide). Entry: `uvalib-time-slots.js` on the CDN, `@uvalib/web-components/uvalib-time-slots.js` on npm. See the [Time slots](https://uvalib.github.io/reusable-web-library/#time-slots) example.
+
+For browsing a single day, use `readonly` (JavaScript `readOnly`) to disable selection and group consecutive free slots in list view. Free times have an open circle. The key shows the day's states and includes Selected when booking is enabled. Add `compact` when the host already explains Eastern Time and how to select a range.
+
+For comparing several days, set `view="summary"` on the same element and supply the same `items` and `rules`. A table compares spaces by day. Below 35rem, Left/Right, Home and End switch day tabs. Days with only unavailable slots are summarized above the results. Set `summaryDates` to an array of New York dates (`YYYY-MM-DD`) to include days with no records. Unknown times stay distinct from booked times. The cancelable `uvalib-availability-select` event requests details without selecting a booking.
+
+```js
+overview.addEventListener('uvalib-availability-select', (event) => {
+  if (event.defaultPrevented) return;
+  const { itemId, date } = event.detail;
+  details.rules = overview.rules;
+  details.items = overview.items.filter((item) => item.id === itemId);
+  details.date = date;
+  details.hidden = false;
+});
+```
 
 An asynchronous host can intercept `uvalib-time-slots-before-day` for either a day button or Page Up/Down. Its detail contains the proposed `date`, `direction` and `available`. Call `preventDefault()` before awaiting the request to keep the current day, selection and focus. On failure, announce the error and let the visitor retry. On success set `items` and `date` together. Ignore stale responses. Without cancellation the usual synchronous navigation and `uvalib-time-slots-day` event continue unchanged.
 
@@ -6064,7 +6080,9 @@ A booking availability grid: rows are spaces, equipment or appointment types, co
 | `date` | `string` | `''` | The day shown, `YYYY-MM-DD` in New York. Default: the first day in the data. |
 | `label` | `string` | `'Availability'` | The grid's name, before the day (default `Availability`). |
 | `item-label` | `string` | `'Space'` | The header of the row-name column (default `Space`). |
-| `view` | `'auto' \| 'grid' \| 'list'` | `'auto'` | `auto` (default: list under 36rem of the element's width), `grid` or `list`. |
+| `view` | `'auto' \| 'grid' \| 'list' \| 'summary'` | `'auto'` | `auto` (default: list under 36rem of the element's width), `grid`, `list` or `summary` for several days. |
+| `readonly` | `boolean` | `false` | Browse without choosing times. In list view, contiguous free times are grouped. |
+| `compact` | `boolean` | `false` | Hide the Eastern Time note and booking hint when the host supplies that context. |
 | `request-days` | `boolean` | `false` | Previous day and Next day are always on; a day without data fires `uvalib-time-slots-day`. |
 | `review-action` | `boolean` | `false` | Offer a Review selection button for a valid selection on the displayed day. |
 | `loading` | `boolean` | `false` | The app is loading slots: the grid is busy and says “Loading times…”. |
@@ -6088,6 +6106,7 @@ A booking availability grid: rows are spaces, equipment or appointment types, co
 | `change` | The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed. |
 | `uvalib-time-slots-before-day` | Before day navigation, with the proposed `{ date, direction, available }`. Cancel synchronously to keep the current grid and focus while loading. Set items and date on success. Bubbles and is composed. |
 | `uvalib-time-slots-day` | The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed. |
+| `uvalib-availability-select` | Summary drill-down request with `{ itemId, date }`. Bubbles, composed and cancelable. The host opens the day. |
 | `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' \| 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' \| 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed. |
 
 #### CSS custom properties

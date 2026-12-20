@@ -5354,7 +5354,7 @@ uvalib-list-filter {
     group: 'Hours',
     title: 'Time slots: book a study room',
     description:
-      'uvalib-time-slots is a booking availability grid: rows are rooms, columns the day’s half hours, each free, unknown, taken or not available, in words and with a mark, not colour alone. Choose a start time (Enter, Space or a click; the minimum is 1 hour), then a later time on the same row for the end (at most 3 hours); Shift with the arrow keys moves the end, Escape clears. Arrow keys, Home and End move, Page Up and Page Down change the day. Under 36rem of its own width it becomes a list of free times. Data comes in as properties (made up here, for today and tomorrow in New York); choose Review selection to check the time, then Cancel to resume editing. This demo makes no bookings.',
+      'uvalib-time-slots is a booking availability grid: rows are rooms, columns the day’s half hours, each free, unknown, taken or not available, in words and with a mark, not colour alone. Choose a start time (Enter, Space or a click; the minimum is 1 hour), then a later time on the same row for the end (at most 3 hours); Shift with the arrow keys moves the end, Escape clears. Arrow keys, Home and End move, Page Up and Page Down change the day. Under 36rem of its own width it becomes a list of free times. Open Compare days to see three days of sample availability, then choose a free window to inspect that room and day. Data comes in as properties (made up here, in New York time); choose Review selection to check the time, then Cancel to resume editing. This demo makes no bookings.',
     files: {
       'index.html': {
         content: page({
@@ -5363,7 +5363,12 @@ uvalib-list-filter {
           body: `    <site-page>
       <h1>Book a study room</h1>
       <h2>Clemons Library, third floor</h2>
-      <uvalib-time-slots review-action id="rooms" label="Study room availability" item-label="Room"></uvalib-time-slots>
+      <details>
+        <summary>Compare days</summary>
+        <uvalib-time-slots view="summary" id="overview" item-label="Room"></uvalib-time-slots>
+      </details>
+      <button type="button" class="uvalib-button" id="all-rooms" hidden>Show all rooms</button>
+      <uvalib-time-slots review-action id="rooms" tabindex="-1" label="Study room availability" item-label="Room"></uvalib-time-slots>
       <dialog id="review" aria-labelledby="review-heading">
         <h2 id="review-heading">Review your selection</h2>
         <p id="summary"></p>
@@ -5373,11 +5378,13 @@ uvalib-list-filter {
       <p id="chosen" role="status"></p>
     </site-page>
     <script type="module">
-      // Made-up availability for today and tomorrow (New York dates), 9am to 9pm.
+      // Made-up availability for three days (New York dates), 9am to 9pm.
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
       const next = new Date(today + 'T12:00:00Z');
       next.setUTCDate(next.getUTCDate() + 1);
       const days = [today, next.toISOString().slice(0, 10)];
+      next.setUTCDate(next.getUTCDate() + 1);
+      days.push(next.toISOString().slice(0, 10));
       const rooms = [
         ['room-314', 'Room 314', 'Seats 6, screen'],
         ['room-316', 'Room 316', 'Seats 4'],
@@ -5405,8 +5412,26 @@ uvalib-list-filter {
         id,
         name,
         details,
-        slots: [...slots(r, 0), ...slots(r, 1)],
+        slots: days.flatMap((_, d) => slots(r, d)),
       }));
+      const overview = document.querySelector('#overview');
+      const allRooms = document.querySelector('#all-rooms');
+      overview.items = el.items;
+      overview.rules = el.rules;
+      function showRooms(items, date) {
+        el.clearSelection();
+        document.querySelector('#chosen').textContent = '';
+        el.date = date;
+        el.items = items;
+        allRooms.hidden = items.length === rooms.length;
+        el.updateComplete.then(() => el.focus());
+      }
+      overview.addEventListener('uvalib-availability-select', (event) => {
+        if (event.defaultPrevented) return;
+        const { itemId, date } = event.detail;
+        showRooms(overview.items.filter((item) => item.id === itemId), date);
+      });
+      allRooms.addEventListener('click', () => showRooms(overview.items, el.date));
       el.addEventListener('change', (e) => {
         const s = e.detail.selection;
         document.querySelector('#chosen').textContent = s

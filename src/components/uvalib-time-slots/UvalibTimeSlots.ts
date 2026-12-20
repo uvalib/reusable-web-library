@@ -145,14 +145,22 @@ const structuralRules = (host: string) => {
     ${scope} .ts-item { position: static; display: block; flex: 1 0 100%; inline-size: auto; max-inline-size: none; }
     ${scope} .ts-slot { display: inline-flex; align-items: center; gap: 0.375rem; min-block-size: 44px; min-inline-size: 44px; box-sizing: border-box; }
     ${scope} .ts-slot.ts-free { min-inline-size: 5.5rem; justify-content: center; }
-    ${scope} .ts-slot:not(.ts-free):not(.ts-run-start) { display: none; }
-    ${scope} .ts-slot:not(.ts-free) .ts-one { display: none; }
+    ${scope} .ts-slot:not(.ts-choice):not(.ts-run-start) { display: none; }
+    ${scope} .ts-slot:not(.ts-choice) .ts-one { display: none; }
     ${scope} .ts-slot.ts-run-start .ts-run { display: inline; }
     ${scope} .ts-slot.ts-free .ts-time { position: static; inline-size: auto; block-size: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap; }
   `;
   return `
   ${host} { display: block; container-type: inline-size; max-inline-size: 100%; }
   ${hostIs('[loading]')} { min-block-size: var(--uvalib-time-slots-min-height, 0); }
+  ${host} .ts-matrix { table-layout: fixed; inline-size: 100%; border-collapse: collapse; }
+  ${host} .ts-overview { overflow-wrap: anywhere; }
+  ${host} .ts-overview button { box-sizing: border-box; min-inline-size: 44px; min-block-size: 44px; max-inline-size: 100%; padding: 2px; white-space: normal; overflow-wrap: anywhere; }
+  ${host} .ts-days { display: none; }
+  @container (width < 35rem) {
+    ${host} .ts-matrix { display: none; }
+    ${host} .ts-days { display: block; }
+  }
   ${host} .ts-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   ${host} .ts-heading { flex: 1 1 12rem; text-align: center; }
   ${host} .ts-header button, ${host} .ts-clear { min-block-size: 44px; min-inline-size: 44px; }
@@ -170,6 +178,7 @@ const structuralRules = (host: string) => {
   }
   ${host} .ts-slot { box-sizing: border-box; min-inline-size: 3rem; block-size: 44px; cursor: pointer; }
   ${host} .ts-slot[aria-disabled='true'] { cursor: not-allowed; }
+  ${hostIs('[readonly]')} .ts-slot { cursor: default; }
   ${host} .ts-run { display: none; }
   ${host} .ts-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; }
   ${host} .ts-legend li { display: inline-flex; align-items: center; gap: 0.375rem; }
@@ -210,7 +219,7 @@ const ICON = {
   unknown: svg`<path d="M5 5a3 3 0 1 1 4 2.8Q8 8.2 8 10M8 13v.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
   taken: svg`<path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
   'not-allowed': svg`<path d="M4 8h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
-  free: svg``,
+  free: svg`<circle cx="8" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/>`,
 };
 const icon = (kind: keyof typeof ICON) =>
   html`<svg
@@ -270,6 +279,7 @@ const text = (s: unknown): string => (typeof s === 'string' ? s.replace(/\s+/g, 
  * as one line in words (`9am to 11am: taken`). `view="grid"` keeps the grid at any width.
  *
  * @tagname uvalib-time-slots
+ * @fires uvalib-availability-select - Summary drill-down request with `{ itemId, date }`. Bubbles, composed and cancelable. The host opens the day.
  * @fires uvalib-time-slots-review - Explicit Review selection activation. Detail is `{ selection }` for the current valid range. Bubbles and is composed. The host handles review and booking.
  * @fires change - The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed.
  * @fires uvalib-time-slots-before-day - Before day navigation, with the proposed `{ date, direction, available }`. Cancel synchronously to keep the current grid and focus while loading. Set items and date on success. Bubbles and is composed.
@@ -296,6 +306,43 @@ export class UvalibTimeSlots extends UvalibElement {
     css`
       .ts-header {
         margin-block-end: 0.5rem;
+      }
+      .ts-matrix th,
+      .ts-matrix td,
+      .ts-days li {
+        border-block-end: 1px solid ${BORDER};
+        padding: 0.25rem;
+        text-align: start;
+      }
+      .ts-matrix caption {
+        font-weight: bold;
+      }
+      .ts-days ul {
+        list-style: none;
+        padding: 0;
+      }
+      .ts-days li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .ts-overview button {
+        font: inherit;
+        color: ${LINK};
+        background: ${RAISED};
+        border: 0;
+        cursor: pointer;
+        text-decoration: underline;
+      }
+      .ts-days [role='tab'] {
+        padding-inline: 0.5rem;
+      }
+      .ts-days [aria-selected='true'] {
+        color: ${ON_ACCENT};
+        background: ${ACCENT};
+        font-weight: bold;
+        border-block-end: 3px solid currentColor;
       }
       .ts-heading {
         font-size: 1.25rem;
@@ -390,7 +437,9 @@ export class UvalibTimeSlots extends UvalibElement {
         color: ${MUTED};
         background: ${TRACK};
       }
+      .ts-slot.ts-free,
       .ts-swatch.ts-free {
+        color: ${LINK};
         background: ${RAISED};
       }
       .ts-slot[aria-selected='true'],
@@ -512,8 +561,18 @@ export class UvalibTimeSlots extends UvalibElement {
   /** The header of the row-name column (default `Space`). */
   @property({ type: String, attribute: 'item-label' }) itemLabel = 'Space';
 
-  /** `auto` (default: list under 36rem of the element's width), `grid` or `list`. */
-  @property({ type: String, reflect: true }) view: 'auto' | 'grid' | 'list' = 'auto';
+  /** `auto` (default: list under 36rem of the element's width), `grid`, `list` or `summary` for several days. */
+  @property({ type: String, reflect: true }) view: 'auto' | 'grid' | 'list' | 'summary' = 'auto';
+
+  /** Additional YYYY-MM-DD dates to include in the summary even when no slots were supplied. */
+  @property({ attribute: false }) summaryDates: string[] = [];
+  @state() private summaryDay = '';
+
+  /** Browse without choosing times. In list view, contiguous free times are grouped. */
+  @property({ type: Boolean, attribute: 'readonly', reflect: true }) readOnly = false;
+
+  /** Hide the Eastern Time note and booking hint when the host supplies that context. */
+  @property({ type: Boolean }) compact = false;
 
   /** Previous day and Next day are always on; a day without data fires `uvalib-time-slots-day`. */
   @property({ type: Boolean, attribute: 'request-days' }) requestDays = false;
@@ -720,7 +779,7 @@ export class UvalibTimeSlots extends UvalibElement {
               runEnd: col + slotMs,
             };
       });
-      // Runs of unavailable cells with the same state and reason, for the list view.
+      // Runs of non-interactive cells with the same state and reason, for the list view.
       let start: Cell | undefined;
       cells.forEach((c, i) => {
         const prev = cells[i - 1];
@@ -730,7 +789,7 @@ export class UvalibTimeSlots extends UvalibElement {
           prev.status === c.status &&
           prev.reason === c.reason &&
           prev.end === c.start;
-        if (c.status === 'free') start = undefined;
+        if (!this.readOnly && c.status === 'free') start = undefined;
         else if (same) start!.runEnd = c.end;
         else {
           start = c;
@@ -751,6 +810,10 @@ export class UvalibTimeSlots extends UvalibElement {
         this.clearSelection();
         this.message = '';
       }
+    }
+    if (this.view === 'summary') {
+      if (changed.has('date')) this.summaryDay = '';
+      return;
     }
     this.dayView = this.buildDay(this.shownDate);
     this.zones = [...new Set(this.dayView.columns.map(zoneName))];
@@ -788,13 +851,16 @@ export class UvalibTimeSlots extends UvalibElement {
   private rep(row: Row, c: number): number {
     if (!this.listView) return c;
     let i = c;
-    while (i > 0 && row.cells[i]!.status !== 'free' && !row.cells[i]!.runStart) i--;
+    while (i > 0 && (this.readOnly || row.cells[i]!.status !== 'free') && !row.cells[i]!.runStart)
+      i--;
     return i;
   }
 
   private navigable(row: Row): number[] {
     return row.cells
-      .map((c, i) => (!this.listView || c.status === 'free' || c.runStart ? i : -1))
+      .map((c, i) =>
+        !this.listView || (!this.readOnly && c.status === 'free') || c.runStart ? i : -1,
+      )
       .filter((i) => i >= 0);
   }
 
@@ -813,6 +879,7 @@ export class UvalibTimeSlots extends UvalibElement {
   protected override updated(changed: PropertyValues<this>) {
     // The view is known once the new styles apply; read it after this update.
     const grid = this.renderRoot.querySelector('.ts-grid');
+    if (changed.has('readOnly') && this.listView && this.focusedSlot()) this.focusAfter = true;
     if (changed.has('view') || grid !== this.lastGrid) {
       this.lastGrid = grid;
       void this.updateComplete.then(() => this.readView());
@@ -848,7 +915,7 @@ export class UvalibTimeSlots extends UvalibElement {
       case 'ArrowRight':
       case 'ArrowLeft': {
         const forward = e.key === 'ArrowRight';
-        if (e.shiftKey && !e.altKey) {
+        if (!this.readOnly && e.shiftKey && !e.altKey) {
           this.adjustEnd(r, forward ? 1 : -1);
           break;
         }
@@ -883,10 +950,10 @@ export class UvalibTimeSlots extends UvalibElement {
         break;
       case 'Enter':
       case ' ':
-        this.activate(r, c, e.shiftKey);
+        if (!this.readOnly) this.activate(r, c, e.shiftKey);
         break;
       case 'Escape':
-        if (this.range) this.clear();
+        if (!this.readOnly && this.range) this.clear();
         else handled = false;
         break;
       default:
@@ -924,7 +991,7 @@ export class UvalibTimeSlots extends UvalibElement {
     const r = Number(target.dataset.row);
     const c = Number(target.dataset.col);
     this.active = { row: r, col: c };
-    this.activate(r, c, e.shiftKey);
+    if (!this.readOnly) this.activate(r, c, e.shiftKey);
   }
 
   // --- selection -------------------------------------------------------------------------
@@ -1207,6 +1274,7 @@ export class UvalibTimeSlots extends UvalibElement {
 
   private summary(): string {
     const r = this.range;
+    if (this.readOnly) return '';
     if (!r) return 'No time selected.';
     const item = this.parsed.find((p) => p.item.id === r.itemId)?.item;
     const minutes = Math.round((r.end - r.start) / 60000);
@@ -1239,7 +1307,7 @@ export class UvalibTimeSlots extends UvalibElement {
 
   private renderCell(row: Row, r: number, cell: Cell, c: number, sel: [number, number] | null) {
     const selected = !!sel && c >= sel[0] && c <= sel[1];
-    const free = cell.status === 'free';
+    const free = cell.status === 'free' && !this.readOnly;
     const activeRow = this.dayView!.rows[this.active.row];
     const focusCol = activeRow ? this.rep(activeRow, this.active.col) : 0;
     const tab = r === this.active.row && c === focusCol ? 0 : -1;
@@ -1249,13 +1317,13 @@ export class UvalibTimeSlots extends UvalibElement {
     return html`<td
       role="gridcell"
       part="slot"
-      class="ts-slot ts-${cell.status}${cell.runStart ? ' ts-run-start' : ''}"
+      class="ts-slot ts-${cell.status}${free ? ' ts-choice' : ''}${cell.runStart ? ' ts-run-start' : ''}"
       data-row=${r}
       data-col=${c}
       aria-colindex=${c + 2}
       tabindex=${tab}
       aria-selected=${free ? String(selected) : nothing}
-      aria-disabled=${free ? nothing : 'true'}
+      aria-disabled=${cell.status === 'free' ? nothing : 'true'}
     >
       ${icon(kind)}<span class="ts-one"
         ><span class="ts-time">${this.t(cell.start)}</span
@@ -1288,7 +1356,8 @@ export class UvalibTimeSlots extends UvalibElement {
         class="ts-grid"
         aria-labelledby="${this.uid}-label ${this.uid}-heading"
         aria-describedby="${this.uid}-keys"
-        aria-multiselectable="true"
+        aria-readonly=${this.readOnly ? 'true' : nothing}
+        aria-multiselectable=${this.readOnly ? nothing : 'true'}
         aria-rowcount=${day.rows.length + 1}
         aria-colcount=${day.columns.length + 1}
         aria-busy=${this.loading ? 'true' : nothing}
@@ -1311,7 +1380,7 @@ export class UvalibTimeSlots extends UvalibElement {
         </thead>
         <tbody role="rowgroup">
           ${day.rows.map((row, r) => {
-            const sel = this.rangeIn(row);
+            const sel = this.readOnly ? null : this.rangeIn(row);
             return html`<tr role="row" class="ts-row" aria-rowindex=${r + 2}>
               <th role="rowheader" class="ts-item" aria-colindex="1">
                 ${row.item.name}
@@ -1329,13 +1398,146 @@ export class UvalibTimeSlots extends UvalibElement {
     </div>`;
   }
 
+  private tabKey(e: KeyboardEvent) {
+    const tabs = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.ts-days [role=tab]')];
+    const index = tabs.indexOf(e.currentTarget as HTMLButtonElement);
+    const next =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? tabs.length - 1
+          : e.key === 'ArrowRight'
+            ? index + 1
+            : e.key === 'ArrowLeft'
+              ? index - 1
+              : null;
+    if (next == null) return;
+    e.preventDefault();
+    const tab = tabs[(next + tabs.length) % tabs.length]!;
+    tab.focus();
+    tab.click();
+  }
+
+  private renderOverview() {
+    const dates = new Set(this.days);
+    for (const d of Array.isArray(this.summaryDates) ? this.summaryDates : [])
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && addDays(d, 0) === d)
+        dates.add(d);
+    const open = new Set<string>();
+    const rows = this.parsed.map(({ item, slots }) => {
+      const byDate = new Map<string, Parsed['slots']>();
+      for (const slot of slots) {
+        const d = dateInNewYork(slot.start);
+        if (slot.status !== 'not-allowed') open.add(d);
+        if (!byDate.has(d)) byDate.set(d, []);
+        byDate.get(d)!.push(slot);
+      }
+      return { item, byDate };
+    });
+    const days = [...open].sort();
+    const empty = [...dates].filter((d) => !open.has(d)).sort();
+    const current = [this.summaryDay, this.date].find((d) => open.has(d)) ?? days[0];
+    const cell = ({ item, byDate }: (typeof rows)[number], date: string) => {
+      const slots = byDate.get(date) ?? [];
+      const runs: { start: number; end: number }[] = [];
+      for (const slot of slots) {
+        if (slot.status !== 'free') continue;
+        const prev = runs.at(-1);
+        if (prev && prev.end === slot.start) prev.end = slot.end;
+        else runs.push({ start: slot.start, end: slot.end });
+      }
+      const unknown = slots.some((t) => t.status === 'unknown');
+      if (!runs.length) return unknown ? 'Unknown' : slots.length ? 'No free times' : 'No data';
+      const zones = new Set(slots.flatMap((s) => [zoneName(s.start), zoneName(s.end)]));
+      const ranges = runs
+        .map(({ start, end }) =>
+          zones.size === 1
+            ? `${clock(start)}–${clock(end)}`
+            : `${clock(start)} ${zoneName(start)}–${clock(end)} ${zoneName(end)}`,
+        )
+        .join(', ');
+      return html`<button
+          type="button"
+          aria-label=${`${item.name}, ${fullDate(date)}, free ${ranges}`}
+          @click=${() => this.dispatchEvent(new CustomEvent('uvalib-availability-select', { detail: { itemId: item.id, date }, cancelable: true, composed: true, bubbles: true }))}
+        >
+          ${ranges}</button
+        >${unknown ? ' Other times unknown.' : nothing}`;
+    };
+    const short = (date: string) => longDate(date).slice(0, 3) + ' ' + Number(date.slice(-2));
+    const title = this.label + (this.compact ? '' : ' (Eastern Time)');
+    return html`<div class="ts-overview">
+      ${empty.length ? html`<p>No times offered or reported for ${empty.map(longDate).join('; ')}.</p>` : nothing}
+      ${
+        !current
+          ? !empty.length
+            ? html`<p>${this.loading ? 'Loading times…' : 'No times to show.'}</p>`
+            : nothing
+          : html` <table class="ts-matrix">
+                <caption>
+                  ${title}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">${this.itemLabel}</th>
+                    ${days.map((d) => html`<th scope="col" aria-description=${fullDate(d)}>${short(d)}</th>`)}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows.map(
+                    (row) =>
+                      html`<tr>
+                        <th scope="row">${row.item.name}</th>
+                        ${days.map((d) => html`<td>${cell(row, d)}</td>`)}
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+              <div class="ts-days">
+                <strong>${title}</strong>
+                <div role="tablist" aria-label="Day">
+                  ${days.map(
+                    (d) =>
+                      html`<button
+                        type="button"
+                        role="tab"
+                        id="${this.uid}-${d}"
+                        aria-selected=${String(d === current)}
+                        tabindex=${d === current ? 0 : -1}
+                        aria-controls="${this.uid}-panel"
+                        aria-description=${fullDate(d)}
+                        @keydown=${this.tabKey}
+                        @click=${() => {
+                          this.summaryDay = d;
+                        }}
+                      >
+                        ${short(d)}
+                      </button>`,
+                  )}
+                </div>
+                <div
+                  id="${this.uid}-panel"
+                  role="tabpanel"
+                  aria-labelledby="${this.uid}-${current}"
+                  tabindex="0"
+                >
+                  <ul>
+                    ${rows.map((row) => html`<li><strong>${row.item.name}</strong><span>${cell(row, current)}</span></li>`)}
+                  </ul>
+                </div>
+              </div>`
+      }
+    </div>`;
+  }
+
   render() {
+    if (this.view === 'summary') return this.renderOverview();
     const day = this.dayView ?? { date: '', columns: [], rows: [] };
     const date = day.date;
     const nav = this.renderDayNav();
     const zoneAt = day.columns[0] ?? Date.now();
-    const keys = this.listView
-      ? 'Arrow keys move between times and rows, Home and End to the first and last time. Enter or Space chooses a start time, then a later time on the same row chooses the end. Shift with Left or Right arrow moves the end. Escape clears.'
+    const keys = this.readOnly
+      ? 'Arrow keys move between times and rows, Home and End to the first and last time.'
       : 'Arrow keys move between times and rows, Home and End to the first and last time. Enter or Space chooses a start time, then a later time on the same row chooses the end. Shift with Left or Right arrow moves the end. Escape clears.';
     const dayKeys = nav === nothing ? '' : ' Page Up and Page Down change the day.';
     return html`<div class="ts-header">
@@ -1351,15 +1553,17 @@ export class UvalibTimeSlots extends UvalibElement {
         </div>
         ${nav === nothing ? nothing : nav[1]}
       </div>
-      <p class="ts-note">
+      <p class="ts-note" ?hidden=${this.compact}>
         Times are Eastern Time (${this.zones.join(', then ') || zoneName(zoneAt)}).
       </p>
-      <p class="ts-hint">Choose a start time, then an end time: ${this.rulesText()}.</p>
+      <p class="ts-hint" ?hidden=${this.compact || this.readOnly}>
+        Choose a start time, then an end time: ${this.rulesText()}.
+      </p>
       <ul class="ts-legend" aria-label="Key">
-        ${LEGEND.filter(
-          ([kind]) =>
-            kind !== 'unknown' ||
-            day.rows.some((row) => row.cells.some((cell) => cell.status === 'unknown')),
+        ${LEGEND.filter(([kind]) =>
+          kind === 'selected'
+            ? !this.readOnly && day.rows.length > 0
+            : day.rows.some((row) => row.cells.some((cell) => cell.status === kind)),
         ).map(
           ([kind, word]) =>
             html`<li>
@@ -1371,7 +1575,7 @@ export class UvalibTimeSlots extends UvalibElement {
       <span class="visually-hidden" id="${this.uid}-label">${this.label}</span>
       <span class="visually-hidden" id="${this.uid}-keys">${keys}${dayKeys}</span>
       <div class="ts-status" part="status">
-        <div class="ts-status-line">
+        <div class="ts-status-line" ?hidden=${this.readOnly}>
           <p class="ts-summary">
             ${this.message ? html`<span class="ts-message">${this.message}</span> ` : nothing}<span
               >${this.summary()}</span

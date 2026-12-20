@@ -2320,7 +2320,9 @@ A booking availability grid: rows are spaces, equipment or appointment types, co
 | `date` | `string` | `''` | The day shown, `YYYY-MM-DD` in New York. Default: the first day in the data. |
 | `label` | `string` | `'Availability'` | The grid's name, before the day (default `Availability`). |
 | `item-label` | `string` | `'Space'` | The header of the row-name column (default `Space`). |
-| `view` | `'auto' \| 'grid' \| 'list'` | `'auto'` | `auto` (default: list under 36rem of the element's width), `grid` or `list`. |
+| `view` | `'auto' \| 'grid' \| 'list' \| 'summary'` | `'auto'` | `auto` (default: list under 36rem of the element's width), `grid`, `list` or `summary` for several days. |
+| `readonly` | `boolean` | `false` | Browse without choosing times. In list view, contiguous free times are grouped. |
+| `compact` | `boolean` | `false` | Hide the Eastern Time note and booking hint when the host supplies that context. |
 | `request-days` | `boolean` | `false` | Previous day and Next day are always on; a day without data fires `uvalib-time-slots-day`. |
 | `review-action` | `boolean` | `false` | Offer a Review selection button for a valid selection on the displayed day. |
 | `loading` | `boolean` | `false` | The app is loading slots: the grid is busy and says “Loading times…”. |
@@ -2344,6 +2346,7 @@ A booking availability grid: rows are spaces, equipment or appointment types, co
 | `change` | The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed. |
 | `uvalib-time-slots-before-day` | Before day navigation, with the proposed `{ date, direction, available }`. Cancel synchronously to keep the current grid and focus while loading. Set items and date on success. Bubbles and is composed. |
 | `uvalib-time-slots-day` | The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed. |
+| `uvalib-availability-select` | Summary drill-down request with `{ itemId, date }`. Bubbles, composed and cancelable. The host opens the day. |
 | `uvalib-analytics-event` | For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' \| 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' \| 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed. |
 
 ### CSS custom properties

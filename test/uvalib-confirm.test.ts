@@ -928,6 +928,42 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       }
     });
 
+    it('drops skipped ids while busy and reports only the remaining outcome once', async () => {
+      const rec = recordAnalytics();
+      try {
+        const el = await make();
+        primary(el).focus();
+        primary(el).click();
+        await el.updateComplete;
+        el.items = LOANS().slice(0, 1);
+        await el.updateComplete;
+        expect(el.state).to.equal('busy');
+        await answer(el, { l1: { status: 'failed' }, l2: { status: 'done' } });
+        expect(el.state).to.equal('failed');
+        expect(deepActive() === primary(el)).to.equal(true);
+        expect((await live(el)).polite).to.equal(text(q(el, '.outcome-failed p')));
+        expect(rec.of('uvalib-analytics-event').map((d) => d.event)).to.deep.equal([
+          ['uvalib-confirm', 'confirm', 'items', 3],
+          ['uvalib-confirm', 'results', 'failed', 1],
+        ]);
+        await pastGuard();
+        primary(el).click();
+        await el.updateComplete;
+        expect(el.state).to.equal('busy');
+        el.items = [];
+        await el.updateComplete;
+        expect(el.state).to.equal('done');
+        expect(
+          rec
+            .of('uvalib-analytics-event')
+            .map((d) => d.event)
+            .slice(2),
+        ).to.deep.equal([['uvalib-confirm', 'retry', 'items', 1]]);
+      } finally {
+        rec.restore();
+      }
+    });
+
     it('reports counts only: confirm, results, retry; never titles or ids', async () => {
       const rec = recordAnalytics();
       try {

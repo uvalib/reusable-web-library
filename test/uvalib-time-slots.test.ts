@@ -12,6 +12,7 @@ import {
 } from '../src/components/uvalib-time-slots/UvalibTimeSlots.js';
 import { expectNoAxeViolations } from './helpers/axe.js';
 import { recordAnalytics } from './helpers/analytics.js';
+import { contrast } from './helpers/scheme-colors.js';
 import { inDarkMode } from './helpers/dark.js';
 import { focusFromTop, TAB } from './helpers/keys.js';
 
@@ -140,6 +141,120 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
         await el.updateComplete;
       }
     }
+
+    it('groups free runs in readonly lists and never selects them', async () => {
+      const el = await make('readonly compact review-action', ITEMS, '320px');
+      const seen = changes(el);
+      expect(grid(el).getAttribute('aria-readonly')).to.equal('true');
+      for (const sel of ['.ts-note', '.ts-hint', '.ts-status-line'])
+        expect(visible(root(el).querySelector(sel)!)).to.equal(false);
+      expect(cells(el, 1).filter(visible).map(spoken)).to.deep.equal([
+        '9am to 1pm: free',
+        '1pm to 2pm: taken',
+        '2pm to 5pm: free',
+      ]);
+      await focusCell(el, 1, 0);
+      await key(el, 'ArrowRight');
+      expect(at()).to.deep.equal([1, 8]);
+      await key(el, 'End');
+      expect(at()).to.deep.equal([1, 10]);
+      await key(el, 'Enter');
+      expect(seen).to.deep.equal([]);
+      expect(el.selection).to.equal(null);
+      expect(words(root(el).querySelector('.ts-legend'))).not.to.include('Selected');
+      await expectNoAxeViolations(el.parentElement!);
+    });
+
+    it('marks free cells with a contrasting ring and only shows relevant states', async () => {
+      const el = await make('readonly view="grid" date="2026-12-15"');
+      expect([...root(el).querySelectorAll('.ts-legend li')].map(words)).to.deep.equal(['Free']);
+      const free = cell(el, 0, 0);
+      const check = () => {
+        const ring = free.querySelector('circle')!;
+        expect(
+          contrast(getComputedStyle(ring).stroke, getComputedStyle(free).backgroundColor),
+        ).to.be.at.least(3);
+      };
+      check();
+      await inDarkMode(async () => {
+        check();
+      });
+      await emulateMedia({ forcedColors: 'active' });
+      try {
+        check();
+      } finally {
+        await emulateMedia({ forcedColors: 'none' });
+      }
+      await focusCell(el, 0, 0);
+      await key(el, 'ArrowRight');
+      expect(at()).to.deep.equal([0, 1]);
+      await key(el, 'Enter');
+      expect(el.selection).to.equal(null);
+    });
+
+    it('compares days, preserves gaps and distinguishes unavailable, missing and unknown dates', async () => {
+      const el = await make('view="summary"', [
+        ...ITEMS,
+        {
+          id: 'extra',
+          name: 'Extra',
+          slots: [
+            { start: '2026-12-14T10:00', status: 'unknown' },
+            { start: '2026-12-16T10:00', status: 'not-allowed' },
+          ],
+        },
+      ]);
+      el.summaryDates = ['2026-12-17'];
+      await el.updateComplete;
+      const table = root(el).querySelector('table')!;
+      expect(visible(table)).to.equal(true);
+      expect(words(table.querySelector('caption'))).to.include('Eastern Time');
+      expect(table.querySelectorAll('th[scope=col]')).to.have.length(3);
+      expect(table.querySelectorAll('th[scope=row]')).to.have.length(3);
+      expect(words(root(el).querySelector('.ts-overview p')))
+        .to.include('December 16')
+        .and.include('December 17');
+      expect(words(table.rows[2]!.cells[1])).to.equal('9am–1pm, 2pm–5pm');
+      expect(words(table.rows[3]!.cells[1])).to.equal('Unknown');
+      expect(words(table.rows[3]!.cells[2])).to.equal('No data');
+      await expectNoAxeViolations(el.parentElement!);
+    });
+
+    it('uses roving day tabs and dispatches a cancelable request at 320px', async () => {
+      const el = await make('view="summary"', ITEMS, '320px');
+      expect(visible(root(el).querySelector('table')!)).to.equal(false);
+      const tabs = [...root(el).querySelectorAll<HTMLButtonElement>('[role=tab]')];
+      tabs[0]!.focus();
+      for (const [press, index] of [
+        ['ArrowLeft', 1],
+        ['ArrowRight', 0],
+        ['End', 1],
+        ['Home', 0],
+        ['ArrowRight', 1],
+      ] as const) {
+        await key(el, press);
+        expect(active() === tabs[index]).to.equal(true);
+        expect(tabs[index]!.getAttribute('aria-selected')).to.equal('true');
+        expect(tabs[1 - index]!.tabIndex).to.equal(-1);
+      }
+      const first = root(el).querySelector<HTMLButtonElement>('[role=tabpanel] button')!;
+      expect(words(first)).to.equal('9am–5pm');
+      for (const b of [...tabs, first]) {
+        expect(b.offsetHeight).to.be.at.least(44);
+        expect(b.offsetWidth).to.be.at.least(44);
+      }
+      expect(el.scrollWidth).to.be.at.most(320);
+      const seen: unknown[] = [];
+      el.parentElement!.addEventListener('uvalib-availability-select', (e) => {
+        e.preventDefault();
+        seen.push([(e as CustomEvent).detail, e.defaultPrevented, e.composed]);
+      });
+      first.click();
+      expect(seen).to.deep.equal([[{ itemId: ITEMS[0]!.id, date: '2026-12-15' }, true, true]]);
+      expect(el.selection).to.equal(null);
+      await expectNoAxeViolations(el.parentElement!);
+      await inDarkMode(async () => expectNoAxeViolations(el.parentElement!));
+    });
 
     it('renders a data grid: day heading, time columns, item rows and each slot in words', async () => {
       const el = await make();
