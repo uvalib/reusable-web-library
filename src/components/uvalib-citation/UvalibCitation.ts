@@ -22,7 +22,7 @@ export interface CitationItem {
    */
   html?: string;
   /** On-demand formats stay selectable but cannot be copied until the host supplies content. */
-  state?: 'unloaded' | 'loading' | 'error';
+  state?: 'unloaded' | 'loading' | 'error' | 'unavailable';
 }
 
 /** A format as drawn: its name, the safe copy of its citation, and that copy's key. */
@@ -290,8 +290,9 @@ export class UvalibCitation extends UvalibElement {
   @property({ type: Boolean }) remember = false;
 
   /**
-   * The citations as data: `{ format, text?, html?, state? }`. Use unloaded, loading or error until the format is ready. Wins over the children while
-   * set; `undefined` goes back to them.
+   * The citations as data: `{ format, text?, html?, state? }`. Use `unavailable` when the
+   * record has no citation in that format, `error` when lookup failed, and `unloaded` or
+   * `loading` before the result is known. Wins over the children while set; `undefined` goes back to them.
    */
   @property({ attribute: false }) citations?: CitationItem[];
 
@@ -405,12 +406,10 @@ export class UvalibCitation extends UvalibElement {
         continue;
       }
       if (i.state || (i.text == null && i.html == null)) {
-        const status =
-          i.state === 'error'
-            ? `Could not load the ${name} citation.`
-            : i.state === 'loading'
-              ? `Loading ${name} citation…`
-              : `${name} citation not loaded.`;
+        let status = `${name} citation not loaded.`;
+        if (i.state === 'unavailable') status = `No ${name} citation is available.`;
+        else if (i.state === 'error') status = `Could not load the ${name} citation.`;
+        else if (i.state === 'loading') status = `Loading ${name} citation…`;
         formats.push({ name, status, key: status, nodes: [], rich: false });
         continue;
       }

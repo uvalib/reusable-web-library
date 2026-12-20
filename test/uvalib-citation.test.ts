@@ -410,6 +410,27 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       expect(decodeURIComponent(link()!.href.split(',')[1]!)).to.equal(el.risText);
     });
 
+    it('updates the existing status once when a lookup finds no citation', async () => {
+      const el = await make();
+      el.citations = [{ format: 'APA', state: 'loading' }];
+      await settle(el);
+      const live = status(el);
+      const messages: string[] = [];
+      const observer = new MutationObserver(() => messages.push(live.textContent!.trim()));
+      observer.observe(live, { childList: true, characterData: true, subtree: true });
+      try {
+        for (let i = 0; i < 2; i++) {
+          el.citations = [{ format: 'APA', state: 'unavailable' }];
+          await settle(el);
+        }
+        expect(messages).to.deep.equal(['No APA citation is available.']);
+        expect(copyButton(el).getClientRects()).to.have.length(0);
+        expect(region(el)).to.equal(null);
+      } finally {
+        observer.disconnect();
+      }
+    });
+
     for (const dark of [true, false]) {
       it(`keeps lazy formats navigable and copy safe in ${dark ? 'dark' : 'light'} mode`, async () => {
         const check = async () => {
@@ -425,26 +446,30 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
           await sendKeys({ press: 'ArrowRight' });
           await settle(el);
           expect(events).to.deep.equal(['MLA']);
-          for (const state of ['unloaded', 'loading', 'error', undefined] as const) {
+          const live = status(el);
+          for (const [state, message] of [
+            ['unloaded', 'MLA citation not loaded.'],
+            ['loading', 'Loading MLA citation…'],
+            ['error', 'Could not load the MLA citation.'],
+            [undefined, ''],
+            ['unavailable', 'No MLA citation is available.'],
+          ] as const) {
             el.citations = [first, { format: 'MLA', state, text: state ? 'Placeholder' : 'Ready' }];
             await settle(el);
             expect(isFocused(radios(el)[1]!)).to.equal(true);
             expect(copyButton(el).hidden).to.equal(!!state);
-            expect(status(el).textContent).to.include(
-              state === 'error'
-                ? 'Could not load'
-                : state === 'loading'
-                  ? 'Loading'
-                  : state
-                    ? 'not loaded'
-                    : '',
-            );
+            expect(root(el).querySelectorAll('[role="status"]')).to.have.length(1);
+            expect(status(el) === live).to.equal(true);
+            expect(live.textContent?.trim()).to.equal(message);
             expect(region(el)?.textContent).to.equal(state ? undefined : 'Ready');
             await expectNoAxeViolations(el);
           }
           await sendKeys({ press: 'ArrowLeft' });
           await settle(el);
           expect(events).to.deep.equal(['MLA', 'APA']);
+          expect(status(el).textContent?.trim()).to.equal('');
+          expect(region(el)?.textContent).to.equal('Loaded');
+          expect(copyButton(el).hidden).to.equal(false);
         };
         if (dark) await inDarkMode(check);
         else await check();

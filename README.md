@@ -776,7 +776,9 @@ Both follow dark mode through the role tokens and reflow at 320px; `no-style` ke
 
 For an inline file, set `citation.risText` to raw RIS text. It takes precedence over `ris-href` and creates a UTF-8 download named `citation.ris`. In an MCP App, `connectMcpApp` routes the file to the host. Keep `ris-href` for ordinary web URLs. It still rejects `data:` and `javascript:`.
 
-For on-demand citations, keep all formats in the array. Give the initial format content or load it explicitly. A visitor choosing another format emits `uvalib-citation-format`. While a format is unloaded, loading or in error, the radio group stays available, the status is announced politely and Copy citation is hidden. Replace the array to update a format. Omit `state` when supplying the result.
+For on-demand citations, keep all formats in the array. Give the initial format content or load it explicitly. A visitor choosing another format emits `uvalib-citation-format`. While a format is unloaded, loading, unavailable or in error, the radio group stays available, the status is announced politely and Copy citation is hidden. Replace the array to update a format. Omit `state` when supplying the result.
+
+Use `{ format: 'APA', state: 'unavailable' }` when the record has no APA citation. The component announces “No APA citation is available.” once in its own status region. Leave that announcement to the component. Reserve `error` for a failed lookup.
 
 ```js
 // loadFormat returns plain citation text for this record.

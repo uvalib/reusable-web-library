@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add `state: 'unavailable'` to `uvalib-citation` so visitors can distinguish a missing citation from a failed lookup and choose another format (#158).
+
 ## v1.36.0 — 2026-12-20
 
 - Finish list confirmations when the host removes skipped items during a request. Exclude them from retries and outcome counts (#155).
