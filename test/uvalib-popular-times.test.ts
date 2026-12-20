@@ -924,7 +924,7 @@ describe('uvalib-popular-times (#105)', function () {
 
       it('the stepper: Previous and Next, keys, wrapping; the event, the day and one status (#111)', async () => {
         popularTimesTiming.announce = 0;
-        popularTimesTiming.clear = 300;
+        popularTimesTiming.clear = 1000;
         const el = await make(
           `<uvalib-popular-times ${attr(mode)} day-control="stepper"></uvalib-popular-times>`,
           { days: DAYS },
@@ -956,8 +956,7 @@ describe('uvalib-popular-times (#105)', function () {
         expect(el.getAttribute('day')).to.equal('wed');
         expect(changes).to.deep.equal(['wed']);
         expect(active(el)).to.equal(qa(el, '.pt-step')[1]);
-        await wait(20);
-        expect(text(status)).to.equal('Showing Wednesday');
+        await waitUntil(() => text(status) === 'Showing Wednesday', `status: "${text(status)}"`);
         await sendKeys({ press: ' ' });
         await settle(el);
         expect(name()).to.equal('Thursday');
@@ -998,10 +997,9 @@ describe('uvalib-popular-times (#105)', function () {
           'tue',
         ]);
         expect(active(el)).to.equal(qa(el, '.pt-step')[0]);
-        await wait(20);
-        expect(text(status)).to.equal('Showing Tuesday');
+        await waitUntil(() => text(status) === 'Showing Tuesday', `status: "${text(status)}"`);
         // The app sets the day: no event, no status.
-        await wait(350);
+        await waitUntil(() => text(status) === '', 'status not cleared', { timeout: 3000 });
         el.day = 'fri';
         await settle(el);
         await wait(30);
