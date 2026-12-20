@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## v1.33.0 — 2026-12-19
 
 - Organize the web component and presentation skills by task. Add `uvalib-web-components-development` for library maintainers. The default install still selects only `uvalib-web-components`.
+
+### Features
+
+- add maintainer guidance and organize consumer and deck guides by task
 
 ## v1.32.1 — 2026-12-19
 
