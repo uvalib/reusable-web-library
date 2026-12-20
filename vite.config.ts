@@ -60,6 +60,7 @@ const modules = {
   analytics: 'src/analytics.ts',
   catalog: 'src/catalog.ts',
   loans: 'src/loans.ts',
+  'time-slots': 'src/time-slots.ts',
 };
 
 /** The library floor plans synced from LibCal (floorplans/index.js, one directory per library

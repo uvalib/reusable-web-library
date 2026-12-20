@@ -82,6 +82,7 @@ const manifest = {
     'analytics.js',
     'catalog.js',
     'loans.js',
+    'time-slots.js',
     'floorplans/index.js',
     // Each library's directory, then its floors' drawings (floorplans/<library>/<floor>.js).
     ...readdirSync(join(root, 'src/floorplans'), { recursive: true })

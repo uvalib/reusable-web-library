@@ -1,3 +1,4 @@
+import { slotsFromFreeWindows } from '../src/time-slots.js';
 import { expect, fixture } from '@open-wc/testing';
 import '../src/components/uvalib-time-slots/uvalib-time-slots.js';
 import type {
@@ -112,5 +113,63 @@ describe(`uvalib-time-slots time zone (${Intl.DateTimeFormat().resolvedOptions()
       end: '2026-11-01T01:30:00-05:00',
     };
     expect(el.selection!.minutes).to.equal(120);
+  });
+});
+
+describe('slotsFromFreeWindows', () => {
+  it('offers complete intervals only, preserving empty rows and gaps across rooms', () => {
+    const window = (a: string, b: string) => ({
+      start: '2026-12-14T' + a + '-05:00',
+      end: '2026-12-14T' + b + '-05:00',
+    });
+    const items = slotsFromFreeWindows('2026-12-14', 15, [
+      { id: 'a', name: 'A', windows: [window('10:01', '10:45')] },
+      { id: 'b', name: 'B', windows: [window('12:00', '12:30'), window('10:00', '11:00')] },
+      { id: 'c', name: 'C', windows: [window('11:00', '12:00')] },
+      { id: 'd', name: 'D', windows: [] },
+      { id: 'e', name: 'E', windows: [window('10:00', '25:99')] },
+    ]);
+    expect(items.map((i) => i.id)).to.deep.equal(['a', 'b', 'c', 'd', 'e']);
+    expect(items.map((i) => i.slots.length)).to.deep.equal([96, 96, 96, 96, 96]);
+    const free = items.map((i) =>
+      i.slots.flatMap((s) => (s.status === 'free' ? [s.start.slice(11, 16)] : [])),
+    );
+    expect(free).to.deep.equal([
+      ['10:15', '10:30'],
+      ['10:00', '10:15', '10:30', '10:45', '12:00', '12:15'],
+      ['11:00', '11:15', '11:30', '11:45'],
+      [],
+      [],
+    ]);
+    expect(items[1]!.slots.slice(44, 48).every((s) => s.status === 'unknown')).to.equal(true);
+  });
+  for (const [date, count] of [
+    ['2026-03-08', 92],
+    ['2026-11-01', 100],
+  ] as const) {
+    it(`clips at New York midnight on ${date}`, () => {
+      const slots = slotsFromFreeWindows(date, 15, [
+        {
+          id: 'a',
+          name: 'A',
+          windows: [
+            {
+              start: date + 'T00:00Z',
+              end: date === '2026-03-08' ? '2026-03-09T08:00Z' : '2026-11-02T08:00Z',
+            },
+          ],
+        },
+      ])[0]!.slots;
+      expect(slots).to.have.length(count);
+      expect(slots.every((s) => s.status === 'free' && s.start.startsWith(date))).to.equal(true);
+      expect(slots[0]!.start.slice(11, 16)).to.equal('00:00');
+      expect(slots.at(-1)!.end!.slice(11, 16)).to.equal('00:00');
+      expect(new Set(slots.map((s) => Date.parse(s.start))).size).to.equal(count);
+      expect(slots.filter((s) => s.start.includes('T01:00'))).to.have.length(count === 100 ? 2 : 1);
+    });
+  }
+  it('rejects invalid dates and nonpositive lengths', () => {
+    expect(() => slotsFromFreeWindows('2026-02-30', 15, [])).to.throw(RangeError);
+    expect(() => slotsFromFreeWindows('2026-01-01', 0, [])).to.throw(RangeError);
   });
 });

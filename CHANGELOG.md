@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Distinguish unknown availability and convert free windows into New York day grids with the optional `time-slots.js` helper (#143, #145).
+- Restrict floorplan booking controls by location with `bookableIds` and let visitors request a review explicitly with `review-action` on time slots (#144, #146).
+
 ## v1.33.0 — 2026-12-19
 
 - Organize the web component and presentation skills by task. Add `uvalib-web-components-development` for library maintainers. The default install still selects only `uvalib-web-components`.

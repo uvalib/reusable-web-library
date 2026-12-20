@@ -1,7 +1,7 @@
 // <uvalib-floorplan> in an MCP App (issues #90, #91, #92): availability for a chosen time with
 // free times, a booking action the App handles, and the App-sized answer view.
 import { expect, fixture } from '@open-wc/testing';
-import { emulateMedia, setViewport } from '@web/test-runner-commands';
+import { emulateMedia, sendKeys, setViewport } from '@web/test-runner-commands';
 import '../src/components/uvalib-floorplan/uvalib-floorplan.js';
 import type { UvalibFloorplan } from '../src/components/uvalib-floorplan/UvalibFloorplan.js';
 import type { LibmapsLibrary } from '../src/components/uvalib-floorplan/types.js';
@@ -221,6 +221,46 @@ describe('uvalib-floorplan: a booking action the App handles (#91)', function ()
 
   for (const mode of MODES) {
     describe(mode, () => {
+      for (const answer of [true, false]) {
+        it(`limits booking to eligible locations while details are open (answer=${answer})`, async () => {
+          const [a, b] = gsc();
+          const el = await make(`<uvalib-floorplan ${attr(mode)} book-action></uvalib-floorplan>`, {
+            data: clemons,
+            answer,
+            bookableIds: [a!.id],
+            availability: { [b!.libcal!.id]: { status: 'available' } },
+          });
+          const control = () =>
+            [...root(el).querySelectorAll<HTMLElement>('button,a')].find(
+              (n) => text(n) === 'Book this space',
+            );
+          const ids: string[] = [];
+          el.addEventListener('uvalib-floorplan-book', (e) => {
+            e.preventDefault();
+            ids.push((e as CustomEvent).detail.id);
+          });
+          el.locate(b!.id);
+          await settle(el);
+          expect(control()).to.equal(undefined);
+          el.locate(a!.id);
+          await settle(el);
+          const btn = control()!;
+          btn.focus();
+          await sendKeys({ press: 'Enter' });
+          expect(ids).to.deep.equal([a!.id]);
+          el.bookableIds = [];
+          btn.click();
+          await el.updateComplete;
+          expect(control()).to.equal(undefined);
+          el.bookHref = 'https://cal.lib.virginia.edu/space/{id}';
+          await el.updateComplete;
+          expect(control()).to.equal(undefined);
+          el.bookableIds = [a!.id];
+          await el.updateComplete;
+          expect(control()?.localName).to.equal('a');
+          expect(ids).to.deep.equal([a!.id]);
+        });
+      }
       it('book-action: a button that fires uvalib-floorplan-book for the App', async () => {
         const [a, b] = gsc();
         const rec = recordAnalytics();

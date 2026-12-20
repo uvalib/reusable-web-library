@@ -6,6 +6,7 @@ import {
   type TimeSlot,
   type TimeSlotItem,
   type TimeSlotsChangeDetail,
+  type TimeSlotsReviewDetail,
   type TimeSlotsDayDetail,
   type UvalibTimeSlots,
 } from '../src/components/uvalib-time-slots/UvalibTimeSlots.js';
@@ -186,6 +187,98 @@ for (const mode of ['shadow', 'no-shadow-dom'] as const) {
       await el.updateComplete;
       expect(button(el, 'Next day')).to.equal(undefined);
     });
+
+    it('does not review a range after the host revokes availability', async () => {
+      const el = await make('review-action');
+      cell(el, 0, 2).click();
+      await el.updateComplete;
+      const review = button(el, 'Review selection')!;
+      let count = 0;
+      el.addEventListener('uvalib-time-slots-review', () => count++);
+      el.items = [];
+      review.click();
+      await el.updateComplete;
+      expect(el.selection).to.equal(null);
+      expect(button(el, 'Review selection')).to.equal(undefined);
+      expect(count).to.equal(0);
+    });
+
+    for (const width of ['760px', '320px']) {
+      it(`keeps unknown time distinct and blocks selection across it at ${width}`, async () => {
+        const slots = day('2026-12-14', {
+          '09:30': { status: 'unknown', reason: 'No report' },
+          '10:30': { end: 'broken' },
+        }).slice(0, 4);
+        const el = await make('', [{ id: 'a', name: 'Room A', slots }], width);
+        el.rules = { slotMinutes: 30 };
+        await el.updateComplete;
+        const gap = cell(el, 0, 1);
+        expect(words(root(el).querySelector('.ts-legend'))).to.include('Availability unknown');
+        expect(spoken(gap)).to.include('availability unknown, No report');
+        if (width === '320px') expect(shown(gap)).to.include('availability unknown');
+        expect(gap.getAttribute('aria-disabled')).to.equal('true');
+        expect(cell(el, 0, 3).getAttribute('aria-disabled')).to.equal('true');
+        cell(el, 0, 0).focus();
+        await key(el, 'Enter');
+        await key(el, 'Shift+ArrowRight');
+        expect(el.selection?.minutes).to.equal(30);
+        gap.click();
+        await el.updateComplete;
+        expect(el.selection?.minutes).to.equal(30);
+        cell(el, 0, 2).click();
+        await el.updateComplete;
+        expect(el.selection?.minutes).to.equal(30);
+        expect(button(el, 'Review selection')).to.equal(undefined);
+      });
+
+      it(`reviews only on request and returns from Cancel at ${width}`, async () => {
+        const slots: TimeSlot[] = ['14', '15'].flatMap((d) =>
+          ['00', '15', '30', '45'].map((m) => ({
+            start: `2026-12-${d}T10:${m}`,
+            status: 'free' as const,
+          })),
+        );
+        const el = await make('review-action', [{ id: 'a', name: 'Room A', slots }], width);
+        el.rules = { slotMinutes: 15 };
+        await el.updateComplete;
+        const seen = changes(el);
+        const reviews: TimeSlotsReviewDetail[] = [];
+        const dialog = document.createElement('dialog');
+        const cancel = document.createElement('button');
+        cancel.textContent = 'Cancel';
+        cancel.onclick = () => dialog.close();
+        dialog.append(cancel);
+        el.parentElement!.append(dialog);
+        el.addEventListener('uvalib-time-slots-review', (e) => {
+          reviews.push((e as CustomEvent<TimeSlotsReviewDetail>).detail);
+          dialog.showModal();
+        });
+        const review = () => button(el, 'Review selection');
+        expect(review()).to.equal(undefined);
+        cell(el, 0, 0).focus();
+        await key(el, 'Enter');
+        for (let i = 0; i < 3; i++) await key(el, 'Shift+ArrowRight');
+        expect(seen.map((d) => d.selection?.minutes)).to.deep.equal([15, 30, 45, 60]);
+        expect(reviews).to.have.length(0);
+        const selected = el.selection;
+        review()!.focus();
+        await key(el, 'Enter');
+        await waitUntil(() => dialog.open);
+        expect(reviews).to.deep.equal([{ selection: selected }]);
+        cancel.click();
+        expect(active()).to.equal(review());
+        expect(el.selection).to.deep.equal(selected);
+        button(el, 'Next day')!.click();
+        await el.updateComplete;
+        expect(review()).to.equal(undefined);
+        button(el, 'Previous day')!.click();
+        await el.updateComplete;
+        button(el, 'Clear selection')!.click();
+        await el.updateComplete;
+        expect(review()).to.equal(undefined);
+        expect(reviews).to.have.length(1);
+      });
+    }
 
     it('44px targets, and state is never colour alone (a mark per state)', async () => {
       const el = await make();

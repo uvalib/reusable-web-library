@@ -2100,6 +2100,16 @@ export class UvalibFloorplan extends UvalibElement {
    */
   @property({ type: Boolean, attribute: 'book-action' }) bookAction = false;
 
+  /** Optional location IDs allowed to show booking actions and links, independent of availability. Replace the array to update it. An empty list allows none. */
+  @property({ attribute: false }) bookableIds?: readonly string[];
+
+  private allowsBooking(loc: FloorplanLocation): boolean {
+    return (
+      this.bookableIds === undefined ||
+      (Array.isArray(this.bookableIds) && this.bookableIds.includes(loc.id))
+    );
+  }
+
   /**
    * How busy the library is, and each floor when a source has them, from the page or App (never
    * fetched): `{ library?: summary, floors?: { [floorId]: summary } }`, each summary
@@ -2416,7 +2426,7 @@ export class UvalibFloorplan extends UvalibElement {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has('selected')) this.bookRefused = '';
+    if (changed.has('selected') || changed.has('bookableIds')) this.bookRefused = '';
     if (
       this.openMenu &&
       (changed.has('view') ||
@@ -4108,7 +4118,7 @@ export class UvalibFloorplan extends UvalibElement {
     floor: FloorplanFloor,
     source: 'button' | 'link',
   ): boolean {
-    if (this.isInert) return false;
+    if (this.isInert || !this.allowsBooking(loc)) return false;
     const info = this.availabilityInfoOf(loc);
     const found = this.findLocationById(loc.id);
     trackEvent(this, [TAG, 'book', source, found?.index ?? 0]);
@@ -5031,6 +5041,7 @@ export class UvalibFloorplan extends UvalibElement {
 
   /** The booking link for a LibCal space (`book-href`), or `null`. */
   private bookLink(loc: FloorplanLocation): string | null {
+    if (!this.allowsBooking(loc)) return null;
     const template = this.bookHref.trim();
     if (!template || loc.libcal?.type !== 'space' || !template.includes('{id}')) return null;
     const href = template.split('{id}').join(encodeURIComponent(String(loc.libcal.id)));
@@ -5062,12 +5073,12 @@ export class UvalibFloorplan extends UvalibElement {
     };
     // One link to one place: the booking link replaces a link to the same address, and the
     // App's booking button replaces a reservable place's own booking page.
-    const bookButton = !book && this.bookAction && isBookable(loc);
+    const bookButton = !book && this.bookAction && isBookable(loc) && this.allowsBooking(loc);
     const href =
       loc.href &&
       safeHref(loc.href, this.ownerDocument.baseURI) &&
       !(book && same(book, loc.href)) &&
-      !(bookButton && loc.reservable)
+      !((bookButton || !this.allowsBooking(loc)) && loc.reservable)
         ? loc.href
         : null;
     const access =
@@ -5828,7 +5839,9 @@ export class UvalibFloorplan extends UvalibElement {
       `;
     }
     const book = loc ? this.bookLink(loc) : null;
-    const bookButton = Boolean(loc && !book && this.bookAction && isBookable(loc));
+    const bookButton = Boolean(
+      loc && !book && this.bookAction && isBookable(loc) && this.allowsBooking(loc),
+    );
     return html`
       <div class="fp-shell is-answer" aria-busy=${this.libraryLoading ? 'true' : 'false'}>
         <div class="fp-header" part="header">

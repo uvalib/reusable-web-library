@@ -39,6 +39,7 @@
     "analytics.js": 1350,
     "catalog.js": 3650,
     "loans.js": 3350,
+    "time-slots.js": 2400,
     "uvalib-filter-drawer.js": 15800,
     "uvalib-back-to-top.js": 12600,
     "uvalib-dialog.js": 15900,

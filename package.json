@@ -45,6 +45,10 @@
       "types": "./dist/catalog.d.ts",
       "default": "./dist/catalog.js"
     },
+    "./time-slots.js": {
+      "types": "./dist/time-slots.d.ts",
+      "default": "./dist/time-slots.js"
+    },
     "./loans.js": {
       "types": "./dist/loans.d.ts",
       "default": "./dist/loans.js"

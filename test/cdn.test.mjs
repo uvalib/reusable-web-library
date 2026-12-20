@@ -85,12 +85,35 @@ const floorplanIndex = JSON.parse(
   readFileSync(new URL('../src/data/libmaps/index.json', import.meta.url), 'utf8'),
 );
 
+test('npm and CDN provide the optional free-window helper without a DOM', async () => {
+  const npm = await import('@uvalib/web-components/time-slots.js');
+  const built = await import('../dist-cdn/time-slots.js');
+  const rows = [
+    {
+      id: '314',
+      name: 'Room 314',
+      windows: [
+        { start: '2026-12-13T23:30-05:00', end: '2026-12-14T00:17-05:00' },
+        { start: '2026-12-14T23:45-05:00', end: '2026-12-15T01:00-05:00' },
+      ],
+    },
+  ];
+  const items = npm.slotsFromFreeWindows('2026-12-14', 15, rows);
+  assert.deepEqual(built.slotsFromFreeWindows('2026-12-14', 15, rows), items);
+  assert.deepEqual(
+    items[0].slots.filter((s) => s.status === 'free').map((s) => s.start),
+    ['2026-12-14T00:00:00-05:00', '2026-12-14T23:45:00-05:00'],
+  );
+  assert.ok(!manifest().dependencies['uvalib-time-slots.js'].includes('time-slots.js'));
+});
+
 test('manifest lists the plain modules (analytics.js, catalog.js, loans.js, floorplans/*.js), each built with its helpers', () => {
   const m = manifest();
   assert.deepEqual(m.modules, [
     'analytics.js',
     'catalog.js',
     'loans.js',
+    'time-slots.js',
     'floorplans/index.js',
     // Each library's directory, then its floors' drawings (issue #93), as the index lists them.
     ...floorplanIndex.libraries

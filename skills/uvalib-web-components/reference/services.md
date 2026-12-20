@@ -46,8 +46,9 @@ A grid of bookable times (study rooms, equipment, consultations; LibCal-style) i
 </script>
 ```
 
-- Data in by property only (`items`, `rules`); it fetches nothing. Fetch the availability yourself and book in your app on `change`. `status` is `free`, `taken` or `not-allowed` with an optional `reason` in words (never a person's name). Times without an offset are New York times; everything is shown in America/New_York: do not convert times yourself.
+- Data in by property only (`items`, `rules`); it fetches nothing. Fetch availability in the host. Treat `change` as an edit only. Set `review-action` to open your review dialog on `uvalib-time-slots-review` using `event.detail.selection`. Return focus on Cancel and revalidate on the server before booking. `status` is `free`, `unknown`, `taken` or `not-allowed` with an optional `reason` in words (never a person's name). Times without an offset are New York times; everything is shown in America/New_York: do not convert times yourself.
 - It is an ARIA data grid with one tab stop (arrows, Home/End, Page Up/Down for days), each slot's state in words and a mark, a visible summary and its own polite live region: do not add keyboard handling, live regions or colour-only states. Under 36rem of its own width (or `view="list"`) it lays itself out as a list of free times.
+- For free windows only, import `slotsFromFreeWindows` from `@uvalib/web-components/time-slots.js`. Assign `el.items = slotsFromFreeWindows(date, 15, rows)` and `el.rules = { slotMinutes: 15 }`. Supply a New York date and rows with `id`, `name` and `windows` containing ISO start and end with offsets. Unreported intervals stay unknown and unselectable.
 - Several days: put them all in `items` (one shows, with Previous/Next day), or set `request-days` and answer `uvalib-time-slots-day` (`available: false`) by setting `loading`, then `items`. `selection` and `clearSelection()` set it from script without an event. README: "Time slots (booking)".
 
 ## Popular times

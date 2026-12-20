@@ -565,7 +565,19 @@ describe('playground presets', function () {
         expect(doc.querySelector('#chosen')!.textContent).to.match(
           /^change: room-31\d from \d{4}-\d\d-\d\dT\d\d:\d\d:00-0[45]:00 to .* \(60 minutes\)$/,
         );
-        expect(doc.querySelector<HTMLButtonElement>('#book')!.disabled).to.equal(false);
+        const dialog = doc.querySelector<HTMLDialogElement>('#review')!;
+        expect(dialog.open).to.equal(false);
+        const review = [...el.shadowRoot.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'Review selection',
+        )!;
+        review.focus();
+        review.click();
+        await el.updateComplete;
+        expect(dialog.open).to.equal(true);
+        expect(dialog.textContent).to.include('Eastern Time');
+        dialog.querySelector('button')!.click();
+        expect(dialog.open).to.equal(false);
+        expect(el.shadowRoot.activeElement).to.equal(review);
         expect(doc.documentElement.scrollWidth).to.be.at.most(width);
         await auditPage(doc);
         expect(errors).to.deep.equal([]);

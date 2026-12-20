@@ -5354,7 +5354,7 @@ uvalib-list-filter {
     group: 'Hours',
     title: 'Time slots: book a study room',
     description:
-      'uvalib-time-slots is a booking availability grid: rows are rooms, columns the day’s half hours, each free, taken or not available, in words and with a mark, not colour alone. Choose a start time (Enter, Space or a click; the minimum is 1 hour), then a later time on the same row for the end (at most 3 hours); Shift with the arrow keys moves the end, Escape clears. Arrow keys, Home and End move, Page Up and Page Down change the day. Under 36rem of its own width it becomes a list of free times. Data comes in as properties (made up here, for today and tomorrow in New York); the element reports the choice in a change event and the app books it.',
+      'uvalib-time-slots is a booking availability grid: rows are rooms, columns the day’s half hours, each free, unknown, taken or not available, in words and with a mark, not colour alone. Choose a start time (Enter, Space or a click; the minimum is 1 hour), then a later time on the same row for the end (at most 3 hours); Shift with the arrow keys moves the end, Escape clears. Arrow keys, Home and End move, Page Up and Page Down change the day. Under 36rem of its own width it becomes a list of free times. Data comes in as properties (made up here, for today and tomorrow in New York); choose Review selection to check the time, then Cancel to resume editing. This demo makes no bookings.',
     files: {
       'index.html': {
         content: page({
@@ -5363,8 +5363,13 @@ uvalib-list-filter {
           body: `    <site-page>
       <h1>Book a study room</h1>
       <h2>Clemons Library, third floor</h2>
-      <uvalib-time-slots id="rooms" label="Study room availability" item-label="Room"></uvalib-time-slots>
-      <p><button class="uvalib-button" type="button" id="book" disabled>Book this time</button></p>
+      <uvalib-time-slots review-action id="rooms" label="Study room availability" item-label="Room"></uvalib-time-slots>
+      <dialog id="review" aria-labelledby="review-heading">
+        <h2 id="review-heading">Review your selection</h2>
+        <p id="summary"></p>
+        <p>Example only. No reservation will be made.</p>
+        <form method="dialog"><button class="uvalib-button">Cancel</button></form>
+      </dialog>
       <p id="chosen" role="status"></p>
     </site-page>
     <script type="module">
@@ -5385,6 +5390,7 @@ uvalib-list-filter {
           const start = days[d] + 'T' + pad(Math.floor(m / 60)) + ':' + pad(m % 60);
           const n = (m / 30 + r * 7 + d * 3) % 11;
           const slot = { start, status: n < 3 ? 'taken' : 'free' };
+          if (m === 13 * 60 && r === 1) slot.status = 'unknown';
           if (m >= 18 * 60 && r === 2) {
             slot.status = 'not-allowed';
             slot.reason = 'staff use';
@@ -5403,13 +5409,19 @@ uvalib-list-filter {
       }));
       el.addEventListener('change', (e) => {
         const s = e.detail.selection;
-        document.querySelector('#book').disabled = !s;
         document.querySelector('#chosen').textContent = s
           ? 'change: ' + s.itemId + ' from ' + s.start + ' to ' + s.end + ' (' + s.minutes + ' minutes)'
           : 'change: nothing selected';
       });
-      document.querySelector('#book').addEventListener('click', () => {
-        document.querySelector('#chosen').textContent += '. The app would confirm and book it now.';
+      el.addEventListener('uvalib-time-slots-review', (event) => {
+        const { itemId, start, end } = event.detail.selection;
+        const name = rooms.find(([id]) => id === itemId)[1];
+        const format = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short'
+        });
+        document.querySelector('#summary').textContent =
+          name + ' · ' + format.formatRange(new Date(start), new Date(end)) + ' Eastern Time';
+        document.querySelector('#review').showModal();
       });
     </script>`,
         }),

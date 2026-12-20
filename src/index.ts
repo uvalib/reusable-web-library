@@ -150,6 +150,7 @@ export type {
   TimeSlotSelection,
   TimeSlotStatus,
   TimeSlotsChangeDetail,
+  TimeSlotsReviewDetail,
   TimeSlotsDayDetail,
 } from './components/uvalib-time-slots/UvalibTimeSlots.js';
 export { UvalibCopy } from './components/uvalib-copy/UvalibCopy.js';

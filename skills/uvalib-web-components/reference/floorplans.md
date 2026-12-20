@@ -2,7 +2,7 @@
 
 ## Choose a patron task
 
-- **Booking.** Start from the directory. Use `book-href` for a trusted booking destination or `book-action` for host handling. Confirm availability with the booking system. The [Shannon example](https://github.com/uvalib/reusable-web-library/tree/main/examples/floorplan-tasks) uses illustrative availability and occupancy.
+- **Booking.** Start from the directory. Use `book-href` for a trusted booking destination or `book-action` for host handling. Set `bookableIds` to an array of eligible location IDs for both actions and links. Start with an empty array while loading permissions. Availability is independent. Confirm eligibility and availability with the booking system. The [Shannon example](https://github.com/uvalib/reusable-web-library/tree/main/examples/floorplan-tasks) uses illustrative availability and occupancy.
 - **Quiet study.** Show the age of estimates. Keep unknown and stale readings distinct from quiet places. Preserve directory access when filtering and check the result on a narrow screen.
 - **Stacks.** Handle all call-number outcomes, including a known floor without a marked shelf. Share stable identifiers, leaving searches and booking details out of links. The [links example](https://github.com/uvalib/reusable-web-library/tree/main/examples/floorplan-links) shows host-owned history.
 - **Wayfinding.** Confirm the starting point. Only offer step-free routes with verified corridors and connections. Synced LibCal plans without a graph give floor and landmark context only. Test Previous step, Next step, All steps and Show on map, including the arrival floor on a transition.

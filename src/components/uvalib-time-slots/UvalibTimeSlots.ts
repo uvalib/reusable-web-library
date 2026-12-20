@@ -19,8 +19,8 @@ import {
   zoneName,
 } from './slot-time.js';
 
-/** A slot's state: free to book, already taken, or not allowed (outside hours, over a limit). */
-export type TimeSlotStatus = 'free' | 'taken' | 'not-allowed';
+/** A slot's state: free to book, unreported, already taken, or not allowed (outside hours, over a limit). */
+export type TimeSlotStatus = 'free' | 'taken' | 'unknown' | 'not-allowed';
 
 /** One bookable time on one item. */
 export interface TimeSlot {
@@ -31,9 +31,9 @@ export interface TimeSlot {
   start: string;
   /** ISO 8601 end, read like `start`. Default: `start` plus the rules' `slotMinutes`. */
   end?: string;
-  /** `free`, `taken` or `not-allowed`; anything else is read as `not-allowed`. */
+  /** `free`, `unknown`, `taken` or `not-allowed`; anything else is read as `not-allowed`. */
   status: TimeSlotStatus;
-  /** Why it is taken or not allowed, shown in words (`Outside opening hours`). Never a person's name. */
+  /** Context for an unavailable or unknown time, shown in words (`Outside opening hours`). Never a person's name. */
   reason?: string;
 }
 
@@ -69,6 +69,11 @@ export interface TimeSlotSelection {
 /** `change`'s detail. */
 export interface TimeSlotsChangeDetail {
   selection: TimeSlotSelection | null;
+}
+
+/** The valid selection requested for review, before the host confirms anything. */
+export interface TimeSlotsReviewDetail {
+  selection: TimeSlotSelection;
 }
 
 /** `uvalib-time-slots-day`'s detail. */
@@ -202,6 +207,7 @@ const CONTROL = unsafeCSS('var(--uva-color-control-border, var(--uva-grey, #8080
 
 const ICON = {
   selected: svg`<path d="M3 8.5l3.5 3.5L13 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  unknown: svg`<path d="M5 5a3 3 0 1 1 4 2.8Q8 8.2 8 10M8 13v.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
   taken: svg`<path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
   'not-allowed': svg`<path d="M4 8h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
   free: svg``,
@@ -220,6 +226,7 @@ const icon = (kind: keyof typeof ICON) =>
 
 const WORD: Record<Status | 'selected', string> = {
   free: 'free',
+  unknown: 'availability unknown',
   taken: 'taken',
   'not-allowed': 'not available',
   selected: 'selected',
@@ -227,6 +234,7 @@ const WORD: Record<Status | 'selected', string> = {
 const LEGEND: [keyof typeof ICON, string][] = [
   ['free', 'Free'],
   ['selected', 'Selected'],
+  ['unknown', 'Availability unknown'],
   ['taken', 'Taken'],
   ['not-allowed', 'Not available'],
 ];
@@ -237,7 +245,7 @@ const text = (s: unknown): string => (typeof s === 'string' ? s.replace(/\s+/g, 
 
 /**
  * A booking availability grid: rows are spaces, equipment or appointment types, columns the
- * day's time slots, each slot free, taken or not available (outside opening hours, over the
+ * day's time slots, each slot free, unknown, taken or not available (outside opening hours, over the
  * person's limits), in words as well as by look. The visitor chooses a run of consecutive free
  * slots on one row, from the rules' minimum to their maximum length; the element reports it in
  * `change` (item id, start, end) and the app confirms the booking. Data comes in as properties
@@ -262,6 +270,7 @@ const text = (s: unknown): string => (typeof s === 'string' ? s.replace(/\s+/g, 
  * as one line in words (`9am to 11am: taken`). `view="grid"` keeps the grid at any width.
  *
  * @tagname uvalib-time-slots
+ * @fires uvalib-time-slots-review - Explicit Review selection activation. Detail is `{ selection }` for the current valid range. Bubbles and is composed. The host handles review and booking.
  * @fires change - The visitor changed the selection (chose, moved the end, cleared). `detail` is `{ selection }`: `{ itemId, start, end, minutes }` (ISO 8601 with New York's offset) or null. Not fired when the app sets `selection` or `items`. Bubbles and is composed.
  * @fires uvalib-time-slots-day - The visitor moved to another day (the buttons, Page Up or Page Down). `detail` is `{ date, direction, available }` (`available` false: the data has no slots for it, so supply them). Bubbles and is composed.
  * @fires uvalib-analytics-event - For `<site-analytics>`: `['uvalib-time-slots', 'select', 'grid' | 'list', <minutes>]` a second after the visitor's last change to a selection, `['uvalib-time-slots', 'clear']` when they clear it, and `['uvalib-time-slots', 'day-change', 'next' | 'previous']`. Never an item's name or id, a reason or a time. Bubbles and is composed.
@@ -468,6 +477,7 @@ export class UvalibTimeSlots extends UvalibElement {
         .ts-swatch {
           border-color: CanvasText;
         }
+        .ts-unknown,
         .ts-taken,
         .ts-not-allowed {
           color: GrayText;
@@ -506,6 +516,9 @@ export class UvalibTimeSlots extends UvalibElement {
 
   /** Previous day and Next day are always on; a day without data fires `uvalib-time-slots-day`. */
   @property({ type: Boolean, attribute: 'request-days' }) requestDays = false;
+
+  /** Offer a Review selection button for a valid selection on the displayed day. */
+  @property({ type: Boolean, attribute: 'review-action' }) reviewAction = false;
 
   /** The app is loading slots: the grid is busy and says “Loading times…”. */
   @property({ type: Boolean, reflect: true }) loading = false;
@@ -648,10 +661,19 @@ export class UvalibTimeSlots extends UvalibElement {
           .map((s) => {
             const start = parseInstant(s?.start);
             const given = parseInstant(s?.end);
-            const end = given > start ? given : start + slotMs;
+            const end = s?.end === undefined ? start + slotMs : given;
             const status: Status =
-              s?.status === 'free' || s?.status === 'taken' ? s.status : 'not-allowed';
-            return { start, end, status, reason: text(s?.reason) };
+              s?.status === 'free' || s?.status === 'taken' || s?.status === 'unknown'
+                ? s.status
+                : 'not-allowed';
+            return end > start
+              ? { start, end, status, reason: text(s?.reason) }
+              : {
+                  start,
+                  end: start + slotMs,
+                  status: 'not-allowed' as const,
+                  reason: text(s?.reason),
+                };
           })
           .filter((s) => Number.isFinite(s.start))
           .sort((a, b) => a.start - b.start);
@@ -1039,6 +1061,29 @@ export class UvalibTimeSlots extends UvalibElement {
     return !!a && (this.renderRoot as Node).contains(a) && a !== this;
   }
 
+  private canReview(): boolean {
+    const r = this.range;
+    if (!this.reviewAction || this.loading || !r || dateInNewYork(r.start) !== this.shownDate)
+      return false;
+    const minutes = (r.end - r.start) / 60000;
+    return minutes >= this.minMinutes && minutes <= this.maxMinutes && this.rangeStillFree(r);
+  }
+
+  private async requestReview() {
+    // A host may have replaced the availability just before activation.
+    const range = this.range;
+    await this.updateComplete;
+    const selection = this.selection;
+    if (!selection || this.range !== range || !this.canReview()) return;
+    this.dispatchEvent(
+      new CustomEvent<TimeSlotsReviewDetail>('uvalib-time-slots-review', {
+        detail: { selection },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private emitChange() {
     this.dispatchEvent(
       new CustomEvent<TimeSlotsChangeDetail>('change', {
@@ -1268,7 +1313,11 @@ export class UvalibTimeSlots extends UvalibElement {
       </p>
       <p class="ts-hint">Choose a start time, then an end time: ${this.rulesText()}.</p>
       <ul class="ts-legend" aria-label="Key">
-        ${LEGEND.map(
+        ${LEGEND.filter(
+          ([kind]) =>
+            kind !== 'unknown' ||
+            day.rows.some((row) => row.cells.some((cell) => cell.status === 'unknown')),
+        ).map(
           ([kind, word]) =>
             html`<li>
               <span class="ts-swatch ts-${kind}" aria-hidden="true">${icon(kind)}</span>${word}
@@ -1285,6 +1334,7 @@ export class UvalibTimeSlots extends UvalibElement {
               >${this.summary()}</span
             >
           </p>
+          ${this.canReview() ? html`<button type="button" class="uvalib-button" @click=${this.requestReview}>Review selection</button>` : nothing}
           ${
             this.range
               ? html`<button
