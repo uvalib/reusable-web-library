@@ -39,7 +39,7 @@ npx @uvalib/web-components install-skill            # this project, for every ag
 npx @uvalib/web-components install-skill --global   # your home folder, for every project
 ```
 
-It is an [Agent Skills](https://agentskills.io) folder (`SKILL.md` and its references), the open format most coding agents read. By default it goes into `.claude/skills/` (Claude Code) and `.agents/skills/` (the shared folder that Codex, Gemini CLI, GitHub Copilot, Cursor, Grok and other tools read); `--global` uses `~/.claude/skills/` and `~/.agents/skills/` instead. See [Installing the skill](#installing-the-skill) for one agent's own folder. For slide decks and talks there is a second skill, [`uvalib-presentations`](#the-presentations-skill), installed only where you ask for it.
+It is an [Agent Skills](https://agentskills.io) folder (`SKILL.md` and its references), the open format most coding agents read. By default it goes into `.claude/skills/` (Claude Code) and `.agents/skills/` (the shared folder that Codex, Gemini CLI, GitHub Copilot, Cursor, Grok and other tools read); `--global` uses `~/.claude/skills/` and `~/.agents/skills/` instead. See [Installing the skill](#installing-the-skill) for agent-specific folders and the optional skills for library development and presentations.
 
 Then ask, for example:
 
@@ -114,13 +114,23 @@ Name the skill so the agent loads it, say what to keep, and ask it to audit befo
 
 The default (`claude` and `agents`) covers all of these. A tool that reads more than one of the folders (Copilot, Cursor and Grok read both `.claude/skills` and `.agents/skills`) may list the skill twice; the copies are identical, so it does no harm, or install for one folder with `--agent`. Agents check their folders when a session starts, so start a new session after installing. Add `--force` to replace an existing copy.
 
-**Other skills.** The package also ships [`uvalib-presentations`](#the-presentations-skill), for slide decks and talks. The installer adds only `uvalib-web-components` unless you name others with `--skill`: `--skill uvalib-presentations`, `--skill uvalib-web-components,uvalib-presentations`, or `--skill all` (each folder in `skills/`). Each goes to `<skills-folder>/<skill>` with its own `installed.json`; `--list` shows where, and `--check --skill …` checks those skills.
+The installer defaults to `uvalib-web-components` for projects that use the library. Use `--skill` to select [`uvalib-web-components-development`](#the-library-development-skill) for work on the library itself or [`uvalib-presentations`](#the-presentations-skill) for slide decks. Pass comma-separated names to select multiple skills or `--skill all` to select every folder in `skills/`. Each skill goes to `<skills-folder>/<skill>` with its own `installed.json`. Use `--list` to see where each copy would go and `--check --skill …` to check the selected skills for updates.
 
 Without the installer: copy `node_modules/@uvalib/web-components/skills/uvalib-web-components` into a skills folder, or point a chat assistant without skills at `https://unpkg.internal.lib.virginia.edu/web-components/v1/skills/uvalib-web-components/SKILL.md`. More in [docs/usage.md](docs/usage.md#agent-skill).
 
+### The library development skill
+
+Use `uvalib-web-components-development` when contributing to `uvalib/reusable-web-library`. It guides coding agents through adding or changing components, updating public exports and generated references, and verifying the result. Run this from the library checkout to install a project copy.
+
+```sh
+npx @uvalib/web-components install-skill --skill uvalib-web-components-development
+```
+
+To install the checkout’s copy, run `node bin/install-skill.mjs install-skill --skill uvalib-web-components-development` from the repository root.
+
 ### The presentations skill
 
-`uvalib-presentations` is a second skill for talks: it teaches a coding agent to build, present, host and convert slide decks with [`<uvalib-slides>`](#slides) and `slides.css`. It is separate from the main skill, and not installed by default, because most sites never need it and every installed skill adds to what an agent reads when it starts. Install it only in the projects that hold talks:
+`uvalib-presentations` teaches a coding agent to build, present, host and convert slide decks with [`<uvalib-slides>`](#slides) and `slides.css`. Install it in projects where you work on slide decks.
 
 ```sh
 npx @uvalib/web-components install-skill --skill uvalib-presentations            # this project

@@ -1,7 +1,7 @@
 import { moduleGraph } from '../scripts/bundle-sizes.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -180,9 +180,17 @@ test('./manifest.json is exported and exists', () => {
   assert.ok(pkg.files.includes('dist-cdn'));
 });
 
-test('the agent skill is copied into dist-cdn/skills', () => {
-  assert.ok(existsSync(join(cdn, 'skills/uvalib-web-components/SKILL.md')));
-  assert.ok(existsSync(join(cdn, 'skills/uvalib-presentations/SKILL.md')));
+test('every agent skill file is copied into dist-cdn/skills', () => {
+  const source = join(root, 'skills');
+  const output = join(cdn, 'skills');
+  const entries = readdirSync(source, { recursive: true }).sort();
+  assert.deepEqual(readdirSync(output, { recursive: true }).sort(), entries);
+  for (const entry of entries) {
+    const file = join(source, entry);
+    if (statSync(file).isFile()) {
+      assert.deepEqual(readFileSync(join(output, entry)), readFileSync(file), entry);
+    }
+  }
 });
 
 // <uvalib-slides> and slides.css are their own import: not in the package index, not in

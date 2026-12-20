@@ -1,6 +1,6 @@
 # Inside an MCP App (sandboxed frames)
 
-An MCP App is a view an AI assistant shows in the conversation: one HTML file in a sandboxed iframe (often without `allow-same-origin`, so `localStorage` throws), under a CSP such as `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:`, 320 to 700px wide, its height set by the host to the content, light or dark as the host says. Build Library Apps with `@uvalib/web-components` from npm; do not copy its styles or write look-alike components. This reference is the component side; for the server side (`registerAppTool` / `registerAppResource`, `RESOURCE_MIME_TYPE`, the `App` class, inlining the ext-apps bundle) use the `build-mcp-app` skill.
+An MCP App is a view an AI assistant shows in the conversation: one HTML file in a sandboxed iframe (often without `allow-same-origin`, so `localStorage` throws), under a CSP such as `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:`, 320 to 700px wide, its height set by the host to the content, light or dark as the host says. Build Library Apps with `@uvalib/web-components` from npm; do not copy its styles or write look-alike components. This reference is the component side; for the server side (`registerAppTool` / `registerAppResource`, `RESOURCE_MIME_TYPE`, the `App` class, inlining the ext-apps bundle) consult the host project’s SDK documentation or the separate `build-mcp-app` skill if installed. This package ships the component guidance only.
 
 ## Checklist
 

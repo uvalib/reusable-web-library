@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderComponents } from '../scripts/gen-reference.mjs';
 
@@ -48,79 +48,67 @@ function frontmatter(skill) {
   return { name, description };
 }
 
-test('the package ships the main skill and the presentations skill', () => {
-  assert.ok(skillNames.includes('uvalib-web-components'));
-  assert.ok(skillNames.includes('uvalib-presentations'));
+// Keep the metadata useful for skill selection without requiring HTML in the
+// description. Codex rejects angle brackets even in otherwise valid YAML.
+const triggers = {
+  'uvalib-web-components': ['@uvalib/web-components', 'MCP App', 'shadow', 'CDN'],
+  'uvalib-presentations': ['uvalib-slides', 'slides.css', 'impress.js'],
+  'uvalib-web-components-development': ['uvalib/reusable-web-library', 'tests', 'release'],
+};
+
+test('the package ships each documented skill', () => {
+  for (const skill of Object.keys(triggers)) assert.ok(skillNames.includes(skill), skill);
 });
 
+function guides(dir) {
+  return readdirSync(dir, { recursive: true })
+    .filter((file) => file.endsWith('.md'))
+    .map((file) => [file.split(sep).join('/'), readFileSync(join(dir, file), 'utf8')]);
+}
+
 for (const skill of skillNames) {
-  test(`${skill}: SKILL.md frontmatter has the folder's name and a description of at most 1024 chars`, () => {
+  const dir = join(root, 'skills', skill);
+  test(`${skill}: portable metadata and a concise entry point`, () => {
     const { name, description } = frontmatter(skill);
     assert.equal(name, skill);
-    assert.ok(
-      description && description.length <= 1024,
-      `description length ${description?.length}`,
-    );
+    assert.match(name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    assert.ok(name.length <= 64);
+    assert.ok(description.length <= 1024);
+    assert.doesNotMatch(description, /[<>]/);
+    for (const term of triggers[skill] ?? []) assert.ok(description.includes(term), term);
+    // Use a generous byte budget to keep detailed material in optional guides.
+    assert.ok(readFileSync(join(dir, 'SKILL.md')).length <= 16000, 'Move details to a reference');
+  });
+
+  test(`${skill}: every guide is discoverable and local Markdown links resolve`, () => {
+    const docs = new Map(guides(dir));
+    const entry = docs.get('SKILL.md');
+    for (const [file, text] of docs) {
+      if (file !== 'SKILL.md')
+        assert.ok(entry.includes(`](${file})`), `Link ${file} from SKILL.md`);
+      for (const [, path] of text.matchAll(/\]\(([^\s():#]+\.md)(?:#[^)]*)?\)/g)) {
+        const target = posix.join(posix.dirname(file), path);
+        assert.ok(docs.has(target), `${file} links to missing ${path}`);
+      }
+    }
   });
 }
 
-test('uvalib-presentations: the description says when to use it', () => {
-  const { description } = frontmatter('uvalib-presentations');
-  for (const needle of [
-    '<uvalib-slides>',
-    'slides.css',
-    'presentation',
-    'impress.js',
-    'own import',
-  ])
-    assert.ok(description.includes(needle), `description lacks ${needle}`);
-});
-
-test('SKILL.md frontmatter has the right name and a description of at most 1024 chars', () => {
-  const { name, description } = frontmatter('uvalib-web-components');
-  assert.equal(name, 'uvalib-web-components');
-  assert.ok(description && description.length <= 1024, `description length ${description?.length}`);
-  // The description names the page chrome and groups the rest, so it stays short as tags are
-  // added; every tag must still appear somewhere in SKILL.md (the next test).
-  for (const needle of [
-    '<site-page>',
-    '<site-header>',
-    '<site-main-nav>',
-    '<site-footer>',
-    '<site-alerts>',
-    '<site-analytics>',
-    '<uvalib-analytics>',
-    '<site-style>',
-    '@uvalib/web-components',
-    'unpkg.internal.lib.virginia.edu',
-    '/web-components/latest/',
-    'cdn-v',
-    'CDN vs npm',
-    'pinning',
-    'shadow vs light DOM',
-    '--uva-*',
-    'WCAG 2.2 AA',
-    'GitHub issues',
-    'verification checklist',
-  ])
-    assert.ok(description.includes(needle), `description lacks ${needle}`);
-});
-
-test('SKILL.md mentions every tag in the manifest', () => {
+test('authored guides cover every tag independently of the generated API index', () => {
   const m = JSON.parse(readFileSync(join(root, 'dist/custom-elements.json'), 'utf8'));
   const tags = m.modules
     .flatMap((x) => x.declarations ?? [])
     .map((d) => d.tagName)
     .filter(Boolean);
   assert.ok(tags.length >= 5);
-  const text = readFileSync(join(skillDir, 'SKILL.md'), 'utf8');
-  for (const tag of tags) assert.ok(text.includes(`<${tag}`), `SKILL.md lacks <${tag}>`);
-});
-
-test('SKILL.md never recommends the legacy CDN paths', () => {
-  const text = readFileSync(join(skillDir, 'SKILL.md'), 'utf8');
-  // Mentions are allowed only in prohibitions; no URL may use them.
-  assert.ok(!/unpkg\.internal\.lib\.virginia\.edu\/web-components\/(latest|cdn-v)/.test(text));
+  // Migration tables intentionally show obsolete URLs. Require current examples elsewhere.
+  const text = guides(skillDir)
+    .filter(([file]) => !['reference/components.md', 'reference/migration.md'].includes(file))
+    .map(([, body]) => body)
+    .join('\n');
+  const mentioned = new Set([...text.matchAll(/<([a-z][a-z0-9-]*)(?=[\s>])/g)].map((m) => m[1]));
+  for (const tag of tags) assert.ok(mentioned.has(tag), `Guides lack <${tag}>`);
+  assert.doesNotMatch(text, /unpkg\.internal\.lib\.virginia\.edu\/web-components\/(latest|cdn-v)/);
 });
 
 test('gen-reference --check passes for the committed components.md', () => {
@@ -167,6 +155,7 @@ test('install-skill copies the skill, refuses to overwrite, and --force overwrit
     assert.equal(first.status, 0, first.stderr);
     assert.ok(existsSync(join(tmp, 'uvalib-web-components/SKILL.md')));
     assert.ok(existsSync(join(tmp, 'uvalib-web-components/reference/components.md')));
+    assert.ok(!existsSync(join(tmp, 'uvalib-web-components-development')));
     const second = run('bin/install-skill.mjs', 'install-skill', '--dir', tmp);
     assert.notEqual(second.status, 0);
     const forced = run('bin/install-skill.mjs', 'install-skill', '--dir', tmp, '--force');
@@ -521,6 +510,11 @@ test('install-skill --skill installs one, several or all skills, each with its o
     assert.match(r.stderr, /uvalib-presentations already exists/);
     assert.ok(!existsSync(join(tmp, 'uvalib-web-components')));
     // Several.
+    const selected = [
+      'uvalib-web-components',
+      'uvalib-web-components-development',
+      'uvalib-presentations',
+    ];
     r = run(
       'bin/install-skill.mjs',
       'install-skill',
@@ -528,11 +522,13 @@ test('install-skill --skill installs one, several or all skills, each with its o
       tmp,
       '--force',
       '--skill',
-      'uvalib-web-components,uvalib-presentations',
+      selected.join(','),
     );
     assert.equal(r.status, 0, r.stderr);
-    for (const skill of ['uvalib-web-components', 'uvalib-presentations'])
+    for (const skill of selected) {
+      assert.ok(existsSync(join(tmp, skill, 'SKILL.md')), skill);
       assert.ok(existsSync(join(tmp, skill, 'installed.json')), skill);
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -544,7 +540,10 @@ test('install-skill --skill installs one, several or all skills, each with its o
     assert.equal(r.status, 0, r.stderr);
     for (const sub of ['.claude/skills', '.agents/skills'])
       for (const skill of skillNames) {
-        assert.ok(existsSync(join(home, sub, skill, 'SKILL.md')), `${sub}/${skill}`);
+        for (const [file, content] of guides(join(root, 'skills', skill))) {
+          const copy = join(home, sub, skill, file);
+          assert.equal(readFileSync(copy, 'utf8'), content, copy);
+        }
         assert.ok(existsSync(join(home, sub, skill, 'installed.json')), `${sub}/${skill}`);
       }
   } finally {

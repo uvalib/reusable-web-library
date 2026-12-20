@@ -5,6 +5,40 @@ element adds `class="uvalib-slide"` itself, so only the layout class is needed. 
 in em of the slide (32px on the 1920×1080 design stage): write your own sizes in em too, never px or
 rem, or they will not scale with the stage.
 
+## Markup and styling
+
+With JavaScript disabled, the deck stays readable and printable as a document of sections.
+
+- Give every slide an `id` (it is the URL's hash: `#what-is-mcp`). Without one, an id is made from the
+  first heading ("Hoo Helper: what's new?" becomes `hoo-helper-whats-new`).
+- One heading per slide: the first slide's `<h1>`, `<h2>` on the others (`<h3>` inside). The
+  heading names the slide in the announcement ("Slide 3 of 22: What is MCP?"), the overview and the
+  reader view. Do not put `aria-label` or `role` on the sections: the element sets them ("slide",
+  "3 of 22") and leaves alone any you set.
+- Speaker notes: `<aside class="notes">` inside the slide. Hidden on the slide; shown in the presenter
+  view, in the reader view behind "Show speaker notes", and in print with notes.
+- Themes: `theme="navy"` (navy slides, white text, orange accents; best on projectors) or
+  `theme="light"` (white slides, navy text). Always set one: without it the deck follows the opt-in
+  dark mode, which only a `<site-page>` or `<site-header>` with `color-scheme-switch` turns on. `uvalib-slide--navy` or
+  `uvalib-slide--light` on one section overrides the deck's theme.
+- Sizes: everything on a slide is in em (32px on the 1920×1080 design stage), so a slide looks the
+  same at any size. Write the deck's own CSS in em too. base.css classes (`.uvalib-button`,
+  `.uvalib-badge`, `.uvalib-table`) are sized in rem: they work on a slide but do not grow with it,
+  so check them at projector size or use a deck class in em.
+- Too much for one slide? Use `uvalib-slide--dense`, or split it. A slide that overflows scrolls inside itself (so zoomed text is
+  still reachable); it never shrinks to fit.
+- Images: real `alt` (or `alt=""` when the caption says it all), `width` and `height`, a credit line.
+  Icons: inline SVG with `aria-hidden="true"` (decorative) or `role="img"` and a label, or emoji with
+  a text alternative. No Font Awesome or other icon font.
+- Logo: the Library logo only, unaltered, with clear space, on a title slide or footer
+  (`uvalib-slide__logo`, the files `<site-header>` uses). Never the Rotunda.
+- Other attributes on the deck: `label` (its accessible name, when the first heading is not right),
+  `history="push"` (a history entry per slide, so Back steps through slides; default replaces the
+  hash), `inline` (a 16:9 deck in a page's flow instead of filling the window), `id` (needed when one
+  page holds two decks).
+
+See the [3D stage settings](present-and-share.md#the-3d-stage) for slide positions.
+
 ## Title: `uvalib-slide--title`
 
 The opening slide: content centred vertically, a large `<h1>` with an orange rule under it. The

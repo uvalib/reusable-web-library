@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -107,14 +107,16 @@ test('npm pack lists the css and the manifest', () => {
   assert.ok(paths.includes('dist-cdn/manifest.json'));
 });
 
-test('npm pack lists the agent skill', () => {
+test('npm pack includes every file in the agent skills', () => {
   const out = execSync('npm pack --dry-run --json', {
     cwd: root,
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   const paths = JSON.parse(out)[0].files.map((f) => f.path);
-  assert.ok(paths.includes('skills/uvalib-web-components/SKILL.md'));
-  assert.ok(paths.includes('skills/uvalib-presentations/SKILL.md'));
+  for (const file of walk(join(root, 'skills'))) {
+    const path = relative(root, file).split(sep).join('/');
+    assert.ok(paths.includes(path), `missing package file ${path}`);
+  }
 });
 
 test('manifest declares all tags', () => {

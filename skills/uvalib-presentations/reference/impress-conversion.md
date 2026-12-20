@@ -1,13 +1,59 @@
-# Converting the Hoo Helper deck (ai-images-pres): a worked example
+# Convert an HTML deck
+
+Use the workflow for impress.js, reveal.js, Slidy, or hand-built HTML decks. The mapping and worked
+example below cover impress.js details.
+
+## Migration workflow
+
+1. Identify the original slide order, fragment IDs, notes, themes, controls and demos. Keep the
+   original available for comparison until the conversion passes verification.
+2. Start with the [deck setup](deck-setup.md), including the viewport and pre-upgrade reader
+   snippet. Load the dedicated slide module and stylesheet. Replace the old framework scripts,
+   viewport settings, and theme with the deck assets and remove unused dependencies.
+3. Convert slides to direct child sections in the same order, preserving each ID. For an impress.js
+   stage, rescale x and z by the new-to-old width ratio and y by the height ratio. Preserve rotation
+   and scale. Remove a synthetic overview step when the built-in overview serves the same purpose.
+4. Match speaker notes to the slide heading and order, preserving timings where available. Use
+   [slide layouts](slide-layouts.md) for the presentation, with deck CSS in em for any gaps. Give
+   each slide a heading. Replace icon fonts with inline SVG or text and use buttons for actions.
+5. Replace framework-specific navigation and pacer logic with the built-in features. Bind demos
+   to the new slide events and keep offline fallbacks. Preserve old fragment formats where needed
+   with a redirect, and add the reader or QR link if the publishing workflow calls for it.
+6. Compare slide count and IDs, saved links, notes, demos online and offline, and the map shape
+   if using the stage. Complete the [deck verification checks](verification.md).
+
+## Impress.js mapping
+
+| impress.js deck                                                   | `<uvalib-slides>`                                                                                                                       |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `<div id="impress" data-width="1160" data-height="720" …>`        | `<main><uvalib-slides theme="navy" effects="stage" pacer="30m" hosted-url="…">`; `data-width`, `-height`, `-perspective`, `-*-scale` go |
+| `<div id="…" class="step">`                                       | `<section id="…">`, same id, plus a layout class                                                                                        |
+| `data-x`, `data-y`, `data-z`, `data-scale`, `data-rotate(-x/-y)`  | kept; on a 1160×720 canvas, x and z × 1920/1160 (≈1.655), y × 1080/720 (1.5), rounded; scale and rotations unchanged                    |
+| the `overview` step (`data-scale="5.2"`)                          | deleted: Esc shows the map; its links move to the closing slide                                                                         |
+| `impress:stepenter` / `impress:stepleave` on a step               | `slideenter` / `slideleave` on the section                                                                                              |
+| `impress:stepenter` on `#impress`                                 | `uvalib-slides-change` on the deck (or `slideenter`, which bubbles)                                                                     |
+| `.step.active`                                                    | `deck.slides[deck.index] === el`                                                                                                        |
+| `api.next()`, `api.prev()`, `api.goto(id)`                        | `deck.next()`, `deck.prev()`, `deck.goTo(id)`; `api.goto("overview")` becomes `deck.openOverview()`                                     |
+| `#impress-nav`: prev/next, counter, progress bar, overview button | deleted: built in                                                                                                                       |
+| the auto-pacer (P, duration select, auto-advance, status pill)    | deleted: `pacer="30m"`, `pacer-advance`, the presenter view's status                                                                    |
+| `SPEAKER-NOTES.md`, `## N. Title (m:ss)`                          | `<aside class="notes">` in slide N, matched by heading and order; time as its first line                                                |
+| Font Awesome (`<i class="fa-…">`, also in scripts)                | inline SVG (`aria-hidden="true"`) or text; the cdnjs link goes                                                                          |
+| the dark glass theme (`css/presentation.css`, Google Fonts)       | `theme="navy"`, layout classes, a small `deck.css` in em for what they lack                                                             |
+| inline `style=""` (172 of them)                                   | layout classes and deck classes                                                                                                         |
+| demos (sandbox, live toolbox, flow, copy cards, recorded answers) | kept as page scripts, started and stopped on the slide events                                                                           |
+| embedded sites (`<iframe … loading="lazy">`)                      | `uvalib-slide--embed`: kept, with `title`, an `<h2>` and a "(new tab)" link on the slide                                                |
+| `#/id` links                                                      | `#id`; a one-line `<head>` redirect keeps old links                                                                                     |
+
+## Hoo Helper worked example
 
 The deck in `ai-images-pres` (`index.html`, with `speaking-in-code.html`, the older technical talk,
 built the same way) is impress.js: 22 `.step` divs inside `#impress` (`data-width="1160"`
 `data-height="720"`), a dark glass theme in `css/presentation.css`, Font Awesome from cdnjs, demos in
 `js/presentation.js` with offline answers in `js/recorded-responses.js`, and notes in
 `SPEAKER-NOTES.md`. Work on a copy or a branch; the original stays as it is until the new one has
-passed SKILL.md's checklists.
+passed the [verification checks](verification.md).
 
-## Positions on the 1920×1080 stage
+### Positions on the 1920×1080 stage
 
 The old canvas is 1160×720 (not 16:9). Multiply `data-x` (and `data-z`) by 1920 / 1160 ≈ 1.655 and
 `data-y` by 1080 / 720 = 1.5, rounded, so the gaps between slides keep their proportions. Keep
@@ -44,7 +90,7 @@ Step 22, `overview` (`data-z="4400" data-scale="5.2"`), is impress's map. Esc gi
 four links ("Back to title", "Live sandbox", …) are ordinary `#id` links and still work; move them
 to a closing slide if you want them, next to a `<uvalib-qr>` for the hosted copy.
 
-## Notes: SPEAKER-NOTES.md to `<aside class="notes">`
+### Notes: SPEAKER-NOTES.md to `<aside class="notes">`
 
 `## 1. Title (0:30)` to `## 21. Your turn (3:00+)` are the 21 slides in DOM order (the overview
 step has none). Match by the heading's words, not by the HTML comments in `index.html`, whose
@@ -54,7 +100,7 @@ wrong" are not slide notes: put them in the title slide's notes (the presenter v
 before the talk) and keep a copy in the repo's README. The notes refer to slides by number ("the
 sandbox (slide 9)", "slides 10 and 15"): check those numbers against the converted deck.
 
-## Before and after: the title slide
+#### Before and after: the title slide
 
 Before (impress, inline styles, Font Awesome):
 
@@ -173,7 +219,7 @@ The element lazy-loads iframes on slides that are not current (it adds `loading=
 there is none). Keys typed while the frame has focus stay in the frame: click the slide outside it
 to get the deck's keys back.
 
-## Demos on slide events
+### Demos on slide events
 
 impress fired `impress:stepenter` / `impress:stepleave` on the step and marked it `.active`. Now
 `slideenter` and `slideleave` fire on the `<section>` (they bubble; `detail` is `{ index, id }`),
@@ -236,7 +282,7 @@ What else changes in `js/presentation.js`:
 None of these demos takes arrow keys or horizontal drags, so none needs
 `data-slides-keys="ignore"`: the deck already leaves keys alone in fields, buttons and iframes.
 
-## Old links
+### Old links
 
 impress wrote the hash as `#/id`; the deck reads `#id`, so a saved `…/#/ask-sandbox` link would
 open the first slide. One line in `<head>` keeps old links working:
@@ -247,7 +293,7 @@ open the first slide. One line in `<head>` keeps old links working:
 </script>
 ```
 
-## The theme
+### The theme
 
 - Delete the Google Fonts import (Inter, Outfit, Fira Code): Franklin Gothic comes from the Typekit
   kit, code uses slides.css's monospace stack.
