@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## v1.35.0 — 2026-12-20
 
 - Let hosts cancel time-slot day navigation before the date changes (#148).
 - Hide grid rows with their cards, move Load more focus into card controls, and offer compact layouts and a new-tab notice separate from the checkbox label (#149, #150, #152, #154).
 - Export inline RIS text through the host and load citation formats on demand without copying placeholder text (#151, #153).
+
+### Features
+
+- support async day requests and compact accessible catalog results (#148–154)
+
+### Other
+
+- poll the stepper's status instead of fixed waits
 
 ## v1.34.1 — 2026-12-20
 
