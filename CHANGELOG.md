@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.34.0 — 2026-12-19
 
 - Distinguish unknown availability and convert free windows into New York day grids with the optional `time-slots.js` helper (#143, #145).
 - Restrict floorplan booking controls by location with `bookableIds` and let visitors request a review explicitly with `review-action` on time slots (#144, #146).
+
+### Features
+
+- support partial room availability, booking eligibility and explicit review (#143–146)
 
 ## v1.33.0 — 2026-12-19
 
