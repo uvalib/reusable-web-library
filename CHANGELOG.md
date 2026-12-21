@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## v1.37.0 — 2026-12-21
 
 - Add `state: 'unavailable'` to `uvalib-citation` so visitors can distinguish a missing citation from a failed lookup and choose another format (#158).
+
+### Features
+
+- distinguish unavailable formats from failed lookups (#158)
 
 ## v1.36.0 — 2026-12-20
 
