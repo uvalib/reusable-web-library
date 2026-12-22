@@ -107,6 +107,33 @@ test('availabilityStatus: state, words and the base.css classes', () => {
   assert.equal(availabilityStatus({ availability: 'Ask at desk' }).label, 'Ask at desk');
 });
 
+test('availabilityStatus: "Request" says By Request, or Checked out for a checked-out copy (#159)', () => {
+  const ivy = availabilityStatus({
+    availability: 'Request',
+    library: 'Ivy',
+    location: 'By Request',
+  });
+  assert.deepEqual([ivy.state, ivy.tone, ivy.label], ['unavailable', 'warning', 'By Request']);
+  const out = availabilityStatus({
+    availability: 'Request',
+    library: 'Shannon',
+    location: 'Stacks (CHECKED OUT)',
+  });
+  assert.deepEqual([out.state, out.tone, out.label], ['unavailable', 'warning', 'Checked out']);
+  // The status alone, in either case, and with no location.
+  assert.equal(availabilityStatus({ status: 'Request' }).label, 'By Request');
+  assert.equal(availabilityStatus({ availability: 'request' }).label, 'By Request');
+  // A status that already says By Request is the record's own words: it wins, as written.
+  const own = availabilityStatus({ availability: 'Request', status: 'By Request' });
+  assert.deepEqual([own.state, own.label], ['unavailable', 'By Request']);
+  assert.equal(availabilityStatus({ status: 'by request' }).state, 'unavailable');
+  // Other unavailable words are kept as written.
+  assert.equal(
+    availabilityStatus({ availability: 'Request', status: 'Not currently on shelf' }).label,
+    'Not currently on shelf',
+  );
+});
+
 test('availabilityStatus: the words always say the state (review)', () => {
   // the library or location changed the state: the label says the new state, not "On shelf"
   const sc = availabilityStatus({ availability: 'On shelf', library: 'Special Collections' });

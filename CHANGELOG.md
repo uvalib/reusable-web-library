@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Label Virgo's bare “Request” availability as “By Request”, or “Checked out” when the location says the copy is checked out, in `availabilityStatus()` from `catalog.js`. A status that already says “By Request” is shown as written. The state and tone are unchanged (#159).
+
 ## v1.37.0 — 2026-12-21
 
 - Add `state: 'unavailable'` to `uvalib-citation` so visitors can distinguish a missing citation from a failed lookup and choose another format (#158).

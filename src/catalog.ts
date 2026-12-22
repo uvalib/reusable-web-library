@@ -194,7 +194,7 @@ export interface AvailabilityStatus {
   state: AvailabilityState;
   /** The status badge tone (also usable as a `{ label, tone }` badge for `<uvalib-tree>`). */
   tone: AvailabilityTone;
-  /** The words to show: `status`, else `availability`, unless `library` or `location` changed the state (then the state in words, such as "Checked out"). `''` when the record says nothing: show no badge. */
+  /** The words to show: `status`, else `availability`, unless `library` or `location` changed the state (then the state in words, such as "Checked out"). Virgo's bare "Request" shows as "By Request", or "Checked out" when the location says so. `''` when the record says nothing: show no badge. */
   label: string;
   /** The base.css classes: `uvalib-badge uvalib-badge--status uvalib-badge--<state>` (no state class for `unknown`). */
   className: string;
@@ -217,7 +217,12 @@ const NOT_ONLINE = /\b(?:no|not|never)\b[^.;]*\bonline\b/;
 
 /** What one field (availability or status) says on its own, lower case; '' when nothing. */
 function said(value: string, field: 'availability' | 'status'): AvailabilityState | '' {
-  if (value === 'request' || CHECKED_OUT.test(value) || UNAVAILABLE.test(value))
+  if (
+    value === 'request' ||
+    value === 'by request' ||
+    CHECKED_OUT.test(value) ||
+    UNAVAILABLE.test(value)
+  )
     return 'unavailable';
   const onShelf =
     value === 'on shelf' ||
@@ -290,14 +295,22 @@ export function availabilityStatus(input: AvailabilityInput): AvailabilityStatus
     [text(record.status), 'status'],
     [text(record.availability), 'availability'],
   ] as const;
-  const own = fields.find(([v, f]) => v && (said(v.toLowerCase(), f) || 'unknown') === state);
+  // Virgo's bare "Request" is not words to show: patrons read it as missing (issue #159).
+  const own = fields.find(
+    ([v, f]) =>
+      v && v.toLowerCase() !== 'request' && (said(v.toLowerCase(), f) || 'unknown') === state,
+  );
+  const checkedOut = CHECKED_OUT.test(text(record.location).toLowerCase());
+  const request = fields.some(([v]) => v.toLowerCase() === 'request');
   let label = own?.[0] ?? '';
   if (!own && state === 'unknown') label = text(record.status) || text(record.availability);
   else if (!own)
     label =
-      state === 'unavailable' && CHECKED_OUT.test(text(record.location).toLowerCase())
+      state === 'unavailable' && checkedOut
         ? 'Checked out'
-        : WORDS[state];
+        : state === 'unavailable' && request
+          ? 'By Request'
+          : WORDS[state];
   return {
     state,
     tone: TONE[state],
