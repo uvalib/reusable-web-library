@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## v1.37.1 — 2026-12-21
 
 - Label Virgo's bare “Request” availability as “By Request”, or “Checked out” when the location says the copy is checked out, in `availabilityStatus()` from `catalog.js`. A status that already says “By Request” is shown as written. The state and tone are unchanged (#159).
+
+### Fixes
+
+- label Virgo's "Request" as By Request or Checked out (#159)
 
 ## v1.37.0 — 2026-12-21
 
